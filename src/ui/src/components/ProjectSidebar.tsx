@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react'
 import { ImportDatasetDialog } from './ImportDatasetDialog'
+import { useToast } from './ToastProvider'
 import { useProjectStore } from '../store/projectStore'
 import { useDatasetStore } from '../store/datasetStore'
 import type { Dataset, DatasetSource, Workflow as WorkflowType } from '../types'
@@ -39,6 +40,7 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
     addProjectDataset,
   } = useProjectStore()
   const { importFile, importSource } = useDatasetStore()
+  const toast = useToast()
 
   const [workflowsOpen, setWorkflowsOpen] = useState(true)
   const [datasetsOpen, setDatasetsOpen] = useState(true)
@@ -78,6 +80,9 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
       const ds = await importFile(selected, projectId)
       addProjectDataset(ds)
       onOpenTab({ id: ds.id, type: 'dataset', resourceId: ds.id, title: ds.name })
+      toast.success(`Imported "${ds.name}"`)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err))
     } finally {
       setImporting(false)
     }
@@ -89,6 +94,9 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
       const ds = await importSource(source, projectId)
       addProjectDataset(ds)
       onOpenTab({ id: ds.id, type: 'dataset', resourceId: ds.id, title: ds.name })
+      toast.success(`Connected "${ds.name}"`)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err))
     } finally {
       setImporting(false)
     }
@@ -105,13 +113,16 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
   const sortedWorkflows = [...projectWorkflows].sort(
     (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
   )
+  const sortedDatasets = [...projectDatasets].sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+  )
   const lowerSearch = searchQuery.toLowerCase().trim()
   const filteredWorkflows = lowerSearch
     ? sortedWorkflows.filter((wf) => wf.name.toLowerCase().includes(lowerSearch))
     : sortedWorkflows
   const filteredDatasets = lowerSearch
-    ? projectDatasets.filter((ds) => ds.name.toLowerCase().includes(lowerSearch))
-    : projectDatasets
+    ? sortedDatasets.filter((ds) => ds.name.toLowerCase().includes(lowerSearch))
+    : sortedDatasets
 
   return (
     <div className="flex flex-col h-full text-xs select-none">
@@ -248,7 +259,7 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
                   label={ds.name}
                   active={activeTabId === ds.id}
                   onClick={() => openDataset(ds)}
-                  meta={`${ds.rowCount.toLocaleString()} rows`}
+                  meta={`${ds.rowCount.toLocaleString()} rows · ${ds.columns.length} cols`}
                 />
               ))
             )}

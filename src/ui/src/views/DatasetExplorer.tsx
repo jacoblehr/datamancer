@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Activity, BarChart3, Database, Table2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Activity, BarChart3, Database, Loader2, Table2 } from 'lucide-react'
 import { save as saveDialog } from '@tauri-apps/plugin-dialog'
 import { GridView } from './GridView'
 import { ProfileView } from './ProfileView'
@@ -26,9 +26,13 @@ const TAB_META: { id: ExplorerTab; label: string; Icon: typeof Table2 }[] = [
  */
 export function DatasetExplorer({ datasetId }: Props) {
   const [activeTab, setActiveTab] = useState<ExplorerTab>('grid')
-  const { datasets } = useDatasetStore()
+  const { datasets, loadDataset } = useDatasetStore()
   const dataset = datasets[datasetId]
   const toast = useToast()
+
+  useEffect(() => {
+    if (!dataset) void loadDataset(datasetId)
+  }, [dataset, datasetId, loadDataset])
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
@@ -42,6 +46,7 @@ export function DatasetExplorer({ datasetId }: Props) {
               {dataset.rowCount.toLocaleString()} rows · {dataset.columns.length} cols
             </span>
           )}
+          {!dataset && <Loader2 size={12} className="animate-spin text-gray-600" aria-hidden />}
         </div>
 
         <div className="ml-auto">

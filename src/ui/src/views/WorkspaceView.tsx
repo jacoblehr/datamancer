@@ -2,11 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { open as openDialog } from '@tauri-apps/plugin-dialog'
 import {
   ArrowLeft,
+  Command,
   Database,
   FileDown,
   Layers,
   Pencil,
   Plus,
+  Search,
   UploadCloud,
   X,
 } from 'lucide-react'
@@ -19,11 +21,12 @@ import { useDatasetStore } from '../store/datasetStore'
 import { useTabStore } from '../store/tabStore'
 import { useToast } from '../components/ToastProvider'
 import { workflowApi } from '../api/workflow'
-import type { DatasetSource } from '../types'
+import type { Dataset, DatasetSource, Workflow as WorkflowType } from '../types'
 import type { Tab } from '../store/tabStore'
 
 interface Props {
   projectId: string
+  initialTab?: Tab | null
   onBack: () => void
 }
 
@@ -42,8 +45,15 @@ interface Props {
  */
 const MAX_VISIBLE_TABS = 8
 
-export function WorkspaceView({ projectId, onBack }: Props) {
-  const { activeProject, loadProject, updateProject, createWorkflowInProject } = useProjectStore()
+export function WorkspaceView({ projectId, initialTab, onBack }: Props) {
+  const {
+    activeProject,
+    projectWorkflows,
+    projectDatasets,
+    loadProject,
+    updateProject,
+    createWorkflowInProject,
+  } = useProjectStore()
   const { addProjectDataset } = useProjectStore()
   const { importFile, importSource } = useDatasetStore()
   const { tabs, activeTabId, openTab, closeTab, setActiveTab, closeAll } = useTabStore()
@@ -51,7 +61,9 @@ export function WorkspaceView({ projectId, onBack }: Props) {
   const [editingName, setEditingName] = useState(false)
   const [nameValue, setNameValue] = useState('')
   const [connectDialogOpen, setConnectDialogOpen] = useState(false)
+  const [commandOpen, setCommandOpen] = useState(false)
   const [overflowOpen, setOverflowOpen] = useState(false)
+  const initialTabRef = useRef<string | null>(null)
   const overflowRef = useRef<HTMLDivElement>(null)
   const sidebarRef = useRef<HTMLDivElement>(null)
   const dragging = useRef(false)
@@ -66,7 +78,11 @@ export function WorkspaceView({ projectId, onBack }: Props) {
     loadProject(projectId)
     // Reset tabs when switching projects.
     closeAll()
-  }, [projectId, loadProject, closeAll])
+    if (initialTab && initialTabRef.current !== `${projectId}:${initialTab.id}`) {
+      openTab(initialTab)
+      initialTabRef.current = `${projectId}:${initialTab.id}`
+    }
+  }, [projectId, initialTab, loadProject, closeAll, openTab])
 
   useEffect(() => {
     if (activeProject) setNameValue(activeProject.name)
@@ -76,13 +92,18 @@ export function WorkspaceView({ projectId, onBack }: Props) {
   useEffect(() => {
     function handleKey(e: KeyboardEvent) {
       const ctrl = e.ctrlKey || e.metaKey
-      // Ignore if focus is inside an input/textarea
+      // Ignore if focus is inside a form field.
       const tag = (e.target as Element)?.tagName
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
 
       if (ctrl && e.key === 'w') {
         e.preventDefault()
         if (activeTabId) closeTab(activeTabId)
+        return
+      }
+      if (ctrl && ['k', 'p'].includes(e.key.toLowerCase())) {
+        e.preventDefault()
+        setCommandOpen(true)
         return
       }
       if (ctrl && e.key === 'Tab') {
@@ -238,6 +259,10 @@ export function WorkspaceView({ projectId, onBack }: Props) {
           <Database size={13} aria-hidden />
           Connect SQL
         </button>
+        <button className="btn-ghost text-xs px-2 py-1" onClick={() => setCommandOpen(true)} title="Command palette (Ctrl+K)">
+          <Command size={13} aria-hidden />
+          Command
+        </button>
         <button className="btn-ghost text-xs px-2 py-1" onClick={handleImportWorkflow}>
           <FileDown size={13} aria-hidden />
           Import workflow
@@ -384,6 +409,20 @@ export function WorkspaceView({ projectId, onBack }: Props) {
         initialDraft={sqlDraftRef.current}
         onDraftChange={(d) => { sqlDraftRef.current = d }}
       />
+      <CommandPalette
+        open={commandOpen}
+        workflows={projectWorkflows}
+        datasets={projectDatasets}
+        activeTabId={activeTabId}
+        onClose={() => setCommandOpen(false)}
+        onOpenWorkflow={(workflow) => openTab({ id: workflow.id, type: 'workflow', resourceId: workflow.id, title: workflow.name })}
+        onOpenDataset={(dataset) => openTab({ id: dataset.id, type: 'dataset', resourceId: dataset.id, title: dataset.name })}
+        onNewWorkflow={handleNewWorkflow}
+        onImportDataset={handleImportDataset}
+        onConnectSQL={() => setConnectDialogOpen(true)}
+        onImportWorkflow={handleImportWorkflow}
+        onCloseTab={() => { if (activeTabId) closeTab(activeTabId) }}
+      />
     </div>
   )
 }
@@ -465,6 +504,202 @@ function EmptyWorkspace({
           <Database size={14} className="text-info" aria-hidden />
           Connect SQL
         </button>
+      </div>
+    </div>
+  )
+}
+
+type CommandItem = {
+  id: string
+  label: string
+  meta: string
+  keywords: string
+  Icon: typeof Database
+  tone: string
+  run: () => void | Promise<void>
+}
+
+function CommandPalette({
+  open,
+  workflows,
+  datasets,
+  activeTabId,
+  onClose,
+  onOpenWorkflow,
+  onOpenDataset,
+  onNewWorkflow,
+  onImportDataset,
+  onConnectSQL,
+  onImportWorkflow,
+  onCloseTab,
+}: {
+  open: boolean
+  workflows: WorkflowType[]
+  datasets: Dataset[]
+  activeTabId: string | null
+  onClose: () => void
+  onOpenWorkflow: (workflow: WorkflowType) => void
+  onOpenDataset: (dataset: Dataset) => void
+  onNewWorkflow: () => void | Promise<void>
+  onImportDataset: () => void | Promise<void>
+  onConnectSQL: () => void
+  onImportWorkflow: () => void | Promise<void>
+  onCloseTab: () => void
+}) {
+  const [query, setQuery] = useState('')
+  const [activeIndex, setActiveIndex] = useState(0)
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    setQuery('')
+    setActiveIndex(0)
+    window.setTimeout(() => inputRef.current?.focus(), 0)
+  }, [open])
+
+  const items: CommandItem[] = [
+    {
+      id: 'new-workflow',
+      label: 'New workflow',
+      meta: 'Create a reusable transform pipeline',
+      keywords: 'create workflow pipeline transform',
+      Icon: Plus,
+      tone: 'text-brand',
+      run: onNewWorkflow,
+    },
+    {
+      id: 'import-dataset',
+      label: 'Import dataset',
+      meta: 'CSV, XLSX, JSON, or Parquet file',
+      keywords: 'file csv xlsx json parquet upload data',
+      Icon: UploadCloud,
+      tone: 'text-info',
+      run: onImportDataset,
+    },
+    {
+      id: 'connect-sql',
+      label: 'Connect SQL',
+      meta: 'SQLite, Postgres, or MySQL table/query',
+      keywords: 'database sql sqlite postgres mysql query table',
+      Icon: Database,
+      tone: 'text-info',
+      run: onConnectSQL,
+    },
+    {
+      id: 'import-workflow',
+      label: 'Import workflow',
+      meta: 'Load a saved workflow JSON',
+      keywords: 'json recipe workflow import',
+      Icon: FileDown,
+      tone: 'text-brand',
+      run: onImportWorkflow,
+    },
+    ...(activeTabId ? [{
+      id: 'close-tab',
+      label: 'Close active tab',
+      meta: 'Ctrl+W',
+      keywords: 'tab close',
+      Icon: X,
+      tone: 'text-gray-500',
+      run: onCloseTab,
+    } satisfies CommandItem] : []),
+    ...workflows.map((workflow) => ({
+      id: `workflow:${workflow.id}`,
+      label: workflow.name,
+      meta: `${(workflow.steps ?? []).length} steps · workflow`,
+      keywords: `${workflow.name} workflow steps transform pipeline`,
+      Icon: Layers,
+      tone: 'text-brand',
+      run: () => onOpenWorkflow(workflow),
+    })),
+    ...datasets.map((dataset) => ({
+      id: `dataset:${dataset.id}`,
+      label: dataset.name,
+      meta: `${dataset.rowCount.toLocaleString()} rows · ${dataset.columns.length} cols`,
+      keywords: `${dataset.name} dataset table rows columns data`,
+      Icon: Database,
+      tone: 'text-info',
+      run: () => onOpenDataset(dataset),
+    })),
+  ]
+
+  const needle = query.trim().toLowerCase()
+  const filtered = needle
+    ? items.filter((item) => `${item.label} ${item.meta} ${item.keywords}`.toLowerCase().includes(needle))
+    : items
+
+  useEffect(() => {
+    setActiveIndex((idx) => Math.min(idx, Math.max(0, filtered.length - 1)))
+  }, [filtered.length])
+
+  if (!open) return null
+
+  async function runItem(item: CommandItem) {
+    onClose()
+    await item.run()
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/45 px-4 pt-[12vh] backdrop-blur-sm" onMouseDown={onClose}>
+      <div className="w-full max-w-2xl overflow-hidden rounded-lg border border-surface-border bg-surface-raised shadow-2xl shadow-black/50" onMouseDown={(e) => e.stopPropagation()}>
+        <div className="relative border-b border-surface-border">
+          <Search size={15} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-gray-600" aria-hidden />
+          <input
+            ref={inputRef}
+            className="h-11 w-full bg-transparent pl-10 pr-4 font-mono text-sm text-gray-100 outline-none placeholder:text-gray-700"
+            placeholder="Open dataset, workflow, or action..."
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.preventDefault()
+                onClose()
+              } else if (event.key === 'ArrowDown') {
+                event.preventDefault()
+                setActiveIndex((idx) => Math.min(idx + 1, filtered.length - 1))
+              } else if (event.key === 'ArrowUp') {
+                event.preventDefault()
+                setActiveIndex((idx) => Math.max(idx - 1, 0))
+              } else if (event.key === 'Enter' && filtered[activeIndex]) {
+                event.preventDefault()
+                void runItem(filtered[activeIndex])
+              }
+            }}
+          />
+        </div>
+        <div className="max-h-[55vh] overflow-y-auto p-1.5">
+          {filtered.length === 0 ? (
+            <div className="px-3 py-8 text-center text-xs text-gray-600">No commands or resources match.</div>
+          ) : (
+            filtered.map((item, index) => {
+              const Icon = item.Icon
+              return (
+                <button
+                  key={item.id}
+                  className={`flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left transition-colors ${
+                    index === activeIndex ? 'bg-surface-overlay text-gray-100' : 'text-gray-400 hover:bg-surface-overlay/70 hover:text-gray-100'
+                  }`}
+                  onMouseEnter={() => setActiveIndex(index)}
+                  onClick={() => void runItem(item)}
+                >
+                  <Icon size={15} className={`flex-none ${item.tone}`} aria-hidden />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium">{item.label}</span>
+                    <span className="block truncate text-2xs text-gray-600">{item.meta}</span>
+                  </span>
+                </button>
+              )
+            })
+          )}
+        </div>
+        <div className="flex items-center gap-2 border-t border-surface-border bg-surface/70 px-3 py-2 text-2xs text-gray-600">
+          <span className="kbd">Enter</span>
+          Run
+          <span className="kbd ml-2">↑↓</span>
+          Move
+          <span className="kbd ml-2">Esc</span>
+          Close
+        </div>
       </div>
     </div>
   )

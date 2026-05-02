@@ -9,20 +9,19 @@ import {
   UploadCloud,
 } from 'lucide-react'
 import { useProjectStore } from '../store/projectStore'
-import { useDatasetStore } from '../store/datasetStore'
 import type { Project } from '../types'
 
 interface Props {
   onOpenProject: (projectId: string) => void
-  onNewProject: (datasetId?: string) => void
+  onNewProject: () => void
+  onImportFileToNewProject: (filePath: string) => Promise<void>
 }
 
 /**
  * Home screen — list of projects (workspaces), create or import to start.
  */
-export function HomeView({ onOpenProject, onNewProject }: Props) {
+export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject }: Props) {
   const { projects, loadProjects } = useProjectStore()
-  const { importFile } = useDatasetStore()
   const [dragging, setDragging] = useState(false)
   const [loading, setLoading] = useState(false)
   const [importError, setImportError] = useState<string | null>(null)
@@ -66,8 +65,7 @@ export function HomeView({ onOpenProject, onNewProject }: Props) {
     setLoading(true)
     setImportError(null)
     try {
-      const dataset = await importFile(filePath)
-      onNewProject(dataset.id)
+      await onImportFileToNewProject(filePath)
     } catch (err) {
       setImportError(err instanceof Error ? err.message : String(err))
     } finally {

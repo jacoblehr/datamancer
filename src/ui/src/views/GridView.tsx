@@ -35,7 +35,8 @@ import { ColumnInspector } from '../components/ColumnInspector'
 import { useIncrementalRows } from '../hooks/useIncrementalRows'
 import type { Column, ColumnProfile, ColumnType, Row } from '../types'
 
-const PAGE_SIZE = 100
+const DEFAULT_PAGE_SIZE = 100
+const PAGE_SIZE_OPTIONS = [50, 100, 250, 500, 1000] as const
 const ROW_HEADER_WIDTH = 76
 const DATA_COLUMN_WIDTH = 156
 const NULL_KEY = '__REFINERY_NULL__'
@@ -94,6 +95,14 @@ export function GridView({ datasetId, onExport }: Props) {
   } = useDatasetStore()
   const toast = useToast()
   const [offset, setOffset] = useState(0)
+  const [pageSize, setPageSize] = useState<number>(() => {
+    try {
+      const stored = Number(localStorage.getItem('grid-page-size') || DEFAULT_PAGE_SIZE)
+      return PAGE_SIZE_OPTIONS.includes(stored as typeof PAGE_SIZE_OPTIONS[number]) ? stored : DEFAULT_PAGE_SIZE
+    } catch {
+      return DEFAULT_PAGE_SIZE
+    }
+  })
   const [sortCol, setSortCol] = useState<string | null>(null)
   const [sortDir, setSortDir] = useState<SortDir>('asc')
   const [filterQuery, setFilterQuery] = useState('')
@@ -108,10 +117,11 @@ export function GridView({ datasetId, onExport }: Props) {
   const [savingCells, setSavingCells] = useState<Set<string>>(() => new Set())
   const [editError, setEditError] = useState<string | null>(null)
   const tableContainerRef = useRef<HTMLDivElement>(null)
+  const filterInputRef = useRef<HTMLInputElement>(null)
 
   const dataset = datasets[datasetId]
   const profile = profiles[datasetId]
-  const { rows: visibleRows, total: streamTotal, loading } = useIncrementalRows(datasetId, offset, PAGE_SIZE)
+  const { rows: visibleRows, total: streamTotal, loading } = useIncrementalRows(datasetId, offset, pageSize)
   const deferredFilterQuery = useDeferredValue(filterQuery)
   const deferredColumnFilters = useDeferredValue(columnFilters)
   const dataColumnNames = useMemo(() => (dataset?.columns ?? []).map((col) => col.name), [dataset?.columns])
@@ -143,6 +153,20 @@ export function GridView({ datasetId, onExport }: Props) {
   useEffect(() => {
     if (datasetId && !profile) profileDataset(datasetId)
   }, [datasetId, profile, profileDataset])
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      const ctrl = event.ctrlKey || event.metaKey
+      const tag = (event.target as HTMLElement | null)?.tagName
+      if (ctrl && event.key.toLowerCase() === 'f' && tag !== 'INPUT' && tag !== 'TEXTAREA') {
+        event.preventDefault()
+        filterInputRef.current?.focus()
+        filterInputRef.current?.select()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
 
   useEffect(() => {
     if (!filterPopup) return
@@ -260,6 +284,12 @@ export function GridView({ datasetId, onExport }: Props) {
   )
   const allVisibleRowsSelected = processedRowIndexes.length > 0 && selectedVisibleCount === processedRowIndexes.length
   const someVisibleRowsSelected = selectedVisibleCount > 0 && !allVisibleRowsSelected
+  const selectedLoadedRows = useMemo(() => (
+    Array.from(selectedRows)
+      .sort((a, b) => a - b)
+      .map((rowIndex) => pageRowsByIndex.get(rowIndex))
+      .filter((row): row is GridRow => Boolean(row))
+  ), [pageRowsByIndex, selectedRows])
 
   const toggleAllVisibleRows = useCallback(() => {
     setSelectedRows((prev) => {
@@ -370,6 +400,23 @@ export function GridView({ datasetId, onExport }: Props) {
       // clipboard not available
     }
   }, [])
+
+  const copySelectedRows = useCallback(async () => {
+    if (selectedLoadedRows.length === 0) {
+      toast.error('Selected rows are not loaded on this page.')
+      return
+    }
+    const lines = [
+      dataColumnNames.join('\t'),
+      ...selectedLoadedRows.map((row) => dataColumnNames.map((name) => formatTsvCell(row[name])).join('\t')),
+    ]
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'))
+      toast.success(`Copied ${selectedLoadedRows.length.toLocaleString()} row${selectedLoadedRows.length === 1 ? '' : 's'} as TSV`)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Clipboard is not available')
+    }
+  }, [dataColumnNames, selectedLoadedRows, toast])
 
   const beginEdit = useCallback((rowIndex: number, column: string, value: unknown) => {
     setSelectedCellId(`${rowIndex}::${column}`)
@@ -529,11 +576,11 @@ export function GridView({ datasetId, onExport }: Props) {
   })
 
   const total = streamTotal || (dataset?.rowCount ?? 0)
-  const maxOffset = Math.max(0, total - PAGE_SIZE)
+  const maxOffset = Math.max(0, total - pageSize)
   const showingFrom = total === 0 ? 0 : offset + 1
   const showingTo = total === 0 ? 0 : Math.min(offset + visibleRows.length, total)
-  const currentPage = total === 0 ? 0 : Math.floor(offset / PAGE_SIZE) + 1
-  const totalPages = total === 0 ? 0 : Math.ceil(total / PAGE_SIZE)
+  const currentPage = total === 0 ? 0 : Math.floor(offset / pageSize) + 1
+  const totalPages = total === 0 ? 0 : Math.ceil(total / pageSize)
   const activeColProfile: ColumnProfile | null = activeColumnName
     ? profile?.columnProfiles.find((c) => c.name === activeColumnName) ?? null
     : null
@@ -580,8 +627,9 @@ export function GridView({ datasetId, onExport }: Props) {
           <div className="relative hidden flex-shrink-0 items-center md:flex">
             <Search size={12} className="pointer-events-none absolute left-2.5 text-gray-600" aria-hidden />
             <input
+              ref={filterInputRef}
               className="field-input h-7 w-40 py-0 pl-7 pr-6 text-xs"
-              placeholder="Filter page..."
+              placeholder="Search loaded rows..."
               value={filterQuery}
               onChange={(event) => setFilterQuery(event.target.value)}
               aria-label="Filter rows on current page"
@@ -613,9 +661,14 @@ export function GridView({ datasetId, onExport }: Props) {
               </span>
             )}
             {selectedRows.size > 0 && (
-              <span className="rounded-md border border-brand/20 bg-brand/10 px-2.5 py-0.5 text-brand">
-                {selectedRows.size.toLocaleString()} row{selectedRows.size === 1 ? '' : 's'} selected
-              </span>
+              <button
+                className="inline-flex items-center gap-1 rounded-md border border-brand/20 bg-brand/10 px-2.5 py-0.5 text-brand hover:bg-brand/15"
+                onClick={copySelectedRows}
+                title="Copy selected loaded rows as TSV"
+              >
+                <Copy size={10} aria-hidden />
+                {selectedRows.size.toLocaleString()} row{selectedRows.size === 1 ? '' : 's'}
+              </button>
             )}
             {selectedCellId && (
               <span className="rounded-md border border-info/20 bg-info/10 px-2.5 py-0.5 font-mono text-info">
@@ -712,6 +765,16 @@ export function GridView({ datasetId, onExport }: Props) {
             tabIndex={0}
             className={`scan-overlay flex-1 overflow-auto bg-surface focus:outline-none${isLive ? ' is-live' : ''}`}
             onKeyDown={(event) => {
+              if (event.key === 'PageDown') {
+                event.preventDefault()
+                setOffset((current) => Math.min(maxOffset, current + pageSize))
+                return
+              }
+              if (event.key === 'PageUp') {
+                event.preventDefault()
+                setOffset((current) => Math.max(0, current - pageSize))
+                return
+              }
               if (!selectedCellId || editingCell) return
               const [rowId, colId] = selectedCellId.split('::')
               const colIds = dataColumns.map((column) => String(column.id))
@@ -827,7 +890,7 @@ export function GridView({ datasetId, onExport }: Props) {
           <button className="icon-btn h-7 w-7 disabled:opacity-40" disabled={offset === 0 || loading} onClick={() => setOffset(0)} title="First page" aria-label="First page">
             <ChevronsLeft size={14} aria-hidden />
           </button>
-          <button className="btn-ghost px-2 py-0.5 disabled:opacity-40" disabled={offset === 0 || loading} onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}>
+          <button className="btn-ghost px-2 py-0.5 disabled:opacity-40" disabled={offset === 0 || loading} onClick={() => setOffset(Math.max(0, offset - pageSize))}>
             <ChevronLeft size={14} aria-hidden />
             Prev
           </button>
@@ -844,7 +907,7 @@ export function GridView({ datasetId, onExport }: Props) {
                     event.preventDefault()
                     const input = event.currentTarget.querySelector('input') as HTMLInputElement
                     const page = parseInt(input.value, 10)
-                    if (!Number.isNaN(page) && page >= 1 && page <= totalPages) setOffset((page - 1) * PAGE_SIZE)
+                    if (!Number.isNaN(page) && page >= 1 && page <= totalPages) setOffset((page - 1) * pageSize)
                     else input.value = String(currentPage)
                   }}
                 >
@@ -865,7 +928,25 @@ export function GridView({ datasetId, onExport }: Props) {
             )}
             {totalPages === 1 && !isFiltered && <span className="text-gray-600"> / page 1 of 1</span>}
           </span>
-          <button className="btn-ghost px-2 py-0.5 disabled:opacity-40" disabled={offset >= maxOffset || loading} onClick={() => setOffset(Math.min(maxOffset, offset + PAGE_SIZE))}>
+          <label className="hidden items-center gap-1 text-gray-600 md:flex">
+            <span>Rows</span>
+            <select
+              className="h-6 rounded border border-surface-border/60 bg-surface px-1 text-xs text-gray-300 focus:border-brand/50 focus:outline-none"
+              value={pageSize}
+              onChange={(event) => {
+                const next = Number(event.target.value)
+                setPageSize(next)
+                setOffset(0)
+                try { localStorage.setItem('grid-page-size', String(next)) } catch { /* ignore */ }
+              }}
+              aria-label="Rows per page"
+            >
+              {PAGE_SIZE_OPTIONS.map((size) => (
+                <option key={size} value={size}>{size}</option>
+              ))}
+            </select>
+          </label>
+          <button className="btn-ghost px-2 py-0.5 disabled:opacity-40" disabled={offset >= maxOffset || loading} onClick={() => setOffset(Math.min(maxOffset, offset + pageSize))}>
             Next
             <ChevronRight size={14} aria-hidden />
           </button>
@@ -1305,6 +1386,11 @@ function parseEditedValue(value: string, type: ColumnType) {
     if (['false', 'f', 'no', '0'].includes(lower)) return false
   }
   return value
+}
+
+function formatTsvCell(value: unknown) {
+  if (value == null) return ''
+  return String(value).replace(/\t/g, ' ').replace(/\r?\n/g, ' ')
 }
 
 function sameCellValue(a: unknown, b: unknown) {

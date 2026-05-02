@@ -27,7 +27,9 @@ import { ChartView } from './ChartView'
 import { BindingReview } from '../components/BindingReview'
 import { useWorkflowStore } from '../store/workflowStore'
 import { useDatasetStore } from '../store/datasetStore'
+import { useProjectStore } from '../store/projectStore'
 import { useRunStore } from '../store/runStore'
+import { useTabStore } from '../store/tabStore'
 import { useRunStream } from '../hooks/useRunStream'
 import { workflowApi } from '../api/workflow'
 import { useToast } from '../components/ToastProvider'
@@ -61,6 +63,8 @@ export function WorkflowView({ workflowId, onBack }: Props) {
     computeBinding, setBinding, activeBinding,
   } = useWorkflowStore()
   const { loadDataset, importFile, datasets } = useDatasetStore()
+  const { addProjectDataset } = useProjectStore()
+  const { updateTabTitle } = useTabStore()
   // Each WorkflowView instance tracks its own active dataset so multiple tabs
   // can work with independent datasets simultaneously.
   const [localDatasetId, setLocalDatasetId] = useState<string | null>(null)
@@ -207,7 +211,8 @@ export function WorkflowView({ workflowId, onBack }: Props) {
 
   async function handleSaveName() {
     if (!activeWorkflow || !nameValue.trim()) return
-    await workflowApi.update(activeWorkflow.id, { name: nameValue.trim() })
+    const updated = await workflowApi.update(activeWorkflow.id, { name: nameValue.trim() })
+    updateTabTitle(activeWorkflow.id, updated.name)
     setEditingName(false)
     loadWorkflow(workflowId)
   }
@@ -250,9 +255,11 @@ export function WorkflowView({ workflowId, onBack }: Props) {
     })
     if (selected && typeof selected === 'string') {
       try {
-        const dataset = await importFile(selected)
+        const dataset = await importFile(selected, activeWorkflow?.projectId)
+        addProjectDataset(dataset)
         await loadDataset(dataset.id)
         setLocalDatasetId(dataset.id)
+        toast.success(`Loaded "${dataset.name}"`)
       } catch (err) {
         setRunError(err instanceof Error ? err.message : String(err))
       }
