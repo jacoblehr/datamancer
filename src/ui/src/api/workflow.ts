@@ -1,0 +1,55 @@
+import { api } from './index'
+import type { InputBinding, Run, Workflow, WorkflowStep } from '../types'
+
+export const workflowApi = {
+  list(): Promise<Workflow[]> {
+    return api('GET', '/workflows')
+  },
+
+  get(id: string): Promise<Workflow> {
+    return api('GET', `/workflows/${id}`)
+  },
+
+  create(wf: Partial<Workflow>): Promise<Workflow> {
+    return api('POST', '/workflows', wf)
+  },
+
+  update(id: string, wf: Partial<Workflow>): Promise<Workflow> {
+    return api('PUT', `/workflows/${id}`, wf)
+  },
+
+  delete(id: string): Promise<void> {
+    return api('DELETE', `/workflows/${id}`)
+  },
+
+  addStep(workflowId: string, step: Partial<WorkflowStep>): Promise<WorkflowStep> {
+    return api('POST', `/workflows/${workflowId}/steps`, step)
+  },
+
+  removeStep(workflowId: string, stepId: string): Promise<void> {
+    return api('DELETE', `/workflows/${workflowId}/steps/${stepId}`)
+  },
+
+  reorderStep(workflowId: string, stepId: string, position: number): Promise<Workflow> {
+    return api('PUT', `/workflows/${workflowId}/steps/${stepId}/position`, { position })
+  },
+
+  /** Compute schema binding for a workflow + incoming dataset. */
+  bind(workflowId: string, datasetId: string): Promise<InputBinding> {
+    return api('POST', '/bind', { workflowId, datasetId })
+  },
+
+  /** Kick off an async run. Returns immediately with a pending Run. */
+  run(workflowId: string, inputFiles: Record<string, string>): Promise<Run> {
+    return api('POST', `/workflows/${workflowId}/run`, { inputFiles })
+  },
+
+  getRun(runId: string): Promise<Run> {
+    return api('GET', `/runs/${runId}`)
+  },
+
+  /** Export a dataset to the given output path. */
+  exportDataset(datasetId: string, outputPath: string): Promise<{ outputPath: string }> {
+    return api('POST', '/export', { datasetId, outputPath })
+  },
+}

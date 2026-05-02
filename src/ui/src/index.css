@@ -1,0 +1,63 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  body {
+    @apply bg-surface text-gray-100 font-sans text-sm antialiased;
+  }
+
+  /* Scrollbars */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    @apply bg-surface;
+  }
+  ::-webkit-scrollbar-thumb {
+    @apply bg-surface-border rounded-full;
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-brand;
+  }
+  .btn-primary {
+    @apply btn bg-brand hover:bg-brand-hover text-white;
+  }
+  .btn-ghost {
+    @apply btn hover:bg-surface-overlay text-gray-300;
+  }
+  .btn-danger {
+    @apply btn bg-danger/20 hover:bg-danger/30 text-danger;
+  }
+
+  .panel {
+    @apply bg-surface-raised border border-surface-border rounded-lg;
+  }
+
+  .badge {
+    @apply inline-flex items-center px-2 py-0.5 rounded-full text-2xs font-semibold;
+  }
+  .badge-info { @apply badge bg-info/20 text-info; }
+  .badge-warning { @apply badge bg-warning/20 text-warning; }
+  .badge-error { @apply badge bg-danger/20 text-danger; }
+  .badge-success { @apply badge bg-success/20 text-success; }
+}

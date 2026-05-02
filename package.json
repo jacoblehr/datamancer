@@ -1,0 +1,14 @@
+{
+  "name": "refinery",
+  "private": true,
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "test": "npm run test --workspace=src/ui",
+    "lint": "npm run lint --workspace=src/ui"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.1.0"
+  },
+  "workspaces": ["src/ui"]
+}

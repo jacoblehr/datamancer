@@ -1,0 +1,127 @@
+import clsx from 'clsx'
+import type { ColumnMapping, InputBinding } from '../types'
+
+interface Props {
+  binding: InputBinding
+  onUpdateMapping: (expectedName: string, actualName: string) => void
+  onConfirm: () => void
+}
+
+/**
+ * Binding review table — shown before re-running a workflow on new data.
+ * Displays each expected column, its matched actual column, confidence, and any mismatch.
+ */
+export function BindingReview({ binding, onUpdateMapping, onConfirm }: Props) {
+  const canConfirm = binding.status !== 'blocked'
+
+  return (
+    <div className="p-4 flex flex-col gap-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-base font-semibold">Schema Binding</h2>
+          <p className="text-xs text-gray-400 mt-0.5">
+            Review how the new file's columns map to this workflow's expected schema.
+          </p>
+        </div>
+        <BindingStatusBadge status={binding.status} confidence={binding.confidence} />
+      </div>
+
+      {binding.driftWarnings && binding.driftWarnings.length > 0 && (
+        <div className="bg-warning/10 border border-warning/30 rounded-md px-3 py-2 text-xs text-warning space-y-1">
+          <p className="font-semibold">Drift detected</p>
+          {binding.driftWarnings.map((w, i) => (
+            <p key={i}>• {w.message} ({w.column})</p>
+          ))}
+        </div>
+      )}
+
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-xs text-gray-500 border-b border-surface-border">
+            <th className="text-left pb-2 font-medium">Expected column</th>
+            <th className="text-left pb-2 font-medium">Mapped to</th>
+            <th className="text-left pb-2 font-medium">Confidence</th>
+            <th className="text-left pb-2 font-medium">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {binding.columnMappings.map((m) => (
+            <MappingRow key={m.expectedName} mapping={m} onUpdate={onUpdateMapping} />
+          ))}
+        </tbody>
+      </table>
+
+      <div className="flex justify-end">
+        <button
+          className={clsx('btn-primary', !canConfirm && 'opacity-50 cursor-not-allowed')}
+          disabled={!canConfirm}
+          onClick={onConfirm}
+        >
+          {canConfirm ? 'Confirm & Run' : 'Fix required columns first'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function MappingRow({
+  mapping,
+  onUpdate,
+}: {
+  mapping: ColumnMapping
+  onUpdate: (exp: string, act: string) => void
+}) {
+  return (
+    <tr className="border-b border-surface-border/40">
+      <td className="py-2 pr-4 font-mono text-xs text-gray-200">{mapping.expectedName}</td>
+      <td className="py-2 pr-4">
+        <input
+          className="bg-surface-overlay border border-surface-border rounded px-2 py-0.5 text-xs text-gray-200 w-full font-mono"
+          value={mapping.actualName}
+          onChange={(e) => onUpdate(mapping.expectedName, e.target.value)}
+          placeholder="(not mapped)"
+        />
+      </td>
+      <td className="py-2 pr-4">
+        <ConfidenceBar value={mapping.confidence} />
+      </td>
+      <td className="py-2">
+        {mapping.missing ? (
+          <span className="badge-error">missing</span>
+        ) : mapping.typeMismatch ? (
+          <span className="badge-warning">type mismatch</span>
+        ) : mapping.confidence >= 0.9 ? (
+          <span className="badge-success">✓</span>
+        ) : (
+          <span className="badge-warning">review</span>
+        )}
+      </td>
+    </tr>
+  )
+}
+
+function ConfidenceBar({ value }: { value: number }) {
+  const pct = Math.round(value * 100)
+  const color =
+    pct >= 90 ? 'bg-success' : pct >= 60 ? 'bg-warning' : 'bg-danger'
+  return (
+    <div className="flex items-center gap-2">
+      <div className="flex-1 h-1.5 bg-surface-border rounded-full overflow-hidden">
+        <div className={clsx('h-full rounded-full', color)} style={{ width: `${pct}%` }} />
+      </div>
+      <span className="text-2xs text-gray-400 w-8 text-right">{pct}%</span>
+    </div>
+  )
+}
+
+function BindingStatusBadge({
+  status,
+  confidence,
+}: {
+  status: InputBinding['status']
+  confidence: number
+}) {
+  if (status === 'ready') return <span className="badge-success">Ready ({Math.round(confidence * 100)}%)</span>
+  if (status === 'needs_review') return <span className="badge-warning">Needs review</span>
+  return <span className="badge-error">Blocked</span>
+}

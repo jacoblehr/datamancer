@@ -1,0 +1,73 @@
+package domain
+
+import "time"
+
+// Workflow is an ordered, serializable DAG of Steps that transforms one or more inputs.
+type Workflow struct {
+	ID              string           `json:"id"`
+	Name            string           `json:"name"`
+	Version         int              `json:"version"`
+	InputContracts  []InputContract  `json:"inputContracts"`
+	Steps           []WorkflowStep   `json:"steps"`
+	OutputContracts []OutputContract `json:"outputContracts"`
+	CreatedAt       time.Time        `json:"createdAt"`
+	UpdatedAt       time.Time        `json:"updatedAt"`
+}
+
+// InputContract describes the expected schema of a workflow input.
+type InputContract struct {
+	ID          string            `json:"id"`
+	Name        string            `json:"name"`
+	Required    bool              `json:"required"`
+	Schema      []ColumnContract  `json:"schema"`
+	Fingerprint SchemaFingerprint `json:"fingerprint"`
+}
+
+// ColumnContract describes a single expected column within an InputContract.
+type ColumnContract struct {
+	Name     string     `json:"name"`
+	Aliases  []string   `json:"aliases,omitempty"`
+	Type     ColumnType `json:"type"`
+	Required bool       `json:"required"`
+	// Role is a semantic label (e.g. "email", "date", "amount") used during matching.
+	Role string `json:"role,omitempty"`
+}
+
+// SchemaFingerprint is a compact representation of an input schema used for fuzzy matching.
+type SchemaFingerprint struct {
+	Names    []string          `json:"names"`
+	Tokens   []string          `json:"tokens"`
+	Patterns map[string]string `json:"patterns"`
+}
+
+// OutputContract describes the expected shape of a workflow output.
+type OutputContract struct {
+	ID     string           `json:"id"`
+	Name   string           `json:"name"`
+	Schema []ColumnContract `json:"schema"`
+}
+
+// WorkflowStep is a single transformation node in the workflow DAG.
+type WorkflowStep struct {
+	ID       string     `json:"id"`
+	Type     StepType   `json:"type"`
+	Name     string     `json:"name"`
+	Enabled  bool       `json:"enabled"`
+	Config   StepConfig `json:"config"`
+	Position int        `json:"position"`
+}
+
+// StepType classifies a WorkflowStep.
+type StepType string
+
+const (
+	StepTypeImport    StepType = "import"
+	StepTypeTransform StepType = "transform"
+	StepTypeAnalysis  StepType = "analysis"
+	StepTypeVisual    StepType = "visual"
+	StepTypeScript    StepType = "script"
+	StepTypeExport    StepType = "export"
+)
+
+// StepConfig is an open map of step-specific parameters.
+type StepConfig map[string]interface{}

@@ -1,0 +1,478 @@
+package profiler
+// Package profiler auto-profiles a Dataset, inferring column types,
+// computing statistics, detecting patterns, and generating actionable Issues.
+package profiler
+
+import (
+	"fmt"
+	"math"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+
+	"refinery/src/backend/domain"
+
+	"github.com/google/uuid"
+)
+
+var (
+	reEmail  = regexp.MustCompile(`^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$`)
+	reURL    = regexp.MustCompile(`^https?://[^\s]+$`)
+	reDate1  = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
+	reDate2  = regexp.MustCompile(`^\d{2}/\d{2}/\d{4}$`)
+	reDate3  = regexp.MustCompile(`^\d{2}-\d{2}-\d{4}$`)
+)
+
+// Profile analyses ds and returns a full Profile with per-column statistics and issues.
+func Profile(ds *domain.Dataset) *domain.Profile {
+	p := &domain.Profile{
+		DatasetID: ds.ID,
+	}
+
+	p.ColumnProfiles = make([]domain.ColumnProfile, 0, len(ds.Columns))
+	for _, col := range ds.Columns {
+		cp := profileColumn(col, ds)
+		p.ColumnProfiles = append(p.ColumnProfiles, cp)
+	}
+
+	p.Issues = detectIssues(ds, p.ColumnProfiles)
+	p.DuplicateRows = countDuplicates(ds)
+
+	return p
+}
+
+func profileColumn(col domain.Column, ds *domain.Dataset) domain.ColumnProfile {
+	values := extractValues(col.Name, ds.Rows)
+	nonNull := filterNulls(values)
+
+	cp := domain.ColumnProfile{
+		Name:         col.Name,
+		InferredType: inferType(nonNull),
+	}
+
+	total := int64(len(ds.Rows))
+	if total > 0 {
+		cp.NullRate = float64(col.NullCount) / float64(total)
+		cp.UniqueRate = float64(col.UniqueCount) / float64(total)
+	}
+
+	cp.Patterns = detectPatterns(nonNull)
+	cp.Distribution = buildDistribution(nonNull, cp.InferredType)
+
+	if len(nonNull) > 0 {
+		cp.Min, cp.Max = minMax(nonNull, cp.InferredType)
+		if cp.InferredType == domain.ColumnTypeFloat || cp.InferredType == domain.ColumnTypeInteger {
+			m := mean(nonNull)
+			cp.Mean = &m
+		}
+	}
+
+	return cp
+}
+
+func extractValues(colName string, rows []domain.Row) []string {
+	out := make([]string, 0, len(rows))
+	for _, row := range rows {
+		if v, ok := row[colName]; ok && v != nil {
+			out = append(out, strings.TrimSpace(fmt.Sprint(v)))
+		} else {
+			out = append(out, "")
+		}
+	}
+	return out
+}
+
+func filterNulls(values []string) []string {
+	out := make([]string, 0, len(values))
+	for _, v := range values {
+		if v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+func inferType(values []string) domain.ColumnType {
+	if len(values) == 0 {
+		return domain.ColumnTypeUnknown
+	}
+	intCount, floatCount, boolCount, dateCount := 0, 0, 0, 0
+	for _, v := range values {
+		if _, err := strconv.ParseInt(v, 10, 64); err == nil {
+			intCount++
+			continue
+		}
+		if _, err := strconv.ParseFloat(v, 64); err == nil {
+			floatCount++
+			continue
+		}
+		lo := strings.ToLower(v)
+		if lo == "true" || lo == "false" || lo == "yes" || lo == "no" || lo == "1" || lo == "0" {
+			boolCount++
+			continue
+		}
+		if reDate1.MatchString(v) || reDate2.MatchString(v) || reDate3.MatchString(v) {
+			dateCount++
+		}
+	}
+	n := len(values)
+	threshold := int(float64(n) * 0.9)
+	switch {
+	case boolCount >= threshold:
+		return domain.ColumnTypeBoolean
+	case intCount >= threshold:
+		return domain.ColumnTypeInteger
+	case floatCount+intCount >= threshold:
+		return domain.ColumnTypeFloat
+	case dateCount >= threshold:
+		return domain.ColumnTypeDate
+	default:
+		return domain.ColumnTypeString
+	}
+}
+
+func detectPatterns(values []string) []domain.DetectedPattern {
+	if len(values) == 0 {
+		return nil
+	}
+	emailCount, urlCount, isoDateCount := 0, 0, 0
+	for _, v := range values {
+		if reEmail.MatchString(v) {
+			emailCount++
+		}
+		if reURL.MatchString(v) {
+			urlCount++
+		}
+		if reDate1.MatchString(v) {
+			isoDateCount++
+		}
+	}
+	n := float64(len(values))
+	var patterns []domain.DetectedPattern
+	if c := float64(emailCount) / n; c >= 0.5 {
+		patterns = append(patterns, domain.DetectedPattern{Pattern: "email", Coverage: c})
+	}
+	if c := float64(urlCount) / n; c >= 0.5 {
+		patterns = append(patterns, domain.DetectedPattern{Pattern: "url", Coverage: c})
+	}
+	if c := float64(isoDateCount) / n; c >= 0.5 {
+		patterns = append(patterns, domain.DetectedPattern{Pattern: "iso_date", Coverage: c})
+	}
+	return patterns
+}
+
+func buildDistribution(values []string, t domain.ColumnType) []domain.DistributionBin {
+	if len(values) == 0 {
+		return nil
+	}
+	if t == domain.ColumnTypeString || t == domain.ColumnTypeBoolean {
+		freq := make(map[string]int64)
+		for _, v := range values {
+			freq[v]++
+		}
+		type kv struct {
+			k string
+			v int64
+		}
+		pairs := make([]kv, 0, len(freq))
+		for k, v := range freq {
+			pairs = append(pairs, kv{k, v})
+		}
+		sort.Slice(pairs, func(i, j int) bool { return pairs[i].v > pairs[j].v })
+		maxBins := 20
+		if len(pairs) < maxBins {
+			maxBins = len(pairs)
+		}
+		bins := make([]domain.DistributionBin, maxBins)
+		for i := 0; i < maxBins; i++ {
+			bins[i] = domain.DistributionBin{Label: pairs[i].k, Count: pairs[i].v}
+		}
+		return bins
+	}
+	// Numeric histogram (10 equal-width bins)
+	nums := make([]float64, 0, len(values))
+	for _, v := range values {
+		if f, err := strconv.ParseFloat(v, 64); err == nil {
+			nums = append(nums, f)
+		}
+	}
+	if len(nums) == 0 {
+		return nil
+	}
+	minV, maxV := nums[0], nums[0]
+	for _, f := range nums {
+		if f < minV {
+			minV = f
+		}
+		if f > maxV {
+			maxV = f
+		}
+	}
+	if minV == maxV {
+		return []domain.DistributionBin{{Label: strconv.FormatFloat(minV, 'f', 2, 64), Count: int64(len(nums))}}
+	}
+	buckets := 10
+	width := (maxV - minV) / float64(buckets)
+	counts := make([]int64, buckets)
+	for _, f := range nums {
+		idx := int((f - minV) / width)
+		if idx >= buckets {
+			idx = buckets - 1
+		}
+		counts[idx]++
+	}
+	bins := make([]domain.DistributionBin, buckets)
+	for i := range bins {
+		lo := minV + float64(i)*width
+		bins[i] = domain.DistributionBin{
+			Label: strconv.FormatFloat(lo, 'f', 2, 64),
+			Count: counts[i],
+		}
+	}
+	return bins
+}
+
+func minMax(values []string, t domain.ColumnType) (interface{}, interface{}) {
+	if t == domain.ColumnTypeInteger || t == domain.ColumnTypeFloat {
+		var mn, mx float64
+		first := true
+		for _, v := range values {
+			f, err := strconv.ParseFloat(v, 64)
+			if err != nil {
+				continue
+			}
+			if first || f < mn {
+				mn = f
+			}
+			if first || f > mx {
+				mx = f
+			}
+			first = false
+		}
+		return mn, mx
+	}
+	sorted := make([]string, len(values))
+	copy(sorted, values)
+	sort.Strings(sorted)
+	return sorted[0], sorted[len(sorted)-1]
+}
+
+func mean(values []string) float64 {
+	sum, n := 0.0, 0
+	for _, v := range values {
+		if f, err := strconv.ParseFloat(v, 64); err == nil {
+			sum += f
+			n++
+		}
+	}
+	if n == 0 {
+		return math.NaN()
+	}
+	return sum / float64(n)
+}
+
+func countDuplicates(ds *domain.Dataset) int64 {
+	seen := make(map[string]struct{}, len(ds.Rows))
+	var dups int64
+	for _, row := range ds.Rows {
+		key := rowKey(row)
+		if _, ok := seen[key]; ok {
+			dups++
+		} else {
+			seen[key] = struct{}{}
+		}
+	}
+	return dups
+}
+
+func rowKey(row domain.Row) string {
+	var sb strings.Builder
+	keys := make([]string, 0, len(row))
+	for k := range row {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		sb.WriteString(k)
+		sb.WriteByte('=')
+		sb.WriteString(fmt.Sprint(row[k]))
+		sb.WriteByte(';')
+	}
+	return sb.String()
+}
+
+func detectIssues(ds *domain.Dataset, profiles []domain.ColumnProfile) []domain.Issue {
+	var issues []domain.Issue
+
+	for _, cp := range profiles {
+		if cp.NullRate > 0.2 {
+			issues = append(issues, domain.Issue{
+				ID:           uuid.New().String(),
+				DatasetID:    ds.ID,
+				Column:       cp.Name,
+				Type:         domain.IssueTypeHighNullRate,
+				Severity:     issueSeverityFromNullRate(cp.NullRate),
+				Message:      fmt.Sprintf("%.0f%% of values in %q are null", cp.NullRate*100, cp.Name),
+				AffectedRows: nullCount(cp.NullRate, int64(len(ds.Rows))),
+			})
+		}
+
+		// Email pattern but some rows are invalid
+		hasEmail := patternCoverage(cp, "email") > 0
+		if hasEmail && patternCoverage(cp, "email") < 0.95 {
+			badEmails := collectBadEmails(cp.Name, ds.Rows)
+			if len(badEmails) > 0 {
+				issues = append(issues, domain.Issue{
+					ID:           uuid.New().String(),
+					DatasetID:    ds.ID,
+					Column:       cp.Name,
+					Type:         domain.IssueTypeInvalidEmail,
+					Severity:     domain.IssueSeverityWarning,
+					Message:      fmt.Sprintf("%d rows in %q contain invalid email addresses", len(badEmails), cp.Name),
+					AffectedRows: int64(len(badEmails)),
+					SampleValues: sample(badEmails, 5),
+					SuggestedFix: &domain.SuggestedFix{
+						Label:      "Validate emails (flag invalid)",
+						ColumnName: cp.Name,
+						Op:         domain.OpValidateEmail,
+					},
+				})
+			}
+		}
+
+		// Whitespace issues
+		if ws := detectWhitespace(cp.Name, ds.Rows); ws > 0 {
+			issues = append(issues, domain.Issue{
+				ID:           uuid.New().String(),
+				DatasetID:    ds.ID,
+				Column:       cp.Name,
+				Type:         domain.IssueTypeLeadingTrailing,
+				Severity:     domain.IssueSeverityInfo,
+				Message:      fmt.Sprintf("%d rows in %q have leading/trailing whitespace", ws, cp.Name),
+				AffectedRows: ws,
+				SuggestedFix: &domain.SuggestedFix{
+					Label:      "Trim whitespace",
+					ColumnName: cp.Name,
+					Op:         domain.OpTrim,
+				},
+			})
+		}
+
+		// Inconsistent enum (low-cardinality string with case variants)
+		if cp.InferredType == domain.ColumnTypeString && cp.UniqueRate < 0.05 {
+			if variants := detectEnumVariants(cp.Name, ds.Rows); len(variants) > 0 {
+				issues = append(issues, domain.Issue{
+					ID:           uuid.New().String(),
+					DatasetID:    ds.ID,
+					Column:       cp.Name,
+					Type:         domain.IssueTypeInconsistentEnum,
+					Severity:     domain.IssueSeverityWarning,
+					Message:      fmt.Sprintf("%q has inconsistent capitalisation variants", cp.Name),
+					AffectedRows: int64(len(variants)),
+					SampleValues: variants,
+					SuggestedFix: &domain.SuggestedFix{
+						Label:      "Normalise to lowercase",
+						ColumnName: cp.Name,
+						Op:         domain.OpLowerCase,
+					},
+				})
+			}
+		}
+	}
+
+	// Dataset-level: duplicates
+	dups := countDuplicates(ds)
+	if dups > 0 {
+		issues = append(issues, domain.Issue{
+			ID:           uuid.New().String(),
+			DatasetID:    ds.ID,
+			Type:         domain.IssueTypeDuplicateRows,
+			Severity:     domain.IssueSeverityWarning,
+			Message:      fmt.Sprintf("%d duplicate rows detected", dups),
+			AffectedRows: dups,
+		})
+	}
+
+	return issues
+}
+
+// patternCoverage returns the coverage of a named pattern in the profile, or 0.
+func patternCoverage(cp domain.ColumnProfile, name string) float64 {
+	for _, p := range cp.Patterns {
+		if p.Pattern == name {
+			return p.Coverage
+		}
+	}
+	return 0
+}
+
+func issueSeverityFromNullRate(rate float64) domain.IssueSeverity {
+	if rate >= 0.5 {
+		return domain.IssueSeverityError
+	}
+	if rate >= 0.2 {
+		return domain.IssueSeverityWarning
+	}
+	return domain.IssueSeverityInfo
+}
+
+func nullCount(rate float64, total int64) int64 {
+	return int64(math.Round(rate * float64(total)))
+}
+
+func collectBadEmails(col string, rows []domain.Row) []string {
+	var bad []string
+	for _, row := range rows {
+		v := fmt.Sprint(row[col])
+		if v != "" && v != "<nil>" && !reEmail.MatchString(v) {
+			bad = append(bad, v)
+		}
+	}
+	return bad
+}
+
+func detectWhitespace(col string, rows []domain.Row) int64 {
+	var count int64
+	for _, row := range rows {
+		v := fmt.Sprint(row[col])
+		if v != "" && v != "<nil>" && (strings.HasPrefix(v, " ") || strings.HasSuffix(v, " ")) {
+			count++
+		}
+	}
+	return count
+}
+
+func detectEnumVariants(col string, rows []domain.Row) []string {
+	seen := make(map[string][]string) // lowercase key → list of raw values
+	for _, row := range rows {
+		v := fmt.Sprint(row[col])
+		if v != "" {
+			key := strings.ToLower(strings.TrimSpace(v))
+			seen[key] = appendUnique(seen[key], v)
+		}
+	}
+	var variants []string
+	for _, raws := range seen {
+		if len(raws) > 1 {
+			variants = append(variants, raws...)
+		}
+	}
+	return sample(variants, 10)
+}
+
+func appendUnique(slice []string, s string) []string {
+	for _, v := range slice {
+		if v == s {
+			return slice
+		}
+	}
+	return append(slice, s)
+}
+
+func sample(values []string, n int) []string {
+	if len(values) <= n {
+		return values
+	}
+	return values[:n]
+}

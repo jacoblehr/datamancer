@@ -1,0 +1,79 @@
+package server
+// Package server runs the HTTP IPC server that the Tauri shell calls.
+// It binds to an OS-assigned port and prints "PORT=<n>" to stdout so the
+// Tauri sidecar driver can discover it.
+package server
+
+import (
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+
+	"refinery/src/backend/store"
+)
+
+// Server holds the HTTP mux and shared application dependencies.
+type Server struct {
+	store  *store.Store
+	mux    *http.ServeMux
+	// datasets is an in-memory cache of loaded datasets (keyed by dataset ID).
+	datasets map[string]interface{}
+}
+
+// New creates a Server wired to the given store.
+func New(st *store.Store) *Server {
+	s := &Server{
+		store:    st,
+		mux:      http.NewServeMux(),
+		datasets: make(map[string]interface{}),
+	}
+	s.registerRoutes()
+	return s
+}
+
+// Start binds to a random available port, prints the port to stdout, and serves.
+func (s *Server) Start() error {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return fmt.Errorf("server: listen: %w", err)
+	}
+	port := ln.Addr().(*net.TCPAddr).Port
+	// Signal port to Tauri sidecar driver.
+	fmt.Fprintf(os.Stdout, "PORT=%d\n", port)
+
+	return http.Serve(ln, corsMiddleware(s.mux))
+}
+
+// corsMiddleware adds permissive CORS headers for the Tauri WebView origin.
+func corsMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// writeJSON writes v as a JSON response.
+func writeJSON(w http.ResponseWriter, status int, v interface{}) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(v)
+}
+
+// writeError writes a JSON error response.
+func writeError(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, map[string]string{"error": msg})
+}
+
+// readBody decodes a JSON request body into v.
+func readBody(r *http.Request, v interface{}) error {
+	defer r.Body.Close()
+	return json.NewDecoder(r.Body).Decode(v)
+}
