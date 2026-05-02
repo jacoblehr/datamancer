@@ -83,7 +83,7 @@ export function TransformView({ datasetId, step }: Props) {
 
         <Field label="Column">
           <input
-            className="bg-surface-overlay border border-surface-border rounded px-2 py-1 text-xs text-gray-200 w-full font-mono"
+            className="field-input-mono"
             value={column}
             onChange={(e) => { setColumn(e.target.value); setPreview(null); setCommitted(false) }}
             placeholder={op === 'derived' ? 'optional for derived columns' : 'column name'}
@@ -92,7 +92,7 @@ export function TransformView({ datasetId, step }: Props) {
 
         <Field label="Operation">
           <select
-            className="bg-surface-overlay border border-surface-border rounded px-2 py-1 text-xs text-gray-200 w-full"
+            className="field-input"
             value={op}
             onChange={(e) => { setOp(e.target.value as TransformOp); setPreview(null); setCommitted(false) }}
           >
@@ -105,7 +105,7 @@ export function TransformView({ datasetId, step }: Props) {
         {needsParam(op, 'pattern') && (
           <Field label="Pattern">
             <input
-              className="bg-surface-overlay border border-surface-border rounded px-2 py-1 text-xs text-gray-200 w-full font-mono"
+              className="field-input-mono"
               value={params.pattern ?? ''}
               onChange={(e) => updateParam('pattern', e.target.value)}
             />
@@ -115,7 +115,7 @@ export function TransformView({ datasetId, step }: Props) {
         {needsParam(op, 'format') && (
           <Field label="Format">
             <input
-              className="bg-surface-overlay border border-surface-border rounded px-2 py-1 text-xs text-gray-200 w-full font-mono"
+              className="field-input-mono"
               value={params.format ?? ''}
               onChange={(e) => updateParam('format', e.target.value)}
               placeholder="e.g. 2006-01-02"
@@ -126,14 +126,14 @@ export function TransformView({ datasetId, step }: Props) {
         {op === 'replace' && <>
           <Field label="Find">
             <input
-              className="bg-surface-overlay border border-surface-border rounded px-2 py-1 text-xs text-gray-200 w-full"
+              className="field-input"
               value={params.from ?? ''}
               onChange={(e) => updateParam('from', e.target.value)}
             />
           </Field>
           <Field label="Replace with">
             <input
-              className="bg-surface-overlay border border-surface-border rounded px-2 py-1 text-xs text-gray-200 w-full"
+              className="field-input"
               value={params.to ?? ''}
               onChange={(e) => updateParam('to', e.target.value)}
             />
@@ -143,7 +143,7 @@ export function TransformView({ datasetId, step }: Props) {
         {op === 'split' && <>
           <Field label="Separator">
             <input
-              className="bg-surface-overlay border border-surface-border rounded px-2 py-1 text-xs text-gray-200 w-full"
+              className="field-input"
               value={params.sep ?? ''}
               onChange={(e) => updateParam('sep', e.target.value)}
               placeholder=","
@@ -151,7 +151,7 @@ export function TransformView({ datasetId, step }: Props) {
           </Field>
           <Field label="Index">
             <input
-              className="bg-surface-overlay border border-surface-border rounded px-2 py-1 text-xs text-gray-200 w-full"
+              className="field-input"
               value={params.index ?? ''}
               onChange={(e) => updateParam('index', e.target.value)}
               placeholder="0"
@@ -162,7 +162,7 @@ export function TransformView({ datasetId, step }: Props) {
         {op === 'derived' && (
           <Field label="Expression">
             <input
-              className="bg-surface-overlay border border-surface-border rounded px-2 py-1 text-xs text-gray-200 w-full font-mono"
+              className="field-input-mono"
               value={params.expression ?? ''}
               onChange={(e) => updateParam('expression', e.target.value)}
               placeholder="lower(email)"
@@ -173,7 +173,7 @@ export function TransformView({ datasetId, step }: Props) {
         {op === 'fill_null' && (
           <Field label="Fill value">
             <input
-              className="bg-surface-overlay border border-surface-border rounded px-2 py-1 text-xs text-gray-200 w-full"
+              className="field-input"
               value={params.value ?? ''}
               onChange={(e) => updateParam('value', e.target.value)}
             />
@@ -182,29 +182,39 @@ export function TransformView({ datasetId, step }: Props) {
 
         <Field label="Output column (optional)">
           <input
-            className="bg-surface-overlay border border-surface-border rounded px-2 py-1 text-xs text-gray-200 w-full font-mono"
+            className="field-input-mono"
             value={outputColumn}
             onChange={(e) => { setOutputColumn(e.target.value); setPreview(null); setCommitted(false) }}
             placeholder="leave blank to replace"
           />
         </Field>
 
-        {error && <p className="text-danger text-xs">{error}</p>}
+        {error && (
+          <div className="bg-danger/10 border border-danger/30 rounded px-2.5 py-1.5 text-xs text-danger">
+            {error}
+          </div>
+        )}
 
-        <div className="flex gap-2 pt-2">
+        {committed && (
+          <div className="bg-success/10 border border-success/30 rounded px-2.5 py-1.5 text-xs text-success">
+            ✓ Transform applied
+          </div>
+        )}
+
+        <div className="flex gap-2 pt-1">
           <button
-            className="btn-ghost text-xs flex-1"
+            className="btn-ghost text-xs flex-1 disabled:opacity-40"
             disabled={!canPreview || previewLoading}
             onClick={handlePreview}
           >
             {previewLoading ? 'Loading…' : 'Preview'}
           </button>
           <button
-            className="btn-primary text-xs flex-1"
+            className="btn-primary text-xs flex-1 disabled:opacity-40"
             disabled={!canPreview || !preview || committing || committed}
             onClick={handleCommit}
           >
-            {committed ? '✓ Committed' : committing ? 'Committing…' : 'Commit'}
+            {committing ? 'Applying…' : 'Apply'}
           </button>
         </div>
       </div>
@@ -221,8 +231,9 @@ export function TransformView({ datasetId, step }: Props) {
             <DiffTable diff={preview} column={column} outputCol={outputColumn || column} />
           </>
         ) : (
-          <div className="flex items-center justify-center h-full text-gray-500 text-sm">
-            Configure a transform and click Preview
+          <div className="flex flex-col items-center justify-center h-full gap-2 text-gray-600">
+            <p className="text-sm">Configure a transform and click Preview</p>
+            <p className="text-xs text-gray-700">Changes will be shown as a before/after diff</p>
           </div>
         )}
       </div>

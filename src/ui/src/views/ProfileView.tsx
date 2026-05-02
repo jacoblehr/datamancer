@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import clsx from 'clsx'
 import { IssueList } from '../components/IssueList'
 import { ColumnInspector } from '../components/ColumnInspector'
 import { useDatasetStore } from '../store/datasetStore'
@@ -67,9 +68,10 @@ export function ProfileView({ datasetId, onNavigateToTransform }: Props) {
             {profile.columnProfiles.map((col) => (
               <button
                 key={col.name}
-                className={`panel text-left hover:border-brand/40 transition-colors ${
-                  activeColumnName === col.name ? 'border-brand' : ''
-                }`}
+                className={clsx(
+                  'panel p-3 text-left hover:border-brand/40 transition-colors',
+                  activeColumnName === col.name && 'border-brand',
+                )}
                 onClick={() => setActiveColumn(activeColumnName === col.name ? null : col.name)}
               >
                 <div className="flex items-center gap-2 mb-1">
@@ -114,7 +116,7 @@ export function ProfileView({ datasetId, onNavigateToTransform }: Props) {
 
 function StatCard({ label, value, warn }: { label: string; value: string; warn?: boolean }) {
   return (
-    <div className="panel">
+    <div className="panel p-3">
       <p className="text-2xs text-gray-500 uppercase tracking-wide mb-1">{label}</p>
       <p className={`text-sm font-semibold ${warn ? 'text-warning' : 'text-gray-100'}`}>{value}</p>
     </div>
@@ -122,7 +124,18 @@ function StatCard({ label, value, warn }: { label: string; value: string; warn?:
 }
 
 function TypeBadge({ type }: { type: string }) {
+  const colors: Record<string, string> = {
+    string: 'bg-info/20 text-info',
+    integer: 'bg-success/20 text-success',
+    float: 'bg-success/20 text-success',
+    boolean: 'bg-brand/20 text-brand-hover',
+    date: 'bg-warning/20 text-warning',
+    json: 'bg-purple-500/20 text-purple-300',
+    unknown: 'bg-surface-overlay text-gray-400',
+  }
   return (
-    <span className="badge text-2xs bg-surface-overlay text-gray-400">{type}</span>
+    <span className={clsx('badge text-2xs', colors[type] ?? colors.unknown)}>
+      {type}
+    </span>
   )
 }

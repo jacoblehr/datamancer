@@ -33,11 +33,14 @@
   ::-webkit-scrollbar-thumb {
     @apply bg-surface-border rounded-full;
   }
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-surface-overlay;
+  }
 }
 
 @layer components {
   .btn {
-    @apply inline-flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-brand;
+    @apply inline-flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-brand/50;
   }
   .btn-primary {
     @apply btn bg-brand hover:bg-brand-hover text-white;
@@ -60,4 +63,27 @@
   .badge-warning { @apply badge bg-warning/20 text-warning; }
   .badge-error { @apply badge bg-danger/20 text-danger; }
   .badge-success { @apply badge bg-success/20 text-success; }
+
+  /* Form fields */
+  .field-input {
+    @apply bg-surface-overlay border border-surface-border rounded px-2.5 py-1.5 text-xs text-gray-200 w-full
+      focus:outline-none focus:border-brand/60 focus:ring-1 focus:ring-brand/20 transition-colors;
+  }
+  .field-input-mono {
+    @apply field-input font-mono;
+  }
+
+  /* Tab bar */
+  .tab-bar {
+    @apply flex items-center gap-0.5 bg-surface-overlay rounded-lg p-0.5;
+  }
+  .tab-item {
+    @apply text-xs px-3 py-1 rounded-md font-medium transition-colors;
+  }
+  .tab-item-active {
+    @apply tab-item bg-surface-raised text-gray-100 shadow-sm;
+  }
+  .tab-item-inactive {
+    @apply tab-item text-gray-500 hover:text-gray-200;
+  }
 }

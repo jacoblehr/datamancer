@@ -12,12 +12,21 @@ interface Props {
 }
 
 const STEP_TYPE_ICON: Record<string, string> = {
-  import: '⬆',
+  import: '↑',
   transform: '⚙',
-  analysis: '🔍',
-  visual: '📊',
+  analysis: '⊙',
+  visual: '◫',
   script: '{}',
-  export: '⬇',
+  export: '↓',
+}
+
+const STEP_TYPE_COLOR: Record<string, string> = {
+  import: 'text-info',
+  transform: 'text-brand',
+  analysis: 'text-warning',
+  visual: 'text-purple-300',
+  script: 'text-gray-400',
+  export: 'text-success',
 }
 
 /**
@@ -36,7 +45,7 @@ export function StepStack({ steps, activeStepId, onSelect, onToggle, onRemove, o
         <span className="text-2xs text-gray-600">{sorted.length}</span>
       </div>
       {sorted.length === 0 && (
-        <div className="rounded-md border border-dashed border-surface-border px-3 py-4 text-center">
+        <div className="rounded-md border border-dashed border-surface-border px-3 py-5 text-center">
           <p className="text-xs text-gray-400">No steps yet</p>
           <p className="text-2xs text-gray-600 mt-1">Add a transform to build the workflow.</p>
         </div>
@@ -53,8 +62,11 @@ export function StepStack({ steps, activeStepId, onSelect, onToggle, onRemove, o
           )}
           onClick={() => onSelect(step)}
         >
-          <span className="text-base w-5 text-center flex-none">
-            {STEP_TYPE_ICON[step.type] ?? '•'}
+          <span className={clsx(
+            'text-sm w-5 text-center flex-none font-mono leading-none',
+            STEP_TYPE_COLOR[step.type] ?? 'text-gray-500',
+          )}>
+            {STEP_TYPE_ICON[step.type] ?? '·'}
           </span>
           <span className="flex-1 truncate">{step.name}</span>
 
@@ -96,7 +108,7 @@ export function StepStack({ steps, activeStepId, onSelect, onToggle, onRemove, o
       ))}
       {onAdd && (
         <button
-          className="btn-ghost text-xs w-full mt-1 py-1 justify-center border border-dashed border-surface-border hover:border-brand/50"
+          className="mt-2 w-full py-1.5 text-xs text-gray-500 hover:text-gray-300 border border-dashed border-surface-border hover:border-brand/40 rounded-md transition-colors"
           onClick={onAdd}
         >
           + Add step

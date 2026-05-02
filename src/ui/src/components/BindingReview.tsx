@@ -51,9 +51,9 @@ export function BindingReview({ binding, onUpdateMapping, onConfirm }: Props) {
         </tbody>
       </table>
 
-      <div className="flex justify-end">
+      <div className="flex justify-end pt-2">
         <button
-          className={clsx('btn-primary', !canConfirm && 'opacity-50 cursor-not-allowed')}
+          className={`btn-primary ${!canConfirm ? 'opacity-50 cursor-not-allowed' : ''}`}
           disabled={!canConfirm}
           onClick={onConfirm}
         >
@@ -76,7 +76,7 @@ function MappingRow({
       <td className="py-2 pr-4 font-mono text-xs text-gray-200">{mapping.expectedName}</td>
       <td className="py-2 pr-4">
         <input
-          className="bg-surface-overlay border border-surface-border rounded px-2 py-0.5 text-xs text-gray-200 w-full font-mono"
+          className="field-input-mono"
           value={mapping.actualName}
           onChange={(e) => onUpdate(mapping.expectedName, e.target.value)}
           placeholder="(not mapped)"
