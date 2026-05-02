@@ -52,7 +52,7 @@ function pairsFromParams(params: unknown): EnumPair[] {
  * live preview with warnings and per-column diff stats, commit.
  */
 export function TransformView({ datasetId, step, onUpdateStep }: Props) {
-  const { registerDataset, datasets } = useDatasetStore()
+  const { registerDataset, datasets, updateDatasetMetadata } = useDatasetStore()
 
   const [columns, setColumns] = useState<string[]>(() => {
     if (Array.isArray(step.config?.columns) && (step.config.columns as string[]).length > 0) {
@@ -204,6 +204,7 @@ export function TransformView({ datasetId, step, onUpdateStep }: Props) {
     try {
       const result = await transformApi.commit(datasetId, spec, step.id)
       registerDataset(result)
+      updateDatasetMetadata(result)
       await onUpdateStep?.({
         name: formatStepName(spec, columns),
         config: {
