@@ -6,6 +6,7 @@ package server
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"net"
 	"net/http"
 	"os"
@@ -115,6 +116,13 @@ func writeJSON(w http.ResponseWriter, status int, v interface{}) {
 // writeError writes a JSON error response.
 func writeError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
+}
+
+// internalError logs err and returns a generic 500 to the client.
+// Never use err.Error() directly in HTTP responses — it may leak internals.
+func (s *Server) internalError(w http.ResponseWriter, err error) {
+	log.Printf("ERROR: %v", err)
+	writeError(w, http.StatusInternalServerError, "internal server error")
 }
 
 const maxRequestBodyBytes = 4 << 20 // 4 MiB

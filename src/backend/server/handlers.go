@@ -512,7 +512,7 @@ func isEditedDateString(s string) bool {
 func (s *Server) handleListWorkflows(w http.ResponseWriter, r *http.Request) {
 	wfs, err := s.store.ListWorkflows()
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		s.internalError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, wfs)
@@ -527,7 +527,7 @@ func (s *Server) handleCreateWorkflow(w http.ResponseWriter, r *http.Request) {
 	wf.ID = uuid.New().String()
 	wf.Version = 1
 	if err := s.store.SaveWorkflow(&wf); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		s.internalError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, wf)
@@ -556,7 +556,7 @@ func (s *Server) handleUpdateWorkflow(w http.ResponseWriter, r *http.Request) {
 	existing.ID = id
 	existing.Version++
 	if err := s.store.SaveWorkflow(existing); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		s.internalError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, existing)
@@ -564,7 +564,7 @@ func (s *Server) handleUpdateWorkflow(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDeleteWorkflow(w http.ResponseWriter, r *http.Request) {
 	if err := s.store.DeleteWorkflow(r.PathValue("id")); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		s.internalError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -589,7 +589,7 @@ func (s *Server) handleAddStep(w http.ResponseWriter, r *http.Request) {
 	wf.Steps = append(wf.Steps, step)
 	wf.Version++
 	if err := s.store.SaveWorkflow(wf); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		s.internalError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, step)
@@ -633,7 +633,7 @@ func (s *Server) handleUpdateStep(w http.ResponseWriter, r *http.Request) {
 	}
 	wf.Version++
 	if err := s.store.SaveWorkflow(wf); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		s.internalError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, wf)
@@ -655,7 +655,7 @@ func (s *Server) handleRemoveStep(w http.ResponseWriter, r *http.Request) {
 	wf.Steps = filtered
 	wf.Version++
 	if err := s.store.SaveWorkflow(wf); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		s.internalError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -701,7 +701,7 @@ func (s *Server) handleReorderStep(w http.ResponseWriter, r *http.Request) {
 	}
 	wf.Version++
 	if err := s.store.SaveWorkflow(wf); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		s.internalError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, wf)
@@ -821,7 +821,7 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := exporter.ExportSource(r.Context(), ds, target); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		s.internalError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{"outputPath": target.FilePath, "target": target})
@@ -854,7 +854,7 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 		StartedAt:  time.Now(),
 	}
 	if err := s.store.SaveRun(run); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		s.internalError(w, err)
 		return
 	}
 
@@ -975,7 +975,7 @@ func (s *Server) resolveRunInput(input string) (*domain.Dataset, error) {
 func (s *Server) handleListRuns(w http.ResponseWriter, r *http.Request) {
 	runs, err := s.store.ListRuns(r.PathValue("id"))
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		s.internalError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, runs)
@@ -1013,7 +1013,7 @@ func (s *Server) handleGetRecipe(w http.ResponseWriter, r *http.Request) {
 	}
 	yaml, err := recipe.Marshal(wf)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		s.internalError(w, err)
 		return
 	}
 	w.Header().Set("Content-Type", "application/yaml")
@@ -1044,7 +1044,7 @@ func (s *Server) handleImportRecipe(w http.ResponseWriter, r *http.Request) {
 		wf.Version = 1
 	}
 	if err := s.store.SaveWorkflow(wf); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		s.internalError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, wf)
@@ -1055,7 +1055,7 @@ func (s *Server) handleImportRecipe(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleListProjects(w http.ResponseWriter, r *http.Request) {
 	projects, err := s.store.ListProjects()
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		s.internalError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, projects)
@@ -1075,7 +1075,7 @@ func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {
 	p.CreatedAt = time.Now()
 	p.UpdatedAt = p.CreatedAt
 	if err := s.store.SaveProject(&p); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		s.internalError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, p)
@@ -1112,7 +1112,7 @@ func (s *Server) handleUpdateProject(w http.ResponseWriter, r *http.Request) {
 		existing.Directory = patch.Directory
 	}
 	if err := s.store.SaveProject(existing); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		s.internalError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, existing)
@@ -1121,7 +1121,7 @@ func (s *Server) handleUpdateProject(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleDeleteProject(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if err := s.store.DeleteProject(id); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		s.internalError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -1131,7 +1131,7 @@ func (s *Server) handleListProjectWorkflows(w http.ResponseWriter, r *http.Reque
 	id := r.PathValue("id")
 	wfs, err := s.store.ListWorkflowsByProject(id)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		s.internalError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, wfs)
