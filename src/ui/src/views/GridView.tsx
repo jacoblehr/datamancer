@@ -29,6 +29,7 @@ import {
 } from 'lucide-react'
 import { importApi } from '../api/import'
 import { useDatasetStore } from '../store/datasetStore'
+import { useToast } from '../components/ToastProvider'
 import { ColumnInspector } from '../components/ColumnInspector'
 import { useIncrementalRows } from '../hooks/useIncrementalRows'
 import type { Column, ColumnProfile, ColumnType, Row } from '../types'
@@ -88,6 +89,7 @@ export function GridView({ datasetId }: Props) {
     setActiveColumn,
     updateDatasetMetadata,
   } = useDatasetStore()
+  const toast = useToast()
   const [offset, setOffset] = useState(0)
   const [sortCol, setSortCol] = useState<string | null>(null)
   const [sortDir, setSortDir] = useState<SortDir>('asc')
@@ -412,7 +414,9 @@ export function GridView({ datasetId }: Props) {
           [column]: previousValue,
         },
       }))
-      setEditError(error instanceof Error ? error.message : String(error))
+      const msg = error instanceof Error ? error.message : String(error)
+      setEditError(msg)
+      toast.error(`Failed to save cell: ${msg}`)
     } finally {
       setSavingCells((prev) => {
         const next = new Set(prev)
