@@ -202,6 +202,14 @@ func (s *Scheduler) runJob(j *Job) {
 		j.State = JobStateDone
 	}
 	s.onStateChange(j)
+
+	// Remove terminal jobs from the map after a TTL so the map stays bounded.
+	go func(id string) {
+		time.Sleep(5 * time.Minute)
+		s.mu.Lock()
+		delete(s.jobs, id)
+		s.mu.Unlock()
+	}(j.ID)
 }
 
 // ── queue ─────────────────────────────────────────────────────────────────────
