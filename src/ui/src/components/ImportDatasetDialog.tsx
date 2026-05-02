@@ -73,7 +73,10 @@ export function ImportDatasetDialog({ open, onClose, onImport }: Props) {
             ? filePath.trim() ? { filePath: filePath.trim() } : { dsn: dsn.trim() }
             : { dsn: dsn.trim() }),
         }
-        const result = await importApi.listSQLTables(source)
+        const timeoutPromise = new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('Connection timed out after 5s')), 5000),
+        )
+        const result = await Promise.race([importApi.listSQLTables(source), timeoutPromise])
         setAvailableTables(result.tables)
         setConnStatus('ok')
         // Auto-select first table if none chosen yet
