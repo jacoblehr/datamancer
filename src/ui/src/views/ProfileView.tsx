@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import clsx from 'clsx'
-import { AlertTriangle, ArrowUpDown, Calendar, CheckCircle2, Columns3, Hash, HelpCircle, Search, ToggleLeft, Type } from 'lucide-react'
+import { ArrowUpDown, Calendar, CheckCircle2, ChevronDown, ChevronRight, Columns3, Hash, HelpCircle, Search, ToggleLeft, Type, X } from 'lucide-react'
 import { IssueList } from '../components/IssueList'
 import { ColumnInspector } from '../components/ColumnInspector'
 import { useDatasetStore } from '../store/datasetStore'
@@ -25,6 +25,13 @@ export function ProfileView({ datasetId, onNavigateToTransform }: Props) {
   const [typeFilter, setTypeFilter] = useState<string | null>(null)
   // Track how many cards to show to create a drip effect after profile arrives.
   const [visibleCardCount, setVisibleCardCount] = useState(0)
+  // Collapsed sections — persisted to localStorage
+  const [collapsedSections, setCollapsedSections] = useState<Set<string>>(() => {
+    try {
+      const raw = localStorage.getItem('profile-view-collapsed')
+      return raw ? new Set(JSON.parse(raw) as string[]) : new Set()
+    } catch { return new Set() }
+  })
 
   const dataset = datasets[datasetId]
   const profile = profiles[datasetId]
@@ -120,6 +127,17 @@ export function ProfileView({ datasetId, onNavigateToTransform }: Props) {
     : profile.issues.some((i) => i.severity === 'warning')
       ? 'warning'
       : null
+
+  function toggleSection(id: string) {
+    setCollapsedSections((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id); else next.add(id)
+      try { localStorage.setItem('profile-view-collapsed', JSON.stringify([...next])) } catch { /**/ }
+      return next
+    })
+  }
+  const isSectionCollapsed = (id: string) => collapsedSections.has(id)
+
   const filteredColumns = profile.columnProfiles
     .filter((col) => {
       const matchesQuery = col.name.toLowerCase().includes(query.trim().toLowerCase())
@@ -141,6 +159,10 @@ export function ProfileView({ datasetId, onNavigateToTransform }: Props) {
   // Apply drip cap
   const drippedColumns = filteredColumns.slice(0, visibleCardCount)
 
+  const isFiltered = query.trim() !== '' || typeFilter !== null || columnFilter !== 'all'
+  const issuesWithColumns = profile.issues.filter((i) => i.column)
+  const missingCols = profile.columnProfiles.filter((c) => c.nullRate > 0)
+
   async function handleApplyFix(spec: TransformSpec) {
     if (onNavigateToTransform) {
       onNavigateToTransform(spec)
@@ -149,88 +171,114 @@ export function ProfileView({ datasetId, onNavigateToTransform }: Props) {
 
   return (
     <div className="flex h-full overflow-hidden">
-      {/* Left: stats + issues */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-6">
-        {/* Dataset-level stats */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <StatCard label="Rows" value={dataset?.rowCount?.toLocaleString() ?? '—'} delay={0} />
-          <StatCard label="Columns" value={profile.columnProfiles.length.toString()} delay={1} />
-          <StatCard
-            label="Avg null rate"
-            value={`${(avgNullRate * 100).toFixed(1)}%`}
-            warn={avgNullRate > 0.1}
-            delay={2}
-          />
-          <StatCard
-            label="Issues"
-            value={profile.issues.length.toString()}
-            warn={maxIssueSeverity === 'error' || maxIssueSeverity === 'warning'}
-            delay={3}
-          />
-        </div>
+      {/* Left: stats + columns + issues */}
+      <div className="flex-1 overflow-y-auto p-4 space-y-3">
 
-        {/* Type breakdown strip — click a pill to filter by type */}
-        <TypeBreakdown
-          profiles={profile.columnProfiles}
-          activeType={typeFilter}
-          onTypeClick={(type) => setTypeFilter(typeFilter === type ? null : type)}
-        />
+        {/* ── Summary stats ─────────────────────────────────── */}
+        <ProfileSection
+          id="stats"
+          label="Summary"
+          collapsed={isSectionCollapsed('stats')}
+          onToggle={() => toggleSection('stats')}
+        >
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <StatCard label="Rows" value={dataset?.rowCount?.toLocaleString() ?? '—'} delay={0} />
+            <StatCard label="Columns" value={profile.columnProfiles.length.toString()} delay={1} />
+            <StatCard
+              label="Avg null rate"
+              value={`${(avgNullRate * 100).toFixed(1)}%`}
+              warn={avgNullRate > 0.1}
+              delay={2}
+            />
+            <StatCard
+              label="Issues"
+              value={profile.issues.length.toString()}
+              warn={maxIssueSeverity === 'error' || maxIssueSeverity === 'warning'}
+              delay={3}
+            />
+          </div>
+        </ProfileSection>
 
-        {/* Column cards */}
-        <section>
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-gray-400">
-              <Columns3 size={14} aria-hidden />
-              Columns ({filteredColumns.length}/{profile.columnProfiles.length})
-              {typeFilter && (
+        {/* ── Columns ─────────────────────────────────────────── */}
+        <ProfileSection
+          id="columns"
+          label="Columns"
+          count={filteredColumns.length}
+          totalCount={profile.columnProfiles.length}
+          collapsed={isSectionCollapsed('columns')}
+          onToggle={() => toggleSection('columns')}
+          headerRight={
+            /* Filter bar lives in the section header row */
+            <div className="flex items-center gap-2 flex-wrap">
+              {/* Type breakdown pills */}
+              <TypeBreakdown
+                profiles={profile.columnProfiles}
+                activeType={typeFilter}
+                onTypeClick={(type) => setTypeFilter(typeFilter === type ? null : type)}
+                compact
+              />
+            </div>
+          }
+        >
+          {/* Filter / sort toolbar */}
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            {/* Show all / issues / missing */}
+            <div className="tab-bar">
+              {([['all', 'All'], ['issues', `Issues${issuesWithColumns.length > 0 ? ` (${issuesWithColumns.length})` : ''}`], ['missing', `Missing${missingCols.length > 0 ? ` (${missingCols.length})` : ''}`]] as const).map(([value, label]) => (
                 <button
-                  className="ml-1 text-brand hover:text-brand-hover text-2xs normal-case font-normal"
-                  onClick={() => setTypeFilter(null)}
+                  key={value}
+                  className={columnFilter === value ? 'tab-item-active' : 'tab-item-inactive'}
+                  onClick={() => setColumnFilter(value)}
                 >
-                  ×&nbsp;{typeFilter}
+                  {label}
+                </button>
+              ))}
+            </div>
+            {/* Sort */}
+            <label className="relative block" aria-label="Sort columns">
+              <ArrowUpDown size={12} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-600" aria-hidden />
+              <select
+                className="field-input text-xs pl-7 pr-2"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as SortBy)}
+              >
+                <option value="name">Name A–Z</option>
+                <option value="null_rate">High null first</option>
+                <option value="unique_rate">High unique first</option>
+                <option value="type">By type</option>
+              </select>
+            </label>
+            {/* Search */}
+            <div className="relative flex-1 min-w-36">
+              <Search size={12} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-600" aria-hidden />
+              <input
+                className="field-input w-full pl-8 pr-7"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Find column…"
+              />
+              {query && (
+                <button
+                  onClick={() => setQuery('')}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-300 transition-colors"
+                  aria-label="Clear search"
+                >
+                  <X size={11} aria-hidden />
                 </button>
               )}
-            </h2>
-            <div className="flex items-center gap-2">
-              <div className="tab-bar">
-                {[
-                  ['all', 'All'],
-                  ['issues', 'Issues'],
-                  ['missing', 'Missing'],
-                ].map(([value, label]) => (
-                  <button
-                    key={value}
-                    className={columnFilter === value ? 'tab-item-active' : 'tab-item-inactive'}
-                    onClick={() => setColumnFilter(value as typeof columnFilter)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <label className="relative block" aria-label="Sort columns">
-                <ArrowUpDown size={12} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-600" aria-hidden />
-                <select
-                  className="field-input text-xs pl-7 pr-2"
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as SortBy)}
-                >
-                  <option value="name">Name A–Z</option>
-                  <option value="null_rate">High null first</option>
-                  <option value="unique_rate">High unique first</option>
-                  <option value="type">By type</option>
-                </select>
-              </label>
-              <label className="relative block">
-                <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-600" aria-hidden />
-                <input
-                  className="field-input w-48 pl-8"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Find column"
-                />
-              </label>
             </div>
+            {/* Clear active filters */}
+            {isFiltered && (
+              <button
+                onClick={() => { setQuery(''); setTypeFilter(null); setColumnFilter('all') }}
+                className="inline-flex items-center gap-1 px-2 py-1 text-2xs rounded text-warning hover:text-warning/80 border border-warning/30 hover:border-warning/50 bg-warning/5 transition-colors"
+              >
+                <X size={10} aria-hidden />
+                Clear
+              </button>
+            )}
           </div>
+
           <div className="grid grid-cols-2 gap-2">
             {drippedColumns.map((col, idx) => (
               <button
@@ -311,19 +359,37 @@ export function ProfileView({ datasetId, onNavigateToTransform }: Props) {
             <div className="panel-soft py-8 text-center">
               <Search size={24} className="mx-auto mb-2 text-gray-600" aria-hidden />
               <p className="text-sm text-gray-500">No columns match this view</p>
+              {isFiltered && (
+                <button
+                  onClick={() => { setQuery(''); setTypeFilter(null); setColumnFilter('all') }}
+                  className="mt-2 text-xs text-brand hover:underline"
+                >
+                  Clear filters
+                </button>
+              )}
             </div>
           )}
-        </section>
+        </ProfileSection>
 
-        {/* Issues */}
+        {/* ── Issues ────────────────────────────────────────── */}
         {visibleCardCount >= filteredColumns.length && (
-          <section className="stream-card" style={{ animationDelay: '0.1s' }}>
-            <h2 className="mb-3 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-gray-400">
-              {profile.issues.length > 0 ? <AlertTriangle size={14} className="text-warning" aria-hidden /> : <CheckCircle2 size={14} className="text-success" aria-hidden />}
-              Issues ({profile.issues.length})
-            </h2>
-            <IssueList issues={profile.issues} onApplyFix={handleApplyFix} />
-          </section>
+          <ProfileSection
+            id="issues"
+            label="Issues"
+            count={profile.issues.length}
+            collapsed={isSectionCollapsed('issues')}
+            onToggle={() => toggleSection('issues')}
+            warn={maxIssueSeverity === 'error' || maxIssueSeverity === 'warning'}
+          >
+            {profile.issues.length === 0 ? (
+              <div className="flex items-center gap-2 py-2 text-xs text-success">
+                <CheckCircle2 size={13} aria-hidden />
+                No issues detected
+              </div>
+            ) : (
+              <IssueList issues={profile.issues} onApplyFix={handleApplyFix} />
+            )}
+          </ProfileSection>
         )}
       </div>
 
@@ -337,6 +403,62 @@ export function ProfileView({ datasetId, onNavigateToTransform }: Props) {
             onApplyFix={onNavigateToTransform}
           />
         </aside>
+      )}
+    </div>
+  )
+}
+
+// ─── ProfileSection ─────────────────────────────────────────────────────────
+
+function ProfileSection({
+  id: _id,
+  label,
+  count,
+  totalCount,
+  collapsed,
+  onToggle,
+  children,
+  headerRight,
+  warn,
+}: {
+  id: string
+  label: string
+  count?: number
+  totalCount?: number
+  collapsed: boolean
+  onToggle: () => void
+  children: React.ReactNode
+  headerRight?: React.ReactNode
+  warn?: boolean
+}) {
+  return (
+    <div className="panel overflow-hidden">
+      <div className="flex items-center gap-2 px-3 py-2.5 hover:bg-surface-overlay/30 transition-colors">
+        <button
+          className="flex items-center gap-2 flex-1 text-left min-w-0"
+          onClick={onToggle}
+          aria-expanded={!collapsed}
+        >
+          {collapsed ? (
+            <ChevronRight size={13} className="text-gray-500 flex-none" aria-hidden />
+          ) : (
+            <ChevronDown size={13} className="text-gray-400 flex-none" aria-hidden />
+          )}
+          <span className={`text-xs font-semibold ${warn ? 'text-warning' : 'text-gray-200'}`}>{label}</span>
+          {count !== undefined && (
+            <span className={`ml-1 text-2xs px-1.5 py-0.5 rounded-full ${warn && count > 0 ? 'bg-warning/15 text-warning' : 'bg-surface-overlay text-gray-500'}`}>
+              {totalCount !== undefined ? `${count}/${totalCount}` : count}
+            </span>
+          )}
+        </button>
+        {headerRight && !collapsed && (
+          <div className="flex-none">{headerRight}</div>
+        )}
+      </div>
+      {!collapsed && (
+        <div className="px-3 pb-3">
+          {children}
+        </div>
       )}
     </div>
   )
@@ -357,10 +479,12 @@ function TypeBreakdown({
   profiles,
   activeType,
   onTypeClick,
+  compact: _compact,
 }: {
   profiles: ColumnProfile[]
   activeType?: string | null
   onTypeClick?: (type: string) => void
+  compact?: boolean
 }) {
   const counts: Record<string, number> = {}
   for (const c of profiles) {
@@ -369,7 +493,7 @@ function TypeBreakdown({
   const entries = Object.entries(counts)
   if (entries.length === 0) return null
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap gap-1.5">
       {entries.map(([type, count]) => {
         const meta = TYPE_META[type] ?? TYPE_META.unknown
         const Icon = meta.Icon

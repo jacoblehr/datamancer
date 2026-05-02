@@ -28,6 +28,9 @@ import {
   Maximize2,
   Minimize2,
   Search,
+  ChevronDown,
+  ChevronRight,
+  X,
 } from 'lucide-react'
 import { useDatasetStore } from '../store/datasetStore'
 import type { ColumnProfile } from '../types'
@@ -55,6 +58,21 @@ const TYPE_FILTER_OPTIONS = [
   { value: 'boolean', label: 'Boolean' },
 ]
 
+type SectionId = 'overview' | 'numeric' | 'boolean' | 'categorical' | 'date' | 'string_length' | 'missingness' | 'patterns' | 'cardinality'
+
+const SECTION_STORAGE_KEY = 'chart-view-collapsed-sections'
+
+function loadCollapsed(): Set<SectionId> {
+  try {
+    const raw = localStorage.getItem(SECTION_STORAGE_KEY)
+    return raw ? new Set(JSON.parse(raw) as SectionId[]) : new Set()
+  } catch { return new Set() }
+}
+
+function saveCollapsed(s: Set<SectionId>) {
+  try { localStorage.setItem(SECTION_STORAGE_KEY, JSON.stringify([...s])) } catch { /**/ }
+}
+
 interface Props {
   datasetId: string
 }
@@ -68,6 +86,7 @@ export function ChartView({ datasetId }: Props) {
   const [typeFilter, setTypeFilter] = useState('all')
   const [sortBy, setSortBy] = useState<'name' | 'nullRate' | 'uniqueRate'>('name')
   const [expandedChart, setExpandedChart] = useState<string | null>(null)
+  const [collapsed, setCollapsed] = useState<Set<SectionId>>(loadCollapsed)
 
   useEffect(() => {
     if (datasetId && !profile) profileDataset(datasetId)
@@ -92,6 +111,16 @@ export function ChartView({ datasetId }: Props) {
     else result.sort((a, b) => a.name.localeCompare(b.name))
     return result
   }, [allCols, searchQuery, typeFilter, sortBy])
+
+  const toggleSection = (id: SectionId) => {
+    setCollapsed((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id); else next.add(id)
+      saveCollapsed(next)
+      return next
+    })
+  }
+  const isCollapsed = (id: SectionId) => collapsed.has(id)
 
   if (!profile) {
     return (
@@ -137,16 +166,19 @@ export function ChartView({ datasetId }: Props) {
     )
   }
 
-  const hasNoResults = filteredCols.length === 0 && (searchQuery.trim() !== '' || typeFilter !== 'all')
+  const isFiltered = searchQuery.trim() !== '' || typeFilter !== 'all'
+  const hasNoResults = filteredCols.length === 0 && isFiltered
 
   return (
-    <div className="h-full overflow-y-auto p-4 space-y-4">
+    <div className="h-full overflow-y-auto p-4 space-y-3">
       {/* ── Dataset overview card ── */}
-      <div className="panel p-4">
-        <div className="flex items-center gap-2 mb-3">
-          <BarChart3 size={15} className="text-brand" aria-hidden />
-          <span className="text-xs font-semibold text-gray-200">Dataset Overview</span>
-        </div>
+      <CollapsibleSection
+        id="overview"
+        label="Dataset Overview"
+        icon={<BarChart3 size={13} className="text-brand" aria-hidden />}
+        collapsed={isCollapsed('overview')}
+        onToggle={() => toggleSection('overview')}
+      >
         <div className="flex flex-wrap gap-4 mb-4">
           <Stat label="Rows" value={totalRows > 0 ? totalRows.toLocaleString() : '—'} />
           <Stat label="Columns" value={cols.length} />
@@ -158,7 +190,6 @@ export function ChartView({ datasetId }: Props) {
             <Stat label="Candidate keys" value={profile.candidateKeys.join(', ')} />
           )}
         </div>
-        {/* Type breakdown pills */}
         <div className="flex flex-wrap gap-2">
           {Object.entries(typeCounts).map(([type, count]) => {
             const meta = TYPE_META[type] ?? TYPE_META.unknown
@@ -171,44 +202,79 @@ export function ChartView({ datasetId }: Props) {
             )
           })}
         </div>
-      </div>
+      </CollapsibleSection>
 
-      {/* ── Toolbar ── */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative flex-1 min-w-40">
+      {/* ── Filter toolbar ── */}
+      <div className="panel p-2.5 flex flex-wrap items-center gap-2">
+        {/* Search */}
+        <div className="relative flex-1 min-w-36">
           <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" aria-hidden />
           <input
             type="text"
             placeholder="Filter columns…"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-7 pr-3 py-1.5 text-xs bg-surface-overlay border border-surface-border rounded-md text-gray-200 placeholder-gray-600 focus:outline-none focus:border-brand/60 focus:ring-1 focus:ring-brand/30"
+            className="w-full pl-7 pr-7 py-1.5 text-xs bg-surface border border-surface-border rounded text-gray-200 placeholder-gray-600 focus:outline-none focus:border-brand/60 focus:ring-1 focus:ring-brand/30"
           />
-        </div>
-        <div className="flex gap-1">
-          {TYPE_FILTER_OPTIONS.map((opt) => (
+          {searchQuery && (
             <button
-              key={opt.value}
-              onClick={() => setTypeFilter(opt.value)}
-              className={`px-2.5 py-1 text-2xs rounded font-medium transition-colors ${
-                typeFilter === opt.value
-                  ? 'bg-brand/20 text-brand border border-brand/40'
-                  : 'text-gray-400 hover:text-gray-200 border border-transparent hover:border-surface-border'
-              }`}
+              onClick={() => setSearchQuery('')}
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-300 transition-colors"
+              aria-label="Clear search"
             >
-              {opt.label}
+              <X size={11} aria-hidden />
             </button>
-          ))}
+          )}
         </div>
+        {/* Type pills */}
+        <div className="flex gap-1">
+          {TYPE_FILTER_OPTIONS.map((opt) => {
+            const count = opt.value === 'all'
+              ? allCols.length
+              : opt.value === 'numeric'
+                ? (typeCounts.integer ?? 0) + (typeCounts.float ?? 0)
+                : (typeCounts[opt.value] ?? 0)
+            const active = typeFilter === opt.value
+            return (
+              <button
+                key={opt.value}
+                onClick={() => setTypeFilter(opt.value)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 text-2xs rounded font-medium transition-colors ${
+                  active
+                    ? 'bg-brand/20 text-brand border border-brand/50 shadow-inner'
+                    : 'text-gray-400 hover:text-gray-200 border border-transparent hover:border-surface-border hover:bg-surface-overlay'
+                }`}
+              >
+                {opt.label}
+                {opt.value !== 'all' && count > 0 && (
+                  <span className={`rounded-full px-1 text-2xs ${active ? 'bg-brand/30 text-brand' : 'bg-surface-overlay text-gray-500'}`}>
+                    {count}
+                  </span>
+                )}
+              </button>
+            )
+          })}
+        </div>
+        {/* Sort */}
         <select
           value={sortBy}
           onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-          className="text-2xs bg-surface-overlay border border-surface-border rounded px-2 py-1.5 text-gray-400 focus:outline-none focus:border-brand/60 cursor-pointer"
+          className="text-2xs bg-surface border border-surface-border rounded px-2 py-1.5 text-gray-400 focus:outline-none focus:border-brand/60 cursor-pointer"
         >
-          <option value="name">Sort: Name</option>
-          <option value="nullRate">Sort: Null rate ↓</option>
-          <option value="uniqueRate">Sort: Uniqueness ↓</option>
+          <option value="name">Name A–Z</option>
+          <option value="nullRate">Null rate ↓</option>
+          <option value="uniqueRate">Uniqueness ↓</option>
         </select>
+        {/* Clear all */}
+        {isFiltered && (
+          <button
+            onClick={() => { setSearchQuery(''); setTypeFilter('all') }}
+            className="inline-flex items-center gap-1 px-2 py-1 text-2xs rounded text-warning hover:text-warning/80 border border-warning/30 hover:border-warning/50 bg-warning/5 transition-colors"
+          >
+            <X size={10} aria-hidden />
+            Clear
+          </button>
+        )}
       </div>
 
       {hasNoResults ? (
@@ -223,50 +289,191 @@ export function ChartView({ datasetId }: Props) {
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <div className="space-y-3">
           {/* ── Numeric histograms ── */}
-          {numericCols.map((col) => (
-            <div key={col.name} className={isExpanded(col.name) ? 'xl:col-span-2' : ''}>
-              <NumericHistogram col={col} isExpanded={isExpanded(col.name)} onToggleExpand={() => toggleExpand(col.name)} />
-            </div>
-          ))}
+          {numericCols.length > 0 && (
+            <CollapsibleSection
+              id="numeric"
+              label="Numeric"
+              count={numericCols.length}
+              icon={<Hash size={13} className="text-info" aria-hidden />}
+              collapsed={isCollapsed('numeric')}
+              onToggle={() => toggleSection('numeric')}
+            >
+              <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+                {numericCols.map((col) => (
+                  <div key={col.name} className={isExpanded(col.name) ? 'xl:col-span-2' : ''}>
+                    <NumericHistogram col={col} isExpanded={isExpanded(col.name)} onToggleExpand={() => toggleExpand(col.name)} />
+                  </div>
+                ))}
+              </div>
+            </CollapsibleSection>
+          )}
 
           {/* ── Boolean charts ── */}
-          {booleanCols.map((col) => (
-            <div key={col.name} className={isExpanded(col.name) ? 'xl:col-span-2' : ''}>
-              <BooleanChart col={col} isExpanded={isExpanded(col.name)} onToggleExpand={() => toggleExpand(col.name)} />
-            </div>
-          ))}
+          {booleanCols.length > 0 && (
+            <CollapsibleSection
+              id="boolean"
+              label="Boolean"
+              count={booleanCols.length}
+              icon={<ToggleLeft size={13} className="text-success" aria-hidden />}
+              collapsed={isCollapsed('boolean')}
+              onToggle={() => toggleSection('boolean')}
+            >
+              <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+                {booleanCols.map((col) => (
+                  <div key={col.name} className={isExpanded(col.name) ? 'xl:col-span-2' : ''}>
+                    <BooleanChart col={col} isExpanded={isExpanded(col.name)} onToggleExpand={() => toggleExpand(col.name)} />
+                  </div>
+                ))}
+              </div>
+            </CollapsibleSection>
+          )}
 
           {/* ── Categorical horizontal bar charts ── */}
-          {categoricalCols.map((col) => (
-            <div key={col.name} className={isExpanded(col.name) ? 'xl:col-span-2' : ''}>
-              <CategoricalChart col={col} isExpanded={isExpanded(col.name)} onToggleExpand={() => toggleExpand(col.name)} />
-            </div>
-          ))}
+          {categoricalCols.length > 0 && (
+            <CollapsibleSection
+              id="categorical"
+              label="Categorical"
+              count={categoricalCols.length}
+              icon={<Type size={13} className="text-brand" aria-hidden />}
+              collapsed={isCollapsed('categorical')}
+              onToggle={() => toggleSection('categorical')}
+            >
+              <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+                {categoricalCols.map((col) => (
+                  <div key={col.name} className={isExpanded(col.name) ? 'xl:col-span-2' : ''}>
+                    <CategoricalChart col={col} isExpanded={isExpanded(col.name)} onToggleExpand={() => toggleExpand(col.name)} />
+                  </div>
+                ))}
+              </div>
+            </CollapsibleSection>
+          )}
 
           {/* ── Date timeline charts ── */}
-          {dateCols.map((col) => (
-            <div key={col.name} className={isExpanded(col.name) ? 'xl:col-span-2' : ''}>
-              <DateAreaChart col={col} isExpanded={isExpanded(col.name)} onToggleExpand={() => toggleExpand(col.name)} />
-            </div>
-          ))}
+          {dateCols.length > 0 && (
+            <CollapsibleSection
+              id="date"
+              label="Date"
+              count={dateCols.length}
+              icon={<Calendar size={13} className="text-warning" aria-hidden />}
+              collapsed={isCollapsed('date')}
+              onToggle={() => toggleSection('date')}
+            >
+              <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+                {dateCols.map((col) => (
+                  <div key={col.name} className={isExpanded(col.name) ? 'xl:col-span-2' : ''}>
+                    <DateAreaChart col={col} isExpanded={isExpanded(col.name)} onToggleExpand={() => toggleExpand(col.name)} />
+                  </div>
+                ))}
+              </div>
+            </CollapsibleSection>
+          )}
 
           {/* ── String length distribution ── */}
-          {stringCols.map((col) => (
-            <div key={`len-${col.name}`} className={isExpanded(col.name) ? 'xl:col-span-2' : ''}>
-              <StringLengthChart col={col} isExpanded={isExpanded(col.name)} onToggleExpand={() => toggleExpand(col.name)} />
-            </div>
-          ))}
+          {stringCols.length > 0 && (
+            <CollapsibleSection
+              id="string_length"
+              label="String Length"
+              count={stringCols.length}
+              icon={<Type size={13} className="text-brand/60" aria-hidden />}
+              collapsed={isCollapsed('string_length')}
+              onToggle={() => toggleSection('string_length')}
+            >
+              <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+                {stringCols.map((col) => (
+                  <div key={`len-${col.name}`} className={isExpanded(col.name) ? 'xl:col-span-2' : ''}>
+                    <StringLengthChart col={col} isExpanded={isExpanded(col.name)} onToggleExpand={() => toggleExpand(col.name)} />
+                  </div>
+                ))}
+              </div>
+            </CollapsibleSection>
+          )}
 
           {/* ── Missingness ── */}
-          {hasAnyNull && <MissingnessChart columns={filteredCols} />}
+          {hasAnyNull && (
+            <CollapsibleSection
+              id="missingness"
+              label="Missingness"
+              icon={<AlertTriangle size={13} className="text-warning" aria-hidden />}
+              collapsed={isCollapsed('missingness')}
+              onToggle={() => toggleSection('missingness')}
+            >
+              <MissingnessChart columns={filteredCols} />
+            </CollapsibleSection>
+          )}
 
           {/* ── Patterns detected ── */}
-          <PatternsCoverageChart columns={filteredCols} />
+          {filteredCols.some((c) => c.patterns && c.patterns.length > 0) && (
+            <CollapsibleSection
+              id="patterns"
+              label="Detected Patterns"
+              icon={<Fingerprint size={13} className="text-brand" aria-hidden />}
+              collapsed={isCollapsed('patterns')}
+              onToggle={() => toggleSection('patterns')}
+            >
+              <PatternsCoverageChart columns={filteredCols} />
+            </CollapsibleSection>
+          )}
 
           {/* ── Cardinality scatter ── */}
-          {filteredCols.length >= 3 && <CardinalityScatter columns={filteredCols} />}
+          {filteredCols.length >= 3 && (
+            <CollapsibleSection
+              id="cardinality"
+              label="Cardinality vs Missingness"
+              icon={<BarChart3 size={13} className="text-gray-400" aria-hidden />}
+              collapsed={isCollapsed('cardinality')}
+              onToggle={() => toggleSection('cardinality')}
+            >
+              <CardinalityScatter columns={filteredCols} />
+            </CollapsibleSection>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ─── CollapsibleSection ────────────────────────────────────────────────────
+
+function CollapsibleSection({
+  id: _id,
+  label,
+  count,
+  icon,
+  collapsed,
+  onToggle,
+  children,
+}: {
+  id: SectionId
+  label: string
+  count?: number
+  icon?: React.ReactNode
+  collapsed: boolean
+  onToggle: () => void
+  children: React.ReactNode
+}) {
+  return (
+    <div className="panel overflow-hidden">
+      <button
+        className="w-full flex items-center gap-2 px-3 py-2.5 text-left hover:bg-surface-overlay/40 transition-colors"
+        onClick={onToggle}
+        aria-expanded={!collapsed}
+      >
+        {collapsed ? (
+          <ChevronRight size={13} className="text-gray-500 flex-none" aria-hidden />
+        ) : (
+          <ChevronDown size={13} className="text-gray-400 flex-none" aria-hidden />
+        )}
+        {icon}
+        <span className="text-xs font-semibold text-gray-200">{label}</span>
+        {count !== undefined && (
+          <span className="ml-1 text-2xs text-gray-500 bg-surface-overlay px-1.5 py-0.5 rounded-full">{count}</span>
+        )}
+      </button>
+      {!collapsed && (
+        <div className="px-3 pb-3">
+          {children}
         </div>
       )}
     </div>
@@ -609,29 +816,24 @@ function MissingnessChart({ columns }: { columns: ColumnProfile[] }) {
   if (sorted.length === 0) return null
 
   return (
-    <div className="panel p-4 xl:col-span-2">
-      <div className="flex items-center gap-2 mb-3">
-        <AlertTriangle size={13} className="text-warning" aria-hidden />
-        <p className="text-xs font-semibold text-gray-300">Missingness — null rate per column</p>
-      </div>
-      <div className="space-y-2">
-        {sorted.map((col) => (
-          <div key={col.name} className="flex items-center gap-3">
-            <span className="font-mono text-xs text-gray-400 w-36 truncate">{col.name}</span>
-            <div className="flex-1 h-2.5 bg-surface-border rounded-full overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-all duration-500 ${
-                  col.nullRate > 0.5 ? 'bg-danger' : col.nullRate > 0.2 ? 'bg-warning' : 'bg-success'
-                }`}
-                style={{ width: `${(col.nullRate * 100).toFixed(1)}%` }}
-              />
-            </div>
-            <span className="text-xs text-gray-500 w-12 text-right tabular-nums">
-              {(col.nullRate * 100).toFixed(1)}%
-            </span>
+    <div className="space-y-2">
+      <p className="text-2xs text-gray-500">Null rate per column (top 20)</p>
+      {sorted.map((col) => (
+        <div key={col.name} className="flex items-center gap-3">
+          <span className="font-mono text-xs text-gray-400 w-36 truncate">{col.name}</span>
+          <div className="flex-1 h-2.5 bg-surface-border rounded-full overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all duration-500 ${
+                col.nullRate > 0.5 ? 'bg-danger' : col.nullRate > 0.2 ? 'bg-warning' : 'bg-success'
+              }`}
+              style={{ width: `${(col.nullRate * 100).toFixed(1)}%` }}
+            />
           </div>
-        ))}
-      </div>
+          <span className="text-xs text-gray-500 w-12 text-right tabular-nums">
+            {(col.nullRate * 100).toFixed(1)}%
+          </span>
+        </div>
+      ))}
     </div>
   )
 }
@@ -644,9 +846,8 @@ function CardinalityScatter({ columns }: { columns: ColumnProfile[] }) {
     z: 1,
   }))
   return (
-    <div className="panel p-4 xl:col-span-2">
-      <p className="text-xs font-semibold text-gray-300 mb-1">Cardinality vs Missingness</p>
-      <p className="text-2xs text-gray-600 mb-3">Each point is a column — x: unique %, y: null %</p>
+    <div>
+      <p className="text-2xs text-gray-500 mb-3">Each point is a column — x: unique %, y: null %</p>
       <ResponsiveContainer width="100%" height={180}>
         <ScatterChart margin={{ top: 4, right: 8, bottom: 20, left: 0 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="#1e2130" />
@@ -779,34 +980,27 @@ function PatternsCoverageChart({ columns }: { columns: ColumnProfile[] }) {
   const withPatterns = columns.filter((c) => c.patterns && c.patterns.length > 0)
   if (withPatterns.length === 0) return null
   return (
-    <div className="panel p-4 xl:col-span-2">
-      <div className="flex items-center gap-2 mb-3">
-        <Fingerprint size={13} className="text-brand" aria-hidden />
-        <p className="text-xs font-semibold text-gray-300">Detected Patterns</p>
-        <span className="badge bg-surface-overlay text-gray-400 text-2xs ml-auto">{withPatterns.length} col{withPatterns.length !== 1 ? 's' : ''}</span>
-      </div>
-      <div className="space-y-2">
-        {withPatterns.map((col) => (
-          <div key={col.name} className="flex items-start gap-2">
-            <span className="font-mono text-xs text-gray-400 w-36 truncate shrink-0 mt-0.5">{col.name}</span>
-            <div className="flex flex-wrap gap-1.5">
-              {col.patterns!.map((p) => {
-                const color = PATTERN_COLOR[p.pattern] ?? '#9ca3af'
-                return (
-                  <span
-                    key={p.pattern}
-                    className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-2xs font-medium"
-                    style={{ backgroundColor: `${color}20`, color }}
-                  >
-                    {p.pattern}
-                    <span className="opacity-60">· {(p.coverage * 100).toFixed(0)}%</span>
-                  </span>
-                )
-              })}
-            </div>
+    <div className="space-y-2">
+      {withPatterns.map((col) => (
+        <div key={col.name} className="flex items-start gap-2">
+          <span className="font-mono text-xs text-gray-400 w-36 truncate shrink-0 mt-0.5">{col.name}</span>
+          <div className="flex flex-wrap gap-1.5">
+            {col.patterns!.map((p) => {
+              const color = PATTERN_COLOR[p.pattern] ?? '#9ca3af'
+              return (
+                <span
+                  key={p.pattern}
+                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-2xs font-medium"
+                  style={{ backgroundColor: `${color}20`, color }}
+                >
+                  {p.pattern}
+                  <span className="opacity-60">· {(p.coverage * 100).toFixed(0)}%</span>
+                </span>
+              )
+            })}
           </div>
-        ))}
-      </div>
+        </div>
+      ))}
     </div>
   )
 }
