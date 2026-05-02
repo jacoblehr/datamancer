@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import clsx from 'clsx'
 import {
   ArrowDown,
@@ -9,6 +10,7 @@ import {
   EyeOff,
   FileInput,
   FileOutput,
+  Pencil,
   Plus,
   Settings2,
   Trash2,
@@ -24,6 +26,7 @@ interface Props {
   onRemove: (stepId: string) => void
   onReorder: (stepId: string, direction: 'up' | 'down') => void
   onAdd?: () => void | Promise<void>
+  onRename?: (stepId: string, name: string) => void
   /** Per-step activity from an active run, keyed by step.id. */
   runActivity?: Record<string, StepActivity>
   /** Step currently executing in the active run. */
@@ -53,9 +56,11 @@ const STEP_TYPE_COLOR: Record<string, string> = {
  * Each step can be enabled/disabled, reordered, or removed.
  * Accepts optional runActivity to show live execution state.
  */
-export function StepStack({ steps, activeStepId, onSelect, onToggle, onRemove, onReorder, onAdd, runActivity, activeRunStepId }: Props) {
+export function StepStack({ steps, activeStepId, onSelect, onToggle, onRemove, onReorder, onAdd, onRename, runActivity, activeRunStepId }: Props) {
   const sorted = [...steps].sort((a, b) => a.position - b.position)
   const enabledCount = sorted.filter((step) => step.enabled).length
+  const [renamingId, setRenamingId] = useState<string | null>(null)
+  const [renameValue, setRenameValue] = useState('')
 
   return (
     <div className="p-3 flex flex-col gap-1.5">
@@ -106,6 +111,18 @@ export function StepStack({ steps, activeStepId, onSelect, onToggle, onRemove, o
               onToggle={onToggle}
               onRemove={onRemove}
               onReorder={onReorder}
+              renamingId={renamingId}
+              renameValue={renameValue}
+              onBeginRename={(s) => { setRenamingId(s.id); setRenameValue(s.name) }}
+              onCommitRename={() => {
+                if (renamingId && renameValue.trim()) {
+                  onRename?.(renamingId, renameValue.trim())
+                }
+                setRenamingId(null)
+                setRenameValue('')
+              }}
+              onCancelRename={() => { setRenamingId(null); setRenameValue('') }}
+              onRenameValueChange={setRenameValue}
             />
           ))}
         </div>
@@ -136,6 +153,12 @@ function StepRow({
   onToggle,
   onRemove,
   onReorder,
+  renamingId,
+  renameValue,
+  onBeginRename,
+  onCommitRename,
+  onCancelRename,
+  onRenameValueChange,
 }: {
   step: WorkflowStep
   index: number
@@ -147,6 +170,12 @@ function StepRow({
   onToggle: (stepId: string, enabled: boolean) => void
   onRemove: (stepId: string) => void
   onReorder: (stepId: string, direction: 'up' | 'down') => void
+  renamingId: string | null
+  renameValue: string
+  onBeginRename: (step: WorkflowStep) => void
+  onCommitRename: () => void
+  onCancelRename: () => void
+  onRenameValueChange: (value: string) => void
 }) {
   const Icon = STEP_TYPE_ICON[step.type] ?? Circle
   const op = typeof step.config?.op === 'string' ? step.config.op : step.type
@@ -197,8 +226,23 @@ function StepRow({
           </span>
         )}
       </span>
-      <span className="min-w-0">
-        <span className="block truncate font-medium text-gray-100">{step.name}</span>
+      <span className="min-w-0 flex-1">
+        {renamingId === step.id ? (
+          <input
+            autoFocus
+            className="field-input py-0 text-xs w-full"
+            value={renameValue}
+            onChange={(e) => onRenameValueChange(e.target.value)}
+            onBlur={onCommitRename}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') { e.preventDefault(); onCommitRename() }
+              if (e.key === 'Escape') { e.preventDefault(); onCancelRename() }
+            }}
+            onClick={(e) => e.stopPropagation()}
+          />
+        ) : (
+          <span className="block truncate font-medium text-gray-100">{step.name}</span>
+        )}
         <span className="mt-0.5 block truncate text-2xs text-gray-600">
           {isRunning ? (
             <span className="text-brand animate-pulse">
@@ -222,6 +266,16 @@ function StepRow({
           active ? 'flex' : 'hidden group-hover:flex group-focus-within:flex',
         )}
       >
+        {renamingId !== step.id && (
+          <button
+            className="icon-btn h-6 w-6 flex-none"
+            title="Rename step"
+            aria-label="Rename step"
+            onClick={(e) => { e.stopPropagation(); onBeginRename(step) }}
+          >
+            <Pencil size={11} aria-hidden />
+          </button>
+        )}
         <button
           className="icon-btn h-6 w-6 disabled:opacity-30"
           disabled={index === 0}

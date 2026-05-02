@@ -647,6 +647,7 @@ export function WorkflowView({ workflowId, onBack }: Props) {
               reorderStep(id, sorted[swapIdx].position)
             }}
             onToggle={(stepId, enabled) => updateStep(stepId, { enabled })}
+            onRename={(stepId, name) => updateStep(stepId, { name })}
           />
         </div>
       }
