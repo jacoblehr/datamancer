@@ -228,6 +228,21 @@ export function WorkflowView({ workflowId, onBack }: Props) {
     }
   }
 
+  async function handleExportWorkflow() {
+    if (!activeWorkflow) return
+    const savePath = await saveDialog({
+      defaultPath: `${activeWorkflow.name}.json`,
+      filters: [{ name: 'JSON', extensions: ['json'] }],
+    })
+    if (!savePath) return
+    try {
+      await workflowApi.exportWorkflow(activeWorkflow.id, savePath)
+      toast.success(`Workflow exported to ${savePath.split('/').pop() ?? savePath}`)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err))
+    }
+  }
+
   async function openFilePicker() {
     const selected = await openDialog({
       multiple: false,
@@ -604,6 +619,14 @@ export function WorkflowView({ workflowId, onBack }: Props) {
             >
               {running ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Play size={14} aria-hidden />}
               {running ? 'Running…' : 'Run'}
+            </button>
+            <button
+              className="btn-ghost text-xs px-2 py-1"
+              onClick={handleExportWorkflow}
+              title="Export workflow as JSON"
+            >
+              <FileDown size={13} aria-hidden />
+              Export workflow
             </button>
           </div>
         </div>

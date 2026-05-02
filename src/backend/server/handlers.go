@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"reflect"
 	"strconv"
 	"strings"
@@ -42,6 +43,8 @@ func (s *Server) registerRoutes() {
 	// Workflows
 	s.mux.HandleFunc("GET /workflows", s.handleListWorkflows)
 	s.mux.HandleFunc("POST /workflows", s.handleCreateWorkflow)
+	s.mux.HandleFunc("POST /workflows/import", s.handleImportWorkflow)
+	s.mux.HandleFunc("POST /workflows/{id}/export", s.handleExportWorkflow)
 	s.mux.HandleFunc("GET /workflows/{id}", s.handleGetWorkflow)
 	s.mux.HandleFunc("PUT /workflows/{id}", s.handleUpdateWorkflow)
 	s.mux.HandleFunc("DELETE /workflows/{id}", s.handleDeleteWorkflow)
@@ -534,6 +537,60 @@ func (s *Server) handleCreateWorkflow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, wf)
+}
+
+func (s *Server) handleImportWorkflow(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		FilePath string `json:"filePath"`
+	}
+	if err := readBody(w, r, &req); err != nil || req.FilePath == "" {
+		writeError(w, http.StatusBadRequest, "filePath is required")
+		return
+	}
+	data, err := os.ReadFile(req.FilePath)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "could not read file: "+err.Error())
+		return
+	}
+	var wf domain.Workflow
+	if err := json.Unmarshal(data, &wf); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid workflow JSON: "+err.Error())
+		return
+	}
+	// Assign a fresh ID to avoid collisions with the original workflow.
+	wf.ID = uuid.New().String()
+	wf.CreatedAt = time.Now()
+	wf.UpdatedAt = time.Now()
+	if err := s.store.SaveWorkflow(&wf); err != nil {
+		s.internalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, wf)
+}
+
+func (s *Server) handleExportWorkflow(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		OutputPath string `json:"outputPath"`
+	}
+	if err := readBody(w, r, &req); err != nil || req.OutputPath == "" {
+		writeError(w, http.StatusBadRequest, "outputPath is required")
+		return
+	}
+	wf, err := s.store.GetWorkflow(r.PathValue("id"))
+	if err != nil {
+		writeError(w, http.StatusNotFound, "workflow not found")
+		return
+	}
+	data, err := json.MarshalIndent(wf, "", "  ")
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	if err := os.WriteFile(req.OutputPath, data, 0o644); err != nil {
+		s.internalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"outputPath": req.OutputPath})
 }
 
 func (s *Server) handleGetWorkflow(w http.ResponseWriter, r *http.Request) {

@@ -65,4 +65,14 @@ export const workflowApi = {
   exportDatasetToSource(datasetId: string, target: DatasetSource): Promise<{ target: DatasetSource }> {
     return api('POST', '/export', { datasetId, target })
   },
+
+  /** Import a workflow from a JSON file path, assigning a new ID. */
+  importWorkflow(filePath: string): Promise<Workflow> {
+    return api('POST', '/workflows/import', { filePath })
+  },
+
+  /** Export a workflow to a JSON file path. */
+  exportWorkflow(id: string, outputPath: string): Promise<{ outputPath: string }> {
+    return api('POST', `/workflows/${id}/export`, { outputPath })
+  },
 }

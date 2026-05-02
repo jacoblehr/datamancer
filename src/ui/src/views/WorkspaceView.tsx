@@ -3,6 +3,7 @@ import { open as openDialog } from '@tauri-apps/plugin-dialog'
 import {
   ArrowLeft,
   Database,
+  FileDown,
   Layers,
   Pencil,
   Plus,
@@ -17,6 +18,7 @@ import { useProjectStore } from '../store/projectStore'
 import { useDatasetStore } from '../store/datasetStore'
 import { useTabStore } from '../store/tabStore'
 import { useToast } from '../components/ToastProvider'
+import { workflowApi } from '../api/workflow'
 import type { DatasetSource } from '../types'
 import type { Tab } from '../store/tabStore'
 
@@ -154,6 +156,21 @@ export function WorkspaceView({ projectId, onBack }: Props) {
     }
   }
 
+  async function handleImportWorkflow() {
+    const selected = await openDialog({
+      multiple: false,
+      filters: [{ name: 'Workflow JSON', extensions: ['json'] }],
+    })
+    if (!selected || typeof selected !== 'string') return
+    try {
+      const wf = await workflowApi.importWorkflow(selected)
+      openTab({ id: wf.id, type: 'workflow', resourceId: wf.id, title: wf.name })
+      toast.success(`Imported workflow "${wf.name}"`)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err))
+    }
+  }
+
   async function handleImportSource(source: DatasetSource) {
     try {
       const ds = await importSource(source, projectId)
@@ -220,6 +237,10 @@ export function WorkspaceView({ projectId, onBack }: Props) {
         <button className="btn-ghost text-xs px-2 py-1" onClick={() => setConnectDialogOpen(true)}>
           <Database size={13} aria-hidden />
           Connect SQL
+        </button>
+        <button className="btn-ghost text-xs px-2 py-1" onClick={handleImportWorkflow}>
+          <FileDown size={13} aria-hidden />
+          Import workflow
         </button>
         <button className="btn-primary text-xs px-2.5 py-1.5" onClick={handleNewWorkflow}>
           <Plus size={13} aria-hidden />

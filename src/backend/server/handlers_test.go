@@ -198,3 +198,29 @@ func TestRevertTransform(t *testing.T) {
 		t.Fatalf("expected 410 for missing snapshot, got %d", noSnapRec.Code)
 	}
 }
+
+func TestImportWorkflowBadJSON(t *testing.T) {
+	s := &Server{
+		mux:       http.NewServeMux(),
+		datasets:  make(map[string]*domain.Dataset),
+		snapshots: make(map[string]snapshotEntry),
+	}
+	s.registerRoutes()
+
+	// Missing filePath → 400.
+	req := httptest.NewRequest(http.MethodPost, "/workflows/import", bytes.NewBufferString(`{}`))
+	rec := httptest.NewRecorder()
+	s.mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for missing filePath, got %d", rec.Code)
+	}
+
+	// Non-existent file path → 400.
+	req2 := httptest.NewRequest(http.MethodPost, "/workflows/import",
+		bytes.NewBufferString(`{"filePath":"/tmp/refinery-nonexistent-workflow-99999.json"}`))
+	rec2 := httptest.NewRecorder()
+	s.mux.ServeHTTP(rec2, req2)
+	if rec2.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for missing file, got %d", rec2.Code)
+	}
+}
