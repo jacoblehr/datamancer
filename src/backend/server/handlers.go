@@ -1,10 +1,12 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"refinery/src/backend/binding"
@@ -28,6 +30,7 @@ func (s *Server) registerRoutes() {
 	// Datasets
 	s.mux.HandleFunc("GET /datasets/{id}", s.handleGetDataset)
 	s.mux.HandleFunc("GET /datasets/{id}/rows", s.handleGetRows)
+	s.mux.HandleFunc("PUT /datasets/{id}/rows/{rowIndex}", s.handleUpdateRow)
 
 	// Profile
 	s.mux.HandleFunc("POST /profile/{id}", s.handleProfile)
@@ -194,6 +197,64 @@ func (s *Server) handleGetRows(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (s *Server) handleUpdateRow(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	rowIndex, err := strconv.Atoi(r.PathValue("rowIndex"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "rowIndex must be a number")
+		return
+	}
+
+	var req struct {
+		Column string      `json:"column"`
+		Value  interface{} `json:"value"`
+	}
+	if err := readBody(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	if strings.TrimSpace(req.Column) == "" {
+		writeError(w, http.StatusBadRequest, "column is required")
+		return
+	}
+
+	s.datasetMu.Lock()
+	defer s.datasetMu.Unlock()
+
+	ds, ok := s.datasets[id]
+	if !ok {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("dataset %q not found", id))
+		return
+	}
+	if rowIndex < 0 || rowIndex >= len(ds.Rows) {
+		writeError(w, http.StatusBadRequest, "rowIndex is out of range")
+		return
+	}
+	colIndex := -1
+	for i, col := range ds.Columns {
+		if col.Name == req.Column {
+			colIndex = i
+			break
+		}
+	}
+	if colIndex < 0 {
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("column %q not found", req.Column))
+		return
+	}
+
+	value := normalizeEditedValue(req.Value)
+	ds.Rows[rowIndex][req.Column] = value
+	ds.Columns[colIndex] = summarizeColumn(req.Column, ds.Rows)
+
+	row := copyRow(ds.Rows[rowIndex])
+	summary := *ds
+	summary.Rows = nil
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"dataset": summary,
+		"row":     row,
+	})
+}
+
 // ── Profile ───────────────────────────────────────────────────────────────────
 
 func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request) {
@@ -220,6 +281,159 @@ func (s *Server) handleGetProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, p)
+}
+
+func normalizeEditedValue(v interface{}) interface{} {
+	switch t := v.(type) {
+	case string:
+		if strings.TrimSpace(t) == "" {
+			return nil
+		}
+		return t
+	case []interface{}, map[string]interface{}:
+		b, err := json.Marshal(t)
+		if err != nil {
+			return fmt.Sprint(t)
+		}
+		return string(b)
+	default:
+		return t
+	}
+}
+
+func copyRow(row domain.Row) domain.Row {
+	out := make(domain.Row, len(row))
+	for k, v := range row {
+		out[k] = v
+	}
+	return out
+}
+
+func summarizeColumn(name string, rows []domain.Row) domain.Column {
+	col := domain.Column{Name: name}
+	uniqueVals := make(map[string]struct{})
+	values := make([]interface{}, 0, len(rows))
+
+	for _, row := range rows {
+		v := row[name]
+		if v == nil || v == "" {
+			col.NullCount++
+			continue
+		}
+		s := fmt.Sprint(v)
+		uniqueVals[s] = struct{}{}
+		values = append(values, v)
+		if len(col.SampleValues) < 5 && !containsString(col.SampleValues, s) {
+			col.SampleValues = append(col.SampleValues, s)
+		}
+	}
+
+	col.UniqueCount = int64(len(uniqueVals))
+	col.Type = inferEditedColumnType(values)
+	return col
+}
+
+func containsString(values []string, needle string) bool {
+	for _, value := range values {
+		if value == needle {
+			return true
+		}
+	}
+	return false
+}
+
+func inferEditedColumnType(values []interface{}) domain.ColumnType {
+	if len(values) == 0 {
+		return domain.ColumnTypeUnknown
+	}
+	typ := domain.ColumnTypeUnknown
+	for _, v := range values {
+		current := inferEditedValueType(v)
+		if current == domain.ColumnTypeUnknown {
+			continue
+		}
+		if typ == domain.ColumnTypeUnknown {
+			typ = current
+			continue
+		}
+		if typ == current {
+			continue
+		}
+		if (typ == domain.ColumnTypeInteger && current == domain.ColumnTypeFloat) ||
+			(typ == domain.ColumnTypeFloat && current == domain.ColumnTypeInteger) {
+			typ = domain.ColumnTypeFloat
+			continue
+		}
+		return domain.ColumnTypeString
+	}
+	return typ
+}
+
+func inferEditedValueType(v interface{}) domain.ColumnType {
+	switch t := v.(type) {
+	case bool:
+		return domain.ColumnTypeBoolean
+	case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
+		return domain.ColumnTypeInteger
+	case float32:
+		return domain.ColumnTypeFloat
+	case float64:
+		if t == float64(int64(t)) {
+			return domain.ColumnTypeInteger
+		}
+		return domain.ColumnTypeFloat
+	case time.Time:
+		return domain.ColumnTypeDate
+	case string:
+		s := strings.TrimSpace(t)
+		if s == "" {
+			return domain.ColumnTypeUnknown
+		}
+		if isEditedBoolString(s) {
+			return domain.ColumnTypeBoolean
+		}
+		if _, err := strconv.ParseInt(s, 10, 64); err == nil {
+			return domain.ColumnTypeInteger
+		}
+		if _, err := strconv.ParseFloat(s, 64); err == nil {
+			return domain.ColumnTypeFloat
+		}
+		if isEditedDateString(s) {
+			return domain.ColumnTypeDate
+		}
+		if (strings.HasPrefix(s, "{") || strings.HasPrefix(s, "[")) && json.Valid([]byte(s)) {
+			return domain.ColumnTypeJSON
+		}
+		return domain.ColumnTypeString
+	default:
+		return domain.ColumnTypeString
+	}
+}
+
+func isEditedBoolString(s string) bool {
+	switch strings.ToLower(s) {
+	case "true", "false", "t", "f", "yes", "no":
+		return true
+	default:
+		return false
+	}
+}
+
+func isEditedDateString(s string) bool {
+	layouts := []string{
+		time.RFC3339Nano,
+		time.RFC3339,
+		"2006-01-02",
+		"2006-01-02 15:04:05",
+		"01/02/2006",
+		"02/01/2006",
+	}
+	for _, layout := range layouts {
+		if _, err := time.Parse(layout, s); err == nil {
+			return true
+		}
+	}
+	return false
 }
 
 // ── Workflows ─────────────────────────────────────────────────────────────────

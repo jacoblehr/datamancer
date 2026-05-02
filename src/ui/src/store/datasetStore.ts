@@ -20,6 +20,7 @@ interface DatasetState {
   loadRows: (id: string, offset?: number, limit?: number) => Promise<void>
   loadProjectDatasets: (projectId: string) => Promise<Dataset[]>
   registerDataset: (dataset: Dataset) => void
+  updateDatasetMetadata: (dataset: Dataset) => void
   setActiveDataset: (id: string | null) => void
   setActiveColumn: (name: string | null) => void
 
@@ -100,6 +101,11 @@ export const useDatasetStore = create<DatasetState>((set, get) => ({
     datasets: { ...s.datasets, [dataset.id]: dataset },
     activeDatasetId: dataset.id,
     rows: null,
+  })),
+
+  updateDatasetMetadata: (dataset) => set((s) => ({
+    datasets: { ...s.datasets, [dataset.id]: dataset },
+    profiles: Object.fromEntries(Object.entries(s.profiles).filter(([id]) => id !== dataset.id)),
   })),
 
   setActiveDataset: (id) => set({ activeDatasetId: id, rows: null }),

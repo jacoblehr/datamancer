@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useMemo, useCallback } from 'react'
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import {
   useReactTable,
   getCoreRowModel,
@@ -20,15 +20,24 @@ import {
   Copy,
   Check,
   ListFilter,
+  Filter,
+  Square,
+  CheckSquare,
+  MinusSquare,
+  Pencil,
+  Loader2,
 } from 'lucide-react'
+import { importApi } from '../api/import'
 import { useDatasetStore } from '../store/datasetStore'
 import { ColumnInspector } from '../components/ColumnInspector'
 import { useIncrementalRows } from '../hooks/useIncrementalRows'
-import type { ColumnProfile } from '../types'
+import type { Column, ColumnProfile, ColumnType, Row } from '../types'
 
 const PAGE_SIZE = 100
-const ROW_HEADER_WIDTH = 48
+const ROW_HEADER_WIDTH = 76
 const DATA_COLUMN_WIDTH = 156
+const NULL_KEY = '__REFINERY_NULL__'
+const VALUE_LIST_LIMIT = 250
 
 interface Props {
   datasetId: string
@@ -36,24 +45,66 @@ interface Props {
 
 type SortDir = 'asc' | 'desc'
 
+interface ColumnFilterState {
+  selected: string[] | null
+  condition: string
+}
+
+interface FilterDraft {
+  column: string
+  search: string
+  selected: Set<string>
+  condition: string
+}
+
+interface FilterPopupState {
+  column: string
+  left: number
+  top: number
+}
+
+interface EditingCell {
+  rowIndex: number
+  column: string
+  value: string
+}
+
+type GridRow = Row & {
+  __rowIndex: number
+}
+
 export function GridView({ datasetId }: Props) {
-  const { datasets, profiles, profileDataset, activeColumnName, setActiveColumn } =
-    useDatasetStore()
+  const {
+    datasets,
+    profiles,
+    profileDataset,
+    activeColumnName,
+    setActiveColumn,
+    updateDatasetMetadata,
+  } = useDatasetStore()
   const [offset, setOffset] = useState(0)
   const [sortCol, setSortCol] = useState<string | null>(null)
   const [sortDir, setSortDir] = useState<SortDir>('asc')
   const [filterQuery, setFilterQuery] = useState('')
-  const [columnFilters, setColumnFilters] = useState<Record<string, string>>({})
-  const [showColumnFilters, setShowColumnFilters] = useState(false)
+  const [columnFilters, setColumnFilters] = useState<Record<string, ColumnFilterState>>({})
+  const [filterPopup, setFilterPopup] = useState<FilterPopupState | null>(null)
+  const [filterDraft, setFilterDraft] = useState<FilterDraft | null>(null)
   const [copiedCellId, setCopiedCellId] = useState<string | null>(null)
   const [selectedCellId, setSelectedCellId] = useState<string | null>(null)
+  const [selectedRows, setSelectedRows] = useState<Set<number>>(() => new Set())
+  const [editedRows, setEditedRows] = useState<Record<number, Row>>({})
+  const [editingCell, setEditingCell] = useState<EditingCell | null>(null)
+  const [savingCells, setSavingCells] = useState<Set<string>>(() => new Set())
+  const [editError, setEditError] = useState<string | null>(null)
   const tableContainerRef = useRef<HTMLDivElement>(null)
 
   const dataset = datasets[datasetId]
   const profile = profiles[datasetId]
   const { rows: visibleRows, total: streamTotal, loading } = useIncrementalRows(datasetId, offset, PAGE_SIZE)
+  const deferredFilterQuery = useDeferredValue(filterQuery)
+  const deferredColumnFilters = useDeferredValue(columnFilters)
+  const dataColumnNames = useMemo(() => (dataset?.columns ?? []).map((col) => col.name), [dataset?.columns])
 
-  // Reset all view state when switching datasets
   useEffect(() => {
     setOffset(0)
     setActiveColumn(null)
@@ -61,79 +112,150 @@ export function GridView({ datasetId }: Props) {
     setSortDir('asc')
     setFilterQuery('')
     setColumnFilters({})
+    setFilterPopup(null)
+    setFilterDraft(null)
     setSelectedCellId(null)
+    setSelectedRows(new Set())
+    setEditedRows({})
+    setEditingCell(null)
+    setEditError(null)
   }, [datasetId, setActiveColumn])
+
+  useEffect(() => {
+    setSelectedCellId(null)
+    setSelectedRows(new Set())
+    setFilterPopup(null)
+    setFilterDraft(null)
+    setEditingCell(null)
+  }, [offset])
 
   useEffect(() => {
     if (datasetId && !profile) profileDataset(datasetId)
   }, [datasetId, profile, profileDataset])
 
-  // ── Filter + sort (client-side, current page only) ───────────────────────
-  const processedRows = useMemo(() => {
-    let rows = visibleRows
-    const q = filterQuery.trim().toLowerCase()
-    if (q) {
-      rows = rows.filter((row) =>
-        Object.values(row).some((v) => v != null && String(v).toLowerCase().includes(q))
-      )
+  useEffect(() => {
+    if (!filterPopup) return
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null
+      if (target?.closest('[data-filter-popout="true"]') || target?.closest('[data-filter-trigger="true"]')) return
+      setFilterPopup(null)
+      setFilterDraft(null)
     }
-    // Per-column filters
-    const activeColFilters = Object.entries(columnFilters).filter(([, v]) => v.trim() !== '')
-    for (const [col, raw] of activeColFilters) {
-      const term = raw.trim()
-      // Operator-based filter: >=, <=, !=, >, <
-      const opMatch = term.match(/^(>=|<=|!=|>|<)(.*)$/)
-      if (opMatch) {
-        const [, op, rhs] = opMatch
-        const rhsNum = Number(rhs.trim())
-        const rhsStr = rhs.trim()
-        rows = rows.filter((row) => {
-          const cell = row[col]
-          if (cell == null) return false
-          const cellNum = Number(cell)
-          const cellStr = String(cell)
-          if (!isNaN(rhsNum) && !isNaN(cellNum)) {
-            if (op === '>') return cellNum > rhsNum
-            if (op === '<') return cellNum < rhsNum
-            if (op === '>=') return cellNum >= rhsNum
-            if (op === '<=') return cellNum <= rhsNum
-            if (op === '!=') return cellNum !== rhsNum
-          }
-          // Lexicographic fallback for dates/strings
-          if (op === '>') return cellStr > rhsStr
-          if (op === '<') return cellStr < rhsStr
-          if (op === '>=') return cellStr >= rhsStr
-          if (op === '<=') return cellStr <= rhsStr
-          if (op === '!=') return cellStr !== rhsStr
-          return true
-        })
-      } else {
-        const lower = term.toLowerCase()
-        rows = rows.filter((row) => {
-          const cell = row[col]
-          return cell != null && String(cell).toLowerCase().includes(lower)
-        })
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setFilterPopup(null)
+        setFilterDraft(null)
       }
     }
-    if (sortCol) {
-      rows = [...rows].sort((a, b) => {
-        const av = a[sortCol]
-        const bv = b[sortCol]
-        if (av == null && bv == null) return 0
-        if (av == null) return sortDir === 'asc' ? 1 : -1
-        if (bv == null) return sortDir === 'asc' ? -1 : 1
-        const n = Number(av)
-        const m = Number(bv)
-        if (!isNaN(n) && !isNaN(m)) return sortDir === 'asc' ? n - m : m - n
-        return sortDir === 'asc'
-          ? String(av).localeCompare(String(bv))
-          : String(bv).localeCompare(String(av))
+    window.addEventListener('pointerdown', onPointerDown)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [filterPopup])
+
+  const pageRows = useMemo<GridRow[]>(() => {
+    return visibleRows.map((row, pageIndex) => {
+      const rowIndex = offset + pageIndex
+      return {
+        ...row,
+        ...(editedRows[rowIndex] ?? {}),
+        __rowIndex: rowIndex,
+      }
+    })
+  }, [visibleRows, offset, editedRows])
+
+  const pageRowsByIndex = useMemo(() => {
+    const map = new Map<number, GridRow>()
+    for (const row of pageRows) map.set(row.__rowIndex, row)
+    return map
+  }, [pageRows])
+
+  const uniqueValuesForColumn = useCallback((column: string) => {
+    const counts = new Map<string, number>()
+    for (const row of pageRows) {
+      const key = valueKey(row[column])
+      counts.set(key, (counts.get(key) ?? 0) + 1)
+    }
+    return Array.from(counts.entries())
+      .sort(([aKey, aCount], [bKey, bCount]) => {
+        if (aKey === NULL_KEY) return -1
+        if (bKey === NULL_KEY) return 1
+        if (aCount !== bCount) return bCount - aCount
+        return valueLabel(aKey).localeCompare(valueLabel(bKey))
+      })
+      .map(([key, count]) => ({ key, label: valueLabel(key), count }))
+  }, [pageRows])
+
+  const activeColumnFilterCount = useMemo(() => {
+    return Object.values(columnFilters).filter(isActiveColumnFilter).length
+  }, [columnFilters])
+
+  const processedRows = useMemo(() => {
+    let rows = pageRows
+    const q = deferredFilterQuery.trim().toLowerCase()
+    if (q) {
+      rows = rows.filter((row) =>
+        dataColumnNames.some((name) => {
+          const value = row[name]
+          return value != null && String(value).toLowerCase().includes(q)
+        }),
+      )
+    }
+
+    for (const [column, filter] of Object.entries(deferredColumnFilters)) {
+      if (!isActiveColumnFilter(filter)) continue
+      const selected = filter.selected ? new Set(filter.selected) : null
+      const condition = filter.condition.trim()
+      rows = rows.filter((row) => {
+        if (selected && !selected.has(valueKey(row[column]))) return false
+        if (condition && !matchesCondition(row[column], condition)) return false
+        return true
       })
     }
-    return rows
-  }, [visibleRows, filterQuery, columnFilters, sortCol, sortDir])
 
-  const toggleSort = (colName: string) => {
+    if (sortCol) {
+      rows = [...rows].sort((a, b) => compareValues(a[sortCol], b[sortCol], sortDir))
+    }
+    return rows
+  }, [pageRows, deferredFilterQuery, dataColumnNames, deferredColumnFilters, sortCol, sortDir])
+
+  const processedRowIndexes = useMemo(() => processedRows.map((row) => row.__rowIndex), [processedRows])
+  const selectedVisibleCount = useMemo(
+    () => processedRowIndexes.filter((rowIndex) => selectedRows.has(rowIndex)).length,
+    [processedRowIndexes, selectedRows],
+  )
+  const allVisibleRowsSelected = processedRowIndexes.length > 0 && selectedVisibleCount === processedRowIndexes.length
+  const someVisibleRowsSelected = selectedVisibleCount > 0 && !allVisibleRowsSelected
+
+  const toggleAllVisibleRows = useCallback(() => {
+    setSelectedRows((prev) => {
+      const next = new Set(prev)
+      if (allVisibleRowsSelected) {
+        for (const rowIndex of processedRowIndexes) next.delete(rowIndex)
+      } else {
+        for (const rowIndex of processedRowIndexes) next.add(rowIndex)
+      }
+      return next
+    })
+  }, [allVisibleRowsSelected, processedRowIndexes])
+
+  const toggleRowSelection = useCallback((rowIndex: number) => {
+    setSelectedRows((prev) => {
+      const next = new Set(prev)
+      if (next.has(rowIndex)) next.delete(rowIndex)
+      else next.add(rowIndex)
+      return next
+    })
+  }, [])
+
+  const toggleSort = useCallback((colName: string, dir?: SortDir) => {
+    if (dir) {
+      setSortCol(colName)
+      setSortDir(dir)
+      return
+    }
     if (sortCol === colName) {
       if (sortDir === 'asc') {
         setSortDir('desc')
@@ -145,134 +267,239 @@ export function GridView({ datasetId }: Props) {
       setSortCol(colName)
       setSortDir('asc')
     }
-  }
+  }, [sortCol, sortDir])
 
-  const setColumnFilter = (col: string, value: string) => {
+  const clearColumnFilter = useCallback((column: string) => {
     setColumnFilters((prev) => {
-      if (value === '') {
+      const next = { ...prev }
+      delete next[column]
+      return next
+    })
+  }, [])
+
+  const clearAllColumnFilters = useCallback(() => {
+    setColumnFilters({})
+    setFilterPopup(null)
+    setFilterDraft(null)
+  }, [])
+
+  const openColumnFilter = useCallback((column: string, event: MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation()
+    const rect = event.currentTarget.getBoundingClientRect()
+    const options = uniqueValuesForColumn(column)
+    const active = columnFilters[column]
+    const selected = active?.selected
+      ? new Set(active.selected)
+      : new Set(options.map((option) => option.key))
+    setFilterDraft({
+      column,
+      search: '',
+      selected,
+      condition: active?.condition ?? '',
+    })
+    setFilterPopup({
+      column,
+      left: Math.min(rect.left, window.innerWidth - 312),
+      top: Math.min(rect.bottom + 6, window.innerHeight - 420),
+    })
+  }, [columnFilters, uniqueValuesForColumn])
+
+  const applyFilterDraft = useCallback(() => {
+    if (!filterDraft) return
+    const options = uniqueValuesForColumn(filterDraft.column)
+    const allKeys = options.map((option) => option.key)
+    const selected = allKeys.length > 0 && allKeys.every((key) => filterDraft.selected.has(key))
+      ? null
+      : Array.from(filterDraft.selected)
+    const nextFilter: ColumnFilterState = {
+      selected,
+      condition: filterDraft.condition.trim(),
+    }
+
+    setColumnFilters((prev) => {
+      if (!isActiveColumnFilter(nextFilter)) {
         const next = { ...prev }
-        delete next[col]
+        delete next[filterDraft.column]
         return next
       }
-      return { ...prev, [col]: value }
+      return { ...prev, [filterDraft.column]: nextFilter }
     })
-  }
-
-  const clearAllColumnFilters = () => setColumnFilters({})
-
-  const activeColumnFilterCount = Object.values(columnFilters).filter((v) => v.trim() !== '').length
+    setFilterPopup(null)
+    setFilterDraft(null)
+  }, [filterDraft, uniqueValuesForColumn])
 
   const copyCell = useCallback(async (value: unknown, cellId: string) => {
     const text = value == null ? '' : String(value)
     try {
       await navigator.clipboard.writeText(text)
       setCopiedCellId(cellId)
-      setTimeout(() => setCopiedCellId((prev) => (prev === cellId ? null : prev)), 1500)
+      window.setTimeout(() => setCopiedCellId((prev) => (prev === cellId ? null : prev)), 1500)
     } catch {
       // clipboard not available
     }
   }, [])
 
-  // ── Column definitions ────────────────────────────────────────────────────
-  const rowNumCol: ColumnDef<Record<string, unknown>> = {
+  const beginEdit = useCallback((rowIndex: number, column: string, value: unknown) => {
+    setSelectedCellId(`${rowIndex}::${column}`)
+    setEditingCell({ rowIndex, column, value: value == null ? '' : String(value) })
+    setEditError(null)
+  }, [])
+
+  const commitEdit = useCallback(async () => {
+    if (!editingCell) return
+    const { rowIndex, column, value } = editingCell
+    const cellId = `${rowIndex}::${column}`
+    const rowBefore = pageRowsByIndex.get(rowIndex)
+    const previousValue = rowBefore?.[column]
+    const columnType = dataset?.columns.find((col) => col.name === column)?.type ?? 'string'
+    const nextValue = parseEditedValue(value, columnType)
+
+    if (sameCellValue(previousValue, nextValue)) {
+      setEditingCell(null)
+      return
+    }
+
+    setEditingCell(null)
+    setSavingCells((prev) => new Set(prev).add(cellId))
+    setEditedRows((prev) => ({
+      ...prev,
+      [rowIndex]: {
+        ...(prev[rowIndex] ?? {}),
+        [column]: nextValue,
+      },
+    }))
+
+    try {
+      const response = await importApi.updateCell(datasetId, rowIndex, column, nextValue)
+      updateDatasetMetadata(response.dataset)
+      setEditedRows((prev) => ({
+        ...prev,
+        [rowIndex]: response.row,
+      }))
+      setEditError(null)
+    } catch (error) {
+      setEditedRows((prev) => ({
+        ...prev,
+        [rowIndex]: {
+          ...(prev[rowIndex] ?? {}),
+          [column]: previousValue,
+        },
+      }))
+      setEditError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setSavingCells((prev) => {
+        const next = new Set(prev)
+        next.delete(cellId)
+        return next
+      })
+    }
+  }, [dataset?.columns, datasetId, editingCell, pageRowsByIndex, updateDatasetMetadata])
+
+  const cancelEdit = useCallback(() => {
+    setEditingCell(null)
+  }, [])
+
+  const dataColumns = useMemo<ColumnDef<GridRow>[]>(() => {
+    return (dataset?.columns ?? []).map((col, colIndex) => ({
+      id: col.name,
+      accessorKey: col.name,
+      header: () => (
+        <ColumnHeader
+          column={col}
+          columnIndex={colIndex}
+          active={activeColumnName === col.name}
+          sorted={sortCol === col.name ? sortDir : null}
+          filtered={isActiveColumnFilter(columnFilters[col.name])}
+          onInspect={() => setActiveColumn(activeColumnName === col.name ? null : col.name)}
+          onSort={() => toggleSort(col.name)}
+          onFilter={(event) => openColumnFilter(col.name, event)}
+        />
+      ),
+      cell: ({ getValue, row, column }) => {
+        const rowIndex = row.original.__rowIndex
+        const cellId = `${rowIndex}::${column.id}`
+        return (
+          <EditableGridCell
+            value={getValue()}
+            cellId={cellId}
+            rowIndex={rowIndex}
+            columnId={column.id}
+            copied={copiedCellId === cellId}
+            selected={selectedCellId === cellId}
+            editing={editingCell?.rowIndex === rowIndex && editingCell.column === column.id ? editingCell.value : null}
+            saving={savingCells.has(cellId)}
+            onSelect={() => { setSelectedCellId(cellId); tableContainerRef.current?.focus() }}
+            onCopy={() => copyCell(getValue(), cellId)}
+            onEdit={() => beginEdit(rowIndex, column.id, getValue())}
+            onEditValue={(nextValue) => setEditingCell((prev) => prev && prev.rowIndex === rowIndex && prev.column === column.id ? { ...prev, value: nextValue } : prev)}
+            onCommit={commitEdit}
+            onCancel={cancelEdit}
+          />
+        )
+      },
+    }))
+  }, [
+    activeColumnName,
+    beginEdit,
+    cancelEdit,
+    columnFilters,
+    commitEdit,
+    copiedCellId,
+    copyCell,
+    dataset?.columns,
+    editingCell,
+    openColumnFilter,
+    savingCells,
+    selectedCellId,
+    setActiveColumn,
+    sortCol,
+    sortDir,
+    toggleSort,
+  ])
+
+  const rowNumCol = useMemo<ColumnDef<GridRow>>(() => ({
     id: '__rownum',
     header: () => (
-      <span className="block px-2 py-1.5 text-center text-2xs font-semibold text-gray-600 select-none">#</span>
-    ),
-    cell: ({ row }) => (
-      <span className="block px-2 py-1.5 text-right text-2xs text-gray-600 tabular-nums select-none">
-        {offset + row.index + 1}
-      </span>
-    ),
-  }
-
-  const dataColumns: ColumnDef<Record<string, unknown>>[] = (dataset?.columns ?? []).map((col, colIndex) => ({
-    id: col.name,
-    accessorKey: col.name,
-    header: () => (
-      <div className="w-full overflow-hidden">
-        <div className="border-b border-surface-border/40 bg-surface/55 px-2 py-0.5 text-center font-mono text-2xs font-semibold text-gray-600">
-          {columnLabel(colIndex)}
-        </div>
-        <div className="flex items-center w-full">
-          <button
-            className={`flex flex-1 min-w-0 items-center gap-1.5 text-left px-2 py-1.5 hover:text-brand transition-colors ${
-              activeColumnName === col.name ? 'text-brand' : 'text-gray-200'
-            }`}
-            onClick={() => setActiveColumn(activeColumnName === col.name ? null : col.name)}
-            title={`Inspect ${col.name}`}
-          >
-            <TypeIcon type={col.type} />
-            <span className="font-mono text-xs truncate">{col.name}</span>
-          </button>
-          <button
-            className={`flex-shrink-0 mx-1 h-6 w-6 inline-flex items-center justify-center transition-colors rounded ${
-              sortCol === col.name ? 'text-brand bg-brand/10' : 'text-gray-700 hover:text-gray-400 hover:bg-surface-overlay'
-            }`}
-            onClick={(e) => { e.stopPropagation(); toggleSort(col.name) }}
-            title={
-              sortCol === col.name
-                ? sortDir === 'asc' ? 'Sorted A-Z, click for Z-A' : 'Sorted Z-A, click to clear'
-                : `Sort by ${col.name}`
-            }
-            aria-label={`Sort by ${col.name}`}
-          >
-            {sortCol === col.name ? (
-              sortDir === 'asc'
-                ? <ArrowUp size={11} aria-hidden />
-                : <ArrowDown size={11} aria-hidden />
-            ) : (
-              <ArrowUpDown size={11} aria-hidden className="opacity-35" />
-            )}
-          </button>
-        </div>
+      <div className="flex h-full items-center justify-center px-1">
+        <button
+          type="button"
+          className="inline-flex h-7 w-7 items-center justify-center rounded text-gray-600 hover:bg-surface-overlay hover:text-gray-300"
+          onClick={toggleAllVisibleRows}
+          aria-label={allVisibleRowsSelected ? 'Clear row selection' : 'Select visible rows'}
+          title={allVisibleRowsSelected ? 'Clear row selection' : 'Select visible rows'}
+        >
+          {allVisibleRowsSelected ? <CheckSquare size={14} aria-hidden /> : someVisibleRowsSelected ? <MinusSquare size={14} aria-hidden /> : <Square size={14} aria-hidden />}
+        </button>
       </div>
     ),
-    cell: ({ getValue, row, column }) => {
-      const v = getValue()
-      const cellId = `${row.id}::${column.id}`
-      const copied = copiedCellId === cellId
-      const selected = selectedCellId === cellId
-      const displayValue = v == null ? '' : String(v)
+    cell: ({ row }) => {
+      const rowIndex = row.original.__rowIndex
+      const selected = selectedRows.has(rowIndex)
       return (
-        <div
-          className={`group relative min-h-7 px-2 py-1.5 cursor-default transition-colors ${
-            selected ? 'bg-brand/10 ring-1 ring-inset ring-brand/70' : 'hover:bg-brand/5'
-          }`}
-          onClick={() => { setSelectedCellId(cellId); tableContainerRef.current?.focus() }}
-          onDoubleClick={() => copyCell(v, cellId)}
-          title={displayValue || undefined}
-          role="button"
-          tabIndex={-1}
-          aria-label={`Cell ${column.id}: ${displayValue || 'null'}`}
-        >
-          <span className="font-mono text-xs text-gray-300 block truncate">
-            {v == null ? <span className="text-gray-600 italic">null</span> : displayValue}
-          </span>
+        <div className={`flex min-h-7 items-center gap-1.5 px-1.5 py-1.5 ${selected ? 'text-brand' : 'text-gray-600'}`}>
           <button
             type="button"
-            className={`absolute right-1 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded bg-surface-raised/90 transition-opacity ${
-            copied ? 'opacity-100 text-success' : 'opacity-0 group-hover:opacity-50 text-gray-500'
-          }`}
-            onClick={(e) => { e.stopPropagation(); copyCell(v, cellId) }}
-            aria-label={`Copy ${column.id}`}
+            className="inline-flex h-5 w-5 items-center justify-center rounded hover:bg-surface-overlay hover:text-gray-300"
+            onClick={() => toggleRowSelection(rowIndex)}
+            aria-label={selected ? `Deselect row ${rowIndex + 1}` : `Select row ${rowIndex + 1}`}
           >
-            {copied ? <Check size={10} aria-hidden /> : <Copy size={10} aria-hidden />}
+            {selected ? <CheckSquare size={12} aria-hidden /> : <Square size={12} aria-hidden />}
           </button>
+          <span className="min-w-0 flex-1 text-right text-2xs tabular-nums select-none">{rowIndex + 1}</span>
         </div>
       )
     },
-  }))
+  }), [allVisibleRowsSelected, selectedRows, someVisibleRowsSelected, toggleAllVisibleRows, toggleRowSelection])
 
-  const columns = [rowNumCol, ...dataColumns]
+  const columns = useMemo(() => [rowNumCol, ...dataColumns], [rowNumCol, dataColumns])
 
   const table = useReactTable({
     data: processedRows,
     columns,
     getCoreRowModel: getCoreRowModel(),
+    getRowId: (row) => String(row.__rowIndex),
   })
 
-  // ── Derived display values ────────────────────────────────────────────────
   const total = streamTotal || (dataset?.rowCount ?? 0)
   const maxOffset = Math.max(0, total - PAGE_SIZE)
   const showingFrom = total === 0 ? 0 : offset + 1
@@ -285,12 +512,14 @@ export function GridView({ datasetId }: Props) {
 
   const isLive = loading
   const isFiltered = filterQuery.trim().length > 0 || activeColumnFilterCount > 0
+  const openFilterOptions = filterDraft ? uniqueValuesForColumn(filterDraft.column) : []
+  const filteredDraftOptions = filterDraft
+    ? openFilterOptions.filter((option) => option.label.toLowerCase().includes(filterDraft.search.trim().toLowerCase()))
+    : []
 
   return (
     <div className="flex h-full overflow-hidden">
-      <div className="flex flex-col flex-1 overflow-hidden relative">
-
-        {/* ── Toolbar ─────────────────────────────────────────────────────── */}
+      <div className="relative flex flex-1 flex-col overflow-hidden">
         <div className="flex flex-none items-center gap-3 border-b border-surface-border bg-surface-raised/45 px-4 py-2.5">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md border border-surface-border bg-surface text-brand">
@@ -304,139 +533,115 @@ export function GridView({ datasetId }: Props) {
               <p className="text-2xs text-gray-600">
                 {total.toLocaleString()} rows / {(dataset?.columns.length ?? 0).toLocaleString()} columns
                 {loading && visibleRows.length > 0 && (
-                  <span className="ml-1 text-brand/70">· {visibleRows.length.toLocaleString()} loaded</span>
+                  <span className="ml-1 text-brand/70">/ {visibleRows.length.toLocaleString()} loaded</span>
                 )}
                 {isFiltered && !loading && (
-                  <span className="ml-1 text-brand/70">
-                    · {processedRows.length.toLocaleString()} matching
-                  </span>
+                  <span className="ml-1 text-brand/70">/ {processedRows.length.toLocaleString()} matching</span>
                 )}
               </p>
             </div>
           </div>
 
-          {/* Filter input */}
-          <div className="relative hidden md:flex items-center flex-shrink-0">
-            <Search size={12} className="absolute left-2.5 text-gray-600 pointer-events-none" aria-hidden />
+          <div className="relative hidden flex-shrink-0 items-center md:flex">
+            <Search size={12} className="pointer-events-none absolute left-2.5 text-gray-600" aria-hidden />
             <input
-              className="field-input h-7 w-40 pl-7 pr-6 text-xs py-0"
-              placeholder="Filter page…"
+              className="field-input h-7 w-40 py-0 pl-7 pr-6 text-xs"
+              placeholder="Filter page..."
               value={filterQuery}
-              onChange={(e) => setFilterQuery(e.target.value)}
+              onChange={(event) => setFilterQuery(event.target.value)}
               aria-label="Filter rows on current page"
             />
             {filterQuery && (
-              <button
-                className="icon-btn absolute right-0.5 h-6 w-6"
-                onClick={() => setFilterQuery('')}
-                aria-label="Clear filter"
-              >
+              <button className="icon-btn absolute right-0.5 h-6 w-6" onClick={() => setFilterQuery('')} aria-label="Clear filter">
                 <X size={10} aria-hidden />
               </button>
             )}
           </div>
 
-          {/* Column filters toggle */}
-          <button
-            className={`hidden md:flex items-center gap-1 h-7 px-2 rounded border text-xs transition-colors flex-shrink-0 ${
-              showColumnFilters || activeColumnFilterCount > 0
-                ? 'bg-brand/20 border-brand/40 text-brand'
-                : 'border-surface-border text-gray-500 hover:text-gray-300 hover:border-surface-border/80'
-            }`}
-            onClick={() => setShowColumnFilters((v) => !v)}
-            title="Toggle per-column filters"
-            aria-pressed={showColumnFilters}
-          >
-            <ListFilter size={12} aria-hidden />
-            {activeColumnFilterCount > 0 && (
-              <span className="font-medium">{activeColumnFilterCount}</span>
-            )}
-          </button>
-
-          {/* Active sort chip + column filter chips + inspect hint */}
-          <div className="hidden items-center gap-2 text-xs text-gray-600 lg:flex flex-shrink-0 flex-wrap">
+          <div className="hidden flex-shrink-0 items-center gap-2 text-xs text-gray-600 lg:flex">
             {sortCol && (
               <span className="inline-flex items-center gap-1 rounded-md border border-brand/20 bg-brand/10 px-2 py-0.5 text-brand">
                 {sortDir === 'asc' ? <ArrowUp size={10} aria-hidden /> : <ArrowDown size={10} aria-hidden />}
                 <span className="max-w-[80px] truncate font-mono">{sortCol}</span>
-                <button
-                  className="opacity-60 hover:opacity-100 ml-0.5"
-                  onClick={() => { setSortCol(null); setSortDir('asc') }}
-                  aria-label="Clear sort"
-                >
+                <button className="ml-0.5 opacity-60 hover:opacity-100" onClick={() => { setSortCol(null); setSortDir('asc') }} aria-label="Clear sort">
                   <X size={10} aria-hidden />
                 </button>
               </span>
             )}
             {activeColumnFilterCount > 0 && (
-              Object.entries(columnFilters)
-                .filter(([, v]) => v.trim() !== '')
-                .slice(0, 3)
-                .map(([col, val]) => (
-                  <span key={col} className="inline-flex items-center gap-1 rounded-md border border-info/20 bg-info/10 px-2 py-0.5 text-info text-2xs">
-                    <span className="font-mono max-w-[60px] truncate">{col}</span>
-                    <span className="opacity-70">: {val}</span>
-                    <button className="opacity-60 hover:opacity-100 ml-0.5" onClick={() => setColumnFilter(col, '')} aria-label={`Clear filter for ${col}`}>
-                      <X size={10} aria-hidden />
-                    </button>
-                  </span>
-                ))
+              <span className="inline-flex items-center gap-1 rounded-md border border-info/20 bg-info/10 px-2 py-0.5 text-info">
+                <ListFilter size={10} aria-hidden />
+                {activeColumnFilterCount} filter{activeColumnFilterCount === 1 ? '' : 's'}
+                <button className="ml-0.5 opacity-60 hover:opacity-100" onClick={clearAllColumnFilters} aria-label="Clear all column filters">
+                  <X size={10} aria-hidden />
+                </button>
+              </span>
             )}
-            {activeColumnFilterCount > 3 && (
-              <span className="text-2xs text-gray-600">+{activeColumnFilterCount - 3} more</span>
-            )}
-            {activeColumnFilterCount > 0 && (
-              <button className="text-2xs text-gray-600 hover:text-gray-400" onClick={clearAllColumnFilters}>
-                Clear all
-              </button>
+            {selectedRows.size > 0 && (
+              <span className="rounded-md border border-brand/20 bg-brand/10 px-2.5 py-0.5 text-brand">
+                {selectedRows.size.toLocaleString()} row{selectedRows.size === 1 ? '' : 's'} selected
+              </span>
             )}
             {selectedCellId && (
               <span className="rounded-md border border-info/20 bg-info/10 px-2.5 py-0.5 font-mono text-info">
                 {selectedCellId.split('::')[1]}
               </span>
             )}
-            {activeColumnName ? (
-              <span className="rounded-md border border-brand/20 bg-brand/10 px-2.5 py-0.5 text-brand">
-                Inspecting {activeColumnName}
+            {editError && (
+              <span className="max-w-[220px] truncate rounded-md border border-danger/30 bg-danger/10 px-2.5 py-0.5 text-danger" title={editError}>
+                Edit failed
               </span>
-            ) : (
-              !sortCol && activeColumnFilterCount === 0 && (
-                <span className="text-gray-600">Click a column name to inspect</span>
-              )
+            )}
+            {!sortCol && activeColumnFilterCount === 0 && selectedRows.size === 0 && !selectedCellId && (
+              <span className="text-gray-600">Use header filters or double-click a cell to edit</span>
             )}
           </div>
         </div>
 
-        {/* ── Skeleton rows while initial batch is loading ─────────────────── */}
+        {filterPopup && filterDraft && (
+          <FilterPopout
+            state={filterPopup}
+            draft={filterDraft}
+            options={filteredDraftOptions}
+            totalOptionCount={openFilterOptions.length}
+            sortDir={sortCol === filterDraft.column ? sortDir : null}
+            onDraftChange={setFilterDraft}
+            onSort={(dir) => toggleSort(filterDraft.column, dir)}
+            onApply={applyFilterDraft}
+            onClear={() => {
+              clearColumnFilter(filterDraft.column)
+              setFilterPopup(null)
+              setFilterDraft(null)
+            }}
+            onClose={() => {
+              setFilterPopup(null)
+              setFilterDraft(null)
+            }}
+          />
+        )}
+
         {loading && visibleRows.length === 0 && (
           <div className="flex-1 overflow-hidden p-0">
-            <table className="border-collapse w-max min-w-full table-fixed">
+            <table className="w-max min-w-full table-fixed border-collapse">
               <thead className="sticky top-0 z-10 bg-surface-raised shadow-sm shadow-black/20">
                 <tr className="border-b border-surface-border">
                   <th className="sticky left-0 z-30 border-r border-surface-border/40 bg-surface-raised px-2 py-2.5" style={{ width: ROW_HEADER_WIDTH, minWidth: ROW_HEADER_WIDTH }} />
-                  {(dataset?.columns ?? Array.from({ length: 5 })).map((_, i) => (
-                    <th key={i} className="border-r border-surface-border/40 px-2 py-2.5" style={{ width: DATA_COLUMN_WIDTH, minWidth: DATA_COLUMN_WIDTH }}>
+                  {(dataset?.columns ?? Array.from({ length: 5 })).map((_, index) => (
+                    <th key={index} className="border-r border-surface-border/40 px-2 py-2.5" style={{ width: DATA_COLUMN_WIDTH, minWidth: DATA_COLUMN_WIDTH }}>
                       <div className="skeleton h-3 w-20 rounded" />
                     </th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {Array.from({ length: 12 }).map((_, ri) => (
-                  <tr key={ri} className={`border-b border-surface-border/20 ${ri % 2 === 0 ? '' : 'bg-surface-raised/25'}`}>
+                {Array.from({ length: 12 }).map((_, rowIndex) => (
+                  <tr key={rowIndex} className={`border-b border-surface-border/20 ${rowIndex % 2 === 0 ? '' : 'bg-surface-raised/25'}`}>
                     <td className="sticky left-0 z-10 border-r border-surface-border/20 bg-surface-raised px-2 py-2" style={{ width: ROW_HEADER_WIDTH, minWidth: ROW_HEADER_WIDTH }}>
-                      <div className="skeleton rounded h-3 w-6 ml-auto" style={{ animationDelay: `${(ri * 0.08).toFixed(2)}s` }} />
+                      <div className="skeleton ml-auto h-3 w-6 rounded" />
                     </td>
-                    {(dataset?.columns ?? Array.from({ length: 5 })).map((_, ci) => (
-                      <td key={ci} className="border-r border-surface-border/20 px-2 py-2" style={{ width: DATA_COLUMN_WIDTH, minWidth: DATA_COLUMN_WIDTH }}>
-                        <div
-                          className="skeleton rounded"
-                          style={{
-                            height: '0.75rem',
-                            width: `${55 + ((ri * 3 + ci * 7) % 35)}%`,
-                            animationDelay: `${(ri * 0.08 + ci * 0.04).toFixed(2)}s`,
-                          }}
-                        />
+                    {(dataset?.columns ?? Array.from({ length: 5 })).map((_, colIndex) => (
+                      <td key={colIndex} className="border-r border-surface-border/20 px-2 py-2" style={{ width: DATA_COLUMN_WIDTH, minWidth: DATA_COLUMN_WIDTH }}>
+                        <div className="skeleton h-3 rounded" style={{ width: `${55 + ((rowIndex * 3 + colIndex * 7) % 35)}%` }} />
                       </td>
                     ))}
                   </tr>
@@ -446,64 +651,76 @@ export function GridView({ datasetId }: Props) {
           </div>
         )}
 
-        {/* ── No data empty state ──────────────────────────────────────────── */}
         {!loading && visibleRows.length === 0 && (
-          <div className="flex flex-col items-center justify-center h-full text-sm">
+          <div className="flex h-full flex-col items-center justify-center text-sm">
             <Columns3 size={30} className="mb-3 text-gray-600" aria-hidden />
             <p className="font-medium text-gray-400">No rows to display</p>
-            <p className="text-xs text-gray-600 mt-1">
+            <p className="mt-1 text-xs text-gray-600">
               {dataset ? `${dataset.columns.length} columns were detected.` : 'Dataset metadata is still loading.'}
             </p>
           </div>
         )}
 
-        {/* ── Filter empty state ───────────────────────────────────────────── */}
         {!loading && visibleRows.length > 0 && processedRows.length === 0 && (
-          <div className="flex flex-col items-center justify-center h-full text-sm">
+          <div className="flex h-full flex-col items-center justify-center text-sm">
             <Search size={28} className="mb-3 text-gray-600" aria-hidden />
-            <p className="font-medium text-gray-400">No rows match "{filterQuery}"</p>
-            <button className="mt-2 text-xs text-brand hover:underline" onClick={() => setFilterQuery('')}>
-              Clear filter
+            <p className="font-medium text-gray-400">No rows match the current filters</p>
+            <button className="mt-2 text-xs text-brand hover:underline" onClick={() => { setFilterQuery(''); clearAllColumnFilters() }}>
+              Clear filters
             </button>
           </div>
         )}
 
-        {/* ── Table — shown as soon as any rows have arrived ───────────────── */}
         {visibleRows.length > 0 && processedRows.length > 0 && (
           <div
             ref={tableContainerRef}
             tabIndex={0}
-            className={`flex-1 overflow-auto scan-overlay bg-surface focus:outline-none${isLive ? ' is-live' : ''}`}
-            onKeyDown={(e) => {
-              if (!selectedCellId) return
+            className={`scan-overlay flex-1 overflow-auto bg-surface focus:outline-none${isLive ? ' is-live' : ''}`}
+            onKeyDown={(event) => {
+              if (!selectedCellId || editingCell) return
               const [rowId, colId] = selectedCellId.split('::')
-              const colIds = dataColumns.map((c) => String(c.id))
+              const colIds = dataColumns.map((column) => String(column.id))
               const rows = table.getRowModel().rows
-              const rowIds = rows.map((r) => r.id)
+              const rowIds = rows.map((row) => row.id)
               const rowIdx = rowIds.indexOf(rowId)
               const colIdx = colIds.indexOf(colId)
-              if (e.key === 'Escape') { e.preventDefault(); setSelectedCellId(null); return }
-              if ((e.ctrlKey || e.metaKey) && e.key === 'c') {
-                const row = rows[rowIdx]
-                if (row) { e.preventDefault(); void copyCell(row.getValue(colId), selectedCellId) }
+              if (event.key === 'Escape') {
+                event.preventDefault()
+                setSelectedCellId(null)
                 return
               }
-              if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return
-              e.preventDefault()
-              let nr = rowIdx
-              let nc = colIdx
-              if (e.key === 'ArrowDown') nr = Math.min(rowIdx + 1, rowIds.length - 1)
-              else if (e.key === 'ArrowUp') nr = Math.max(rowIdx - 1, 0)
-              else if (e.key === 'ArrowRight') nc = Math.min(colIdx + 1, colIds.length - 1)
-              else if (e.key === 'ArrowLeft') nc = Math.max(colIdx - 1, 0)
-              setSelectedCellId(`${rowIds[nr]}::${colIds[nc]}`)
+              if (event.key === 'Enter' || event.key === 'F2') {
+                const row = rows[rowIdx]
+                if (row && colIdx >= 0) {
+                  event.preventDefault()
+                  beginEdit(Number(row.id), colId, row.getValue(colId))
+                }
+                return
+              }
+              if ((event.ctrlKey || event.metaKey) && event.key === 'c') {
+                const row = rows[rowIdx]
+                if (row) {
+                  event.preventDefault()
+                  void copyCell(row.getValue(colId), selectedCellId)
+                }
+                return
+              }
+              if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key) || rowIdx < 0 || colIdx < 0) return
+              event.preventDefault()
+              let nextRow = rowIdx
+              let nextCol = colIdx
+              if (event.key === 'ArrowDown') nextRow = Math.min(rowIdx + 1, rowIds.length - 1)
+              else if (event.key === 'ArrowUp') nextRow = Math.max(rowIdx - 1, 0)
+              else if (event.key === 'ArrowRight') nextCol = Math.min(colIdx + 1, colIds.length - 1)
+              else if (event.key === 'ArrowLeft') nextCol = Math.max(colIdx - 1, 0)
+              setSelectedCellId(`${rowIds[nextRow]}::${colIds[nextCol]}`)
             }}
           >
-            <table className="border-collapse w-max min-w-full table-fixed">
+            <table className="w-max min-w-full table-fixed border-collapse">
               <thead className="sticky top-0 z-10 bg-surface-raised shadow-sm shadow-black/20">
-                {table.getHeaderGroups().map((hg) => (
-                  <tr key={hg.id} className="border-b border-surface-border">
-                    {hg.headers.map((header) => (
+                {table.getHeaderGroups().map((headerGroup) => (
+                  <tr key={headerGroup.id} className="border-b border-surface-border">
+                    {headerGroup.headers.map((header) => (
                       <th
                         key={header.id}
                         className={`border-r border-surface-border/40 align-top transition-colors ${
@@ -513,58 +730,26 @@ export function GridView({ datasetId }: Props) {
                             ? 'col-active-th'
                             : 'bg-surface-raised'
                         }`}
-                        style={
-                          header.id === '__rownum'
-                            ? { width: ROW_HEADER_WIDTH, minWidth: ROW_HEADER_WIDTH }
-                            : { width: DATA_COLUMN_WIDTH, minWidth: DATA_COLUMN_WIDTH }
-                        }
+                        style={header.id === '__rownum'
+                          ? { width: ROW_HEADER_WIDTH, minWidth: ROW_HEADER_WIDTH }
+                          : { width: DATA_COLUMN_WIDTH, minWidth: DATA_COLUMN_WIDTH }}
                       >
                         {flexRender(header.column.columnDef.header, header.getContext())}
                       </th>
                     ))}
                   </tr>
                 ))}
-                {/* ── Per-column filter row ─────────────────────────────── */}
-                {showColumnFilters && (
-                  <tr className="border-b border-surface-border/60 bg-surface/80">
-                    {/* row num spacer */}
-                    <th className="sticky left-0 z-30 border-r border-surface-border/30 bg-surface/95" style={{ width: ROW_HEADER_WIDTH, minWidth: ROW_HEADER_WIDTH }} />
-                    {(dataset?.columns ?? []).map((col) => (
-                      <th
-                        key={col.name}
-                        className="border-r border-surface-border/30 px-1.5 py-1 bg-surface/80"
-                        style={{ width: DATA_COLUMN_WIDTH, minWidth: DATA_COLUMN_WIDTH }}
-                      >
-                        <div className="relative">
-                          <input
-                            className="w-full h-6 px-2 pr-5 text-2xs bg-surface border border-surface-border/60 rounded text-gray-300 placeholder-gray-700 focus:outline-none focus:border-info/50 focus:ring-1 focus:ring-info/20"
-                            placeholder={col.type === 'integer' || col.type === 'float' ? '>0' : col.type === 'date' ? '>2020-01-01' : 'filter…'}
-                            value={columnFilters[col.name] ?? ''}
-                            onChange={(e) => setColumnFilter(col.name, e.target.value)}
-                            aria-label={`Filter ${col.name}`}
-                          />
-                          {columnFilters[col.name] && (
-                            <button
-                              className="absolute right-0.5 top-1/2 -translate-y-1/2 text-gray-600 hover:text-gray-300 p-0.5"
-                              onClick={() => setColumnFilter(col.name, '')}
-                              aria-label={`Clear filter for ${col.name}`}
-                            >
-                              <X size={9} aria-hidden />
-                            </button>
-                          )}
-                        </div>
-                      </th>
-                    ))}
-                  </tr>
-                )}
               </thead>
               <tbody>
-                {table.getRowModel().rows.map((row, i) => {
-                  const staggerCls = `stagger-${Math.min(i, 10)}`
+                {table.getRowModel().rows.map((row, index) => {
+                  const rowIndex = row.original.__rowIndex
+                  const rowSelected = selectedRows.has(rowIndex)
                   return (
                     <tr
                       key={row.id}
-                      className={`stream-row ${staggerCls} border-b border-surface-border/20 transition-colors hover:bg-surface-raised/40 ${i % 2 === 0 ? '' : 'bg-surface-raised/25'}`}
+                      className={`border-b border-surface-border/20 transition-colors hover:bg-surface-raised/40 ${
+                        rowSelected ? 'bg-brand/[0.07]' : index % 2 === 0 ? '' : 'bg-surface-raised/25'
+                      }`}
                     >
                       {row.getVisibleCells().map((cell) => (
                         <td
@@ -576,11 +761,9 @@ export function GridView({ datasetId }: Props) {
                               ? 'col-active-td'
                               : ''
                           }`}
-                          style={
-                            cell.column.id === '__rownum'
-                              ? { width: ROW_HEADER_WIDTH, minWidth: ROW_HEADER_WIDTH }
-                              : { width: DATA_COLUMN_WIDTH, minWidth: DATA_COLUMN_WIDTH }
-                          }
+                          style={cell.column.id === '__rownum'
+                            ? { width: ROW_HEADER_WIDTH, minWidth: ROW_HEADER_WIDTH }
+                            : { width: DATA_COLUMN_WIDTH, minWidth: DATA_COLUMN_WIDTH }}
                         >
                           {flexRender(cell.column.columnDef.cell, cell.getContext())}
                         </td>
@@ -588,63 +771,46 @@ export function GridView({ datasetId }: Props) {
                     </tr>
                   )
                 })}
-                {/* Trailing skeleton rows while further batches load */}
-                {loading && (
-                  Array.from({ length: 4 }).map((_, i) => (
-                    <tr key={`buf-${i}`} className={`border-b border-surface-border/20 ${(visibleRows.length + i) % 2 === 0 ? '' : 'bg-surface-raised/25'}`}>
-                      <td className="sticky left-0 z-10 border-r border-surface-border/20 bg-surface-raised/95 px-2 py-2" style={{ width: ROW_HEADER_WIDTH, minWidth: ROW_HEADER_WIDTH }}>
-                        <div className="skeleton rounded h-3 w-5 ml-auto" />
+                {loading && Array.from({ length: 4 }).map((_, index) => (
+                  <tr key={`buf-${index}`} className={`border-b border-surface-border/20 ${(visibleRows.length + index) % 2 === 0 ? '' : 'bg-surface-raised/25'}`}>
+                    <td className="sticky left-0 z-10 border-r border-surface-border/20 bg-surface-raised/95 px-2 py-2" style={{ width: ROW_HEADER_WIDTH, minWidth: ROW_HEADER_WIDTH }}>
+                      <div className="skeleton ml-auto h-3 w-5 rounded" />
+                    </td>
+                    {(dataset?.columns ?? []).map((_, colIndex) => (
+                      <td key={colIndex} className="border-r border-surface-border/20 px-2 py-2" style={{ width: DATA_COLUMN_WIDTH, minWidth: DATA_COLUMN_WIDTH }}>
+                        <div className="skeleton h-3 rounded" style={{ width: `${50 + ((index * 5 + colIndex * 9) % 40)}%` }} />
                       </td>
-                      {(dataset?.columns ?? []).map((_, ci) => (
-                        <td key={ci} className="border-r border-surface-border/20 px-2 py-2" style={{ width: DATA_COLUMN_WIDTH, minWidth: DATA_COLUMN_WIDTH }}>
-                          <div className="skeleton rounded" style={{ height: '0.75rem', width: `${50 + ((i * 5 + ci * 9) % 40)}%` }} />
-                        </td>
-                      ))}
-                    </tr>
-                  ))
-                )}
+                    ))}
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
         )}
 
-        {/* ── Pagination ───────────────────────────────────────────────────── */}
-        <div className="flex items-center gap-3 px-4 py-2 border-t border-surface-border bg-surface-raised/45 text-xs text-gray-400 flex-shrink-0">
-          <button
-            className="icon-btn h-7 w-7 disabled:opacity-40"
-            disabled={offset === 0 || loading}
-            onClick={() => setOffset(0)}
-            title="First page"
-            aria-label="First page"
-          >
+        <div className="flex flex-shrink-0 items-center gap-3 border-t border-surface-border bg-surface-raised/45 px-4 py-2 text-xs text-gray-400">
+          <button className="icon-btn h-7 w-7 disabled:opacity-40" disabled={offset === 0 || loading} onClick={() => setOffset(0)} title="First page" aria-label="First page">
             <ChevronsLeft size={14} aria-hidden />
           </button>
-          <button
-            className="btn-ghost px-2 py-0.5 disabled:opacity-40"
-            disabled={offset === 0 || loading}
-            onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
-          >
+          <button className="btn-ghost px-2 py-0.5 disabled:opacity-40" disabled={offset === 0 || loading} onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}>
             <ChevronLeft size={14} aria-hidden />
             Prev
           </button>
           <span className="min-w-0 flex-1 text-center">
             {isFiltered
-              ? `${processedRows.length.toLocaleString()} of ${visibleRows.length.toLocaleString()} rows match filter`
-              : `Rows ${showingFrom}–${showingTo} of ${total.toLocaleString()}`}
+              ? `${processedRows.length.toLocaleString()} of ${visibleRows.length.toLocaleString()} rows match filters`
+              : `Rows ${showingFrom}-${showingTo} of ${total.toLocaleString()}`}
             {totalPages > 1 && !isFiltered && (
-              <span className="inline-flex items-center gap-1 ml-2 text-gray-600">
-                ·
+              <span className="ml-2 inline-flex items-center gap-1 text-gray-600">
+                /
                 <form
                   className="inline-flex items-center gap-1"
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    const input = (e.currentTarget.querySelector('input') as HTMLInputElement)
+                  onSubmit={(event) => {
+                    event.preventDefault()
+                    const input = event.currentTarget.querySelector('input') as HTMLInputElement
                     const page = parseInt(input.value, 10)
-                    if (!isNaN(page) && page >= 1 && page <= totalPages) {
-                      setOffset((page - 1) * PAGE_SIZE)
-                    } else {
-                      input.value = String(currentPage)
-                    }
+                    if (!Number.isNaN(page) && page >= 1 && page <= totalPages) setOffset((page - 1) * PAGE_SIZE)
+                    else input.value = String(currentPage)
                   }}
                 >
                   <span>p.</span>
@@ -654,67 +820,402 @@ export function GridView({ datasetId }: Props) {
                     max={totalPages}
                     key={currentPage}
                     defaultValue={currentPage}
-                    className="w-10 h-5 px-1 text-center text-xs bg-surface border border-surface-border/60 rounded text-gray-300 focus:outline-none focus:border-brand/50 tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+                    className="h-5 w-10 rounded border border-surface-border/60 bg-surface px-1 text-center text-xs tabular-nums text-gray-300 focus:border-brand/50 focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
                     aria-label="Jump to page"
-                    onFocus={(e) => e.target.select()}
+                    onFocus={(event) => event.target.select()}
                   />
                   <span>of {totalPages}</span>
                 </form>
               </span>
             )}
-            {totalPages === 1 && !isFiltered && (
-              <span className="text-gray-600"> / page 1 of 1</span>
-            )}
+            {totalPages === 1 && !isFiltered && <span className="text-gray-600"> / page 1 of 1</span>}
           </span>
-          <button
-            className="btn-ghost px-2 py-0.5 disabled:opacity-40"
-            disabled={offset >= maxOffset || loading}
-            onClick={() => setOffset(Math.min(maxOffset, offset + PAGE_SIZE))}
-          >
+          <button className="btn-ghost px-2 py-0.5 disabled:opacity-40" disabled={offset >= maxOffset || loading} onClick={() => setOffset(Math.min(maxOffset, offset + PAGE_SIZE))}>
             Next
             <ChevronRight size={14} aria-hidden />
           </button>
-          <button
-            className="icon-btn h-7 w-7 disabled:opacity-40"
-            disabled={offset >= maxOffset || loading}
-            onClick={() => setOffset(maxOffset)}
-            title="Last page"
-            aria-label="Last page"
-          >
+          <button className="icon-btn h-7 w-7 disabled:opacity-40" disabled={offset >= maxOffset || loading} onClick={() => setOffset(maxOffset)} title="Last page" aria-label="Last page">
             <ChevronsRight size={14} aria-hidden />
           </button>
         </div>
       </div>
 
-      {/* ── Column inspector ─────────────────────────────────────────────── */}
       {activeColProfile && (
         <aside className="w-64 flex-shrink-0 border-l border-surface-border bg-surface-raised">
-          <ColumnInspector
-            profile={activeColProfile}
-            onClose={() => setActiveColumn(null)}
-          />
+          <ColumnInspector profile={activeColProfile} onClose={() => setActiveColumn(null)} />
         </aside>
       )}
     </div>
   )
 }
 
+interface ColumnHeaderProps {
+  column: Column
+  columnIndex: number
+  active: boolean
+  sorted: SortDir | null
+  filtered: boolean
+  onInspect: () => void
+  onSort: () => void
+  onFilter: (event: MouseEvent<HTMLButtonElement>) => void
+}
+
+function ColumnHeader({ column, columnIndex, active, sorted, filtered, onInspect, onSort, onFilter }: ColumnHeaderProps) {
+  return (
+    <div className="w-full overflow-hidden">
+      <div className="border-b border-surface-border/40 bg-surface/55 px-2 py-0.5 text-center font-mono text-2xs font-semibold text-gray-600">
+        {columnLabel(columnIndex)}
+      </div>
+      <div className="flex w-full items-center">
+        <button
+          className={`flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1.5 text-left transition-colors hover:text-brand ${active ? 'text-brand' : 'text-gray-200'}`}
+          onClick={onInspect}
+          title={`Inspect ${column.name}`}
+        >
+          <TypeIcon type={column.type} />
+          <span className="truncate font-mono text-xs">{column.name}</span>
+        </button>
+        <button
+          className={`mx-0.5 inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded transition-colors ${
+            sorted ? 'bg-brand/10 text-brand' : 'text-gray-700 hover:bg-surface-overlay hover:text-gray-400'
+          }`}
+          onClick={(event) => { event.stopPropagation(); onSort() }}
+          title={sorted ? sorted === 'asc' ? 'Sorted A-Z, click for Z-A' : 'Sorted Z-A, click to clear' : `Sort by ${column.name}`}
+          aria-label={`Sort by ${column.name}`}
+        >
+          {sorted ? sorted === 'asc' ? <ArrowUp size={11} aria-hidden /> : <ArrowDown size={11} aria-hidden /> : <ArrowUpDown size={11} aria-hidden className="opacity-35" />}
+        </button>
+        <button
+          data-filter-trigger="true"
+          className={`mr-1 inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded transition-colors ${
+            filtered ? 'bg-info/15 text-info' : 'text-gray-700 hover:bg-surface-overlay hover:text-gray-400'
+          }`}
+          onClick={onFilter}
+          title={`Filter ${column.name}`}
+          aria-label={`Filter ${column.name}`}
+        >
+          <Filter size={11} aria-hidden />
+        </button>
+      </div>
+    </div>
+  )
+}
+
+interface FilterPopoutProps {
+  state: FilterPopupState
+  draft: FilterDraft
+  options: Array<{ key: string; label: string; count: number }>
+  totalOptionCount: number
+  sortDir: SortDir | null
+  onDraftChange: (draft: FilterDraft) => void
+  onSort: (dir: SortDir) => void
+  onApply: () => void
+  onClear: () => void
+  onClose: () => void
+}
+
+function FilterPopout({ state, draft, options, totalOptionCount, sortDir, onDraftChange, onSort, onApply, onClear, onClose }: FilterPopoutProps) {
+  const visibleOptions = options.slice(0, VALUE_LIST_LIMIT)
+  const visibleKeys = visibleOptions.map((option) => option.key)
+  const visibleSelectedCount = visibleKeys.filter((key) => draft.selected.has(key)).length
+  const allVisibleSelected = visibleKeys.length > 0 && visibleSelectedCount === visibleKeys.length
+  const someVisibleSelected = visibleSelectedCount > 0 && !allVisibleSelected
+
+  const setSelected = (selected: Set<string>) => onDraftChange({ ...draft, selected })
+  const toggleVisible = () => {
+    const next = new Set(draft.selected)
+    if (allVisibleSelected) {
+      for (const key of visibleKeys) next.delete(key)
+    } else {
+      for (const key of visibleKeys) next.add(key)
+    }
+    setSelected(next)
+  }
+
+  return (
+    <div
+      data-filter-popout="true"
+      className="fixed z-50 w-[300px] overflow-hidden rounded-lg border border-surface-border bg-surface-raised shadow-2xl shadow-black/50"
+      style={{ left: state.left, top: state.top }}
+    >
+      <div className="flex items-center justify-between border-b border-surface-border px-3 py-2">
+        <div className="min-w-0">
+          <p className="truncate font-mono text-xs font-semibold text-gray-200">{state.column}</p>
+          <p className="text-2xs text-gray-600">{draft.selected.size.toLocaleString()} selected</p>
+        </div>
+        <button className="icon-btn h-6 w-6" onClick={onClose} aria-label="Close filter">
+          <X size={12} aria-hidden />
+        </button>
+      </div>
+
+      <div className="border-b border-surface-border/60 p-2">
+        <button className="menu-item rounded-md" onClick={() => onSort('asc')}>
+          <ArrowUp size={12} aria-hidden />
+          Sort ascending
+          {sortDir === 'asc' && <Check size={12} className="ml-auto text-brand" aria-hidden />}
+        </button>
+        <button className="menu-item rounded-md" onClick={() => onSort('desc')}>
+          <ArrowDown size={12} aria-hidden />
+          Sort descending
+          {sortDir === 'desc' && <Check size={12} className="ml-auto text-brand" aria-hidden />}
+        </button>
+      </div>
+
+      <div className="space-y-2 border-b border-surface-border/60 p-2">
+        <label className="block text-2xs font-medium uppercase text-gray-600">Condition</label>
+        <input
+          className="field-input h-7 py-0 font-mono text-2xs"
+          placeholder="contains text, >10, != blank"
+          value={draft.condition}
+          onChange={(event) => onDraftChange({ ...draft, condition: event.target.value })}
+        />
+      </div>
+
+      <div className="p-2">
+        <div className="relative mb-2">
+          <Search size={11} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-gray-600" aria-hidden />
+          <input
+            className="field-input h-7 py-0 pl-6 pr-2 text-2xs"
+            placeholder="Search values..."
+            value={draft.search}
+            onChange={(event) => onDraftChange({ ...draft, search: event.target.value })}
+            autoFocus
+          />
+        </div>
+
+        <button className="mb-1 flex w-full items-center gap-2 rounded px-1.5 py-1 text-left text-xs text-gray-300 hover:bg-surface-overlay" onClick={toggleVisible}>
+          {allVisibleSelected ? <CheckSquare size={13} aria-hidden /> : someVisibleSelected ? <MinusSquare size={13} aria-hidden /> : <Square size={13} aria-hidden />}
+          <span className="flex-1">Select all shown</span>
+          <span className="text-2xs text-gray-600">{visibleOptions.length.toLocaleString()}</span>
+        </button>
+
+        <div className="max-h-52 overflow-y-auto rounded border border-surface-border/50 bg-surface/50 p-1">
+          {visibleOptions.length === 0 ? (
+            <p className="px-2 py-4 text-center text-xs text-gray-600">No values found</p>
+          ) : (
+            visibleOptions.map((option) => {
+              const selected = draft.selected.has(option.key)
+              return (
+                <button
+                  key={option.key}
+                  className="flex w-full items-center gap-2 rounded px-1.5 py-1 text-left text-xs text-gray-300 hover:bg-surface-overlay"
+                  onClick={() => {
+                    const next = new Set(draft.selected)
+                    if (selected) next.delete(option.key)
+                    else next.add(option.key)
+                    setSelected(next)
+                  }}
+                >
+                  {selected ? <CheckSquare size={13} aria-hidden /> : <Square size={13} aria-hidden />}
+                  <span className="min-w-0 flex-1 truncate font-mono">{option.label}</span>
+                  <span className="text-2xs tabular-nums text-gray-600">{option.count}</span>
+                </button>
+              )
+            })
+          )}
+        </div>
+        {options.length > VALUE_LIST_LIMIT && (
+          <p className="mt-1 text-2xs text-gray-600">{VALUE_LIST_LIMIT.toLocaleString()} of {totalOptionCount.toLocaleString()} values shown</p>
+        )}
+      </div>
+
+      <div className="flex items-center justify-between border-t border-surface-border bg-surface/70 px-3 py-2">
+        <button className="text-xs text-gray-500 hover:text-gray-300" onClick={onClear}>Clear</button>
+        <div className="flex items-center gap-2">
+          <button className="btn-ghost px-2 py-1 text-xs" onClick={onClose}>Cancel</button>
+          <button className="btn-primary px-2.5 py-1 text-xs" onClick={onApply}>Apply</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+interface EditableGridCellProps {
+  value: unknown
+  cellId: string
+  rowIndex: number
+  columnId: string
+  copied: boolean
+  selected: boolean
+  editing: string | null
+  saving: boolean
+  onSelect: () => void
+  onCopy: () => void
+  onEdit: () => void
+  onEditValue: (value: string) => void
+  onCommit: () => void
+  onCancel: () => void
+}
+
+function EditableGridCell({ value, cellId, rowIndex, columnId, copied, selected, editing, saving, onSelect, onCopy, onEdit, onEditValue, onCommit, onCancel }: EditableGridCellProps) {
+  const inputRef = useRef<HTMLInputElement>(null)
+  const displayValue = value == null ? '' : String(value)
+
+  useEffect(() => {
+    if (editing !== null) {
+      inputRef.current?.focus()
+      inputRef.current?.select()
+    }
+  }, [editing])
+
+  if (editing !== null) {
+    return (
+      <div className="min-h-7 bg-brand/10 p-0.5 ring-1 ring-inset ring-brand/70">
+        <input
+          ref={inputRef}
+          className="h-6 w-full rounded border border-brand/50 bg-surface px-1.5 py-0 font-mono text-xs text-gray-100 outline-none"
+          value={editing}
+          onChange={(event) => onEditValue(event.target.value)}
+          onBlur={onCommit}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault()
+              onCommit()
+            }
+            if (event.key === 'Escape') {
+              event.preventDefault()
+              onCancel()
+            }
+          }}
+          aria-label={`Edit row ${rowIndex + 1}, ${columnId}`}
+        />
+      </div>
+    )
+  }
+
+  return (
+    <div
+      className={`group relative min-h-7 cursor-default px-2 py-1.5 transition-colors ${selected ? 'bg-brand/10 ring-1 ring-inset ring-brand/70' : 'hover:bg-brand/5'}`}
+      onClick={onSelect}
+      onDoubleClick={onEdit}
+      title={displayValue || undefined}
+      role="button"
+      tabIndex={-1}
+      aria-label={`Cell ${columnId}: ${displayValue || 'null'}`}
+      data-cell-id={cellId}
+    >
+      <span className="block truncate pr-5 font-mono text-xs text-gray-300">
+        {value == null ? <span className="italic text-gray-600">null</span> : displayValue}
+      </span>
+      <span className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-0.5">
+        {saving && <Loader2 size={10} className="animate-spin text-brand" aria-hidden />}
+        <button
+          type="button"
+          className={`flex h-5 w-5 items-center justify-center rounded bg-surface-raised/90 transition-opacity ${copied ? 'opacity-100 text-success' : 'opacity-0 text-gray-500 group-hover:opacity-60'}`}
+          onClick={(event) => { event.stopPropagation(); onCopy() }}
+          aria-label={`Copy ${columnId}`}
+        >
+          {copied ? <Check size={10} aria-hidden /> : <Copy size={10} aria-hidden />}
+        </button>
+        <button
+          type="button"
+          className="flex h-5 w-5 items-center justify-center rounded bg-surface-raised/90 text-gray-500 opacity-0 transition-opacity hover:text-gray-300 group-hover:opacity-60"
+          onClick={(event) => { event.stopPropagation(); onEdit() }}
+          aria-label={`Edit ${columnId}`}
+        >
+          <Pencil size={10} aria-hidden />
+        </button>
+      </span>
+    </div>
+  )
+}
+
+function isActiveColumnFilter(filter: ColumnFilterState | undefined) {
+  return !!filter && (filter.selected !== null || filter.condition.trim() !== '')
+}
+
+function valueKey(value: unknown) {
+  return value == null || value === '' ? NULL_KEY : String(value)
+}
+
+function valueLabel(key: string) {
+  return key === NULL_KEY ? '(Blanks)' : key
+}
+
+function matchesCondition(value: unknown, rawCondition: string) {
+  const condition = rawCondition.trim()
+  if (!condition) return true
+  const lowerCondition = condition.toLowerCase()
+  const key = valueKey(value)
+  const valueString = key === NULL_KEY ? '' : String(value)
+
+  if (lowerCondition === 'blank' || lowerCondition === '=blank') return key === NULL_KEY
+  if (lowerCondition === '!=blank' || lowerCondition === '<>blank') return key !== NULL_KEY
+
+  const opMatch = condition.match(/^(>=|<=|!=|<>|=|>|<)(.*)$/)
+  if (!opMatch) return valueString.toLowerCase().includes(lowerCondition)
+
+  const [, op, rhsRaw] = opMatch
+  const rhs = rhsRaw.trim()
+  const lhsNum = Number(valueString)
+  const rhsNum = Number(rhs)
+  const bothNumeric = valueString !== '' && rhs !== '' && !Number.isNaN(lhsNum) && !Number.isNaN(rhsNum)
+
+  if (bothNumeric) {
+    if (op === '>') return lhsNum > rhsNum
+    if (op === '<') return lhsNum < rhsNum
+    if (op === '>=') return lhsNum >= rhsNum
+    if (op === '<=') return lhsNum <= rhsNum
+    if (op === '!=' || op === '<>') return lhsNum !== rhsNum
+    if (op === '=') return lhsNum === rhsNum
+  }
+
+  const cmp = valueString.localeCompare(rhs)
+  if (op === '>') return cmp > 0
+  if (op === '<') return cmp < 0
+  if (op === '>=') return cmp >= 0
+  if (op === '<=') return cmp <= 0
+  if (op === '!=' || op === '<>') return valueString !== rhs
+  if (op === '=') return valueString === rhs
+  return true
+}
+
+function compareValues(a: unknown, b: unknown, dir: SortDir) {
+  if (a == null && b == null) return 0
+  if (a == null) return dir === 'asc' ? 1 : -1
+  if (b == null) return dir === 'asc' ? -1 : 1
+  const n = Number(a)
+  const m = Number(b)
+  if (!Number.isNaN(n) && !Number.isNaN(m)) return dir === 'asc' ? n - m : m - n
+  return dir === 'asc' ? String(a).localeCompare(String(b)) : String(b).localeCompare(String(a))
+}
+
+function parseEditedValue(value: string, type: ColumnType) {
+  const trimmed = value.trim()
+  if (trimmed === '') return null
+  if (type === 'integer') {
+    const parsed = Number.parseInt(trimmed, 10)
+    return Number.isNaN(parsed) ? value : parsed
+  }
+  if (type === 'float') {
+    const parsed = Number.parseFloat(trimmed)
+    return Number.isNaN(parsed) ? value : parsed
+  }
+  if (type === 'boolean') {
+    const lower = trimmed.toLowerCase()
+    if (['true', 't', 'yes', '1'].includes(lower)) return true
+    if (['false', 'f', 'no', '0'].includes(lower)) return false
+  }
+  return value
+}
+
+function sameCellValue(a: unknown, b: unknown) {
+  if (a == null && b == null) return true
+  return String(a ?? '') === String(b ?? '')
+}
+
 function TypeIcon({ type }: { type: string }) {
   const config: Record<string, { label: string; cls: string }> = {
-    string:  { label: 'T',   cls: 'text-sky-400' },
-    integer: { label: '#',   cls: 'text-violet-400' },
-    float:   { label: '~',   cls: 'text-indigo-400' },
-    boolean: { label: '⊕',  cls: 'text-emerald-400' },
-    date:    { label: 'D',   cls: 'text-amber-400' },
-    json:    { label: '{}',  cls: 'text-orange-400' },
-    unknown: { label: '?',   cls: 'text-gray-500' },
+    string:  { label: 'T',  cls: 'text-sky-400' },
+    integer: { label: '#',  cls: 'text-violet-400' },
+    float:   { label: '~',  cls: 'text-indigo-400' },
+    boolean: { label: 'o',  cls: 'text-emerald-400' },
+    date:    { label: 'D',  cls: 'text-amber-400' },
+    json:    { label: '{}', cls: 'text-orange-400' },
+    unknown: { label: '?',  cls: 'text-gray-500' },
   }
   const { label, cls } = config[type] ?? config.unknown
-  return (
-    <span className={`text-2xs w-4 text-center flex-shrink-0 font-bold leading-none ${cls}`}>
-      {label}
-    </span>
-  )
+  return <span className={`w-4 flex-shrink-0 text-center text-2xs font-bold leading-none ${cls}`}>{label}</span>
 }
 
 function columnLabel(index: number) {
