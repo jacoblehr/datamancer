@@ -423,6 +423,43 @@ export function WorkflowView({ workflowId, onBack }: Props) {
           <div ref={logsEndRef} />
         </div>
       )}
+
+      {/* Artifact list — shown after a succeeded run with multiple artifacts */}
+      {run?.status === 'succeeded' && (run?.artifacts ?? []).length > 1 && (
+        <div className="border-t border-surface-border px-4 py-2">
+          <p className="text-2xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Artifacts</p>
+          <div className="flex flex-col gap-1">
+            {(run.artifacts ?? []).map((artifact) => (
+              <div key={artifact.id} className="flex items-center gap-2 text-xs">
+                <span className="badge-info text-2xs">{artifact.type}</span>
+                <span className="truncate flex-1 text-gray-300">{artifact.name}</span>
+                {!!artifact.meta?.datasetId && (
+                  <button
+                    className="icon-btn h-6 w-6 flex-none"
+                    title={`Download ${artifact.name}`}
+                    aria-label={`Download ${artifact.name}`}
+                    onClick={async () => {
+                      const savePath = await saveDialog({
+                        defaultPath: `${artifact.name}.csv`,
+                        filters: [{ name: 'CSV', extensions: ['csv'] }],
+                      })
+                      if (!savePath) return
+                      try {
+                        await workflowApi.exportDataset(artifact.meta!.datasetId as string, savePath)
+                        toast.success(`Exported ${artifact.name}`)
+                      } catch (err) {
+                        toast.error(err instanceof Error ? err.message : String(err))
+                      }
+                    }}
+                  >
+                    <Download size={12} aria-hidden />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   ) : null
 
