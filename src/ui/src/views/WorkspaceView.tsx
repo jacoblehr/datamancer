@@ -37,7 +37,7 @@ interface Props {
  */
 export function WorkspaceView({ projectId, onBack }: Props) {
   const { activeProject, loadProject, updateProject, createWorkflowInProject } = useProjectStore()
-  const { importFile, datasets } = useDatasetStore()
+  const { importFile } = useDatasetStore()
   const { tabs, activeTabId, openTab, closeTab, setActiveTab, closeAll } = useTabStore()
   const [editingName, setEditingName] = useState(false)
   const [nameValue, setNameValue] = useState('')
@@ -167,7 +167,6 @@ export function WorkspaceView({ projectId, onBack }: Props) {
                 key={tab.id}
                 tab={tab}
                 active={tab.id === activeTabId}
-                datasets={datasets}
                 onClick={() => setActiveTab(tab.id)}
                 onClose={() => closeTab(tab.id)}
               />
@@ -223,13 +222,11 @@ export function WorkspaceView({ projectId, onBack }: Props) {
 function TabButton({
   tab,
   active,
-  datasets,
   onClick,
   onClose,
 }: {
   tab: Tab
   active: boolean
-  datasets: Record<string, { name: string }>
   onClick: () => void
   onClose: () => void
 }) {

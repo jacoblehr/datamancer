@@ -8,17 +8,17 @@ type Row = map[string]interface{}
 // Dataset is an immutable snapshot of tabular data at a point in the DAG.
 // Large datasets are stored on disk; small/preview datasets keep rows in memory.
 type Dataset struct {
-	ID        string            `json:"id"`
-	Name      string            `json:"name"`
-	Columns   []Column          `json:"columns"`
-	Rows      []Row             `json:"rows,omitempty"`
-	RowCount  int64             `json:"rowCount"`
-	CreatedAt time.Time         `json:"createdAt"`
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`
+	Columns   []Column  `json:"columns"`
+	Rows      []Row     `json:"rows,omitempty"`
+	RowCount  int64     `json:"rowCount"`
+	CreatedAt time.Time `json:"createdAt"`
 	// SourceID is the ID of the dataset this was derived from (if any).
-	SourceID string            `json:"sourceId,omitempty"`
+	SourceID string `json:"sourceId,omitempty"`
 	// ProjectID optionally associates this dataset with a project.
 	ProjectID string            `json:"projectId,omitempty"`
-	Meta     map[string]string `json:"meta,omitempty"`
+	Meta      map[string]string `json:"meta,omitempty"`
 }
 
 // Page returns a slice of rows for pagination.
