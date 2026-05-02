@@ -1,4 +1,3 @@
-package store
 // Package store persists workflow and run metadata to SQLite.
 package store
 
@@ -39,36 +38,141 @@ func (s *Store) Close() error { return s.db.Close() }
 // migrate creates tables if they don't exist.
 func (s *Store) migrate() error {
 	stmts := []string{
+		// Projects
+		`CREATE TABLE IF NOT EXISTS projects (
+			id         TEXT PRIMARY KEY,
+			name       TEXT NOT NULL,
+			directory  TEXT NOT NULL UNIQUE,
+			data       TEXT NOT NULL,
+			created_at TEXT NOT NULL,
+			updated_at TEXT NOT NULL
+		)`,
+		// Workflows
 		`CREATE TABLE IF NOT EXISTS workflows (
 			id         TEXT PRIMARY KEY,
+			project_id TEXT,
 			name       TEXT NOT NULL,
 			version    INTEGER NOT NULL DEFAULT 1,
 			data       TEXT NOT NULL,
 			created_at TEXT NOT NULL,
 			updated_at TEXT NOT NULL
 		)`,
+		// Workflow versions (recipe snapshots)
+		`CREATE TABLE IF NOT EXISTS workflow_versions (
+			id          TEXT PRIMARY KEY,
+			workflow_id TEXT NOT NULL,
+			version     INTEGER NOT NULL,
+			recipe_yaml TEXT NOT NULL,
+			created_at  TEXT NOT NULL
+		)`,
+		// DAG nodes
+		`CREATE TABLE IF NOT EXISTS nodes (
+			id          TEXT PRIMARY KEY,
+			workflow_id TEXT NOT NULL,
+			type        TEXT NOT NULL,
+			name        TEXT NOT NULL,
+			runtime     TEXT NOT NULL,
+			spec_json   TEXT,
+			state       TEXT NOT NULL DEFAULT 'idle',
+			cache_key   TEXT,
+			created_at  TEXT NOT NULL,
+			updated_at  TEXT NOT NULL
+		)`,
+		// DAG edges
+		`CREATE TABLE IF NOT EXISTS edges (
+			from_node_id TEXT NOT NULL,
+			to_node_id   TEXT NOT NULL,
+			kind         TEXT NOT NULL DEFAULT 'data',
+			PRIMARY KEY (from_node_id, to_node_id)
+		)`,
+		// Artifacts
+		`CREATE TABLE IF NOT EXISTS artifacts (
+			id               TEXT PRIMARY KEY,
+			kind             TEXT NOT NULL,
+			storage_uri      TEXT NOT NULL,
+			schema_json      TEXT,
+			content_hash     TEXT,
+			created_by_node  TEXT,
+			run_id           TEXT,
+			workflow_id      TEXT,
+			name             TEXT,
+			data             TEXT,
+			created_at       TEXT NOT NULL
+		)`,
+		// Execution runs (expanded from old runs table)
 		`CREATE TABLE IF NOT EXISTS runs (
 			id          TEXT PRIMARY KEY,
 			workflow_id TEXT NOT NULL,
+			node_id     TEXT,
 			status      TEXT NOT NULL,
+			cache_hit   INTEGER NOT NULL DEFAULT 0,
 			data        TEXT NOT NULL,
 			started_at  TEXT NOT NULL,
-			finished_at TEXT
+			finished_at TEXT,
+			log_uri     TEXT
 		)`,
+		// Execution events (log entries per run)
+		`CREATE TABLE IF NOT EXISTS execution_events (
+			id         TEXT PRIMARY KEY,
+			run_id     TEXT NOT NULL,
+			type       TEXT NOT NULL,
+			payload    TEXT NOT NULL,
+			created_at TEXT NOT NULL
+		)`,
+		// Input contracts
+		`CREATE TABLE IF NOT EXISTS input_contracts (
+			id          TEXT PRIMARY KEY,
+			workflow_id TEXT NOT NULL,
+			name        TEXT NOT NULL,
+			data        TEXT NOT NULL,
+			created_at  TEXT NOT NULL
+		)`,
+		// Binding profiles (history of matched inputs)
+		`CREATE TABLE IF NOT EXISTS binding_profiles (
+			id          TEXT PRIMARY KEY,
+			workflow_id TEXT NOT NULL,
+			contract_id TEXT NOT NULL,
+			data        TEXT NOT NULL,
+			created_at  TEXT NOT NULL
+		)`,
+		// Column mappings
+		`CREATE TABLE IF NOT EXISTS column_mappings (
+			id               TEXT PRIMARY KEY,
+			binding_id       TEXT NOT NULL,
+			logical_name     TEXT NOT NULL,
+			physical_name    TEXT NOT NULL,
+			confidence       REAL NOT NULL DEFAULT 0,
+			created_at       TEXT NOT NULL
+		)`,
+		// Dataset profiles
 		`CREATE TABLE IF NOT EXISTS profiles (
 			id         TEXT PRIMARY KEY,
 			dataset_id TEXT NOT NULL,
 			data       TEXT NOT NULL,
 			created_at TEXT NOT NULL
 		)`,
+		// Indexes
+		`CREATE INDEX IF NOT EXISTS idx_workflows_project ON workflows(project_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_runs_workflow ON runs(workflow_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_runs_node ON runs(node_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_nodes_workflow ON nodes(workflow_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_events_run ON execution_events(run_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_artifacts_workflow ON artifacts(workflow_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_artifacts_run ON artifacts(run_id)`,
 	}
 	for _, stmt := range stmts {
 		if _, err := s.db.Exec(stmt); err != nil {
-			return fmt.Errorf("migrate stmt: %w", err)
+			return fmt.Errorf("migrate stmt %q: %w", stmt[:min(40, len(stmt))], err)
 		}
 	}
 	return nil
+}
+
+func min(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
 }
 
 // ── Workflows ─────────────────────────────────────────────────────────────────
@@ -124,7 +228,7 @@ func (s *Store) ListWorkflows() ([]*domain.Workflow, error) {
 	}
 	defer rows.Close()
 
-	var result []*domain.Workflow
+	var result []*domain.Workflow = make([]*domain.Workflow, 0)
 	for rows.Next() {
 		var data string
 		if err := rows.Scan(&data); err != nil {
@@ -252,4 +356,318 @@ func (s *Store) GetProfile(datasetID string) (*domain.Profile, error) {
 	}
 	var p domain.Profile
 	return &p, json.Unmarshal([]byte(data), &p)
+}
+
+// ── Projects ──────────────────────────────────────────────────────────────────
+
+func (s *Store) SaveProject(p *domain.Project) error {
+	if p.ID == "" {
+		p.ID = uuid.New().String()
+	}
+	now := time.Now()
+	if p.CreatedAt.IsZero() {
+		p.CreatedAt = now
+	}
+	p.UpdatedAt = now
+	data, err := json.Marshal(p)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`
+		INSERT INTO projects (id, name, directory, data, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT(id) DO UPDATE SET
+			name=excluded.name, data=excluded.data, updated_at=excluded.updated_at`,
+		p.ID, p.Name, p.Directory, string(data),
+		p.CreatedAt.Format(time.RFC3339), p.UpdatedAt.Format(time.RFC3339),
+	)
+	return err
+}
+
+func (s *Store) GetProject(id string) (*domain.Project, error) {
+	return s.scanProject(s.db.QueryRow(`SELECT data FROM projects WHERE id = ?`, id))
+}
+
+func (s *Store) GetProjectByDirectory(dir string) (*domain.Project, error) {
+	return s.scanProject(s.db.QueryRow(`SELECT data FROM projects WHERE directory = ?`, dir))
+}
+
+func (s *Store) ListProjects() ([]*domain.Project, error) {
+	rows, err := s.db.Query(`SELECT data FROM projects ORDER BY updated_at DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var result []*domain.Project
+	for rows.Next() {
+		var raw string
+		if err := rows.Scan(&raw); err != nil {
+			return nil, err
+		}
+		var p domain.Project
+		if err := json.Unmarshal([]byte(raw), &p); err != nil {
+			return nil, err
+		}
+		result = append(result, &p)
+	}
+	return result, rows.Err()
+}
+
+func (s *Store) scanProject(row *sql.Row) (*domain.Project, error) {
+	var raw string
+	if err := row.Scan(&raw); err != nil {
+		if err == sql.ErrNoRows {
+			return nil, fmt.Errorf("store: project not found")
+		}
+		return nil, err
+	}
+	var p domain.Project
+	return &p, json.Unmarshal([]byte(raw), &p)
+}
+
+// ── Artifacts ─────────────────────────────────────────────────────────────────
+
+func (s *Store) SaveArtifact(a *domain.Artifact) error {
+	if a.ID == "" {
+		a.ID = uuid.New().String()
+	}
+	if a.CreatedAt.IsZero() {
+		a.CreatedAt = time.Now()
+	}
+	data, err := json.Marshal(a)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`
+		INSERT INTO artifacts
+			(id, kind, storage_uri, schema_json, content_hash, created_by_node, run_id, workflow_id, name, data, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(id) DO UPDATE SET
+			data=excluded.data, content_hash=excluded.content_hash`,
+		a.ID, string(a.Type), a.Path, nil, nil, a.StepID, a.RunID, nil, a.Name,
+		string(data), a.CreatedAt.Format(time.RFC3339),
+	)
+	return err
+}
+
+func (s *Store) GetArtifact(id string) (*domain.Artifact, error) {
+	row := s.db.QueryRow(`SELECT data FROM artifacts WHERE id = ?`, id)
+	var raw string
+	if err := row.Scan(&raw); err != nil {
+		if err == sql.ErrNoRows {
+			return nil, fmt.Errorf("store: artifact %q not found", id)
+		}
+		return nil, err
+	}
+	var a domain.Artifact
+	return &a, json.Unmarshal([]byte(raw), &a)
+}
+
+func (s *Store) ListArtifactsByRun(runID string) ([]*domain.Artifact, error) {
+	return s.listArtifacts(`SELECT data FROM artifacts WHERE run_id = ? ORDER BY created_at DESC`, runID)
+}
+
+func (s *Store) ListArtifactsByWorkflow(workflowID string) ([]*domain.Artifact, error) {
+	return s.listArtifacts(`SELECT data FROM artifacts WHERE workflow_id = ? ORDER BY created_at DESC`, workflowID)
+}
+
+func (s *Store) listArtifacts(query string, args ...any) ([]*domain.Artifact, error) {
+	rows, err := s.db.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var result []*domain.Artifact
+	for rows.Next() {
+		var raw string
+		if err := rows.Scan(&raw); err != nil {
+			return nil, err
+		}
+		var a domain.Artifact
+		if err := json.Unmarshal([]byte(raw), &a); err != nil {
+			return nil, err
+		}
+		result = append(result, &a)
+	}
+	return result, rows.Err()
+}
+
+// ── Execution Events ──────────────────────────────────────────────────────────
+
+// SaveEvent appends an execution event (log entry) for a run.
+func (s *Store) SaveEvent(runID, eventType string, payload any) error {
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(
+		`INSERT INTO execution_events (id, run_id, type, payload, created_at) VALUES (?, ?, ?, ?, ?)`,
+		uuid.New().String(), runID, eventType, string(data), time.Now().Format(time.RFC3339),
+	)
+	return err
+}
+
+// ListEvents returns all events for a run, oldest first.
+func (s *Store) ListEvents(runID string) ([]map[string]any, error) {
+	rows, err := s.db.Query(
+		`SELECT type, payload, created_at FROM execution_events WHERE run_id = ? ORDER BY created_at ASC`,
+		runID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var result []map[string]any
+	for rows.Next() {
+		var evType, payload, createdAt string
+		if err := rows.Scan(&evType, &payload, &createdAt); err != nil {
+			return nil, err
+		}
+		var p any
+		_ = json.Unmarshal([]byte(payload), &p)
+		result = append(result, map[string]any{
+			"type":      evType,
+			"payload":   p,
+			"createdAt": createdAt,
+		})
+	}
+	return result, rows.Err()
+}
+
+// ── Nodes ─────────────────────────────────────────────────────────────────────
+
+func (s *Store) SaveNode(n *domain.Node) error {
+	if n.ID == "" {
+		n.ID = uuid.New().String()
+	}
+	now := time.Now()
+	if n.CreatedAt.IsZero() {
+		n.CreatedAt = now
+	}
+	n.UpdatedAt = now
+	specJSON := ""
+	if n.SpecJSON != nil {
+		specJSON = string(n.SpecJSON)
+	}
+	_, err := s.db.Exec(`
+		INSERT INTO nodes (id, workflow_id, type, name, runtime, spec_json, state, cache_key, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(id) DO UPDATE SET
+			state=excluded.state, spec_json=excluded.spec_json,
+			cache_key=excluded.cache_key, updated_at=excluded.updated_at`,
+		n.ID, n.WorkflowID, string(n.Type), n.Name, string(n.Runtime),
+		specJSON, string(n.State), n.CacheKey,
+		n.CreatedAt.Format(time.RFC3339), n.UpdatedAt.Format(time.RFC3339),
+	)
+	return err
+}
+
+func (s *Store) GetNode(id string) (*domain.Node, error) {
+	row := s.db.QueryRow(`
+		SELECT id, workflow_id, type, name, runtime, spec_json, state, cache_key, created_at, updated_at
+		FROM nodes WHERE id = ?`, id)
+	return s.scanNode(row)
+}
+
+func (s *Store) ListNodes(workflowID string) ([]*domain.Node, error) {
+	rows, err := s.db.Query(`
+		SELECT id, workflow_id, type, name, runtime, spec_json, state, cache_key, created_at, updated_at
+		FROM nodes WHERE workflow_id = ? ORDER BY created_at ASC`, workflowID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var result []*domain.Node
+	for rows.Next() {
+		n, err := s.scanNode(rows)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, n)
+	}
+	return result, rows.Err()
+}
+
+type scannable interface {
+	Scan(dest ...any) error
+}
+
+func (s *Store) scanNode(row scannable) (*domain.Node, error) {
+	var n domain.Node
+	var specJSON, cacheKey string
+	var createdAt, updatedAt string
+	if err := row.Scan(&n.ID, &n.WorkflowID, (*string)(&n.Type), &n.Name,
+		(*string)(&n.Runtime), &specJSON, (*string)(&n.State),
+		&cacheKey, &createdAt, &updatedAt); err != nil {
+		if err == sql.ErrNoRows {
+			return nil, fmt.Errorf("store: node not found")
+		}
+		return nil, err
+	}
+	if specJSON != "" {
+		n.SpecJSON = []byte(specJSON)
+	}
+	n.CacheKey = cacheKey
+	n.CreatedAt, _ = time.Parse(time.RFC3339, createdAt)
+	n.UpdatedAt, _ = time.Parse(time.RFC3339, updatedAt)
+	return &n, nil
+}
+
+// ── Binding Profiles ──────────────────────────────────────────────────────────
+
+// SaveBindingProfile stores a completed binding for future drift comparison.
+func (s *Store) SaveBindingProfile(workflowID, contractID string, profile any) error {
+	data, err := json.Marshal(profile)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(
+		`INSERT INTO binding_profiles (id, workflow_id, contract_id, data, created_at) VALUES (?, ?, ?, ?, ?)`,
+		uuid.New().String(), workflowID, contractID, string(data), time.Now().Format(time.RFC3339),
+	)
+	return err
+}
+
+// GetLatestBindingProfile returns the most recent binding profile for a workflow+contract.
+func (s *Store) GetLatestBindingProfile(workflowID, contractID string) (map[string]any, error) {
+	row := s.db.QueryRow(
+		`SELECT data FROM binding_profiles WHERE workflow_id = ? AND contract_id = ? ORDER BY created_at DESC LIMIT 1`,
+		workflowID, contractID,
+	)
+	var raw string
+	if err := row.Scan(&raw); err != nil {
+		if err == sql.ErrNoRows {
+			return nil, nil // no history yet
+		}
+		return nil, err
+	}
+	var m map[string]any
+	return m, json.Unmarshal([]byte(raw), &m)
+}
+
+// ── Workflow Versions ─────────────────────────────────────────────────────────
+
+// SaveWorkflowVersion saves a YAML recipe snapshot for a workflow version.
+func (s *Store) SaveWorkflowVersion(workflowID string, version int, recipeYAML string) error {
+	_, err := s.db.Exec(
+		`INSERT OR IGNORE INTO workflow_versions (id, workflow_id, version, recipe_yaml, created_at) VALUES (?, ?, ?, ?, ?)`,
+		uuid.New().String(), workflowID, version, recipeYAML, time.Now().Format(time.RFC3339),
+	)
+	return err
+}
+
+// GetWorkflowVersion retrieves a specific YAML recipe snapshot.
+func (s *Store) GetWorkflowVersion(workflowID string, version int) (string, error) {
+	row := s.db.QueryRow(
+		`SELECT recipe_yaml FROM workflow_versions WHERE workflow_id = ? AND version = ?`,
+		workflowID, version,
+	)
+	var yaml string
+	if err := row.Scan(&yaml); err != nil {
+		if err == sql.ErrNoRows {
+			return "", fmt.Errorf("store: version %d of workflow %q not found", version, workflowID)
+		}
+		return "", err
+	}
+	return yaml, nil
 }

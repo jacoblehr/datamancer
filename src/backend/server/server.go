@@ -1,4 +1,3 @@
-package server
 // Package server runs the HTTP IPC server that the Tauri shell calls.
 // It binds to an OS-assigned port and prints "PORT=<n>" to stdout so the
 // Tauri sidecar driver can discover it.
@@ -10,27 +9,49 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"sync"
 
+	"refinery/src/backend/domain"
+	"refinery/src/backend/events"
+	"refinery/src/backend/scheduler"
 	"refinery/src/backend/store"
 )
 
 // Server holds the HTTP mux and shared application dependencies.
 type Server struct {
-	store  *store.Store
-	mux    *http.ServeMux
-	// datasets is an in-memory cache of loaded datasets (keyed by dataset ID).
-	datasets map[string]interface{}
+	store     *store.Store
+	hub       *events.Hub
+	sched     *scheduler.Scheduler
+	mux       *http.ServeMux
+	datasetMu sync.RWMutex
+	// datasets is an in-memory cache of loaded datasets, keyed by dataset ID.
+	datasets map[string]*domain.Dataset
 }
 
-// New creates a Server wired to the given store.
-func New(st *store.Store) *Server {
+// New creates a Server wired to the given store, event hub, and scheduler.
+func New(st *store.Store, hub *events.Hub, sched *scheduler.Scheduler) *Server {
 	s := &Server{
 		store:    st,
+		hub:      hub,
+		sched:    sched,
 		mux:      http.NewServeMux(),
-		datasets: make(map[string]interface{}),
+		datasets: make(map[string]*domain.Dataset),
 	}
 	s.registerRoutes()
 	return s
+}
+
+func (s *Server) cacheDataset(ds *domain.Dataset) {
+	s.datasetMu.Lock()
+	defer s.datasetMu.Unlock()
+	s.datasets[ds.ID] = ds
+}
+
+func (s *Server) getDataset(id string) (*domain.Dataset, bool) {
+	s.datasetMu.RLock()
+	defer s.datasetMu.RUnlock()
+	ds, ok := s.datasets[id]
+	return ds, ok
 }
 
 // Start binds to a random available port, prints the port to stdout, and serves.

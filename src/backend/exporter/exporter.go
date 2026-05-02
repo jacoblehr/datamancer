@@ -1,4 +1,3 @@
-package exporter
 // Package exporter writes Datasets to disk in CSV or XLSX format.
 package exporter
 

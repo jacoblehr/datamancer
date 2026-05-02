@@ -1,0 +1,118 @@
+import { useEffect } from 'react'
+import { IssueList } from '../components/IssueList'
+import { ColumnInspector } from '../components/ColumnInspector'
+import { useDatasetStore } from '../store/datasetStore'
+import { transformApi } from '../api/transform'
+import type { TransformSpec } from '../types'
+
+interface Props {
+  datasetId: string
+}
+
+/**
+ * Profile view — column cards grid + issue list.
+ */
+export function ProfileView({ datasetId }: Props) {
+  const { profiles, datasets, profileDataset, activeColumnName, setActiveColumn } = useDatasetStore()
+
+  const dataset = datasets[datasetId]
+  const profile = profiles[datasetId]
+
+  useEffect(() => {
+    if (datasetId && !profile) profileDataset(datasetId)
+  }, [datasetId, profile, profileDataset])
+
+  if (!profile) {
+    return (
+      <div className="flex items-center justify-center h-full text-gray-400 text-sm">
+        {dataset ? 'Profiling…' : 'Loading…'}
+      </div>
+    )
+  }
+
+  const activeColProfile = activeColumnName
+    ? profile.columnProfiles.find((c) => c.name === activeColumnName) ?? null
+    : null
+
+  async function handleApplyFix(spec: TransformSpec) {
+    await transformApi.preview(datasetId, spec, 50)
+    // The result would be shown in a TransformView; for now just trigger preview
+  }
+
+  return (
+    <div className="flex h-full overflow-hidden">
+      {/* Left: stats + issues */}
+      <div className="flex-1 overflow-y-auto p-4 space-y-6">
+        {/* Dataset-level stats */}
+        <div className="grid grid-cols-3 gap-3">
+          <StatCard label="Rows" value={dataset?.rowCount?.toLocaleString() ?? '—'} />
+          <StatCard label="Duplicate rows" value={profile.duplicateRows.toLocaleString()} warn={profile.duplicateRows > 0} />
+          <StatCard
+            label="Candidate keys"
+            value={(profile.candidateKeys ?? []).length > 0 ? (profile.candidateKeys ?? []).join(', ') : 'none'}
+          />
+        </div>
+
+        {/* Column cards */}
+        <section>
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-3">
+            Columns ({profile.columnProfiles.length})
+          </h2>
+          <div className="grid grid-cols-2 gap-2">
+            {profile.columnProfiles.map((col) => (
+              <button
+                key={col.name}
+                className={`panel text-left hover:border-brand/40 transition-colors ${
+                  activeColumnName === col.name ? 'border-brand' : ''
+                }`}
+                onClick={() => setActiveColumn(col.name)}
+              >
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="font-mono text-xs text-gray-200 truncate">{col.name}</span>
+                  <TypeBadge type={col.inferredType} />
+                </div>
+                <div className="flex gap-3 text-xs text-gray-500">
+                  <span>null {(col.nullRate * 100).toFixed(0)}%</span>
+                  <span>uniq {(col.uniqueRate * 100).toFixed(0)}%</span>
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {/* Issues */}
+        <section>
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-3">
+            Issues ({profile.issues.length})
+          </h2>
+          <IssueList issues={profile.issues} onApplyFix={handleApplyFix} />
+        </section>
+      </div>
+
+      {/* Right: column inspector */}
+      {activeColProfile && (
+        <aside className="w-64 border-l border-surface-border bg-surface-raised flex-shrink-0">
+          <ColumnInspector
+            profile={activeColProfile}
+            onClose={() => setActiveColumn(null)}
+          />
+        </aside>
+      )}
+    </div>
+  )
+}
+
+function StatCard({ label, value, warn }: { label: string; value: string; warn?: boolean }) {
+  return (
+    <div className="panel">
+      <p className="text-2xs text-gray-500 uppercase tracking-wide mb-1">{label}</p>
+      <p className={`text-sm font-semibold ${warn ? 'text-warning' : 'text-gray-100'}`}>{value}</p>
+    </div>
+  )
+}
+
+function TypeBadge({ type }: { type: string }) {
+  return (
+    <span className="badge text-2xs bg-surface-overlay text-gray-400">{type}</span>
+  )
+}

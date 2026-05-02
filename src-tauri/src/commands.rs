@@ -3,7 +3,13 @@ use tauri::State;
 
 use crate::sidecar::BackendPort;
 
-/// Proxy an HTTP request to the Go backend sidecar.
+/// Return the port on which the Go backend is listening.
+/// Used by the frontend to open a direct WebSocket connection.
+#[tauri::command]
+pub async fn get_backend_port(port: State<'_, BackendPort>) -> Result<u16, String> {
+    Ok(port.0)
+}
+
 ///
 /// Called from the frontend via `invoke("invoke_backend", { method, path, body })`.
 /// Returns the raw JSON response from the backend.

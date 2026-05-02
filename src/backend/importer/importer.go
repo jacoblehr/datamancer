@@ -1,4 +1,3 @@
-package importer
 // Package importer reads raw files into domain.Datasets.
 package importer
 

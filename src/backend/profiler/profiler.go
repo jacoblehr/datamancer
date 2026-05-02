@@ -1,4 +1,3 @@
-package profiler
 // Package profiler auto-profiles a Dataset, inferring column types,
 // computing statistics, detecting patterns, and generating actionable Issues.
 package profiler
@@ -17,11 +16,11 @@ import (
 )
 
 var (
-	reEmail  = regexp.MustCompile(`^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$`)
-	reURL    = regexp.MustCompile(`^https?://[^\s]+$`)
-	reDate1  = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
-	reDate2  = regexp.MustCompile(`^\d{2}/\d{2}/\d{4}$`)
-	reDate3  = regexp.MustCompile(`^\d{2}-\d{2}-\d{4}$`)
+	reEmail = regexp.MustCompile(`^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$`)
+	reURL   = regexp.MustCompile(`^https?://[^\s]+$`)
+	reDate1 = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
+	reDate2 = regexp.MustCompile(`^\d{2}/\d{2}/\d{4}$`)
+	reDate3 = regexp.MustCompile(`^\d{2}-\d{2}-\d{4}$`)
 )
 
 // Profile analyses ds and returns a full Profile with per-column statistics and issues.
@@ -38,6 +37,14 @@ func Profile(ds *domain.Dataset) *domain.Profile {
 
 	p.Issues = detectIssues(ds, p.ColumnProfiles)
 	p.DuplicateRows = countDuplicates(ds)
+
+	// Candidate keys: columns where every value is unique and non-null.
+	total := int64(len(ds.Rows))
+	for _, col := range ds.Columns {
+		if total > 0 && col.UniqueCount == total && col.NullCount == 0 {
+			p.CandidateKeys = append(p.CandidateKeys, col.Name)
+		}
+	}
 
 	return p
 }
@@ -379,6 +386,71 @@ func detectIssues(ds *domain.Dataset, profiles []domain.ColumnProfile) []domain.
 				})
 			}
 		}
+
+		// Pre-extract non-null values for remaining checks.
+		colNonNull := filterNulls(extractValues(cp.Name, ds.Rows))
+
+		// Mixed date formats: dates in the column span more than one format.
+		if len(colNonNull) > 0 {
+			d1 := countRegexMatches(colNonNull, reDate1)
+			d2 := countRegexMatches(colNonNull, reDate2)
+			d3 := countRegexMatches(colNonNull, reDate3)
+			fmtCount := 0
+			if d1 > 0 {
+				fmtCount++
+			}
+			if d2 > 0 {
+				fmtCount++
+			}
+			if d3 > 0 {
+				fmtCount++
+			}
+			if fmtCount > 1 {
+				issues = append(issues, domain.Issue{
+					ID:           uuid.New().String(),
+					DatasetID:    ds.ID,
+					Column:       cp.Name,
+					Type:         domain.IssueTypeMixedDateFormats,
+					Severity:     domain.IssueSeverityWarning,
+					Message:      fmt.Sprintf("%q contains dates in %d different formats", cp.Name, fmtCount),
+					AffectedRows: int64(d2 + d3),
+				})
+			}
+		}
+
+		// Mixed types: significant presence of multiple type categories.
+		if len(colNonNull) > 0 {
+			if hasMixed, detail := isMixedType(colNonNull); hasMixed {
+				issues = append(issues, domain.Issue{
+					ID:        uuid.New().String(),
+					DatasetID: ds.ID,
+					Column:    cp.Name,
+					Type:      domain.IssueTypeMixedTypes,
+					Severity:  domain.IssueSeverityWarning,
+					Message:   fmt.Sprintf("%q contains values of multiple data types (%s)", cp.Name, detail),
+				})
+			}
+		}
+
+		// Suspicious outliers for numeric columns (±3σ from mean).
+		if (cp.InferredType == domain.ColumnTypeInteger || cp.InferredType == domain.ColumnTypeFloat) && cp.Mean != nil {
+			sd := stddev(colNonNull)
+			if sd > 0 {
+				outliers := collectOutliers(cp.Name, ds.Rows, *cp.Mean, sd)
+				if len(outliers) > 0 {
+					issues = append(issues, domain.Issue{
+						ID:           uuid.New().String(),
+						DatasetID:    ds.ID,
+						Column:       cp.Name,
+						Type:         domain.IssueTypeSuspiciousOutlier,
+						Severity:     domain.IssueSeverityInfo,
+						Message:      fmt.Sprintf("%d value(s) in %q are statistical outliers (>3σ from the mean)", len(outliers), cp.Name),
+						AffectedRows: int64(len(outliers)),
+						SampleValues: sample(outliers, 5),
+					})
+				}
+			}
+		}
 	}
 
 	// Dataset-level: duplicates
@@ -475,4 +547,98 @@ func sample(values []string, n int) []string {
 		return values
 	}
 	return values[:n]
+}
+
+// countRegexMatches counts how many values in the slice match re.
+func countRegexMatches(values []string, re *regexp.Regexp) int {
+	count := 0
+	for _, v := range values {
+		if re.MatchString(v) {
+			count++
+		}
+	}
+	return count
+}
+
+// isMixedType returns true when values contain 2+ major type categories
+// (numeric, date, boolean, string) each representing ≥5% of values.
+func isMixedType(values []string) (bool, string) {
+	if len(values) == 0 {
+		return false, ""
+	}
+	counts := map[string]int{"numeric": 0, "date": 0, "boolean": 0, "string": 0}
+	for _, v := range values {
+		switch {
+		case isNumericStr(v):
+			counts["numeric"]++
+		case isDateStr(v):
+			counts["date"]++
+		case isBoolStr(v):
+			counts["boolean"]++
+		default:
+			counts["string"]++
+		}
+	}
+	threshold := float64(len(values)) * 0.05
+	var present []string
+	for t, c := range counts {
+		if float64(c) >= threshold {
+			present = append(present, t)
+		}
+	}
+	sort.Strings(present)
+	return len(present) >= 2, strings.Join(present, ", ")
+}
+
+func isNumericStr(v string) bool {
+	_, err := strconv.ParseFloat(v, 64)
+	return err == nil
+}
+
+func isDateStr(v string) bool {
+	return reDate1.MatchString(v) || reDate2.MatchString(v) || reDate3.MatchString(v)
+}
+
+func isBoolStr(v string) bool {
+	lo := strings.ToLower(v)
+	return lo == "true" || lo == "false" || lo == "yes" || lo == "no" || lo == "1" || lo == "0"
+}
+
+// stddev computes the population standard deviation of numeric values.
+func stddev(values []string) float64 {
+	nums := make([]float64, 0, len(values))
+	for _, v := range values {
+		if f, err := strconv.ParseFloat(v, 64); err == nil {
+			nums = append(nums, f)
+		}
+	}
+	if len(nums) < 2 {
+		return 0
+	}
+	m := 0.0
+	for _, f := range nums {
+		m += f
+	}
+	m /= float64(len(nums))
+	var variance float64
+	for _, f := range nums {
+		d := f - m
+		variance += d * d
+	}
+	return math.Sqrt(variance / float64(len(nums)))
+}
+
+// collectOutliers returns string values more than 3σ from the mean.
+func collectOutliers(col string, rows []domain.Row, m, sd float64) []string {
+	limit := sd * 3
+	var out []string
+	for _, row := range rows {
+		v := fmt.Sprint(row[col])
+		if f, err := strconv.ParseFloat(v, 64); err == nil {
+			if math.Abs(f-m) > limit {
+				out = append(out, v)
+			}
+		}
+	}
+	return out
 }

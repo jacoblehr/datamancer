@@ -1,4 +1,3 @@
-package dag
 // Package dag implements the async reactive DAG of compute nodes that
 // powers Refinery's execution model.
 package dag

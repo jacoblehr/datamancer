@@ -1,4 +1,3 @@
-package backend
 // Refinery backend sidecar entry point.
 // Starts an HTTP IPC server on a random port and prints "PORT=<n>" to stdout
 // so the Tauri shell can discover and proxy to it.
@@ -10,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 
+	"refinery/src/backend/events"
+	"refinery/src/backend/scheduler"
 	"refinery/src/backend/server"
 	"refinery/src/backend/store"
 )
@@ -30,7 +31,11 @@ func main() {
 	}
 	defer st.Close()
 
-	srv := server.New(st)
+	hub := events.New()
+
+	sched := scheduler.New()
+
+	srv := server.New(st, hub, sched)
 	log.Printf("refinery-backend: starting, db=%s", dbPath)
 
 	if err := srv.Start(); err != nil {

@@ -2,16 +2,18 @@ package server
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"refinery/src/backend/binding"
 	"refinery/src/backend/domain"
+	"refinery/src/backend/dsl"
 	"refinery/src/backend/exporter"
 	"refinery/src/backend/importer"
 	"refinery/src/backend/profiler"
+	"refinery/src/backend/recipe"
 	"refinery/src/backend/transform"
 
 	"github.com/google/uuid"
@@ -43,6 +45,13 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("DELETE /workflows/{id}/steps/{stepId}", s.handleRemoveStep)
 	s.mux.HandleFunc("PUT /workflows/{id}/steps/{stepId}/position", s.handleReorderStep)
 
+	// Workflow runs
+	s.mux.HandleFunc("GET /workflows/{id}/runs", s.handleListRuns)
+
+	// Recipe (YAML import/export)
+	s.mux.HandleFunc("GET /workflows/{id}/recipe", s.handleGetRecipe)
+	s.mux.HandleFunc("POST /workflows/{id}/recipe", s.handleImportRecipe)
+
 	// Transform
 	s.mux.HandleFunc("POST /transform/preview", s.handleTransformPreview)
 	s.mux.HandleFunc("POST /transform/commit", s.handleTransformCommit)
@@ -56,6 +65,19 @@ func (s *Server) registerRoutes() {
 	// Runs
 	s.mux.HandleFunc("POST /workflows/{id}/run", s.handleRun)
 	s.mux.HandleFunc("GET /runs/{id}", s.handleGetRun)
+	s.mux.HandleFunc("POST /runs/{id}/cancel", s.handleCancelRun)
+
+	// Projects
+	s.mux.HandleFunc("GET /projects", s.handleListProjects)
+	s.mux.HandleFunc("POST /projects", s.handleCreateProject)
+	s.mux.HandleFunc("GET /projects/{id}", s.handleGetProject)
+
+	// DSL expressions
+	s.mux.HandleFunc("POST /expressions/validate", s.handleExprValidate)
+	s.mux.HandleFunc("POST /expressions/preview", s.handleExprPreview)
+
+	// WebSocket event stream
+	s.mux.HandleFunc("GET /events", s.handleEvents)
 }
 
 // ── Health ────────────────────────────────────────────────────────────────────
@@ -85,7 +107,7 @@ func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.datasets[ds.ID] = ds
+	s.cacheDataset(ds)
 	writeJSON(w, http.StatusOK, ds)
 }
 
@@ -93,7 +115,7 @@ func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleGetDataset(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	ds, ok := s.datasets[id].(*domain.Dataset)
+	ds, ok := s.getDataset(id)
 	if !ok {
 		writeError(w, http.StatusNotFound, fmt.Sprintf("dataset %q not found", id))
 		return
@@ -106,7 +128,7 @@ func (s *Server) handleGetDataset(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleGetRows(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	ds, ok := s.datasets[id].(*domain.Dataset)
+	ds, ok := s.getDataset(id)
 	if !ok {
 		writeError(w, http.StatusNotFound, fmt.Sprintf("dataset %q not found", id))
 		return
@@ -120,10 +142,10 @@ func (s *Server) handleGetRows(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"rows":     ds.Page(offset, limit),
-		"total":    ds.RowCount,
-		"offset":   offset,
-		"limit":    limit,
+		"rows":   ds.Page(offset, limit),
+		"total":  ds.RowCount,
+		"offset": offset,
+		"limit":  limit,
 	})
 }
 
@@ -131,7 +153,7 @@ func (s *Server) handleGetRows(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	ds, ok := s.datasets[id].(*domain.Dataset)
+	ds, ok := s.getDataset(id)
 	if !ok {
 		writeError(w, http.StatusNotFound, fmt.Sprintf("dataset %q not found", id))
 		return
@@ -315,15 +337,15 @@ func (s *Server) handleReorderStep(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleTransformPreview(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		DatasetID   string              `json:"datasetId"`
+		DatasetID   string               `json:"datasetId"`
 		Spec        domain.TransformSpec `json:"spec"`
-		PreviewRows int                 `json:"previewRows"`
+		PreviewRows int                  `json:"previewRows"`
 	}
 	if err := readBody(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
-	ds, ok := s.datasets[req.DatasetID].(*domain.Dataset)
+	ds, ok := s.getDataset(req.DatasetID)
 	if !ok {
 		writeError(w, http.StatusNotFound, "dataset not found")
 		return
@@ -342,15 +364,15 @@ func (s *Server) handleTransformPreview(w http.ResponseWriter, r *http.Request) 
 
 func (s *Server) handleTransformCommit(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		DatasetID string              `json:"datasetId"`
+		DatasetID string               `json:"datasetId"`
 		Spec      domain.TransformSpec `json:"spec"`
-		StepID    string              `json:"stepId"`
+		StepID    string               `json:"stepId"`
 	}
 	if err := readBody(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
-	ds, ok := s.datasets[req.DatasetID].(*domain.Dataset)
+	ds, ok := s.getDataset(req.DatasetID)
 	if !ok {
 		writeError(w, http.StatusNotFound, "dataset not found")
 		return
@@ -360,7 +382,7 @@ func (s *Server) handleTransformCommit(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	s.datasets[newDS.ID] = newDS
+	s.cacheDataset(newDS)
 	writeJSON(w, http.StatusOK, newDS)
 }
 
@@ -380,7 +402,7 @@ func (s *Server) handleBind(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, err.Error())
 		return
 	}
-	ds, ok := s.datasets[req.DatasetID].(*domain.Dataset)
+	ds, ok := s.getDataset(req.DatasetID)
 	if !ok {
 		writeError(w, http.StatusNotFound, "dataset not found")
 		return
@@ -404,7 +426,7 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
-	ds, ok := s.datasets[req.DatasetID].(*domain.Dataset)
+	ds, ok := s.getDataset(req.DatasetID)
 	if !ok {
 		writeError(w, http.StatusNotFound, "dataset not found")
 		return
@@ -467,14 +489,15 @@ func (s *Server) executeRun(run *domain.Run, wf *domain.Workflow) {
 
 	// Import input files
 	inputDatasets := make(map[string]*domain.Dataset)
+	var rowsIn int64
 	for contractID, filePath := range run.InputFiles {
-		ds, err := importer.Import(filePath)
+		ds, err := s.resolveRunInput(filePath)
 		if err != nil {
-			s.failRun(run, fmt.Sprintf("import %q: %s", filePath, err))
+			s.failRun(run, err.Error())
 			return
 		}
-		s.datasets[ds.ID] = ds
 		inputDatasets[contractID] = ds
+		rowsIn += ds.RowCount
 	}
 
 	// Use first available dataset as working dataset
@@ -510,7 +533,7 @@ func (s *Server) executeRun(run *domain.Run, wf *domain.Workflow) {
 			s.failRun(run, fmt.Sprintf("step %q: %s", step.Name, err))
 			return
 		}
-		s.datasets[newDS.ID] = newDS
+		s.cacheDataset(newDS)
 		current = newDS
 	}
 
@@ -520,7 +543,7 @@ func (s *Server) executeRun(run *domain.Run, wf *domain.Workflow) {
 	run.Phase = domain.RunPhasePublish
 	run.FinishedAt = &finish
 	run.Metrics = domain.RunMetrics{
-		RowsIn:   int64(len(inputDatasets) * int(current.RowCount)),
+		RowsIn:   rowsIn,
 		RowsOut:  current.RowCount,
 		Duration: finish.Sub(now),
 	}
@@ -546,5 +569,185 @@ func (s *Server) failRun(run *domain.Run, msg string) {
 	_ = s.store.SaveRun(run)
 }
 
-// Silence unused import linter for strings (used in step processing above).
-var _ = strings.Contains
+func (s *Server) resolveRunInput(input string) (*domain.Dataset, error) {
+	if ds, ok := s.getDataset(input); ok {
+		return ds, nil
+	}
+	ds, err := importer.Import(input)
+	if err != nil {
+		return nil, fmt.Errorf("import %q: %w", input, err)
+	}
+	s.cacheDataset(ds)
+	return ds, nil
+}
+
+// ── Workflow runs list ────────────────────────────────────────────────────────
+
+func (s *Server) handleListRuns(w http.ResponseWriter, r *http.Request) {
+	runs, err := s.store.ListRuns(r.PathValue("id"))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, runs)
+}
+
+// ── Run cancel ────────────────────────────────────────────────────────────────
+
+func (s *Server) handleCancelRun(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	run, err := s.store.GetRun(id)
+	if err != nil {
+		writeError(w, http.StatusNotFound, err.Error())
+		return
+	}
+	if run.Status != domain.RunStatusRunning {
+		writeError(w, http.StatusConflict, "run is not in running state")
+		return
+	}
+	s.sched.CancelByRun(id)
+	now := time.Now()
+	run.Status = domain.RunStatusFailed
+	run.Error = "cancelled by user"
+	run.FinishedAt = &now
+	_ = s.store.SaveRun(run)
+	writeJSON(w, http.StatusOK, run)
+}
+
+// ── Recipe ────────────────────────────────────────────────────────────────────
+
+func (s *Server) handleGetRecipe(w http.ResponseWriter, r *http.Request) {
+	wf, err := s.store.GetWorkflow(r.PathValue("id"))
+	if err != nil {
+		writeError(w, http.StatusNotFound, err.Error())
+		return
+	}
+	yaml, err := recipe.Marshal(wf)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", "application/yaml")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte(yaml))
+}
+
+func (s *Server) handleImportRecipe(w http.ResponseWriter, r *http.Request) {
+	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20)) // 1 MB limit
+	defer r.Body.Close()
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "failed to read body")
+		return
+	}
+	wf, err := recipe.Unmarshal(string(body))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	// Assign IDs and merge into the existing workflow if one exists.
+	existingID := r.PathValue("id")
+	existing, lookupErr := s.store.GetWorkflow(existingID)
+	if lookupErr == nil {
+		wf.ID = existing.ID
+		wf.Version = existing.Version + 1
+	} else {
+		wf.ID = uuid.New().String()
+		wf.Version = 1
+	}
+	if err := s.store.SaveWorkflow(wf); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, wf)
+}
+
+// ── Projects ──────────────────────────────────────────────────────────────────
+
+func (s *Server) handleListProjects(w http.ResponseWriter, r *http.Request) {
+	projects, err := s.store.ListProjects()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, projects)
+}
+
+func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {
+	var p domain.Project
+	if err := readBody(r, &p); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid body")
+		return
+	}
+	if p.Name == "" {
+		writeError(w, http.StatusBadRequest, "name is required")
+		return
+	}
+	p.ID = uuid.New().String()
+	p.CreatedAt = time.Now()
+	p.UpdatedAt = p.CreatedAt
+	if err := s.store.SaveProject(&p); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, p)
+}
+
+func (s *Server) handleGetProject(w http.ResponseWriter, r *http.Request) {
+	p, err := s.store.GetProject(r.PathValue("id"))
+	if err != nil {
+		writeError(w, http.StatusNotFound, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, p)
+}
+
+// ── DSL expressions ───────────────────────────────────────────────────────────
+
+func (s *Server) handleExprValidate(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Expression string `json:"expression"`
+	}
+	if err := readBody(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid body")
+		return
+	}
+	expr, err := dsl.Parse(req.Expression)
+	var parseErrors []string
+	if err != nil {
+		parseErrors = []string{err.Error()}
+	} else {
+		parseErrors = dsl.ValidateExpr(expr)
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"valid":  len(parseErrors) == 0,
+		"errors": parseErrors,
+	})
+}
+
+func (s *Server) handleExprPreview(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Expression string                 `json:"expression"`
+		Row        map[string]interface{} `json:"row"`
+	}
+	if err := readBody(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid body")
+		return
+	}
+	expr, err := dsl.Parse(req.Expression)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	result, err := dsl.EvalRow(expr, req.Row)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"result": result})
+}
+
+// ── WebSocket events ──────────────────────────────────────────────────────────
+
+func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
+	s.hub.ServeHTTP(w, r)
+}

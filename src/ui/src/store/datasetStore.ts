@@ -7,6 +7,7 @@ interface DatasetState {
   datasets: Record<string, Dataset>
   profiles: Record<string, Profile>
   activeDatasetId: string | null
+  activeColumnName: string | null
   rows: PagedRows | null
   isLoadingRows: boolean
   isProfileLoading: boolean
@@ -15,7 +16,9 @@ interface DatasetState {
   importFile: (filePath: string) => Promise<Dataset>
   loadDataset: (id: string) => Promise<Dataset>
   loadRows: (id: string, offset?: number, limit?: number) => Promise<void>
+  registerDataset: (dataset: Dataset) => void
   setActiveDataset: (id: string | null) => void
+  setActiveColumn: (name: string | null) => void
 
   profileDataset: (id: string) => Promise<Profile>
   getProfile: (id: string) => Promise<Profile>
@@ -25,6 +28,7 @@ export const useDatasetStore = create<DatasetState>((set, get) => ({
   datasets: {},
   profiles: {},
   activeDatasetId: null,
+  activeColumnName: null,
   rows: null,
   isLoadingRows: false,
   isProfileLoading: false,
@@ -63,7 +67,14 @@ export const useDatasetStore = create<DatasetState>((set, get) => ({
     }
   },
 
+  registerDataset: (dataset) => set((s) => ({
+    datasets: { ...s.datasets, [dataset.id]: dataset },
+    activeDatasetId: dataset.id,
+    rows: null,
+  })),
+
   setActiveDataset: (id) => set({ activeDatasetId: id, rows: null }),
+  setActiveColumn: (name) => set({ activeColumnName: name }),
 
   profileDataset: async (id) => {
     set({ isProfileLoading: true, error: null })

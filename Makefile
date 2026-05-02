@@ -9,7 +9,7 @@ build: go-build
 	npm run build
 
 go-build:
-	go build -o src-tauri/binaries/refinery-backend-$(shell go env GOOS)-$(shell go env GOARCH) ./src/backend
+	go build -o src-tauri/binaries/refinery-backend-x86_64-unknown-linux-gnu ./src/backend
 
 # ── Test ─────────────────────────────────────────────────────────────────────
 test: go-test ui-test

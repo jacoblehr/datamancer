@@ -8,6 +8,7 @@ interface Props {
   onToggle: (stepId: string, enabled: boolean) => void
   onRemove: (stepId: string) => void
   onReorder: (stepId: string, direction: 'up' | 'down') => void
+  onAdd?: () => void
 }
 
 const STEP_TYPE_ICON: Record<string, string> = {
@@ -23,7 +24,7 @@ const STEP_TYPE_ICON: Record<string, string> = {
  * Vertical step list shown in the left panel of the Workflow view.
  * Each step can be enabled/disabled, reordered, or removed.
  */
-export function StepStack({ steps, activeStepId, onSelect, onToggle, onRemove, onReorder }: Props) {
+export function StepStack({ steps, activeStepId, onSelect, onToggle, onRemove, onReorder, onAdd }: Props) {
   const sorted = [...steps].sort((a, b) => a.position - b.position)
 
   return (
@@ -78,6 +79,14 @@ export function StepStack({ steps, activeStepId, onSelect, onToggle, onRemove, o
           </span>
         </div>
       ))}
+      {onAdd && (
+        <button
+          className="btn-ghost text-xs w-full mt-1 py-1"
+          onClick={onAdd}
+        >
+          + Add step
+        </button>
+      )}
     </div>
   )
 }

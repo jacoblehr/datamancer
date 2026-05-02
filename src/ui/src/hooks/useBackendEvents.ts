@@ -1,0 +1,108 @@
+/**
+ * useBackendEvents — connects to the Go backend's WebSocket event stream and
+ * dispatches typed events to the Zustand stores.
+ *
+ * Usage: call once at the app root, e.g. in App.tsx:
+ *   useBackendEvents()
+ */
+import { useEffect, useRef } from 'react'
+import { invoke } from '@tauri-apps/api/core'
+
+// ── Event shapes ──────────────────────────────────────────────────────────────
+
+export interface BackendEvent {
+  type: string
+  payload: unknown
+  ts: string
+}
+
+// Known event types (mirrors events/hub.go constants).
+export const EventTypes = {
+  NodeStateChanged:   'node.state.changed',
+  RunStarted:         'run.started',
+  RunProgress:        'run.progress',
+  RunLogAppended:     'run.log.appended',
+  RunFailed:          'run.failed',
+  RunCompleted:       'run.completed',
+  ArtifactCreated:    'artifact.created',
+  WorkflowStale:      'workflow.stale',
+  BindingNeedsReview: 'binding.needs_review',
+  ProfileUpdated:     'profile.updated',
+  ChartUpdated:       'chart.updated',
+} as const
+
+type EventHandler = (event: BackendEvent) => void
+
+const globalHandlers: Map<string, Set<EventHandler>> = new Map()
+
+/** Subscribe to a specific backend event type. Returns an unsubscribe fn. */
+export function onBackendEvent(eventType: string, handler: EventHandler): () => void {
+  if (!globalHandlers.has(eventType)) {
+    globalHandlers.set(eventType, new Set())
+  }
+  globalHandlers.get(eventType)!.add(handler)
+  return () => globalHandlers.get(eventType)?.delete(handler)
+}
+
+function dispatch(event: BackendEvent) {
+  const handlers = globalHandlers.get(event.type)
+  handlers?.forEach((h) => h(event))
+}
+
+// ── Hook ──────────────────────────────────────────────────────────────────────
+
+const RECONNECT_DELAY_MS = 3_000
+const MAX_RECONNECT_ATTEMPTS = 10
+
+export function useBackendEvents() {
+  const wsRef = useRef<WebSocket | null>(null)
+  const attemptsRef = useRef(0)
+  const unmountedRef = useRef(false)
+
+  useEffect(() => {
+    unmountedRef.current = false
+
+    async function connect() {
+      if (unmountedRef.current) return
+      try {
+        const port = await invoke<number>('get_backend_port')
+        const ws = new WebSocket(`ws://127.0.0.1:${port}/events`)
+        wsRef.current = ws
+
+        ws.onopen = () => {
+          attemptsRef.current = 0
+        }
+
+        ws.onmessage = (msg) => {
+          try {
+            const event: BackendEvent = JSON.parse(msg.data)
+            dispatch(event)
+          } catch {
+            // Ignore malformed messages.
+          }
+        }
+
+        ws.onerror = () => {
+          ws.close()
+        }
+
+        ws.onclose = () => {
+          wsRef.current = null
+          if (!unmountedRef.current && attemptsRef.current < MAX_RECONNECT_ATTEMPTS) {
+            attemptsRef.current++
+            setTimeout(connect, RECONNECT_DELAY_MS)
+          }
+        }
+      } catch {
+        // Tauri IPC not available (e.g. browser dev mode) — skip WebSocket.
+      }
+    }
+
+    connect()
+
+    return () => {
+      unmountedRef.current = true
+      wsRef.current?.close()
+    }
+  }, [])
+}

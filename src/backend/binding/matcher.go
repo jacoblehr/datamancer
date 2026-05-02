@@ -1,4 +1,3 @@
-package binding
 // Package binding matches a new input file's schema to a saved Workflow InputContract.
 package binding
 

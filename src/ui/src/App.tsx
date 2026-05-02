@@ -1,30 +1,44 @@
 import { useState } from 'react'
 import { HomeView } from './views/HomeView'
 import { WorkflowView } from './views/WorkflowView'
-import type { Workflow } from './types'
+import { useWorkflowStore } from './store/workflowStore'
+import { useDatasetStore } from './store/datasetStore'
+import { useBackendEvents } from './hooks/useBackendEvents'
 
 type Screen = 'home' | 'workflow'
 
 export default function App() {
+  useBackendEvents()
   const [screen, setScreen] = useState<Screen>('home')
-  const [activeWorkflow, setActiveWorkflow] = useState<Workflow | null>(null)
+  const [activeWorkflowId, setActiveWorkflowId] = useState<string | null>(null)
+  const { createWorkflow } = useWorkflowStore()
+  const { setActiveDataset } = useDatasetStore()
 
-  function openWorkflow(wf: Workflow) {
-    setActiveWorkflow(wf)
+  function openWorkflow(workflowId: string) {
+    setActiveWorkflowId(workflowId)
     setScreen('workflow')
+  }
+
+  async function handleNewWorkflow(datasetId?: string) {
+    const wf = await createWorkflow('New Workflow')
+    if (datasetId) setActiveDataset(datasetId)
+    openWorkflow(wf.id)
   }
 
   function goHome() {
     setScreen('home')
-    setActiveWorkflow(null)
+    setActiveWorkflowId(null)
   }
 
   return (
     <div className="h-full flex flex-col overflow-hidden">
-      {screen === 'home' && <HomeView onOpenWorkflow={openWorkflow} />}
-      {screen === 'workflow' && activeWorkflow && (
-        <WorkflowView workflow={activeWorkflow} onBack={goHome} />
+      {screen === 'home' && (
+        <HomeView onOpenWorkflow={openWorkflow} onNewWorkflow={handleNewWorkflow} />
+      )}
+      {screen === 'workflow' && activeWorkflowId && (
+        <WorkflowView workflowId={activeWorkflowId} onBack={goHome} />
       )}
     </div>
   )
 }
+
