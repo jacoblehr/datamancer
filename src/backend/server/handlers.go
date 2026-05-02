@@ -106,7 +106,7 @@ func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 		ProjectID string               `json:"projectId,omitempty"`
 		Source    domain.DatasetSource `json:"source,omitempty"`
 	}
-	if err := readBody(r, &req); err != nil {
+	if err := readBody(w, r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
@@ -145,7 +145,7 @@ func (s *Server) handleSQLTables(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Source domain.DatasetSource `json:"source"`
 	}
-	if err := readBody(r, &req); err != nil {
+	if err := readBody(w, r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
@@ -211,7 +211,7 @@ func (s *Server) handleUpdateRow(w http.ResponseWriter, r *http.Request) {
 		Column string      `json:"column"`
 		Value  interface{} `json:"value"`
 	}
-	if err := readBody(r, &req); err != nil {
+	if err := readBody(w, r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
@@ -520,7 +520,7 @@ func (s *Server) handleListWorkflows(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleCreateWorkflow(w http.ResponseWriter, r *http.Request) {
 	var wf domain.Workflow
-	if err := readBody(r, &wf); err != nil {
+	if err := readBody(w, r, &wf); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
@@ -549,7 +549,7 @@ func (s *Server) handleUpdateWorkflow(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, err.Error())
 		return
 	}
-	if err := readBody(r, existing); err != nil {
+	if err := readBody(w, r, existing); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
@@ -579,7 +579,7 @@ func (s *Server) handleAddStep(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var step domain.WorkflowStep
-	if err := readBody(r, &step); err != nil {
+	if err := readBody(w, r, &step); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
@@ -607,7 +607,7 @@ func (s *Server) handleUpdateStep(w http.ResponseWriter, r *http.Request) {
 		Name    string                 `json:"name"`
 		Config  map[string]interface{} `json:"config"`
 	}
-	if err := readBody(r, &patch); err != nil {
+	if err := readBody(w, r, &patch); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
@@ -670,7 +670,7 @@ func (s *Server) handleReorderStep(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Position int `json:"position"`
 	}
-	if err := readBody(r, &req); err != nil {
+	if err := readBody(w, r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
@@ -715,7 +715,7 @@ func (s *Server) handleTransformPreview(w http.ResponseWriter, r *http.Request) 
 		Spec        domain.TransformSpec `json:"spec"`
 		PreviewRows int                  `json:"previewRows"`
 	}
-	if err := readBody(r, &req); err != nil {
+	if err := readBody(w, r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
@@ -742,7 +742,7 @@ func (s *Server) handleTransformCommit(w http.ResponseWriter, r *http.Request) {
 		Spec      domain.TransformSpec `json:"spec"`
 		StepID    string               `json:"stepId"`
 	}
-	if err := readBody(r, &req); err != nil {
+	if err := readBody(w, r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
@@ -770,7 +770,7 @@ func (s *Server) handleBind(w http.ResponseWriter, r *http.Request) {
 		WorkflowID string `json:"workflowId"`
 		DatasetID  string `json:"datasetId"`
 	}
-	if err := readBody(r, &req); err != nil {
+	if err := readBody(w, r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
@@ -800,7 +800,7 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 		OutputPath string               `json:"outputPath"`
 		Target     domain.DatasetSource `json:"target,omitempty"`
 	}
-	if err := readBody(r, &req); err != nil {
+	if err := readBody(w, r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
@@ -840,7 +840,7 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		InputFiles map[string]string `json:"inputFiles"` // contractID → file path
 	}
-	if err := readBody(r, &req); err != nil {
+	if err := readBody(w, r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
@@ -1063,7 +1063,7 @@ func (s *Server) handleListProjects(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {
 	var p domain.Project
-	if err := readBody(r, &p); err != nil {
+	if err := readBody(w, r, &p); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
@@ -1101,7 +1101,7 @@ func (s *Server) handleUpdateProject(w http.ResponseWriter, r *http.Request) {
 		Name      string `json:"name"`
 		Directory string `json:"directory"`
 	}
-	if err := readBody(r, &patch); err != nil {
+	if err := readBody(w, r, &patch); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
@@ -1158,7 +1158,7 @@ func (s *Server) handleExprValidate(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Expression string `json:"expression"`
 	}
-	if err := readBody(r, &req); err != nil {
+	if err := readBody(w, r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
@@ -1180,7 +1180,7 @@ func (s *Server) handleExprPreview(w http.ResponseWriter, r *http.Request) {
 		Expression string                 `json:"expression"`
 		Row        map[string]interface{} `json:"row"`
 	}
-	if err := readBody(r, &req); err != nil {
+	if err := readBody(w, r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}

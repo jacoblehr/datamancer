@@ -102,8 +102,11 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
 }
 
+const maxRequestBodyBytes = 4 << 20 // 4 MiB
+
 // readBody decodes a JSON request body into v.
-func readBody(r *http.Request, v interface{}) error {
+func readBody(w http.ResponseWriter, r *http.Request, v interface{}) error {
+	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodyBytes)
 	defer r.Body.Close()
 	return json.NewDecoder(r.Body).Decode(v)
 }

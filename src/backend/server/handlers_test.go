@@ -68,3 +68,23 @@ func TestHandleUpdateRowUpdatesCellAndColumnMetadata(t *testing.T) {
 		t.Fatalf("response dataset included %d rows, want metadata only", len(res.Dataset.Rows))
 	}
 }
+
+func TestReadBodySizeLimit(t *testing.T) {
+	s := &Server{
+		mux:      http.NewServeMux(),
+		datasets: make(map[string]*domain.Dataset),
+	}
+	s.registerRoutes()
+
+	// Build a body larger than the 4 MiB limit.
+	oversized := bytes.Repeat([]byte("x"), int(maxRequestBodyBytes)+1)
+	req := httptest.NewRequest(http.MethodPost, "/workflows", bytes.NewReader(oversized))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+
+	s.mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for oversized body, got %d (body: %s)", rec.Code, rec.Body.String())
+	}
+}
