@@ -38,6 +38,8 @@ interface Props {
  * │            │  ╚═════════════════════════════════╝               │
  * └────────────┴────────────────────────────────────────────────────┘
  */
+const MAX_VISIBLE_TABS = 8
+
 export function WorkspaceView({ projectId, onBack }: Props) {
   const { activeProject, loadProject, updateProject, createWorkflowInProject } = useProjectStore()
   const { addProjectDataset } = useProjectStore()
@@ -47,6 +49,8 @@ export function WorkspaceView({ projectId, onBack }: Props) {
   const [editingName, setEditingName] = useState(false)
   const [nameValue, setNameValue] = useState('')
   const [connectDialogOpen, setConnectDialogOpen] = useState(false)
+  const [overflowOpen, setOverflowOpen] = useState(false)
+  const overflowRef = useRef<HTMLDivElement>(null)
   const sidebarRef = useRef<HTMLDivElement>(null)
   const dragging = useRef(false)
   const startX = useRef(0)
@@ -257,7 +261,7 @@ export function WorkspaceView({ projectId, onBack }: Props) {
 
           {/* Tab strip */}
           <div className="flex-none flex items-center border-b border-surface-border bg-surface-raised/50 overflow-x-auto">
-            {tabs.map((tab) => (
+            {(tabs.length > MAX_VISIBLE_TABS ? tabs.slice(0, MAX_VISIBLE_TABS - 1) : tabs).map((tab) => (
               <TabButton
                 key={tab.id}
                 tab={tab}
@@ -266,6 +270,48 @@ export function WorkspaceView({ projectId, onBack }: Props) {
                 onClose={() => closeTab(tab.id)}
               />
             ))}
+            {/* Overflow menu for 8+ tabs */}
+            {tabs.length > MAX_VISIBLE_TABS && (() => {
+              const hiddenTabs = tabs.slice(MAX_VISIBLE_TABS - 1)
+              return (
+                <div
+                  ref={overflowRef}
+                  className="relative flex-none"
+                  onBlur={(e) => {
+                    if (!overflowRef.current?.contains(e.relatedTarget as Node | null)) setOverflowOpen(false)
+                  }}
+                >
+                  <button
+                    className={`flex items-center gap-1 px-3 py-2 text-xs border-r border-surface-border/50 transition-colors ${
+                      hiddenTabs.some((t) => t.id === activeTabId)
+                        ? 'bg-surface text-gray-100 border-b-2 border-b-brand'
+                        : 'bg-surface-raised/30 text-gray-500 hover:text-gray-200 hover:bg-surface-raised/60'
+                    }`}
+                    onClick={() => setOverflowOpen((o) => !o)}
+                    aria-label={`${hiddenTabs.length} more tabs`}
+                  >
+                    +{hiddenTabs.length} more
+                  </button>
+                  {overflowOpen && (
+                    <div className="menu absolute left-0 top-full mt-0.5 min-w-48 z-30 max-h-64 overflow-y-auto">
+                      {hiddenTabs.map((tab) => {
+                        const Icon = tab.type === 'dataset' ? Database : Layers
+                        return (
+                          <button
+                            key={tab.id}
+                            className={`menu-item ${tab.id === activeTabId ? 'text-brand' : ''}`}
+                            onClick={() => { setActiveTab(tab.id); setOverflowOpen(false) }}
+                          >
+                            <Icon size={12} aria-hidden />
+                            <span className="truncate">{tab.title}</span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+              )
+            })()}
             {/* New tab shortcut buttons */}
             <div className="flex items-center gap-1 ml-1 px-2 border-l border-surface-border/50 flex-none">
               <button
