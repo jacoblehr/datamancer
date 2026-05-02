@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -163,37 +164,38 @@ func (s *Server) handleSQLTables(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleGetDataset(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	ds, ok := s.getDataset(id)
+	summary, ok := s.getDatasetSummary(id)
 	if !ok {
 		writeError(w, http.StatusNotFound, fmt.Sprintf("dataset %q not found", id))
 		return
 	}
-	// Return without rows for efficiency
-	summary := *ds
-	summary.Rows = nil
 	writeJSON(w, http.StatusOK, summary)
 }
 
 func (s *Server) handleGetRows(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	ds, ok := s.getDataset(id)
+
+	q := r.URL.Query()
+	offset, _ := strconv.Atoi(q.Get("offset"))
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	if offset < 0 {
+		offset = 0
+	}
+	if limit <= 0 || limit > 1000 {
+		limit = 100
+	}
+
+	rows, total, ok := s.getDatasetPage(id, offset, limit)
 	if !ok {
 		writeError(w, http.StatusNotFound, fmt.Sprintf("dataset %q not found", id))
 		return
 	}
 
-	q := r.URL.Query()
-	offset, _ := strconv.Atoi(q.Get("offset"))
-	limit, _ := strconv.Atoi(q.Get("limit"))
-	if limit <= 0 || limit > 1000 {
-		limit = 100
-	}
-
-	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"rows":   ds.Page(offset, limit),
-		"total":  ds.RowCount,
-		"offset": offset,
-		"limit":  limit,
+	writeJSON(w, http.StatusOK, rowsResponse{
+		Rows:   rows,
+		Total:  total,
+		Offset: offset,
+		Limit:  limit,
 	})
 }
 
@@ -218,15 +220,19 @@ func (s *Server) handleUpdateRow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var row domain.Row
+	var summary domain.Dataset
+
 	s.datasetMu.Lock()
-	defer s.datasetMu.Unlock()
 
 	ds, ok := s.datasets[id]
 	if !ok {
+		s.datasetMu.Unlock()
 		writeError(w, http.StatusNotFound, fmt.Sprintf("dataset %q not found", id))
 		return
 	}
 	if rowIndex < 0 || rowIndex >= len(ds.Rows) {
+		s.datasetMu.Unlock()
 		writeError(w, http.StatusBadRequest, "rowIndex is out of range")
 		return
 	}
@@ -238,20 +244,23 @@ func (s *Server) handleUpdateRow(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if colIndex < 0 {
+		s.datasetMu.Unlock()
 		writeError(w, http.StatusBadRequest, fmt.Sprintf("column %q not found", req.Column))
 		return
 	}
 
 	value := normalizeEditedValue(req.Value)
-	ds.Rows[rowIndex][req.Column] = value
-	ds.Columns[colIndex] = summarizeColumn(req.Column, ds.Rows)
+	if !sameEditedValue(ds.Rows[rowIndex][req.Column], value) {
+		ds.Rows[rowIndex][req.Column] = value
+		ds.Columns[colIndex] = summarizeColumn(req.Column, ds.Rows)
+	}
 
-	row := copyRow(ds.Rows[rowIndex])
-	summary := *ds
-	summary.Rows = nil
-	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"dataset": summary,
-		"row":     row,
+	row = copyRow(ds.Rows[rowIndex])
+	summary = datasetSummary(ds)
+	s.datasetMu.Unlock()
+	writeJSON(w, http.StatusOK, updateRowResponse{
+		Dataset: summary,
+		Row:     row,
 	})
 }
 
@@ -283,6 +292,18 @@ func (s *Server) handleGetProfile(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, p)
 }
 
+type rowsResponse struct {
+	Rows   []domain.Row `json:"rows"`
+	Total  int64        `json:"total"`
+	Offset int          `json:"offset"`
+	Limit  int          `json:"limit"`
+}
+
+type updateRowResponse struct {
+	Dataset domain.Dataset `json:"dataset"`
+	Row     domain.Row     `json:"row"`
+}
+
 func normalizeEditedValue(v interface{}) interface{} {
 	switch t := v.(type) {
 	case string:
@@ -309,10 +330,79 @@ func copyRow(row domain.Row) domain.Row {
 	return out
 }
 
+func copyRows(rows []domain.Row) []domain.Row {
+	if len(rows) == 0 {
+		return []domain.Row{}
+	}
+	out := make([]domain.Row, len(rows))
+	for i, row := range rows {
+		out[i] = copyRow(row)
+	}
+	return out
+}
+
+func (s *Server) getDatasetSummary(id string) (domain.Dataset, bool) {
+	s.datasetMu.RLock()
+	defer s.datasetMu.RUnlock()
+	ds, ok := s.datasets[id]
+	if !ok {
+		return domain.Dataset{}, false
+	}
+	return datasetSummary(ds), true
+}
+
+func (s *Server) getDatasetPage(id string, offset, limit int) ([]domain.Row, int64, bool) {
+	s.datasetMu.RLock()
+	defer s.datasetMu.RUnlock()
+	ds, ok := s.datasets[id]
+	if !ok {
+		return nil, 0, false
+	}
+	return copyRows(ds.Page(offset, limit)), ds.RowCount, true
+}
+
+func datasetSummary(ds *domain.Dataset) domain.Dataset {
+	summary := *ds
+	summary.Rows = nil
+	summary.Columns = copyColumns(ds.Columns)
+	if ds.Meta != nil {
+		summary.Meta = make(map[string]string, len(ds.Meta))
+		for k, v := range ds.Meta {
+			summary.Meta[k] = v
+		}
+	}
+	return summary
+}
+
+func copyColumns(columns []domain.Column) []domain.Column {
+	if len(columns) == 0 {
+		return nil
+	}
+	out := make([]domain.Column, len(columns))
+	for i, col := range columns {
+		out[i] = col
+		if col.SampleValues != nil {
+			out[i].SampleValues = append([]string(nil), col.SampleValues...)
+		}
+	}
+	return out
+}
+
+func sameEditedValue(a, b interface{}) bool {
+	if a == nil || a == "" {
+		return b == nil || b == ""
+	}
+	if b == nil || b == "" {
+		return false
+	}
+	return reflect.DeepEqual(a, b)
+}
+
 func summarizeColumn(name string, rows []domain.Row) domain.Column {
 	col := domain.Column{Name: name}
 	uniqueVals := make(map[string]struct{})
-	values := make([]interface{}, 0, len(rows))
+	sampleVals := make(map[string]struct{}, 5)
+	typ := domain.ColumnTypeUnknown
 
 	for _, row := range rows {
 		v := row[name]
@@ -322,51 +412,32 @@ func summarizeColumn(name string, rows []domain.Row) domain.Column {
 		}
 		s := fmt.Sprint(v)
 		uniqueVals[s] = struct{}{}
-		values = append(values, v)
-		if len(col.SampleValues) < 5 && !containsString(col.SampleValues, s) {
-			col.SampleValues = append(col.SampleValues, s)
+		if len(col.SampleValues) < 5 {
+			if _, ok := sampleVals[s]; !ok {
+				sampleVals[s] = struct{}{}
+				col.SampleValues = append(col.SampleValues, s)
+			}
 		}
+		typ = mergeColumnTypes(typ, inferEditedValueType(v))
 	}
 
 	col.UniqueCount = int64(len(uniqueVals))
-	col.Type = inferEditedColumnType(values)
+	col.Type = typ
 	return col
 }
 
-func containsString(values []string, needle string) bool {
-	for _, value := range values {
-		if value == needle {
-			return true
-		}
+func mergeColumnTypes(current, next domain.ColumnType) domain.ColumnType {
+	if next == domain.ColumnTypeUnknown {
+		return current
 	}
-	return false
-}
-
-func inferEditedColumnType(values []interface{}) domain.ColumnType {
-	if len(values) == 0 {
-		return domain.ColumnTypeUnknown
+	if current == domain.ColumnTypeUnknown || current == next {
+		return next
 	}
-	typ := domain.ColumnTypeUnknown
-	for _, v := range values {
-		current := inferEditedValueType(v)
-		if current == domain.ColumnTypeUnknown {
-			continue
-		}
-		if typ == domain.ColumnTypeUnknown {
-			typ = current
-			continue
-		}
-		if typ == current {
-			continue
-		}
-		if (typ == domain.ColumnTypeInteger && current == domain.ColumnTypeFloat) ||
-			(typ == domain.ColumnTypeFloat && current == domain.ColumnTypeInteger) {
-			typ = domain.ColumnTypeFloat
-			continue
-		}
-		return domain.ColumnTypeString
+	if (current == domain.ColumnTypeInteger && next == domain.ColumnTypeFloat) ||
+		(current == domain.ColumnTypeFloat && next == domain.ColumnTypeInteger) {
+		return domain.ColumnTypeFloat
 	}
-	return typ
+	return domain.ColumnTypeString
 }
 
 func inferEditedValueType(v interface{}) domain.ColumnType {

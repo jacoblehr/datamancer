@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import {
   useReactTable,
   getCoreRowModel,
@@ -47,6 +47,12 @@ type SortDir = 'asc' | 'desc'
 
 interface ColumnFilterState {
   selected: string[] | null
+  condition: string
+}
+
+interface CompiledColumnFilter {
+  column: string
+  selected: Set<string> | null
   condition: string
 }
 
@@ -192,25 +198,46 @@ export function GridView({ datasetId }: Props) {
     return Object.values(columnFilters).filter(isActiveColumnFilter).length
   }, [columnFilters])
 
-  const processedRows = useMemo(() => {
-    let rows = pageRows
-    const q = deferredFilterQuery.trim().toLowerCase()
-    if (q) {
-      rows = rows.filter((row) =>
-        dataColumnNames.some((name) => {
-          const value = row[name]
-          return value != null && String(value).toLowerCase().includes(q)
-        }),
+  const activeColumnFilters = useMemo<CompiledColumnFilter[]>(() => {
+    return Object.entries(deferredColumnFilters).reduce<CompiledColumnFilter[]>((filters, [column, filter]) => {
+      if (!isActiveColumnFilter(filter)) return filters
+      filters.push({
+        column,
+        selected: filter.selected ? new Set(filter.selected) : null,
+        condition: filter.condition.trim(),
+      })
+      return filters
+    }, [])
+  }, [deferredColumnFilters])
+
+  const filterNeedle = deferredFilterQuery.trim().toLowerCase()
+  const pageSearchIndex = useMemo(() => {
+    if (!filterNeedle) return null
+    const index = new Map<number, string>()
+    for (const row of pageRows) {
+      index.set(
+        row.__rowIndex,
+        dataColumnNames
+          .map((name) => {
+            const value = row[name]
+            return value == null ? '' : String(value).toLowerCase()
+          })
+          .join('\u0000'),
       )
     }
+    return index
+  }, [dataColumnNames, filterNeedle, pageRows])
 
-    for (const [column, filter] of Object.entries(deferredColumnFilters)) {
-      if (!isActiveColumnFilter(filter)) continue
-      const selected = filter.selected ? new Set(filter.selected) : null
-      const condition = filter.condition.trim()
+  const processedRows = useMemo(() => {
+    let rows = pageRows
+    if (filterNeedle && pageSearchIndex) {
+      rows = rows.filter((row) => pageSearchIndex.get(row.__rowIndex)?.includes(filterNeedle))
+    }
+
+    for (const filter of activeColumnFilters) {
       rows = rows.filter((row) => {
-        if (selected && !selected.has(valueKey(row[column]))) return false
-        if (condition && !matchesCondition(row[column], condition)) return false
+        if (filter.selected && !filter.selected.has(valueKey(row[filter.column]))) return false
+        if (filter.condition && !matchesCondition(row[filter.column], filter.condition)) return false
         return true
       })
     }
@@ -219,7 +246,7 @@ export function GridView({ datasetId }: Props) {
       rows = [...rows].sort((a, b) => compareValues(a[sortCol], b[sortCol], sortDir))
     }
     return rows
-  }, [pageRows, deferredFilterQuery, dataColumnNames, deferredColumnFilters, sortCol, sortDir])
+  }, [activeColumnFilters, filterNeedle, pageRows, pageSearchIndex, sortCol, sortDir])
 
   const processedRowIndexes = useMemo(() => processedRows.map((row) => row.__rowIndex), [processedRows])
   const selectedVisibleCount = useMemo(
@@ -419,7 +446,7 @@ export function GridView({ datasetId }: Props) {
         const rowIndex = row.original.__rowIndex
         const cellId = `${rowIndex}::${column.id}`
         return (
-          <EditableGridCell
+          <MemoEditableGridCell
             value={getValue()}
             cellId={cellId}
             rowIndex={rowIndex}
@@ -474,19 +501,12 @@ export function GridView({ datasetId }: Props) {
     ),
     cell: ({ row }) => {
       const rowIndex = row.original.__rowIndex
-      const selected = selectedRows.has(rowIndex)
       return (
-        <div className={`flex min-h-7 items-center gap-1.5 px-1.5 py-1.5 ${selected ? 'text-brand' : 'text-gray-600'}`}>
-          <button
-            type="button"
-            className="inline-flex h-5 w-5 items-center justify-center rounded hover:bg-surface-overlay hover:text-gray-300"
-            onClick={() => toggleRowSelection(rowIndex)}
-            aria-label={selected ? `Deselect row ${rowIndex + 1}` : `Select row ${rowIndex + 1}`}
-          >
-            {selected ? <CheckSquare size={12} aria-hidden /> : <Square size={12} aria-hidden />}
-          </button>
-          <span className="min-w-0 flex-1 text-right text-2xs tabular-nums select-none">{rowIndex + 1}</span>
-        </div>
+        <MemoSelectableRowHeaderCell
+          rowIndex={rowIndex}
+          selected={selectedRows.has(rowIndex)}
+          onToggle={toggleRowSelection}
+        />
       )
     },
   }), [allVisibleRowsSelected, selectedRows, someVisibleRowsSelected, toggleAllVisibleRows, toggleRowSelection])
@@ -512,10 +532,17 @@ export function GridView({ datasetId }: Props) {
 
   const isLive = loading
   const isFiltered = filterQuery.trim().length > 0 || activeColumnFilterCount > 0
-  const openFilterOptions = filterDraft ? uniqueValuesForColumn(filterDraft.column) : []
-  const filteredDraftOptions = filterDraft
-    ? openFilterOptions.filter((option) => option.label.toLowerCase().includes(filterDraft.search.trim().toLowerCase()))
-    : []
+  const filterDraftColumn = filterDraft?.column ?? null
+  const filterDraftSearch = useDeferredValue(filterDraft?.search ?? '')
+  const openFilterOptions = useMemo(
+    () => filterDraftColumn ? uniqueValuesForColumn(filterDraftColumn) : [],
+    [filterDraftColumn, uniqueValuesForColumn],
+  )
+  const filteredDraftOptions = useMemo(() => {
+    const query = filterDraftSearch.trim().toLowerCase()
+    if (!query) return openFilterOptions
+    return openFilterOptions.filter((option) => option.label.toLowerCase().includes(query))
+  }, [filterDraftSearch, openFilterOptions])
 
   return (
     <div className="flex h-full overflow-hidden">
@@ -1119,6 +1146,44 @@ function EditableGridCell({ value, cellId, rowIndex, columnId, copied, selected,
     </div>
   )
 }
+
+const MemoEditableGridCell = memo(EditableGridCell, (prev, next) => (
+  Object.is(prev.value, next.value) &&
+  prev.cellId === next.cellId &&
+  prev.rowIndex === next.rowIndex &&
+  prev.columnId === next.columnId &&
+  prev.copied === next.copied &&
+  prev.selected === next.selected &&
+  prev.editing === next.editing &&
+  prev.saving === next.saving
+))
+
+interface SelectableRowHeaderCellProps {
+  rowIndex: number
+  selected: boolean
+  onToggle: (rowIndex: number) => void
+}
+
+function SelectableRowHeaderCell({ rowIndex, selected, onToggle }: SelectableRowHeaderCellProps) {
+  return (
+    <div className={`flex min-h-7 items-center gap-1.5 px-1.5 py-1.5 ${selected ? 'text-brand' : 'text-gray-600'}`}>
+      <button
+        type="button"
+        className="inline-flex h-5 w-5 items-center justify-center rounded hover:bg-surface-overlay hover:text-gray-300"
+        onClick={() => onToggle(rowIndex)}
+        aria-label={selected ? `Deselect row ${rowIndex + 1}` : `Select row ${rowIndex + 1}`}
+      >
+        {selected ? <CheckSquare size={12} aria-hidden /> : <Square size={12} aria-hidden />}
+      </button>
+      <span className="min-w-0 flex-1 select-none text-right text-2xs tabular-nums">{rowIndex + 1}</span>
+    </div>
+  )
+}
+
+const MemoSelectableRowHeaderCell = memo(SelectableRowHeaderCell, (prev, next) => (
+  prev.rowIndex === next.rowIndex &&
+  prev.selected === next.selected
+))
 
 function isActiveColumnFilter(filter: ColumnFilterState | undefined) {
   return !!filter && (filter.selected !== null || filter.condition.trim() !== '')
