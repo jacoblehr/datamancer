@@ -52,6 +52,10 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
     loadProjectDatasets(projectId)
   }, [projectId, loadProjectWorkflows, loadProjectDatasets])
 
+  useEffect(() => {
+    setSearchQuery('')
+  }, [activeTabId])
+
   async function handleNewWorkflow() {
     setCreatingWf(true)
     try {
