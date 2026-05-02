@@ -34,6 +34,14 @@ export const workflowApi = {
     return api('PUT', `/workflows/${workflowId}/steps/${stepId}/position`, { position })
   },
 
+  updateStep(workflowId: string, stepId: string, patch: Partial<WorkflowStep>): Promise<Workflow> {
+    return api('PUT', `/workflows/${workflowId}/steps/${stepId}`, patch)
+  },
+
+  listRuns(workflowId: string): Promise<Run[]> {
+    return api('GET', `/workflows/${workflowId}/runs`)
+  },
+
   /** Compute schema binding for a workflow + incoming dataset. */
   bind(workflowId: string, datasetId: string): Promise<InputBinding> {
     return api('POST', '/bind', { workflowId, datasetId })

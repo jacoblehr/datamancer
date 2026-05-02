@@ -42,6 +42,7 @@ func (s *Server) registerRoutes() {
 
 	// Steps (within a workflow)
 	s.mux.HandleFunc("POST /workflows/{id}/steps", s.handleAddStep)
+	s.mux.HandleFunc("PUT /workflows/{id}/steps/{stepId}", s.handleUpdateStep)
 	s.mux.HandleFunc("DELETE /workflows/{id}/steps/{stepId}", s.handleRemoveStep)
 	s.mux.HandleFunc("PUT /workflows/{id}/steps/{stepId}/position", s.handleReorderStep)
 
@@ -263,6 +264,50 @@ func (s *Server) handleAddStep(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, step)
+}
+
+func (s *Server) handleUpdateStep(w http.ResponseWriter, r *http.Request) {
+	wf, err := s.store.GetWorkflow(r.PathValue("id"))
+	if err != nil {
+		writeError(w, http.StatusNotFound, err.Error())
+		return
+	}
+	stepID := r.PathValue("stepId")
+	var patch struct {
+		Enabled *bool                  `json:"enabled"`
+		Name    string                 `json:"name"`
+		Config  map[string]interface{} `json:"config"`
+	}
+	if err := readBody(r, &patch); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid body")
+		return
+	}
+	found := false
+	for i, st := range wf.Steps {
+		if st.ID == stepID {
+			if patch.Enabled != nil {
+				wf.Steps[i].Enabled = *patch.Enabled
+			}
+			if patch.Name != "" {
+				wf.Steps[i].Name = patch.Name
+			}
+			if patch.Config != nil {
+				wf.Steps[i].Config = patch.Config
+			}
+			found = true
+			break
+		}
+	}
+	if !found {
+		writeError(w, http.StatusNotFound, "step not found")
+		return
+	}
+	wf.Version++
+	if err := s.store.SaveWorkflow(wf); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, wf)
 }
 
 func (s *Server) handleRemoveStep(w http.ResponseWriter, r *http.Request) {

@@ -20,7 +20,7 @@ interface Props {
  * Click a column header to open the ColumnInspector.
  */
 export function GridView({ datasetId }: Props) {
-  const { datasets, rows, loadRows, profiles, profileDataset, activeColumnName, setActiveColumn } =
+  const { datasets, rows, loadRows, profiles, profileDataset, activeColumnName, setActiveColumn, isLoadingRows } =
     useDatasetStore()
   const [offset, setOffset] = useState(0)
 
@@ -31,6 +31,11 @@ export function GridView({ datasetId }: Props) {
   useEffect(() => {
     loadRows(datasetId, offset, PAGE_SIZE)
   }, [datasetId, offset, loadRows])
+
+  useEffect(() => {
+    setOffset(0)
+    setActiveColumn(null)
+  }, [datasetId, setActiveColumn])
 
   useEffect(() => {
     if (datasetId && !profile) profileDataset(datasetId)
@@ -68,14 +73,37 @@ export function GridView({ datasetId }: Props) {
 
   const total = dataset?.rowCount ?? 0
   const maxOffset = Math.max(0, total - PAGE_SIZE)
+  const showingFrom = total === 0 ? 0 : offset + 1
+  const showingTo = total === 0 ? 0 : Math.min(offset + tableRows.length, total)
   const activeColProfile: ColumnProfile | null = activeColumnName
     ? profile?.columnProfiles.find((c) => c.name === activeColumnName) ?? null
     : null
 
   return (
     <div className="flex h-full overflow-hidden">
-      <div className="flex flex-col flex-1 overflow-hidden">
+      <div className="flex flex-col flex-1 overflow-hidden relative">
+        {/* Loading overlay */}
+        {isLoadingRows && (
+          <div className="absolute inset-0 flex items-center justify-center bg-surface/70 backdrop-blur-[1px] z-20 pointer-events-none">
+            <span className="inline-flex items-center gap-2 text-xs text-gray-300">
+              <span className="h-2 w-2 rounded-full bg-brand animate-pulse" />
+              Loading rows…
+            </span>
+          </div>
+        )}
+
+        {/* Empty state */}
+        {!isLoadingRows && tableRows.length === 0 && (
+          <div className="flex flex-col items-center justify-center h-full text-sm">
+            <p className="text-gray-400">No rows to display</p>
+            <p className="text-xs text-gray-600 mt-1">
+              {dataset ? `${dataset.columns.length} columns were detected.` : 'Dataset metadata is still loading.'}
+            </p>
+          </div>
+        )}
+
         {/* Table */}
+        {tableRows.length > 0 && (
         <div className="flex-1 overflow-auto">
           <table className="border-collapse w-full">
             <thead className="sticky top-0 z-10 bg-surface-raised">
@@ -97,7 +125,7 @@ export function GridView({ datasetId }: Props) {
               {table.getRowModel().rows.map((row, i) => (
                 <tr
                   key={row.id}
-                  className={`border-b border-surface-border/20 ${i % 2 === 0 ? '' : 'bg-surface-raised/30'}`}
+                  className={`border-b border-surface-border/20 hover:bg-surface-overlay/50 ${i % 2 === 0 ? '' : 'bg-surface-raised/30'}`}
                 >
                   {row.getVisibleCells().map((cell) => (
                     <td
@@ -113,22 +141,23 @@ export function GridView({ datasetId }: Props) {
             </tbody>
           </table>
         </div>
+        )}
 
         {/* Pagination */}
         <div className="flex items-center gap-4 px-4 py-2 border-t border-surface-border text-xs text-gray-400 flex-shrink-0">
           <button
             className="btn-ghost px-2 py-0.5 disabled:opacity-40"
-            disabled={offset === 0}
+            disabled={offset === 0 || isLoadingRows}
             onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
           >
             ← Prev
           </button>
           <span>
-            Rows {offset + 1}–{Math.min(offset + PAGE_SIZE, total)} of {total.toLocaleString()}
+            Rows {showingFrom}–{showingTo} of {total.toLocaleString()}
           </span>
           <button
             className="btn-ghost px-2 py-0.5 disabled:opacity-40"
-            disabled={offset >= maxOffset}
+            disabled={offset >= maxOffset || isLoadingRows}
             onClick={() => setOffset(Math.min(maxOffset, offset + PAGE_SIZE))}
           >
             Next →
@@ -155,7 +184,7 @@ function TypeIcon({ type }: { type: string }) {
     integer: '#',
     float: '~',
     boolean: '⊞',
-    date: '📅',
+    date: 'D',
     json: '{}',
     unknown: '?',
   }

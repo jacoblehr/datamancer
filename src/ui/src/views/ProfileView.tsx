@@ -2,17 +2,17 @@ import { useEffect } from 'react'
 import { IssueList } from '../components/IssueList'
 import { ColumnInspector } from '../components/ColumnInspector'
 import { useDatasetStore } from '../store/datasetStore'
-import { transformApi } from '../api/transform'
 import type { TransformSpec } from '../types'
 
 interface Props {
   datasetId: string
+  onNavigateToTransform?: (spec: TransformSpec) => void
 }
 
 /**
  * Profile view — column cards grid + issue list.
  */
-export function ProfileView({ datasetId }: Props) {
+export function ProfileView({ datasetId, onNavigateToTransform }: Props) {
   const { profiles, datasets, profileDataset, activeColumnName, setActiveColumn } = useDatasetStore()
 
   const dataset = datasets[datasetId]
@@ -33,10 +33,15 @@ export function ProfileView({ datasetId }: Props) {
   const activeColProfile = activeColumnName
     ? profile.columnProfiles.find((c) => c.name === activeColumnName) ?? null
     : null
+  const issueCountByColumn = profile.issues.reduce<Record<string, number>>((acc, issue) => {
+    if (issue.column) acc[issue.column] = (acc[issue.column] ?? 0) + 1
+    return acc
+  }, {})
 
   async function handleApplyFix(spec: TransformSpec) {
-    await transformApi.preview(datasetId, spec, 50)
-    // The result would be shown in a TransformView; for now just trigger preview
+    if (onNavigateToTransform) {
+      onNavigateToTransform(spec)
+    }
   }
 
   return (
@@ -65,11 +70,16 @@ export function ProfileView({ datasetId }: Props) {
                 className={`panel text-left hover:border-brand/40 transition-colors ${
                   activeColumnName === col.name ? 'border-brand' : ''
                 }`}
-                onClick={() => setActiveColumn(col.name)}
+                onClick={() => setActiveColumn(activeColumnName === col.name ? null : col.name)}
               >
                 <div className="flex items-center gap-2 mb-1">
                   <span className="font-mono text-xs text-gray-200 truncate">{col.name}</span>
                   <TypeBadge type={col.inferredType} />
+                  {(issueCountByColumn[col.name] ?? 0) > 0 && (
+                    <span className="ml-auto badge-warning text-2xs">
+                      {issueCountByColumn[col.name]}
+                    </span>
+                  )}
                 </div>
                 <div className="flex gap-3 text-xs text-gray-500">
                   <span>null {(col.nullRate * 100).toFixed(0)}%</span>

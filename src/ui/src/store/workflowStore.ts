@@ -17,9 +17,10 @@ interface WorkflowState {
   deleteWorkflow: (id: string) => Promise<void>
   setActiveWorkflow: (wf: Workflow | null) => void
 
-  addStep: (step: Partial<WorkflowStep>) => Promise<void>
+  addStep: (step: Partial<WorkflowStep>) => Promise<WorkflowStep>
   removeStep: (stepId: string) => Promise<void>
   reorderStep: (stepId: string, position: number) => Promise<void>
+  updateStep: (stepId: string, patch: Partial<WorkflowStep>) => Promise<void>
 
   computeBinding: (datasetId: string) => Promise<InputBinding>
   setBinding: (binding: InputBinding | null) => void
@@ -86,9 +87,17 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
 
   addStep: async (step) => {
     const wf = get().activeWorkflow
-    if (!wf) return
+    if (!wf) throw new Error('No active workflow')
     const newStep = await workflowApi.addStep(wf.id, step)
     const updated = { ...wf, steps: [...wf.steps, newStep] }
+    set({ activeWorkflow: updated })
+    return newStep
+  },
+
+  updateStep: async (stepId, patch) => {
+    const wf = get().activeWorkflow
+    if (!wf) return
+    const updated = await workflowApi.updateStep(wf.id, stepId, patch)
     set({ activeWorkflow: updated })
   },
 

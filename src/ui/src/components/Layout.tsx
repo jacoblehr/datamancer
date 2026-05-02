@@ -52,7 +52,7 @@ export function Layout({ topBar, left, center, right, bottom }: LayoutProps) {
 
       {/* Bottom panel */}
       {bottom && (
-        <footer className="flex-none h-40 border-t border-surface-border overflow-y-auto bg-surface-raised">
+        <footer className="flex-none h-10 border-t border-surface-border overflow-hidden bg-surface-raised">
           {bottom}
         </footer>
       )}

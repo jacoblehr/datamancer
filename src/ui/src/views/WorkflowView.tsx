@@ -8,8 +8,9 @@ import { ChartView } from './ChartView'
 import { BindingReview } from '../components/BindingReview'
 import { useWorkflowStore } from '../store/workflowStore'
 import { useDatasetStore } from '../store/datasetStore'
+import { useRunStore } from '../store/runStore'
 import { workflowApi } from '../api/workflow'
-import type { WorkflowStep } from '../types'
+import type { Run, TransformSpec, WorkflowStep } from '../types'
 
 type PanelMode = 'grid' | 'profile' | 'transform' | 'chart' | 'binding'
 
@@ -18,19 +19,37 @@ interface Props {
   onBack: () => void
 }
 
+function formatDuration(ns: number): string {
+  const ms = ns / 1_000_000
+  if (ms < 1000) return `${Math.round(ms)}ms`
+  return `${(ms / 1000).toFixed(1)}s`
+}
+
+function formatPhase(phase: Run['phase']): string {
+  return phase.replace(/_/g, ' ')
+}
+
 /**
  * Main workbench view. Left: step list. Center: mode-specific panel.
+ * Bottom: run status bar (when a run is active or completed).
  */
 export function WorkflowView({ workflowId, onBack }: Props) {
-  const { activeWorkflow, loadWorkflow, addStep, removeStep, reorderStep, startRun, activeBinding } =
-    useWorkflowStore()
-  const { activeDatasetId } = useDatasetStore()
+  const {
+    activeWorkflow, loadWorkflow, addStep, removeStep, reorderStep, updateStep,
+    computeBinding, setBinding, activeBinding,
+  } = useWorkflowStore()
+  const { activeDatasetId, loadDataset, setActiveDataset } = useDatasetStore()
+  const { startRun, pollUntilDone } = useRunStore()
+
   const [mode, setMode] = useState<PanelMode>('grid')
   const [activeStep, setActiveStep] = useState<WorkflowStep | null>(null)
   const [running, setRunning] = useState(false)
+  const [run, setRun] = useState<Run | null>(null)
+  const [runResultDatasetId, setRunResultDatasetId] = useState<string | null>(null)
   const [runError, setRunError] = useState<string | null>(null)
   const [editingName, setEditingName] = useState(false)
   const [nameValue, setNameValue] = useState('')
+  const [exportOpen, setExportOpen] = useState(false)
 
   useEffect(() => {
     loadWorkflow(workflowId)
@@ -48,19 +67,66 @@ export function WorkflowView({ workflowId, onBack }: Props) {
     )
   }
 
-  async function handleRun() {
-    if (!activeWorkflow) return
+  /** Actually execute the run — called after binding is confirmed or skipped. */
+  async function executeRun() {
+    if (!activeWorkflow || !activeDatasetId) return
     setRunning(true)
     setRunError(null)
+    setRun(null)
+    setRunResultDatasetId(null)
     try {
-      if (activeDatasetId) {
-        await startRun({ main: activeDatasetId })
+      const started = await startRun(activeWorkflow.id, { main: activeDatasetId })
+      setRun(started)
+      const completed = await pollUntilDone(started.id, (r) => setRun({ ...r }))
+      setRun({ ...completed })
+
+      if (completed.status === 'succeeded') {
+        const tableArtifact = completed.artifacts?.find(
+          (a) => a.type === 'table' && a.meta?.datasetId,
+        )
+        if (tableArtifact?.meta?.datasetId) {
+          const dsId = tableArtifact.meta.datasetId as string
+          await loadDataset(dsId)
+          setRunResultDatasetId(dsId)
+          setActiveDataset(dsId)
+          setMode('grid')
+        }
       }
     } catch (err) {
       setRunError(err instanceof Error ? err.message : String(err))
     } finally {
       setRunning(false)
     }
+  }
+
+  async function handleRun() {
+    if (!activeWorkflow) return
+    if (!activeDatasetId) {
+      setRunError('Import or select a dataset before running.')
+      return
+    }
+    setRunError(null)
+
+    // If workflow has input contracts, check schema binding first.
+    if (activeWorkflow.inputContracts.length > 0) {
+      try {
+        const b = await computeBinding(activeDatasetId)
+        if (b.status === 'needs_review' || b.status === 'blocked') {
+          setMode('binding')
+          return
+        }
+      } catch {
+        // No contracts or binding failed — proceed without.
+      }
+    }
+
+    await executeRun()
+  }
+
+  /** Called when user confirms schema binding and wants to proceed with the run. */
+  async function handleBindingConfirm() {
+    setMode('grid')
+    await executeRun()
   }
 
   async function handleSaveName() {
@@ -72,7 +138,34 @@ export function WorkflowView({ workflowId, onBack }: Props) {
 
   async function handleExport(format: 'csv' | 'xlsx') {
     if (!activeWorkflow || !activeDatasetId) return
-    await workflowApi.exportDataset(activeDatasetId, `/tmp/${activeWorkflow.name}.${format}`)
+    setRunError(null)
+    setExportOpen(false)
+    try {
+      await workflowApi.exportDataset(activeDatasetId, `/tmp/${activeWorkflow.name}.${format}`)
+    } catch (err) {
+      setRunError(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  /**
+   * Called from ProfileView when user clicks "Apply fix" on an issue.
+   * Adds a pre-configured step and opens it in TransformView.
+   */
+  async function handleApplyFix(spec: TransformSpec) {
+    const label = `Fix: ${spec.op}${spec.column ? ` (${spec.column})` : ''}`
+    const newStep = await addStep({
+      type: 'transform',
+      name: label,
+      enabled: true,
+      config: {
+        column: spec.column,
+        op: spec.op,
+        ...(spec.params ? { params: spec.params } : {}),
+        ...(spec.outputColumn ? { outputColumn: spec.outputColumn } : {}),
+      },
+    })
+    setActiveStep(newStep)
+    setMode('transform')
   }
 
   const centerContent = (() => {
@@ -80,13 +173,24 @@ export function WorkflowView({ workflowId, onBack }: Props) {
       return (
         <BindingReview
           binding={activeBinding}
-          onUpdateMapping={() => {}}
-          onConfirm={handleRun}
+          onUpdateMapping={(expectedName, actualName) => {
+            if (!activeBinding) return
+            const updated = activeBinding.columnMappings.map((m) =>
+              m.expectedName === expectedName ? { ...m, actualName } : m,
+            )
+            setBinding({ ...activeBinding, columnMappings: updated })
+          }}
+          onConfirm={handleBindingConfirm}
         />
       )
     }
     if (mode === 'profile' && activeDatasetId) {
-      return <ProfileView datasetId={activeDatasetId} />
+      return (
+        <ProfileView
+          datasetId={activeDatasetId}
+          onNavigateToTransform={handleApplyFix}
+        />
+      )
     }
     if (mode === 'transform' && activeStep && activeDatasetId) {
       return (
@@ -108,6 +212,40 @@ export function WorkflowView({ workflowId, onBack }: Props) {
       </div>
     )
   })()
+
+  const runPanel = run ? (
+    <div className="flex h-full items-center gap-3 px-4 text-xs min-w-0">
+      <RunStatusBadge status={run.status} />
+      <span className="text-gray-500 capitalize flex-shrink-0">{formatPhase(run.phase)}</span>
+      {run.status === 'succeeded' && (
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="text-gray-400 whitespace-nowrap">{run.metrics.rowsIn.toLocaleString()} in</span>
+          <span className="text-gray-500">→</span>
+          <span className="text-gray-200 font-medium whitespace-nowrap">{run.metrics.rowsOut.toLocaleString()} out</span>
+          {run.metrics.rowsChanged > 0 && (
+            <span className="text-warning whitespace-nowrap">{run.metrics.rowsChanged.toLocaleString()} changed</span>
+          )}
+          <span className="text-gray-500 whitespace-nowrap">{formatDuration(run.metrics.duration)}</span>
+        </div>
+      )}
+      {run.status === 'failed' && (
+        <span className="text-danger truncate" title={run.error || 'Run failed'}>
+          {run.error || 'Run failed'}
+        </span>
+      )}
+      {(run.status === 'pending' || run.status === 'running') && (
+        <span className="text-gray-400 animate-pulse truncate">Running workflow…</span>
+      )}
+      {run.status === 'succeeded' && runResultDatasetId && activeDatasetId !== runResultDatasetId && (
+        <button
+          className="btn-ghost text-xs px-2 py-0.5 ml-auto flex-shrink-0"
+          onClick={() => { setActiveDataset(runResultDatasetId); setMode('grid') }}
+        >
+          View output ›
+        </button>
+      )}
+    </div>
+  ) : null
 
   return (
     <Layout
@@ -159,10 +297,28 @@ export function WorkflowView({ workflowId, onBack }: Props) {
           </div>
 
           <div className="ml-auto flex items-center gap-2">
-            {runError && <span className="text-danger text-xs">{runError}</span>}
-            <div className="relative group">
-              <button className="btn-ghost text-xs px-2 py-1">Export ▾</button>
-              <div className="absolute right-0 top-full mt-1 bg-surface-overlay border border-surface-border rounded-md shadow-lg hidden group-hover:block z-20">
+            {runError && (
+              <span className="text-danger text-xs max-w-xs truncate" title={runError}>
+                {runError}
+              </span>
+            )}
+            <div
+              className="relative"
+              onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setExportOpen(false)
+              }}
+            >
+              <button
+                className="btn-ghost text-xs px-2 py-1 disabled:opacity-40"
+                disabled={!activeDatasetId}
+                onClick={() => setExportOpen((open) => !open)}
+                aria-haspopup="menu"
+                aria-expanded={exportOpen}
+              >
+                Export ▾
+              </button>
+              {exportOpen && (
+              <div className="absolute right-0 top-full mt-1 min-w-32 bg-surface-overlay border border-surface-border rounded-md shadow-lg z-20 overflow-hidden">
                 <button
                   className="block w-full text-left px-4 py-2 text-xs hover:bg-surface-border"
                   onClick={() => handleExport('csv')}
@@ -176,11 +332,13 @@ export function WorkflowView({ workflowId, onBack }: Props) {
                   Export XLSX
                 </button>
               </div>
+              )}
             </div>
             <button
               className="btn-primary text-xs px-4 py-1.5"
               disabled={running || !activeDatasetId}
               onClick={handleRun}
+              title={activeDatasetId ? 'Run workflow' : 'Import or select a dataset before running'}
             >
               {running ? 'Running…' : '▶ Run'}
             </button>
@@ -196,12 +354,14 @@ export function WorkflowView({ workflowId, onBack }: Props) {
             setMode('transform')
           }}
           onAdd={async () => {
-            await addStep({
+            const newStep = await addStep({
               type: 'transform',
               name: 'New step',
               enabled: true,
               config: {},
             })
+            setActiveStep(newStep)
+            setMode('transform')
           }}
           onRemove={(id) => removeStep(id)}
           onReorder={(id, dir) => {
@@ -211,12 +371,19 @@ export function WorkflowView({ workflowId, onBack }: Props) {
             if (swapIdx < 0 || swapIdx >= sorted.length) return
             reorderStep(id, sorted[swapIdx].position)
           }}
-          onToggle={async () => {}}
+          onToggle={(stepId, enabled) => updateStep(stepId, { enabled })}
         />
       }
       center={centerContent}
       right={null}
-      bottom={null}
+      bottom={runPanel}
     />
   )
+}
+
+function RunStatusBadge({ status }: { status: Run['status'] }) {
+  if (status === 'succeeded') return <span className="badge-success text-2xs">✓ Succeeded</span>
+  if (status === 'failed') return <span className="badge-error text-2xs">✕ Failed</span>
+  if (status === 'cancelled') return <span className="badge text-gray-500 bg-surface-overlay text-2xs">Cancelled</span>
+  return <span className="badge-info text-2xs animate-pulse">◉ Running</span>
 }
