@@ -3,6 +3,7 @@ import { HomeView } from './views/HomeView'
 import { WorkspaceView } from './views/WorkspaceView'
 import { useProjectStore } from './store/projectStore'
 import { useBackendEvents } from './hooks/useBackendEvents'
+import { ToastProvider } from './components/ToastProvider'
 
 type Screen = 'home' | 'workspace'
 
@@ -30,14 +31,16 @@ export default function App() {
   }
 
   return (
-    <div className="h-full flex flex-col overflow-hidden">
-      {screen === 'home' && (
-        <HomeView onOpenProject={openProject} onNewProject={handleNewProject} />
-      )}
-      {screen === 'workspace' && activeProjectId && (
-        <WorkspaceView projectId={activeProjectId} onBack={goHome} />
-      )}
-    </div>
+    <ToastProvider>
+      <div className="h-full flex flex-col overflow-hidden">
+        {screen === 'home' && (
+          <HomeView onOpenProject={openProject} onNewProject={handleNewProject} />
+        )}
+        {screen === 'workspace' && activeProjectId && (
+          <WorkspaceView projectId={activeProjectId} onBack={goHome} />
+        )}
+      </div>
+    </ToastProvider>
   )
 }
 

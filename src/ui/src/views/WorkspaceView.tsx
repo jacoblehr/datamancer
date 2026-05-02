@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { open as openDialog } from '@tauri-apps/plugin-dialog'
 import {
   ArrowLeft,
@@ -12,9 +12,12 @@ import {
 import { WorkflowView } from './WorkflowView'
 import { DatasetExplorer } from './DatasetExplorer'
 import { ProjectSidebar } from '../components/ProjectSidebar'
+import { ImportDatasetDialog } from '../components/ImportDatasetDialog'
 import { useProjectStore } from '../store/projectStore'
 import { useDatasetStore } from '../store/datasetStore'
 import { useTabStore } from '../store/tabStore'
+import { useToast } from '../components/ToastProvider'
+import type { DatasetSource } from '../types'
 import type { Tab } from '../store/tabStore'
 
 interface Props {
@@ -37,11 +40,20 @@ interface Props {
  */
 export function WorkspaceView({ projectId, onBack }: Props) {
   const { activeProject, loadProject, updateProject, createWorkflowInProject } = useProjectStore()
-  const { importFile } = useDatasetStore()
+  const { addProjectDataset } = useProjectStore()
+  const { importFile, importSource } = useDatasetStore()
   const { tabs, activeTabId, openTab, closeTab, setActiveTab, closeAll } = useTabStore()
+  const toast = useToast()
   const [editingName, setEditingName] = useState(false)
   const [nameValue, setNameValue] = useState('')
-  const [importError, setImportError] = useState<string | null>(null)
+  const [connectDialogOpen, setConnectDialogOpen] = useState(false)
+  const sidebarRef = useRef<HTMLDivElement>(null)
+  const dragging = useRef(false)
+  const startX = useRef(0)
+  const startW = useRef(0)
+  const [sidebarWidth, setSidebarWidth] = useState(() => {
+    try { return Math.max(160, Math.min(360, Number(localStorage.getItem('workspace-sidebar-width') || 224))) } catch { return 224 }
+  })
 
   useEffect(() => {
     loadProject(projectId)
@@ -52,6 +64,61 @@ export function WorkspaceView({ projectId, onBack }: Props) {
   useEffect(() => {
     if (activeProject) setNameValue(activeProject.name)
   }, [activeProject])
+
+  // ── Keyboard shortcuts ──────────────────────────────────────────────────
+  useEffect(() => {
+    function handleKey(e: KeyboardEvent) {
+      const ctrl = e.ctrlKey || e.metaKey
+      // Ignore if focus is inside an input/textarea
+      const tag = (e.target as Element)?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return
+
+      if (ctrl && e.key === 'w') {
+        e.preventDefault()
+        if (activeTabId) closeTab(activeTabId)
+        return
+      }
+      if (ctrl && e.key === 'Tab') {
+        e.preventDefault()
+        if (tabs.length < 2) return
+        const idx = tabs.findIndex((t) => t.id === activeTabId)
+        const next = e.shiftKey
+          ? tabs[(idx - 1 + tabs.length) % tabs.length]
+          : tabs[(idx + 1) % tabs.length]
+        setActiveTab(next.id)
+        return
+      }
+    }
+    window.addEventListener('keydown', handleKey)
+    return () => window.removeEventListener('keydown', handleKey)
+  }, [tabs, activeTabId, closeTab, setActiveTab])
+
+  // ── Sidebar resize ──────────────────────────────────────────────────────
+  const onSidebarMouseMove = useCallback((e: MouseEvent) => {
+    if (!dragging.current) return
+    const next = Math.max(160, Math.min(360, startW.current + (e.clientX - startX.current)))
+    setSidebarWidth(next)
+  }, [])
+
+  const onSidebarMouseUp = useCallback(() => {
+    if (!dragging.current) return
+    dragging.current = false
+    document.body.style.cursor = ''
+    document.body.style.userSelect = ''
+    setSidebarWidth((w) => {
+      try { localStorage.setItem('workspace-sidebar-width', String(w)) } catch { /* ignore */ }
+      return w
+    })
+  }, [])
+
+  useEffect(() => {
+    window.addEventListener('mousemove', onSidebarMouseMove)
+    window.addEventListener('mouseup', onSidebarMouseUp)
+    return () => {
+      window.removeEventListener('mousemove', onSidebarMouseMove)
+      window.removeEventListener('mouseup', onSidebarMouseUp)
+    }
+  }, [onSidebarMouseMove, onSidebarMouseUp])
 
   async function commitNameEdit() {
     setEditingName(false)
@@ -69,15 +136,27 @@ export function WorkspaceView({ projectId, onBack }: Props) {
   async function handleImportDataset() {
     const selected = await openDialog({
       multiple: false,
-      filters: [{ name: 'Data files', extensions: ['csv', 'xlsx', 'json'] }],
+      filters: [{ name: 'Data files', extensions: ['csv', 'xlsx', 'json', 'parquet'] }],
     })
     if (!selected || typeof selected !== 'string') return
-    setImportError(null)
     try {
       const ds = await importFile(selected, projectId)
+      addProjectDataset(ds)
       openTab({ id: ds.id, type: 'dataset', resourceId: ds.id, title: ds.name })
+      toast.success(`Imported "${ds.name}"`)
     } catch (err) {
-      setImportError(err instanceof Error ? err.message : String(err))
+      toast.error(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  async function handleImportSource(source: DatasetSource) {
+    try {
+      const ds = await importSource(source, projectId)
+      addProjectDataset(ds)
+      openTab({ id: ds.id, type: 'dataset', resourceId: ds.id, title: ds.name })
+      toast.success(`Connected "${ds.name}"`)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err))
     }
   }
 
@@ -129,15 +208,13 @@ export function WorkspaceView({ projectId, onBack }: Props) {
 
         <div className="flex-1" />
 
-        {importError && (
-          <span className="text-xs text-danger truncate max-w-[200px]" title={importError}>
-            {importError}
-          </span>
-        )}
-
         <button className="btn-ghost text-xs px-2 py-1" onClick={handleImportDataset}>
           <UploadCloud size={13} aria-hidden />
           Import dataset
+        </button>
+        <button className="btn-ghost text-xs px-2 py-1" onClick={() => setConnectDialogOpen(true)}>
+          <Database size={13} aria-hidden />
+          Connect SQL
         </button>
         <button className="btn-primary text-xs px-2.5 py-1.5" onClick={handleNewWorkflow}>
           <Plus size={13} aria-hidden />
@@ -148,14 +225,31 @@ export function WorkspaceView({ projectId, onBack }: Props) {
       {/* ── Body: sidebar + content ───────────────────────────────────── */}
       <div className="flex flex-1 overflow-hidden">
 
-        {/* Project sidebar */}
-        <aside className="flex-none w-56 border-r border-surface-border overflow-y-auto bg-gradient-to-b from-surface-raised/40 to-surface/20">
+        {/* Project sidebar — resizable */}
+        <div
+          ref={sidebarRef}
+          className="flex-none border-r border-surface-border overflow-y-auto bg-gradient-to-b from-surface-raised/40 to-surface/20"
+          style={{ width: sidebarWidth, minWidth: sidebarWidth }}
+        >
           <ProjectSidebar
             projectId={projectId}
             onOpenTab={openTab}
             activeTabId={activeTabId}
           />
-        </aside>
+        </div>
+        {/* Sidebar drag handle */}
+        <div
+          className="flex-none w-1 cursor-col-resize hover:bg-brand/40 active:bg-brand/60 transition-colors z-10"
+          onMouseDown={(e) => {
+            e.preventDefault()
+            dragging.current = true
+            startX.current = e.clientX
+            startW.current = sidebarWidth
+            document.body.style.cursor = 'col-resize'
+            document.body.style.userSelect = 'none'
+          }}
+          aria-hidden
+        />
 
         {/* Tab area */}
         <div className="flex flex-col flex-1 overflow-hidden min-w-0">
@@ -196,6 +290,7 @@ export function WorkspaceView({ projectId, onBack }: Props) {
               <EmptyWorkspace
                 onNewWorkflow={handleNewWorkflow}
                 onImportDataset={handleImportDataset}
+                onConnectSQL={() => setConnectDialogOpen(true)}
               />
             )}
             {activeTab?.type === 'workflow' && (
@@ -213,6 +308,12 @@ export function WorkspaceView({ projectId, onBack }: Props) {
           </div>
         </div>
       </div>
+
+      <ImportDatasetDialog
+        open={connectDialogOpen}
+        onClose={() => setConnectDialogOpen(false)}
+        onImport={handleImportSource}
+      />
     </div>
   )
 }
@@ -245,6 +346,8 @@ function TabButton({
           : 'bg-surface-raised/30 text-gray-500 hover:text-gray-200 hover:bg-surface-raised/60'}
       `}
       onClick={onClick}
+      onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); onClose() } }}
+      title="Click to focus · Middle-click to close"
     >
       <Icon size={12} className={`${iconCls} flex-none`} aria-hidden />
       <span className="truncate flex-1">{tab.title}</span>
@@ -265,9 +368,11 @@ function TabButton({
 function EmptyWorkspace({
   onNewWorkflow,
   onImportDataset,
+  onConnectSQL,
 }: {
   onNewWorkflow: () => void
   onImportDataset: () => void
+  onConnectSQL: () => void
 }) {
   return (
     <div className="flex flex-col items-center justify-center h-full gap-6 text-gray-600 px-8">
@@ -285,6 +390,10 @@ function EmptyWorkspace({
         <button className="btn-ghost border border-surface-border text-xs px-3 py-2" onClick={onImportDataset}>
           <UploadCloud size={14} className="text-info" aria-hidden />
           Import dataset
+        </button>
+        <button className="btn-ghost border border-surface-border text-xs px-3 py-2" onClick={onConnectSQL}>
+          <Database size={14} className="text-info" aria-hidden />
+          Connect SQL
         </button>
       </div>
     </div>

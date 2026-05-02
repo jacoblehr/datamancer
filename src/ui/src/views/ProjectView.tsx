@@ -3,15 +3,17 @@ import { open as openDialog } from '@tauri-apps/plugin-dialog'
 import {
   ArrowLeft,
   ArrowRight,
+  Database,
   FolderOpen,
   Pencil,
   Plus,
   Search,
   UploadCloud,
 } from 'lucide-react'
+import { ImportDatasetDialog } from '../components/ImportDatasetDialog'
 import { useProjectStore } from '../store/projectStore'
 import { useDatasetStore } from '../store/datasetStore'
-import type { Workflow } from '../types'
+import type { DatasetSource, Workflow } from '../types'
 
 interface Props {
   projectId: string
@@ -27,8 +29,9 @@ export function ProjectView({ projectId, onOpenWorkflow, onBack }: Props) {
     projectWorkflows,
     loadProjectWorkflows,
     createWorkflowInProject,
+    addProjectDataset,
   } = useProjectStore()
-  const { importFile, setActiveDataset } = useDatasetStore()
+  const { importFile, importSource, setActiveDataset } = useDatasetStore()
 
   const [dragging, setDragging] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -36,6 +39,7 @@ export function ProjectView({ projectId, onOpenWorkflow, onBack }: Props) {
   const [query, setQuery] = useState('')
   const [editingName, setEditingName] = useState(false)
   const [nameValue, setNameValue] = useState('')
+  const [connectDialogOpen, setConnectDialogOpen] = useState(false)
 
   useEffect(() => {
     loadProject(projectId)
@@ -55,7 +59,8 @@ export function ProjectView({ projectId, onOpenWorkflow, onBack }: Props) {
     setLoading(true)
     setImportError(null)
     try {
-      const dataset = await importFile(filePath)
+      const dataset = await importFile(filePath, projectId)
+      addProjectDataset(dataset)
       setActiveDataset(dataset.id)
       const wf = await createWorkflowInProject(projectId, dataset.name ?? 'New Workflow')
       onOpenWorkflow(wf.id)
@@ -66,10 +71,27 @@ export function ProjectView({ projectId, onOpenWorkflow, onBack }: Props) {
     }
   }
 
+  async function handleImportSource(source: DatasetSource) {
+    setLoading(true)
+    setImportError(null)
+    try {
+      const dataset = await importSource(source, projectId)
+      addProjectDataset(dataset)
+      setActiveDataset(dataset.id)
+      const wf = await createWorkflowInProject(projectId, dataset.name ?? 'New Workflow')
+      onOpenWorkflow(wf.id)
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : String(err))
+      throw err
+    } finally {
+      setLoading(false)
+    }
+  }
+
   async function openFilePicker() {
     const selected = await openDialog({
       multiple: false,
-      filters: [{ name: 'Data files', extensions: ['csv', 'xlsx', 'json'] }],
+      filters: [{ name: 'Data files', extensions: ['csv', 'xlsx', 'json', 'parquet'] }],
     })
     if (selected && typeof selected === 'string') {
       await handleImport(selected)
@@ -156,14 +178,13 @@ export function ProjectView({ projectId, onOpenWorkflow, onBack }: Props) {
 
       {/* Drop zone */}
       <div
-        onClick={openFilePicker}
         onDragEnter={() => setDragging(true)}
         onDragOver={(e) => { e.preventDefault(); setDragging(true) }}
         onDragLeave={() => setDragging(false)}
         onDrop={handleDrop}
         className={`
           relative w-full max-w-3xl border border-dashed rounded-xl p-6 flex items-center gap-5
-          transition-all cursor-pointer select-none panel-soft
+          transition-all select-none panel-soft
           ${dragging
             ? 'border-brand bg-brand/10 scale-[1.005] shadow-lg shadow-brand/10'
             : 'hover:border-brand/50 hover:bg-surface-raised/80'}
@@ -178,7 +199,17 @@ export function ProjectView({ projectId, onOpenWorkflow, onBack }: Props) {
           <p className="text-sm text-gray-200 font-semibold">
             {dragging ? 'Drop to import' : 'Import a file into this project'}
           </p>
-          <p className="text-xs text-gray-500 mt-0.5">CSV, XLSX, or JSON — creates a new workflow automatically.</p>
+          <p className="text-xs text-gray-500 mt-0.5">CSV, XLSX, JSON, Parquet, or SQL — creates a new workflow automatically.</p>
+          <div className="mt-3 flex items-center gap-2">
+            <button className="btn-ghost border border-surface-border text-xs px-2.5 py-1.5" onClick={openFilePicker}>
+              <UploadCloud size={13} aria-hidden />
+              File
+            </button>
+            <button className="btn-ghost border border-surface-border text-xs px-2.5 py-1.5" onClick={() => setConnectDialogOpen(true)}>
+              <Database size={13} aria-hidden />
+              SQL
+            </button>
+          </div>
         </div>
         {loading && (
           <div className="absolute inset-0 bg-surface/70 rounded-xl flex items-center justify-center backdrop-blur-[1px]">
@@ -233,6 +264,12 @@ export function ProjectView({ projectId, onOpenWorkflow, onBack }: Props) {
           </ul>
         )}
       </section>
+
+      <ImportDatasetDialog
+        open={connectDialogOpen}
+        onClose={() => setConnectDialogOpen(false)}
+        onImport={handleImportSource}
+      />
     </div>
   )
 }

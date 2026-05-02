@@ -49,5 +49,5 @@ func importCSV(filePath string) (*domain.Dataset, error) {
 	}
 
 	name := filepath.Base(filePath)
-	return buildDataset(name, rows), nil
+	return buildDatasetWithColumns(name, headers, rows), nil
 }

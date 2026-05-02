@@ -1,5 +1,5 @@
 import { api } from './index'
-import type { InputBinding, Run, Workflow, WorkflowStep } from '../types'
+import type { DatasetSource, InputBinding, Run, Workflow, WorkflowStep } from '../types'
 
 export const workflowApi = {
   list(): Promise<Workflow[]> {
@@ -59,5 +59,10 @@ export const workflowApi = {
   /** Export a dataset to the given output path. */
   exportDataset(datasetId: string, outputPath: string): Promise<{ outputPath: string }> {
     return api('POST', '/export', { datasetId, outputPath })
+  },
+
+  /** Export a dataset to a structured file/database target. */
+  exportDatasetToSource(datasetId: string, target: DatasetSource): Promise<{ target: DatasetSource }> {
+    return api('POST', '/export', { datasetId, target })
   },
 }

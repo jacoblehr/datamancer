@@ -7,12 +7,15 @@ import {
   Layers,
   Loader2,
   Plus,
+  Search,
   UploadCloud,
   Workflow,
+  X,
 } from 'lucide-react'
+import { ImportDatasetDialog } from './ImportDatasetDialog'
 import { useProjectStore } from '../store/projectStore'
 import { useDatasetStore } from '../store/datasetStore'
-import type { Dataset, Workflow as WorkflowType } from '../types'
+import type { Dataset, DatasetSource, Workflow as WorkflowType } from '../types'
 import type { Tab } from '../store/tabStore'
 
 interface Props {
@@ -35,12 +38,14 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
     createWorkflowInProject,
     addProjectDataset,
   } = useProjectStore()
-  const { importFile } = useDatasetStore()
+  const { importFile, importSource } = useDatasetStore()
 
   const [workflowsOpen, setWorkflowsOpen] = useState(true)
   const [datasetsOpen, setDatasetsOpen] = useState(true)
   const [importing, setImporting] = useState(false)
   const [creatingWf, setCreatingWf] = useState(false)
+  const [connectDialogOpen, setConnectDialogOpen] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
 
   useEffect(() => {
     loadProjectWorkflows(projectId)
@@ -60,12 +65,23 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
   async function handleImportDataset() {
     const selected = await openDialog({
       multiple: false,
-      filters: [{ name: 'Data files', extensions: ['csv', 'xlsx', 'json'] }],
+      filters: [{ name: 'Data files', extensions: ['csv', 'xlsx', 'json', 'parquet'] }],
     })
     if (!selected || typeof selected !== 'string') return
     setImporting(true)
     try {
       const ds = await importFile(selected, projectId)
+      addProjectDataset(ds)
+      onOpenTab({ id: ds.id, type: 'dataset', resourceId: ds.id, title: ds.name })
+    } finally {
+      setImporting(false)
+    }
+  }
+
+  async function handleImportSource(source: DatasetSource) {
+    setImporting(true)
+    try {
+      const ds = await importSource(source, projectId)
       addProjectDataset(ds)
       onOpenTab({ id: ds.id, type: 'dataset', resourceId: ds.id, title: ds.name })
     } finally {
@@ -84,6 +100,13 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
   const sortedWorkflows = [...projectWorkflows].sort(
     (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
   )
+  const lowerSearch = searchQuery.toLowerCase().trim()
+  const filteredWorkflows = lowerSearch
+    ? sortedWorkflows.filter((wf) => wf.name.toLowerCase().includes(lowerSearch))
+    : sortedWorkflows
+  const filteredDatasets = lowerSearch
+    ? projectDatasets.filter((ds) => ds.name.toLowerCase().includes(lowerSearch))
+    : projectDatasets
 
   return (
     <div className="flex flex-col h-full text-xs select-none">
@@ -93,12 +116,36 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
         <p className="text-gray-200 font-semibold truncate">{activeProject?.name ?? '…'}</p>
       </div>
 
+      {/* Search */}
+      <div className="px-3 py-2 border-b border-surface-border">
+        <div className="relative flex items-center">
+          <Search size={10} className="absolute left-2 text-gray-600 pointer-events-none" aria-hidden />
+          <input
+            type="search"
+            className="w-full h-6 pl-5 pr-6 text-xs bg-surface border border-surface-border/60 rounded text-gray-300 placeholder-gray-700 focus:outline-none focus:border-brand/50 focus:ring-1 focus:ring-brand/20"
+            placeholder="Search…"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            aria-label="Search workflows and datasets"
+          />
+          {searchQuery && (
+            <button
+              className="absolute right-1 top-1/2 -translate-y-1/2 text-gray-600 hover:text-gray-300 p-0.5"
+              onClick={() => setSearchQuery('')}
+              aria-label="Clear search"
+            >
+              <X size={10} aria-hidden />
+            </button>
+          )}
+        </div>
+      </div>
+
       <div className="flex-1 overflow-y-auto py-2">
         {/* Workflows section */}
         <SectionHeader
           icon={<Workflow size={13} />}
           label="Workflows"
-          count={sortedWorkflows.length}
+          count={filteredWorkflows.length}
           open={workflowsOpen}
           onToggle={() => setWorkflowsOpen((o) => !o)}
           action={
@@ -114,18 +161,20 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
         />
         {workflowsOpen && (
           <div className="pb-1">
-            {sortedWorkflows.length === 0 ? (
+            {filteredWorkflows.length === 0 ? (
               <EmptyState
                 icon={<Layers size={14} />}
-                label="No workflows yet"
+                label={lowerSearch ? 'No matching workflows' : 'No workflows yet'}
                 action={
-                  <button className="btn-ghost text-2xs px-1.5 py-0.5 border border-surface-border mt-1" onClick={handleNewWorkflow}>
-                    <Plus size={10} /> New
-                  </button>
+                  !lowerSearch && (
+                    <button className="btn-ghost text-2xs px-1.5 py-0.5 border border-surface-border mt-1" onClick={handleNewWorkflow}>
+                      <Plus size={10} /> New
+                    </button>
+                  )
                 }
               />
             ) : (
-              sortedWorkflows.map((wf) => (
+              filteredWorkflows.map((wf) => (
                 <SidebarItem
                   key={wf.id}
                   icon={<Layers size={13} className="text-brand flex-none" />}
@@ -143,34 +192,51 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
         <SectionHeader
           icon={<Database size={13} />}
           label="Datasets"
-          count={projectDatasets.length}
+          count={filteredDatasets.length}
           open={datasetsOpen}
           onToggle={() => setDatasetsOpen((o) => !o)}
           action={
-            <button
-              className="icon-btn h-5 w-5"
-              onClick={(e) => { e.stopPropagation(); handleImportDataset() }}
-              title="Import dataset"
-              disabled={importing}
-            >
-              {importing ? <Loader2 size={12} className="animate-spin" /> : <UploadCloud size={12} />}
-            </button>
+            <span className="inline-flex items-center gap-0.5">
+              <button
+                className="icon-btn h-5 w-5"
+                onClick={(e) => { e.stopPropagation(); handleImportDataset() }}
+                title="Import file"
+                disabled={importing}
+              >
+                {importing ? <Loader2 size={12} className="animate-spin" /> : <UploadCloud size={12} />}
+              </button>
+              <button
+                className="icon-btn h-5 w-5"
+                onClick={(e) => { e.stopPropagation(); setConnectDialogOpen(true) }}
+                title="Connect SQL"
+                disabled={importing}
+              >
+                <Database size={12} />
+              </button>
+            </span>
           }
         />
         {datasetsOpen && (
           <div className="pb-1">
-            {projectDatasets.length === 0 ? (
+            {filteredDatasets.length === 0 ? (
               <EmptyState
                 icon={<Database size={14} />}
-                label="No datasets yet"
+                label={lowerSearch ? 'No matching datasets' : 'No datasets yet'}
                 action={
-                  <button className="btn-ghost text-2xs px-1.5 py-0.5 border border-surface-border mt-1" onClick={handleImportDataset}>
-                    <UploadCloud size={10} /> Import
-                  </button>
+                  !lowerSearch && (
+                    <div className="mt-1 flex items-center gap-1">
+                      <button className="btn-ghost text-2xs px-1.5 py-0.5 border border-surface-border" onClick={handleImportDataset}>
+                        <UploadCloud size={10} /> File
+                      </button>
+                      <button className="btn-ghost text-2xs px-1.5 py-0.5 border border-surface-border" onClick={() => setConnectDialogOpen(true)}>
+                        <Database size={10} /> SQL
+                      </button>
+                    </div>
+                  )
                 }
               />
             ) : (
-              projectDatasets.map((ds) => (
+              filteredDatasets.map((ds) => (
                 <SidebarItem
                   key={ds.id}
                   icon={<Database size={13} className="text-info flex-none" />}
@@ -184,6 +250,11 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
           </div>
         )}
       </div>
+      <ImportDatasetDialog
+        open={connectDialogOpen}
+        onClose={() => setConnectDialogOpen(false)}
+        onImport={handleImportSource}
+      />
     </div>
   )
 }

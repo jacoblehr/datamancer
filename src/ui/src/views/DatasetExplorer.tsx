@@ -22,7 +22,7 @@ const TAB_META: { id: ExplorerTab; label: string; Icon: typeof Table2 }[] = [
  * dataset without a workflow. This is the first-class data analysis experience.
  */
 export function DatasetExplorer({ datasetId }: Props) {
-  const [activeTab, setActiveTab] = useState<ExplorerTab>('profile')
+  const [activeTab, setActiveTab] = useState<ExplorerTab>('grid')
   const { datasets } = useDatasetStore()
   const dataset = datasets[datasetId]
 

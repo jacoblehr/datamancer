@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { open as openDialog } from '@tauri-apps/plugin-dialog'
+import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog'
 import {
   Activity,
   AlertTriangle,
@@ -30,6 +30,7 @@ import { useDatasetStore } from '../store/datasetStore'
 import { useRunStore } from '../store/runStore'
 import { useRunStream } from '../hooks/useRunStream'
 import { workflowApi } from '../api/workflow'
+import { useToast } from '../components/ToastProvider'
 import type { Run, TransformSpec, WorkflowStep } from '../types'
 
 type PanelMode = 'grid' | 'profile' | 'transform' | 'chart' | 'binding'
@@ -64,6 +65,7 @@ export function WorkflowView({ workflowId, onBack }: Props) {
   // can work with independent datasets simultaneously.
   const [localDatasetId, setLocalDatasetId] = useState<string | null>(null)
   const { startRun, pollUntilDone } = useRunStore()
+  const toast = useToast()
 
   const [mode, setMode] = useState<PanelMode>('grid')
   const [activeStep, setActiveStep] = useState<WorkflowStep | null>(null)
@@ -100,6 +102,30 @@ export function WorkflowView({ workflowId, onBack }: Props) {
     if (logsOpen) logsEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [runStream.logs, logsOpen])
 
+  // Stable refs for keyboard handler so no deps needed on the effect.
+  const handleRunRef = useRef<() => Promise<void>>(() => Promise.resolve())
+  const shortcutStateRef = useRef({ running, localDatasetId, mode: 'grid' as PanelMode })
+  shortcutStateRef.current = { running, localDatasetId, mode }
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const ctrl = e.ctrlKey || e.metaKey
+      const tag = (e.target as HTMLElement)?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+      const { running: r, localDatasetId: dsId, mode: m } = shortcutStateRef.current
+      if (ctrl && e.key === 'Enter') {
+        e.preventDefault()
+        if (!r && dsId) void handleRunRef.current()
+      }
+      if (ctrl && e.key === '1') { e.preventDefault(); setMode('grid') }
+      if (ctrl && e.key === '2') { e.preventDefault(); setMode('profile') }
+      if (ctrl && e.key === '3') { e.preventDefault(); setMode('chart') }
+      if (e.key === 'Escape' && m === 'transform') setMode('grid')
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
   if (!activeWorkflow) {
     return (
       <div className="flex items-center justify-center h-full text-gray-400 text-sm">
@@ -131,10 +157,13 @@ export function WorkflowView({ workflowId, onBack }: Props) {
           setRunResultDatasetId(dsId)
           setLocalDatasetId(dsId)
           setMode('grid')
+          toast.success(`Run complete — ${completed.metrics.rowsOut.toLocaleString()} rows out in ${formatDuration(completed.metrics.duration)}`)
         }
       }
     } catch (err) {
-      setRunError(err instanceof Error ? err.message : String(err))
+      const msg = err instanceof Error ? err.message : String(err)
+      setRunError(msg)
+      toast.error(msg)
     } finally {
       setRunning(false)
     }
@@ -163,6 +192,7 @@ export function WorkflowView({ workflowId, onBack }: Props) {
 
     await executeRun()
   }
+  handleRunRef.current = handleRun
 
   /** Called when user confirms schema binding and wants to proceed with the run. */
   async function handleBindingConfirm() {
@@ -177,21 +207,26 @@ export function WorkflowView({ workflowId, onBack }: Props) {
     loadWorkflow(workflowId)
   }
 
-  async function handleExport(format: 'csv' | 'xlsx') {
+  async function handleExport(format: 'csv' | 'xlsx' | 'parquet') {
     if (!activeWorkflow || !localDatasetId) return
-    setRunError(null)
     setExportOpen(false)
+    const savePath = await saveDialog({
+      defaultPath: `${activeWorkflow.name}.${format}`,
+      filters: [{ name: format.toUpperCase(), extensions: [format] }],
+    })
+    if (!savePath) return
     try {
-      await workflowApi.exportDataset(localDatasetId, `/tmp/${activeWorkflow.name}.${format}`)
+      await workflowApi.exportDataset(localDatasetId, savePath)
+      toast.success(`Exported to ${savePath.split('/').pop() ?? savePath}`)
     } catch (err) {
-      setRunError(err instanceof Error ? err.message : String(err))
+      toast.error(err instanceof Error ? err.message : String(err))
     }
   }
 
   async function openFilePicker() {
     const selected = await openDialog({
       multiple: false,
-      filters: [{ name: 'Data files', extensions: ['csv', 'xlsx', 'json'] }],
+      filters: [{ name: 'Data files', extensions: ['csv', 'xlsx', 'json', 'parquet'] }],
     })
     if (selected && typeof selected === 'string') {
       try {
@@ -420,13 +455,14 @@ export function WorkflowView({ workflowId, onBack }: Props) {
           {/* Center: view tabs */}
           <div className="flex-1 flex justify-center min-w-0">
             <div className="tab-bar">
-              {(['grid', 'profile', 'chart'] as PanelMode[]).map((m) => {
+              {(['grid', 'profile', 'chart'] as PanelMode[]).map((m, i) => {
                 const Icon = TAB_ICONS[m] ?? Table2
                 return (
                   <button
                     key={m}
                     onClick={() => setMode(m)}
                     className={mode === m ? 'tab-item-active' : 'tab-item-inactive'}
+                    title={`${TAB_LABELS[m] ?? m} (Ctrl+${i + 1})`}
                   >
                     <Icon size={14} aria-hidden />
                     {TAB_LABELS[m] ?? m}
@@ -498,6 +534,13 @@ export function WorkflowView({ workflowId, onBack }: Props) {
                     <FileDown size={14} aria-hidden />
                     Export XLSX
                   </button>
+                  <button
+                    className="menu-item"
+                    onClick={() => handleExport('parquet')}
+                  >
+                    <FileDown size={14} aria-hidden />
+                    Export Parquet
+                  </button>
                 </div>
               )}
             </div>
@@ -505,7 +548,7 @@ export function WorkflowView({ workflowId, onBack }: Props) {
               className="btn-primary text-xs px-4 py-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
               disabled={running || !localDatasetId}
               onClick={handleRun}
-              title={localDatasetId ? 'Run workflow' : 'Import a dataset before running'}
+              title={localDatasetId ? 'Run workflow (Ctrl+Enter)' : 'Import a dataset before running'}
             >
               {running ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Play size={14} aria-hidden />}
               {running ? 'Running…' : 'Run'}

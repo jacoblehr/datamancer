@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo, useCallback } from 'react'
+import { useEffect, useRef, useState, useMemo, useCallback } from 'react'
 import {
   useReactTable,
   getCoreRowModel,
@@ -27,6 +27,8 @@ import { useIncrementalRows } from '../hooks/useIncrementalRows'
 import type { ColumnProfile } from '../types'
 
 const PAGE_SIZE = 100
+const ROW_HEADER_WIDTH = 48
+const DATA_COLUMN_WIDTH = 156
 
 interface Props {
   datasetId: string
@@ -44,6 +46,8 @@ export function GridView({ datasetId }: Props) {
   const [columnFilters, setColumnFilters] = useState<Record<string, string>>({})
   const [showColumnFilters, setShowColumnFilters] = useState(false)
   const [copiedCellId, setCopiedCellId] = useState<string | null>(null)
+  const [selectedCellId, setSelectedCellId] = useState<string | null>(null)
+  const tableContainerRef = useRef<HTMLDivElement>(null)
 
   const dataset = datasets[datasetId]
   const profile = profiles[datasetId]
@@ -57,6 +61,7 @@ export function GridView({ datasetId }: Props) {
     setSortDir('asc')
     setFilterQuery('')
     setColumnFilters({})
+    setSelectedCellId(null)
   }, [datasetId, setActiveColumn])
 
   useEffect(() => {
@@ -172,74 +177,88 @@ export function GridView({ datasetId }: Props) {
   const rowNumCol: ColumnDef<Record<string, unknown>> = {
     id: '__rownum',
     header: () => (
-      <span className="block text-right px-2 py-1 text-2xs text-gray-600 select-none">#</span>
+      <span className="block px-2 py-1.5 text-center text-2xs font-semibold text-gray-600 select-none">#</span>
     ),
     cell: ({ row }) => (
-      <span className="block text-right px-2 py-1.5 text-2xs text-gray-600 tabular-nums select-none">
+      <span className="block px-2 py-1.5 text-right text-2xs text-gray-600 tabular-nums select-none">
         {offset + row.index + 1}
       </span>
     ),
   }
 
-  const dataColumns: ColumnDef<Record<string, unknown>>[] = (dataset?.columns ?? []).map((col) => ({
+  const dataColumns: ColumnDef<Record<string, unknown>>[] = (dataset?.columns ?? []).map((col, colIndex) => ({
     id: col.name,
     accessorKey: col.name,
     header: () => (
-      <div className="flex items-center w-full overflow-hidden">
-        <button
-          className={`flex flex-1 min-w-0 items-center gap-1.5 text-left px-2 py-1 hover:text-brand transition-colors ${
-            activeColumnName === col.name ? 'text-brand' : 'text-gray-200'
-          }`}
-          onClick={() => setActiveColumn(activeColumnName === col.name ? null : col.name)}
-          title={`Inspect ${col.name}`}
-        >
-          <TypeIcon type={col.type} />
-          <span className="font-mono text-xs truncate">{col.name}</span>
-        </button>
-        <button
-          className={`flex-shrink-0 px-1.5 py-1 transition-colors rounded ${
-            sortCol === col.name ? 'text-brand' : 'text-gray-700 hover:text-gray-400'
-          }`}
-          onClick={(e) => { e.stopPropagation(); toggleSort(col.name) }}
-          title={
-            sortCol === col.name
-              ? sortDir === 'asc' ? 'Sorted A→Z · click for Z→A' : 'Sorted Z→A · click to clear'
-              : `Sort by ${col.name}`
-          }
-          aria-label={`Sort by ${col.name}`}
-        >
-          {sortCol === col.name ? (
-            sortDir === 'asc'
-              ? <ArrowUp size={11} aria-hidden />
-              : <ArrowDown size={11} aria-hidden />
-          ) : (
-            <ArrowUpDown size={11} aria-hidden className="opacity-30" />
-          )}
-        </button>
+      <div className="w-full overflow-hidden">
+        <div className="border-b border-surface-border/40 bg-surface/55 px-2 py-0.5 text-center font-mono text-2xs font-semibold text-gray-600">
+          {columnLabel(colIndex)}
+        </div>
+        <div className="flex items-center w-full">
+          <button
+            className={`flex flex-1 min-w-0 items-center gap-1.5 text-left px-2 py-1.5 hover:text-brand transition-colors ${
+              activeColumnName === col.name ? 'text-brand' : 'text-gray-200'
+            }`}
+            onClick={() => setActiveColumn(activeColumnName === col.name ? null : col.name)}
+            title={`Inspect ${col.name}`}
+          >
+            <TypeIcon type={col.type} />
+            <span className="font-mono text-xs truncate">{col.name}</span>
+          </button>
+          <button
+            className={`flex-shrink-0 mx-1 h-6 w-6 inline-flex items-center justify-center transition-colors rounded ${
+              sortCol === col.name ? 'text-brand bg-brand/10' : 'text-gray-700 hover:text-gray-400 hover:bg-surface-overlay'
+            }`}
+            onClick={(e) => { e.stopPropagation(); toggleSort(col.name) }}
+            title={
+              sortCol === col.name
+                ? sortDir === 'asc' ? 'Sorted A-Z, click for Z-A' : 'Sorted Z-A, click to clear'
+                : `Sort by ${col.name}`
+            }
+            aria-label={`Sort by ${col.name}`}
+          >
+            {sortCol === col.name ? (
+              sortDir === 'asc'
+                ? <ArrowUp size={11} aria-hidden />
+                : <ArrowDown size={11} aria-hidden />
+            ) : (
+              <ArrowUpDown size={11} aria-hidden className="opacity-35" />
+            )}
+          </button>
+        </div>
       </div>
     ),
     cell: ({ getValue, row, column }) => {
       const v = getValue()
       const cellId = `${row.id}::${column.id}`
       const copied = copiedCellId === cellId
+      const selected = selectedCellId === cellId
       const displayValue = v == null ? '' : String(v)
       return (
         <div
-          className="group relative px-2 py-1.5 cursor-pointer hover:bg-brand/5 transition-colors"
-          onClick={() => copyCell(v, cellId)}
+          className={`group relative min-h-7 px-2 py-1.5 cursor-default transition-colors ${
+            selected ? 'bg-brand/10 ring-1 ring-inset ring-brand/70' : 'hover:bg-brand/5'
+          }`}
+          onClick={() => { setSelectedCellId(cellId); tableContainerRef.current?.focus() }}
+          onDoubleClick={() => copyCell(v, cellId)}
           title={displayValue || undefined}
           role="button"
           tabIndex={-1}
-          aria-label={`Copy: ${displayValue || 'null'}`}
+          aria-label={`Cell ${column.id}: ${displayValue || 'null'}`}
         >
           <span className="font-mono text-xs text-gray-300 block truncate">
             {v == null ? <span className="text-gray-600 italic">null</span> : displayValue}
           </span>
-          <span className={`absolute right-1.5 top-1/2 -translate-y-1/2 transition-opacity pointer-events-none ${
+          <button
+            type="button"
+            className={`absolute right-1 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded bg-surface-raised/90 transition-opacity ${
             copied ? 'opacity-100 text-success' : 'opacity-0 group-hover:opacity-50 text-gray-500'
-          }`}>
+          }`}
+            onClick={(e) => { e.stopPropagation(); copyCell(v, cellId) }}
+            aria-label={`Copy ${column.id}`}
+          >
             {copied ? <Check size={10} aria-hidden /> : <Copy size={10} aria-hidden />}
-          </span>
+          </button>
         </div>
       )
     },
@@ -274,7 +293,7 @@ export function GridView({ datasetId }: Props) {
         {/* ── Toolbar ─────────────────────────────────────────────────────── */}
         <div className="flex flex-none items-center gap-3 border-b border-surface-border bg-surface-raised/45 px-4 py-2.5">
           <div className="flex min-w-0 flex-1 items-center gap-3">
-            <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg border border-surface-border bg-surface text-brand">
+            <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md border border-surface-border bg-surface text-brand">
               <TableProperties size={16} aria-hidden />
             </span>
             <div className="min-w-0">
@@ -371,6 +390,11 @@ export function GridView({ datasetId }: Props) {
                 Clear all
               </button>
             )}
+            {selectedCellId && (
+              <span className="rounded-md border border-info/20 bg-info/10 px-2.5 py-0.5 font-mono text-info">
+                {selectedCellId.split('::')[1]}
+              </span>
+            )}
             {activeColumnName ? (
               <span className="rounded-md border border-brand/20 bg-brand/10 px-2.5 py-0.5 text-brand">
                 Inspecting {activeColumnName}
@@ -386,12 +410,12 @@ export function GridView({ datasetId }: Props) {
         {/* ── Skeleton rows while initial batch is loading ─────────────────── */}
         {loading && visibleRows.length === 0 && (
           <div className="flex-1 overflow-hidden p-0">
-            <table className="border-collapse w-full">
+            <table className="border-collapse w-max min-w-full table-fixed">
               <thead className="sticky top-0 z-10 bg-surface-raised shadow-sm shadow-black/20">
                 <tr className="border-b border-surface-border">
-                  <th className="border-r border-surface-border/40 px-2 py-2.5" style={{ width: 44, minWidth: 44 }} />
+                  <th className="sticky left-0 z-30 border-r border-surface-border/40 bg-surface-raised px-2 py-2.5" style={{ width: ROW_HEADER_WIDTH, minWidth: ROW_HEADER_WIDTH }} />
                   {(dataset?.columns ?? Array.from({ length: 5 })).map((_, i) => (
-                    <th key={i} className="border-r border-surface-border/40 px-2 py-2.5" style={{ minWidth: 100, maxWidth: 220 }}>
+                    <th key={i} className="border-r border-surface-border/40 px-2 py-2.5" style={{ width: DATA_COLUMN_WIDTH, minWidth: DATA_COLUMN_WIDTH }}>
                       <div className="skeleton h-3 w-20 rounded" />
                     </th>
                   ))}
@@ -400,11 +424,11 @@ export function GridView({ datasetId }: Props) {
               <tbody>
                 {Array.from({ length: 12 }).map((_, ri) => (
                   <tr key={ri} className={`border-b border-surface-border/20 ${ri % 2 === 0 ? '' : 'bg-surface-raised/25'}`}>
-                    <td className="border-r border-surface-border/20 px-2 py-2" style={{ width: 44, minWidth: 44 }}>
+                    <td className="sticky left-0 z-10 border-r border-surface-border/20 bg-surface-raised px-2 py-2" style={{ width: ROW_HEADER_WIDTH, minWidth: ROW_HEADER_WIDTH }}>
                       <div className="skeleton rounded h-3 w-6 ml-auto" style={{ animationDelay: `${(ri * 0.08).toFixed(2)}s` }} />
                     </td>
                     {(dataset?.columns ?? Array.from({ length: 5 })).map((_, ci) => (
-                      <td key={ci} className="border-r border-surface-border/20 px-2 py-2" style={{ minWidth: 100, maxWidth: 220 }}>
+                      <td key={ci} className="border-r border-surface-border/20 px-2 py-2" style={{ width: DATA_COLUMN_WIDTH, minWidth: DATA_COLUMN_WIDTH }}>
                         <div
                           className="skeleton rounded"
                           style={{
@@ -446,8 +470,36 @@ export function GridView({ datasetId }: Props) {
 
         {/* ── Table — shown as soon as any rows have arrived ───────────────── */}
         {visibleRows.length > 0 && processedRows.length > 0 && (
-          <div className={`flex-1 overflow-auto scan-overlay${isLive ? ' is-live' : ''}`}>
-            <table className="border-collapse w-full">
+          <div
+            ref={tableContainerRef}
+            tabIndex={0}
+            className={`flex-1 overflow-auto scan-overlay bg-surface focus:outline-none${isLive ? ' is-live' : ''}`}
+            onKeyDown={(e) => {
+              if (!selectedCellId) return
+              const [rowId, colId] = selectedCellId.split('::')
+              const colIds = dataColumns.map((c) => String(c.id))
+              const rows = table.getRowModel().rows
+              const rowIds = rows.map((r) => r.id)
+              const rowIdx = rowIds.indexOf(rowId)
+              const colIdx = colIds.indexOf(colId)
+              if (e.key === 'Escape') { e.preventDefault(); setSelectedCellId(null); return }
+              if ((e.ctrlKey || e.metaKey) && e.key === 'c') {
+                const row = rows[rowIdx]
+                if (row) { e.preventDefault(); void copyCell(row.getValue(colId), selectedCellId) }
+                return
+              }
+              if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return
+              e.preventDefault()
+              let nr = rowIdx
+              let nc = colIdx
+              if (e.key === 'ArrowDown') nr = Math.min(rowIdx + 1, rowIds.length - 1)
+              else if (e.key === 'ArrowUp') nr = Math.max(rowIdx - 1, 0)
+              else if (e.key === 'ArrowRight') nc = Math.min(colIdx + 1, colIds.length - 1)
+              else if (e.key === 'ArrowLeft') nc = Math.max(colIdx - 1, 0)
+              setSelectedCellId(`${rowIds[nr]}::${colIds[nc]}`)
+            }}
+          >
+            <table className="border-collapse w-max min-w-full table-fixed">
               <thead className="sticky top-0 z-10 bg-surface-raised shadow-sm shadow-black/20">
                 {table.getHeaderGroups().map((hg) => (
                   <tr key={hg.id} className="border-b border-surface-border">
@@ -455,14 +507,16 @@ export function GridView({ datasetId }: Props) {
                       <th
                         key={header.id}
                         className={`border-r border-surface-border/40 align-top transition-colors ${
-                          header.id !== '__rownum' && activeColumnName === header.id
+                          header.id === '__rownum'
+                            ? 'sticky left-0 z-30 bg-surface-raised'
+                            : header.id !== '__rownum' && activeColumnName === header.id
                             ? 'col-active-th'
                             : 'bg-surface-raised'
                         }`}
                         style={
                           header.id === '__rownum'
-                            ? { width: 44, minWidth: 44 }
-                            : { minWidth: 100, maxWidth: 220 }
+                            ? { width: ROW_HEADER_WIDTH, minWidth: ROW_HEADER_WIDTH }
+                            : { width: DATA_COLUMN_WIDTH, minWidth: DATA_COLUMN_WIDTH }
                         }
                       >
                         {flexRender(header.column.columnDef.header, header.getContext())}
@@ -474,12 +528,12 @@ export function GridView({ datasetId }: Props) {
                 {showColumnFilters && (
                   <tr className="border-b border-surface-border/60 bg-surface/80">
                     {/* row num spacer */}
-                    <th className="border-r border-surface-border/30 bg-surface/80" style={{ width: 44, minWidth: 44 }} />
+                    <th className="sticky left-0 z-30 border-r border-surface-border/30 bg-surface/95" style={{ width: ROW_HEADER_WIDTH, minWidth: ROW_HEADER_WIDTH }} />
                     {(dataset?.columns ?? []).map((col) => (
                       <th
                         key={col.name}
                         className="border-r border-surface-border/30 px-1.5 py-1 bg-surface/80"
-                        style={{ minWidth: 100, maxWidth: 220 }}
+                        style={{ width: DATA_COLUMN_WIDTH, minWidth: DATA_COLUMN_WIDTH }}
                       >
                         <div className="relative">
                           <input
@@ -517,15 +571,15 @@ export function GridView({ datasetId }: Props) {
                           key={cell.id}
                           className={`border-r border-surface-border/20 align-top ${
                             cell.column.id === '__rownum'
-                              ? 'bg-surface-raised/60'
+                              ? 'sticky left-0 z-10 bg-surface-raised/95'
                               : cell.column.id === activeColumnName
                               ? 'col-active-td'
                               : ''
                           }`}
                           style={
                             cell.column.id === '__rownum'
-                              ? { width: 44, minWidth: 44 }
-                              : { minWidth: 100, maxWidth: 220 }
+                              ? { width: ROW_HEADER_WIDTH, minWidth: ROW_HEADER_WIDTH }
+                              : { width: DATA_COLUMN_WIDTH, minWidth: DATA_COLUMN_WIDTH }
                           }
                         >
                           {flexRender(cell.column.columnDef.cell, cell.getContext())}
@@ -538,11 +592,11 @@ export function GridView({ datasetId }: Props) {
                 {loading && (
                   Array.from({ length: 4 }).map((_, i) => (
                     <tr key={`buf-${i}`} className={`border-b border-surface-border/20 ${(visibleRows.length + i) % 2 === 0 ? '' : 'bg-surface-raised/25'}`}>
-                      <td className="border-r border-surface-border/20 px-2 py-2" style={{ width: 44, minWidth: 44 }}>
+                      <td className="sticky left-0 z-10 border-r border-surface-border/20 bg-surface-raised/95 px-2 py-2" style={{ width: ROW_HEADER_WIDTH, minWidth: ROW_HEADER_WIDTH }}>
                         <div className="skeleton rounded h-3 w-5 ml-auto" />
                       </td>
                       {(dataset?.columns ?? []).map((_, ci) => (
-                        <td key={ci} className="border-r border-surface-border/20 px-2 py-2" style={{ minWidth: 100, maxWidth: 220 }}>
+                        <td key={ci} className="border-r border-surface-border/20 px-2 py-2" style={{ width: DATA_COLUMN_WIDTH, minWidth: DATA_COLUMN_WIDTH }}>
                           <div className="skeleton rounded" style={{ height: '0.75rem', width: `${50 + ((i * 5 + ci * 9) % 40)}%` }} />
                         </td>
                       ))}
@@ -577,8 +631,39 @@ export function GridView({ datasetId }: Props) {
             {isFiltered
               ? `${processedRows.length.toLocaleString()} of ${visibleRows.length.toLocaleString()} rows match filter`
               : `Rows ${showingFrom}–${showingTo} of ${total.toLocaleString()}`}
-            {totalPages > 0 && !isFiltered && (
-              <span className="text-gray-600"> / page {currentPage} of {totalPages}</span>
+            {totalPages > 1 && !isFiltered && (
+              <span className="inline-flex items-center gap-1 ml-2 text-gray-600">
+                ·
+                <form
+                  className="inline-flex items-center gap-1"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    const input = (e.currentTarget.querySelector('input') as HTMLInputElement)
+                    const page = parseInt(input.value, 10)
+                    if (!isNaN(page) && page >= 1 && page <= totalPages) {
+                      setOffset((page - 1) * PAGE_SIZE)
+                    } else {
+                      input.value = String(currentPage)
+                    }
+                  }}
+                >
+                  <span>p.</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={totalPages}
+                    key={currentPage}
+                    defaultValue={currentPage}
+                    className="w-10 h-5 px-1 text-center text-xs bg-surface border border-surface-border/60 rounded text-gray-300 focus:outline-none focus:border-brand/50 tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+                    aria-label="Jump to page"
+                    onFocus={(e) => e.target.select()}
+                  />
+                  <span>of {totalPages}</span>
+                </form>
+              </span>
+            )}
+            {totalPages === 1 && !isFiltered && (
+              <span className="text-gray-600"> / page 1 of 1</span>
             )}
           </span>
           <button
@@ -630,4 +715,15 @@ function TypeIcon({ type }: { type: string }) {
       {label}
     </span>
   )
+}
+
+function columnLabel(index: number) {
+  let label = ''
+  let n = index + 1
+  while (n > 0) {
+    const rem = (n - 1) % 26
+    label = String.fromCharCode(65 + rem) + label
+    n = Math.floor((n - 1) / 26)
+  }
+  return label
 }

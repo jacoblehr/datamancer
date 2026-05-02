@@ -77,6 +77,9 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /projects/{id}/workflows", s.handleListProjectWorkflows)
 	s.mux.HandleFunc("GET /projects/{id}/datasets", s.handleListProjectDatasets)
 
+	// SQL utilities
+	s.mux.HandleFunc("POST /sql/tables", s.handleSQLTables)
+
 	// DSL expressions
 	s.mux.HandleFunc("POST /expressions/validate", s.handleExprValidate)
 	s.mux.HandleFunc("POST /expressions/preview", s.handleExprPreview)
@@ -95,19 +98,27 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		FilePath  string `json:"filePath"`
-		ProjectID string `json:"projectId,omitempty"`
+		FilePath  string               `json:"filePath"`
+		ProjectID string               `json:"projectId,omitempty"`
+		Source    domain.DatasetSource `json:"source,omitempty"`
 	}
 	if err := readBody(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	if req.FilePath == "" {
+	source := req.Source
+	if source.Type == "" {
+		source.Type = domain.DatasetSourceFile
+	}
+	if source.FilePath == "" && req.FilePath != "" {
+		source.FilePath = req.FilePath
+	}
+	if source.Type == domain.DatasetSourceFile && source.FilePath == "" {
 		writeError(w, http.StatusBadRequest, "filePath is required")
 		return
 	}
 
-	ds, err := importer.Import(req.FilePath)
+	ds, err := importer.ImportSource(r.Context(), source)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -122,6 +133,27 @@ func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 	meta := *ds
 	meta.Rows = nil
 	writeJSON(w, http.StatusOK, &meta)
+}
+
+// ── SQL utilities ─────────────────────────────────────────────────────────────
+
+func (s *Server) handleSQLTables(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Source domain.DatasetSource `json:"source"`
+	}
+	if err := readBody(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	tables, err := importer.ListTables(r.Context(), req.Source)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if tables == nil {
+		tables = []string{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"tables": tables})
 }
 
 // ── Datasets ──────────────────────────────────────────────────────────────────
@@ -479,8 +511,9 @@ func (s *Server) handleBind(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		DatasetID  string `json:"datasetId"`
-		OutputPath string `json:"outputPath"`
+		DatasetID  string               `json:"datasetId"`
+		OutputPath string               `json:"outputPath"`
+		Target     domain.DatasetSource `json:"target,omitempty"`
 	}
 	if err := readBody(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid body")
@@ -491,11 +524,22 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "dataset not found")
 		return
 	}
-	if err := exporter.Export(ds, req.OutputPath); err != nil {
+	target := req.Target
+	if target.Type == "" {
+		target.Type = domain.DatasetSourceFile
+	}
+	if target.FilePath == "" && req.OutputPath != "" {
+		target.FilePath = req.OutputPath
+	}
+	if target.Type == domain.DatasetSourceFile && target.FilePath == "" {
+		writeError(w, http.StatusBadRequest, "outputPath is required")
+		return
+	}
+	if err := exporter.ExportSource(r.Context(), ds, target); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"outputPath": req.OutputPath})
+	writeJSON(w, http.StatusOK, map[string]interface{}{"outputPath": target.FilePath, "target": target})
 }
 
 // ── Runs ──────────────────────────────────────────────────────────────────────

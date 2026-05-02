@@ -32,6 +32,17 @@ export interface Dataset {
   meta?: Record<string, string>
 }
 
+export type DatasetSourceType = 'file' | 'sqlite' | 'parquet' | 'mysql' | 'postgres'
+
+export interface DatasetSource {
+  type: DatasetSourceType
+  filePath?: string
+  dsn?: string
+  table?: string
+  query?: string
+  name?: string
+}
+
 export interface PagedRows {
   rows: Row[]
   total: number

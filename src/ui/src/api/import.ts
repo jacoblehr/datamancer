@@ -1,10 +1,20 @@
 import { api } from './index'
-import type { Dataset, PagedRows } from '../types'
+import type { Dataset, DatasetSource, PagedRows } from '../types'
 
 export const importApi = {
   /** Import a file from the local filesystem into a Dataset. */
   importFile(filePath: string, projectId?: string): Promise<Dataset> {
     return api('POST', '/import', { filePath, ...(projectId ? { projectId } : {}) })
+  },
+
+  /** Import from a structured file/database source. */
+  importSource(source: DatasetSource, projectId?: string): Promise<Dataset> {
+    return api('POST', '/import', { source, ...(projectId ? { projectId } : {}) })
+  },
+
+  /** List tables available in a SQL source (used for auto-detection). */
+  listSQLTables(source: Pick<DatasetSource, 'type' | 'filePath' | 'dsn'>): Promise<{ tables: string[] }> {
+    return api('POST', '/sql/tables', { source })
   },
 
   /** Fetch dataset metadata (without rows). */

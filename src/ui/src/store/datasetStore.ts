@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { importApi } from '../api/import'
 import { projectApi } from '../api/project'
 import { profilerApi } from '../api/profiler'
-import type { Dataset, PagedRows, Profile } from '../types'
+import type { Dataset, DatasetSource, PagedRows, Profile } from '../types'
 
 interface DatasetState {
   datasets: Record<string, Dataset>
@@ -15,6 +15,7 @@ interface DatasetState {
   error: string | null
 
   importFile: (filePath: string, projectId?: string) => Promise<Dataset>
+  importSource: (source: DatasetSource, projectId?: string) => Promise<Dataset>
   loadDataset: (id: string) => Promise<Dataset>
   loadRows: (id: string, offset?: number, limit?: number) => Promise<void>
   loadProjectDatasets: (projectId: string) => Promise<Dataset[]>
@@ -40,6 +41,21 @@ export const useDatasetStore = create<DatasetState>((set, get) => ({
     set({ error: null })
     try {
       const ds = await importApi.importFile(filePath, projectId)
+      set((s) => ({
+        datasets: { ...s.datasets, [ds.id]: ds },
+        activeDatasetId: ds.id,
+      }))
+      return ds
+    } catch (e) {
+      set({ error: String(e) })
+      throw e
+    }
+  },
+
+  importSource: async (source, projectId) => {
+    set({ error: null })
+    try {
+      const ds = await importApi.importSource(source, projectId)
       set((s) => ({
         datasets: { ...s.datasets, [ds.id]: ds },
         activeDatasetId: ds.id,
@@ -112,4 +128,3 @@ export const useDatasetStore = create<DatasetState>((set, get) => ({
     return profile
   },
 }))
-

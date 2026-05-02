@@ -3,7 +3,7 @@
 > *Clean messy data once. Replay it forever.*
 
 Refinery is a **local-first data workbench** for messy, recurring data workflows.
-Import CSV/XLSX/JSON, profile and clean it step-by-step, save those steps as a **Workflow**, then rerun it on next month's export in seconds.
+Import CSV/XLSX/JSON/Parquet or database tables, profile and clean them step-by-step, save those steps as a **Workflow**, then rerun it on next month's export in seconds.
 
 ---
 
@@ -77,10 +77,10 @@ src/
     domain/      Core types: Dataset, Workflow, Step, Run, Binding, Issue
     dag/         Async reactive DAG engine
     profiler/    Auto-profiling + issue detection
-    importer/    CSV, XLSX, JSON importers
+    importer/    File and database importers
     transform/   Column and row transforms
     binding/     Schema matching for rerun
-    exporter/    CSV, XLSX exporters
+    exporter/    File and database exporters
     store/       SQLite metadata store
     server/      HTTP IPC server
     main.go      Sidecar entry point
@@ -116,7 +116,8 @@ src-tauri/
 
 ## MVP Scope (v1)
 
-- [x] CSV / XLSX import
+- [x] CSV / XLSX / JSON / Parquet import
+- [x] SQLite / MySQL / Postgres source import and table export
 - [x] Auto-profiling (type inference, null %, duplicates, enum issues, email/date formats)
 - [x] Column transforms (trim, case, parse, extract, map)
 - [x] Derived column builder
@@ -124,7 +125,24 @@ src-tauri/
 - [x] Workflow save / load
 - [x] Rerun on new file with schema binding
 - [x] Basic visuals (histogram, bar, time series)
-- [x] Export CSV / XLSX
+- [x] Export CSV / XLSX / Parquet
+
+## Dataset Sources
+
+Existing file import/export endpoints still accept `filePath` and `outputPath`.
+Structured source specs are also supported through the same endpoints:
+
+```json
+{
+  "source": {
+    "type": "postgres",
+    "dsn": "postgres://user:pass@localhost:5432/app",
+    "table": "public.customers"
+  }
+}
+```
+
+For imports, database sources accept either `table` or `query`. For exports, database targets replace the named `table`. Supported `type` values are `file`, `parquet`, `sqlite`, `mysql`, and `postgres`.
 
 ## Roadmap
 
