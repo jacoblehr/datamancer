@@ -3,8 +3,8 @@ import type { Dataset, PagedRows } from '../types'
 
 export const importApi = {
   /** Import a file from the local filesystem into a Dataset. */
-  importFile(filePath: string): Promise<Dataset> {
-    return api('POST', '/import', { filePath })
+  importFile(filePath: string, projectId?: string): Promise<Dataset> {
+    return api('POST', '/import', { filePath, ...(projectId ? { projectId } : {}) })
   },
 
   /** Fetch dataset metadata (without rows). */

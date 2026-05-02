@@ -5,6 +5,7 @@ import "time"
 // Workflow is an ordered, serializable DAG of Steps that transforms one or more inputs.
 type Workflow struct {
 	ID              string           `json:"id"`
+	ProjectID       string           `json:"projectId,omitempty"`
 	Name            string           `json:"name"`
 	Version         int              `json:"version"`
 	InputContracts  []InputContract  `json:"inputContracts"`

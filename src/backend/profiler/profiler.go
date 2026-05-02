@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"refinery/src/backend/domain"
 
@@ -16,11 +17,14 @@ import (
 )
 
 var (
-	reEmail = regexp.MustCompile(`^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$`)
-	reURL   = regexp.MustCompile(`^https?://[^\s]+$`)
-	reDate1 = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
-	reDate2 = regexp.MustCompile(`^\d{2}/\d{2}/\d{4}$`)
-	reDate3 = regexp.MustCompile(`^\d{2}-\d{2}-\d{4}$`)
+	reEmail    = regexp.MustCompile(`^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$`)
+	reURL      = regexp.MustCompile(`^https?://[^\s]+$`)
+	reDate1    = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
+	reDate2    = regexp.MustCompile(`^\d{2}/\d{2}/\d{4}$`)
+	reDate3    = regexp.MustCompile(`^\d{2}-\d{2}-\d{4}$`)
+	reDate4    = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}`)   // ISO datetime
+	reDate5    = regexp.MustCompile(`^\d{4}/\d{2}/\d{2}$`)
+	reDate6    = regexp.MustCompile(`^\d{1,2}/\d{1,2}/\d{2,4}$`)
 )
 
 // Profile analyses ds and returns a full Profile with per-column statistics and issues.
@@ -72,6 +76,22 @@ func profileColumn(col domain.Column, ds *domain.Dataset) domain.ColumnProfile {
 		if cp.InferredType == domain.ColumnTypeFloat || cp.InferredType == domain.ColumnTypeInteger {
 			m := mean(nonNull)
 			cp.Mean = &m
+			sd := stddev(nonNull)
+			cp.StdDev = &sd
+			med := median(nonNull)
+			cp.Median = &med
+			q1 := percentile(nonNull, 0.25)
+			cp.Q1 = &q1
+			q3 := percentile(nonNull, 0.75)
+			cp.Q3 = &q3
+			p5 := percentile(nonNull, 0.05)
+			cp.P5 = &p5
+			p95 := percentile(nonNull, 0.95)
+			cp.P95 = &p95
+		}
+		cp.TopValues = buildTopValues(nonNull, len(ds.Rows))
+		if cp.InferredType == domain.ColumnTypeString {
+			cp.StringLengthStats = computeStringLengthStats(nonNull)
 		}
 	}
 
@@ -119,7 +139,8 @@ func inferType(values []string) domain.ColumnType {
 			boolCount++
 			continue
 		}
-		if reDate1.MatchString(v) || reDate2.MatchString(v) || reDate3.MatchString(v) {
+		if reDate1.MatchString(v) || reDate2.MatchString(v) || reDate3.MatchString(v) ||
+			reDate4.MatchString(v) || reDate5.MatchString(v) || reDate6.MatchString(v) {
 			dateCount++
 		}
 	}
@@ -143,7 +164,7 @@ func detectPatterns(values []string) []domain.DetectedPattern {
 	if len(values) == 0 {
 		return nil
 	}
-	emailCount, urlCount, isoDateCount := 0, 0, 0
+	emailCount, urlCount, isoDateCount, isoDateTimeCount := 0, 0, 0, 0
 	for _, v := range values {
 		if reEmail.MatchString(v) {
 			emailCount++
@@ -153,6 +174,9 @@ func detectPatterns(values []string) []domain.DetectedPattern {
 		}
 		if reDate1.MatchString(v) {
 			isoDateCount++
+		}
+		if reDate4.MatchString(v) {
+			isoDateTimeCount++
 		}
 	}
 	n := float64(len(values))
@@ -165,6 +189,9 @@ func detectPatterns(values []string) []domain.DetectedPattern {
 	}
 	if c := float64(isoDateCount) / n; c >= 0.5 {
 		patterns = append(patterns, domain.DetectedPattern{Pattern: "iso_date", Coverage: c})
+	}
+	if c := float64(isoDateTimeCount) / n; c >= 0.5 {
+		patterns = append(patterns, domain.DetectedPattern{Pattern: "iso_datetime", Coverage: c})
 	}
 	return patterns
 }
@@ -196,6 +223,9 @@ func buildDistribution(values []string, t domain.ColumnType) []domain.Distributi
 			bins[i] = domain.DistributionBin{Label: pairs[i].k, Count: pairs[i].v}
 		}
 		return bins
+	}
+	if t == domain.ColumnTypeDate {
+		return buildDateDistribution(values)
 	}
 	// Numeric histogram (10 equal-width bins)
 	nums := make([]float64, 0, len(values))
@@ -240,6 +270,65 @@ func buildDistribution(values []string, t domain.ColumnType) []domain.Distributi
 	return bins
 }
 
+// buildDateDistribution bins parsed ISO-date strings by an auto-chosen granularity.
+// Daily for spans ≤ 90 days, monthly for ≤ 3 years, yearly otherwise.
+func buildDateDistribution(values []string) []domain.DistributionBin {
+	type parsed struct{ t time.Time }
+	dates := make([]parsed, 0, len(values))
+	for _, v := range values {
+		t, err := time.Parse("2006-01-02", v)
+		if err != nil {
+			t, err = time.Parse(time.RFC3339, v)
+		}
+		if err == nil {
+			dates = append(dates, parsed{t})
+		}
+	}
+	if len(dates) == 0 {
+		return nil
+	}
+	minT, maxT := dates[0].t, dates[0].t
+	for _, d := range dates {
+		if d.t.Before(minT) {
+			minT = d.t
+		}
+		if d.t.After(maxT) {
+			maxT = d.t
+		}
+	}
+	span := maxT.Sub(minT)
+	const day = 24 * time.Hour
+	freq := make(map[string]int64, len(dates))
+	switch {
+	case span <= 90*day:
+		for _, d := range dates {
+			freq[d.t.Format("2006-01-02")]++
+		}
+	case span <= 3*365*day:
+		for _, d := range dates {
+			freq[d.t.Format("2006-01")]++
+		}
+	default:
+		for _, d := range dates {
+			freq[d.t.Format("2006")]++
+		}
+	}
+	type kv struct {
+		k string
+		v int64
+	}
+	pairs := make([]kv, 0, len(freq))
+	for k, v := range freq {
+		pairs = append(pairs, kv{k, v})
+	}
+	sort.Slice(pairs, func(i, j int) bool { return pairs[i].k < pairs[j].k })
+	bins := make([]domain.DistributionBin, len(pairs))
+	for i, p := range pairs {
+		bins[i] = domain.DistributionBin{Label: p.k, Count: p.v}
+	}
+	return bins
+}
+
 func minMax(values []string, t domain.ColumnType) (interface{}, interface{}) {
 	if t == domain.ColumnTypeInteger || t == domain.ColumnTypeFloat {
 		var mn, mx float64
@@ -277,6 +366,127 @@ func mean(values []string) float64 {
 		return math.NaN()
 	}
 	return sum / float64(n)
+}
+
+func median(values []string) float64 {
+	nums := parseFloats(values)
+	if len(nums) == 0 {
+		return math.NaN()
+	}
+	sorted := make([]float64, len(nums))
+	copy(sorted, nums)
+	sort.Float64s(sorted)
+	n := len(sorted)
+	if n%2 == 0 {
+		return (sorted[n/2-1] + sorted[n/2]) / 2
+	}
+	return sorted[n/2]
+}
+
+func parseFloats(values []string) []float64 {
+	out := make([]float64, 0, len(values))
+	for _, v := range values {
+		if f, err := strconv.ParseFloat(v, 64); err == nil {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// percentile returns the p-th percentile (0 <= p <= 1) using linear interpolation.
+func percentile(values []string, p float64) float64 {
+	nums := parseFloats(values)
+	if len(nums) == 0 {
+		return math.NaN()
+	}
+	sorted := make([]float64, len(nums))
+	copy(sorted, nums)
+	sort.Float64s(sorted)
+	n := len(sorted)
+	if n == 1 {
+		return sorted[0]
+	}
+	idx := p * float64(n-1)
+	lo := int(idx)
+	hi := lo + 1
+	if hi >= n {
+		return sorted[n-1]
+	}
+	frac := idx - float64(lo)
+	return sorted[lo] + frac*(sorted[hi]-sorted[lo])
+}
+
+// buildTopValues returns the top-N most frequent values with their counts and percentages.
+func buildTopValues(values []string, totalRows int) []domain.TopValue {
+	const maxTop = 10
+	if len(values) == 0 {
+		return nil
+	}
+	freq := make(map[string]int64, len(values))
+	for _, v := range values {
+		freq[v]++
+	}
+	type kv struct {
+		k string
+		v int64
+	}
+	pairs := make([]kv, 0, len(freq))
+	for k, v := range freq {
+		pairs = append(pairs, kv{k, v})
+	}
+	sort.Slice(pairs, func(i, j int) bool { return pairs[i].v > pairs[j].v })
+	n := maxTop
+	if len(pairs) < n {
+		n = len(pairs)
+	}
+	total := float64(totalRows)
+	if total == 0 {
+		total = float64(len(values))
+	}
+	out := make([]domain.TopValue, n)
+	for i := 0; i < n; i++ {
+		out[i] = domain.TopValue{
+			Value: pairs[i].k,
+			Count: pairs[i].v,
+			Pct:   float64(pairs[i].v) / total,
+		}
+	}
+	return out
+}
+
+// computeStringLengthStats computes min/max/avg/p50 rune-length for string columns.
+func computeStringLengthStats(values []string) *domain.StringLengthStats {
+	if len(values) == 0 {
+		return nil
+	}
+	lengths := make([]int, len(values))
+	sum := 0
+	mn, mx := math.MaxInt32, 0
+	for i, v := range values {
+		l := len([]rune(v))
+		lengths[i] = l
+		sum += l
+		if l < mn {
+			mn = l
+		}
+		if l > mx {
+			mx = l
+		}
+	}
+	sort.Ints(lengths)
+	n := len(lengths)
+	var p50 int
+	if n%2 == 0 {
+		p50 = (lengths[n/2-1] + lengths[n/2]) / 2
+	} else {
+		p50 = lengths[n/2]
+	}
+	return &domain.StringLengthStats{
+		Min: mn,
+		Max: mx,
+		Avg: float64(sum) / float64(n),
+		P50: p50,
+	}
 }
 
 func countDuplicates(ds *domain.Dataset) int64 {

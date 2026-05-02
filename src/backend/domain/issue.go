@@ -53,17 +53,40 @@ type Profile struct {
 	CandidateKeys  []string        `json:"candidateKeys,omitempty"`
 }
 
+// TopValue is a top-frequency value in a column with its count and percentage.
+type TopValue struct {
+	Value string  `json:"value"`
+	Count int64   `json:"count"`
+	Pct   float64 `json:"pct"`
+}
+
+// StringLengthStats summarises string length distribution in a column.
+type StringLengthStats struct {
+	Min int     `json:"min"`
+	Max int     `json:"max"`
+	Avg float64 `json:"avg"`
+	P50 int     `json:"p50"`
+}
+
 // ColumnProfile holds per-column statistics from auto-profiling.
 type ColumnProfile struct {
-	Name         string            `json:"name"`
-	InferredType ColumnType        `json:"inferredType"`
-	NullRate     float64           `json:"nullRate"`
-	UniqueRate   float64           `json:"uniqueRate"`
-	Patterns     []DetectedPattern `json:"patterns,omitempty"`
-	Distribution []DistributionBin `json:"distribution,omitempty"`
-	Min          interface{}       `json:"min,omitempty"`
-	Max          interface{}       `json:"max,omitempty"`
-	Mean         *float64          `json:"mean,omitempty"`
+	Name              string             `json:"name"`
+	InferredType      ColumnType         `json:"inferredType"`
+	NullRate          float64            `json:"nullRate"`
+	UniqueRate        float64            `json:"uniqueRate"`
+	Patterns          []DetectedPattern  `json:"patterns,omitempty"`
+	Distribution      []DistributionBin  `json:"distribution,omitempty"`
+	Min               interface{}        `json:"min,omitempty"`
+	Max               interface{}        `json:"max,omitempty"`
+	Mean              *float64           `json:"mean,omitempty"`
+	StdDev            *float64           `json:"stdDev,omitempty"`
+	Median            *float64           `json:"median,omitempty"`
+	Q1                *float64           `json:"q1,omitempty"`
+	Q3                *float64           `json:"q3,omitempty"`
+	P5                *float64           `json:"p5,omitempty"`
+	P95               *float64           `json:"p95,omitempty"`
+	TopValues         []TopValue         `json:"topValues,omitempty"`
+	StringLengthStats *StringLengthStats `json:"stringLengthStats,omitempty"`
 }
 
 // DetectedPattern records a detected format (e.g. "email", "url", "iso_date").

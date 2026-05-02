@@ -90,11 +90,22 @@ export interface OutputContract {
 
 export interface Workflow {
   id: string
+  projectId?: string
   name: string
   version: number
   inputContracts: InputContract[]
   steps: WorkflowStep[]
   outputContracts: OutputContract[]
+  createdAt: string
+  updatedAt: string
+}
+
+// ─── Project ─────────────────────────────────────────────────────────────────
+
+export interface Project {
+  id: string
+  name: string
+  directory: string
   createdAt: string
   updatedAt: string
 }
@@ -121,9 +132,19 @@ export type TransformOp =
   | 'validate_url'
   | 'validate_regex'
   | 'derived'
+  | 'filter_rows'
+  | 'dedup_rows'
+  | 'sort_rows'
+  | 'slice_rows'
 
 export interface TransformSpec {
+  /** Source column name. Used for 'derived' op and single-column transforms. */
   column: string
+  /**
+   * When set, the same op is applied to each column in-place.
+   * Takes precedence over `column`. OutputColumn is ignored for multi-column transforms.
+   */
+  columns?: string[]
   op: TransformOp
   params?: Record<string, unknown>
   outputColumn?: string
@@ -198,6 +219,19 @@ export interface DistributionBin {
   count: number
 }
 
+export interface TopValue {
+  value: string
+  count: number
+  pct: number
+}
+
+export interface StringLengthStats {
+  min: number
+  max: number
+  avg: number
+  p50: number
+}
+
 export interface ColumnProfile {
   name: string
   inferredType: ColumnType
@@ -208,6 +242,14 @@ export interface ColumnProfile {
   min?: unknown
   max?: unknown
   mean?: number
+  stdDev?: number
+  median?: number
+  q1?: number
+  q3?: number
+  p5?: number
+  p95?: number
+  topValues?: TopValue[]
+  stringLengthStats?: StringLengthStats
 }
 
 export interface Profile {

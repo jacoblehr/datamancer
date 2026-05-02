@@ -192,15 +192,17 @@ func (s *Store) SaveWorkflow(wf *domain.Workflow) error {
 	if err != nil {
 		return err
 	}
+	projectID := sql.NullString{String: wf.ProjectID, Valid: wf.ProjectID != ""}
 	_, err = s.db.Exec(`
-		INSERT INTO workflows (id, name, version, data, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?)
+		INSERT INTO workflows (id, project_id, name, version, data, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
+			project_id=excluded.project_id,
 			name=excluded.name,
 			version=excluded.version,
 			data=excluded.data,
 			updated_at=excluded.updated_at`,
-		wf.ID, wf.Name, wf.Version, string(data),
+		wf.ID, projectID, wf.Name, wf.Version, string(data),
 		wf.CreatedAt.Format(time.RFC3339), wf.UpdatedAt.Format(time.RFC3339),
 	)
 	return err
@@ -229,6 +231,30 @@ func (s *Store) ListWorkflows() ([]*domain.Workflow, error) {
 	defer rows.Close()
 
 	var result []*domain.Workflow = make([]*domain.Workflow, 0)
+	for rows.Next() {
+		var data string
+		if err := rows.Scan(&data); err != nil {
+			return nil, err
+		}
+		var wf domain.Workflow
+		if err := json.Unmarshal([]byte(data), &wf); err != nil {
+			return nil, err
+		}
+		result = append(result, &wf)
+	}
+	return result, rows.Err()
+}
+
+// ListWorkflowsByProject returns all workflows for a given project, newest first.
+func (s *Store) ListWorkflowsByProject(projectID string) ([]*domain.Workflow, error) {
+	rows, err := s.db.Query(
+		`SELECT data FROM workflows WHERE project_id = ? ORDER BY updated_at DESC`, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	result := make([]*domain.Workflow, 0)
 	for rows.Next() {
 		var data string
 		if err := rows.Scan(&data); err != nil {
@@ -310,7 +336,7 @@ func (s *Store) ListRuns(workflowID string) ([]*domain.Run, error) {
 	}
 	defer rows.Close()
 
-	var result []*domain.Run
+	result := make([]*domain.Run, 0)
 	for rows.Next() {
 		var data string
 		if err := rows.Scan(&data); err != nil {
@@ -398,7 +424,7 @@ func (s *Store) ListProjects() ([]*domain.Project, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	var result []*domain.Project
+	result := make([]*domain.Project, 0)
 	for rows.Next() {
 		var raw string
 		if err := rows.Scan(&raw); err != nil {
@@ -423,6 +449,11 @@ func (s *Store) scanProject(row *sql.Row) (*domain.Project, error) {
 	}
 	var p domain.Project
 	return &p, json.Unmarshal([]byte(raw), &p)
+}
+
+func (s *Store) DeleteProject(id string) error {
+	_, err := s.db.Exec(`DELETE FROM projects WHERE id = ?`, id)
+	return err
 }
 
 // ── Artifacts ─────────────────────────────────────────────────────────────────
@@ -477,7 +508,7 @@ func (s *Store) listArtifacts(query string, args ...any) ([]*domain.Artifact, er
 		return nil, err
 	}
 	defer rows.Close()
-	var result []*domain.Artifact
+	result := make([]*domain.Artifact, 0)
 	for rows.Next() {
 		var raw string
 		if err := rows.Scan(&raw); err != nil {
@@ -517,7 +548,7 @@ func (s *Store) ListEvents(runID string) ([]map[string]any, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	var result []map[string]any
+	result := make([]map[string]any, 0)
 	for rows.Next() {
 		var evType, payload, createdAt string
 		if err := rows.Scan(&evType, &payload, &createdAt); err != nil {
@@ -577,7 +608,7 @@ func (s *Store) ListNodes(workflowID string) ([]*domain.Node, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	var result []*domain.Node
+	result := make([]*domain.Node, 0)
 	for rows.Next() {
 		n, err := s.scanNode(rows)
 		if err != nil {

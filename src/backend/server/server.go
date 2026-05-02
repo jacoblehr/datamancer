@@ -81,11 +81,20 @@ func corsMiddleware(next http.Handler) http.Handler {
 	})
 }
 
-// writeJSON writes v as a JSON response.
+// writeJSON marshals v to JSON, then writes the response.
+// Marshalling first ensures encoding errors don't produce a partial response
+// body with an already-committed 200 status line.
 func writeJSON(w http.ResponseWriter, status int, v interface{}) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusInternalServerError)
+		w.Write([]byte(`{"error":"response encoding error"}`)) //nolint:errcheck
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(v)
+	w.Write(b) //nolint:errcheck
 }
 
 // writeError writes a JSON error response.

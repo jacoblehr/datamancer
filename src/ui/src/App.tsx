@@ -1,42 +1,41 @@
 import { useState } from 'react'
 import { HomeView } from './views/HomeView'
-import { WorkflowView } from './views/WorkflowView'
-import { useWorkflowStore } from './store/workflowStore'
-import { useDatasetStore } from './store/datasetStore'
+import { WorkspaceView } from './views/WorkspaceView'
+import { useProjectStore } from './store/projectStore'
 import { useBackendEvents } from './hooks/useBackendEvents'
 
-type Screen = 'home' | 'workflow'
+type Screen = 'home' | 'workspace'
 
 export default function App() {
   useBackendEvents()
   const [screen, setScreen] = useState<Screen>('home')
-  const [activeWorkflowId, setActiveWorkflowId] = useState<string | null>(null)
-  const { createWorkflow } = useWorkflowStore()
-  const { setActiveDataset } = useDatasetStore()
+  const [activeProjectId, setActiveProjectId] = useState<string | null>(null)
+  const { createProject } = useProjectStore()
 
-  function openWorkflow(workflowId: string) {
-    setActiveWorkflowId(workflowId)
-    setScreen('workflow')
+  function openProject(projectId: string) {
+    setActiveProjectId(projectId)
+    setScreen('workspace')
   }
 
-  async function handleNewWorkflow(datasetId?: string) {
-    const wf = await createWorkflow('New Workflow')
-    if (datasetId) setActiveDataset(datasetId)
-    openWorkflow(wf.id)
+  async function handleNewProject(datasetId?: string) {
+    const project = await createProject('New Project')
+    // datasetId from drop-on-home is handled by workspace on open
+    void datasetId
+    openProject(project.id)
   }
 
   function goHome() {
     setScreen('home')
-    setActiveWorkflowId(null)
+    setActiveProjectId(null)
   }
 
   return (
     <div className="h-full flex flex-col overflow-hidden">
       {screen === 'home' && (
-        <HomeView onOpenWorkflow={openWorkflow} onNewWorkflow={handleNewWorkflow} />
+        <HomeView onOpenProject={openProject} onNewProject={handleNewProject} />
       )}
-      {screen === 'workflow' && activeWorkflowId && (
-        <WorkflowView workflowId={activeWorkflowId} onBack={goHome} />
+      {screen === 'workspace' && activeProjectId && (
+        <WorkspaceView projectId={activeProjectId} onBack={goHome} />
       )}
     </div>
   )

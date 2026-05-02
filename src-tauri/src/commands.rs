@@ -52,6 +52,12 @@ pub async fn invoke_backend(
         .map_err(|e| format!("backend request failed: {e}"))?;
 
     let status = resp.status();
+
+    // No-content responses have no body to parse.
+    if status.as_u16() == 204 {
+        return Ok(Value::Null);
+    }
+
     let json: Value = resp
         .json()
         .await

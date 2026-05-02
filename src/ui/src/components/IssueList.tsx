@@ -1,4 +1,5 @@
 import clsx from 'clsx'
+import { AlertTriangle, CheckCircle2, Info, Wrench, XCircle } from 'lucide-react'
 import type { Issue, TransformSpec } from '../types'
 
 interface Props {
@@ -14,9 +15,10 @@ const SEVERITY_ORDER = { error: 0, warning: 1, info: 2 }
 export function IssueList({ issues, onApplyFix }: Props) {
   if (issues.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center h-full py-12 text-gray-500 text-sm">
-        <span className="text-2xl mb-2">✓</span>
-        No issues found
+      <div className="panel-soft flex flex-col items-center justify-center py-12 text-gray-500 text-sm">
+        <CheckCircle2 size={28} className="mb-2 text-success" aria-hidden />
+        <p className="font-medium text-gray-400">No issues found</p>
+        <p className="mt-1 text-xs text-gray-600">The current profile did not flag data quality problems.</p>
       </div>
     )
   }
@@ -31,7 +33,7 @@ export function IssueList({ issues, onApplyFix }: Props) {
   }, {})
 
   return (
-    <div className="space-y-4 p-4">
+    <div className="space-y-4">
       {(['error', 'warning', 'info'] as const).map((sev) => {
         const group = groups[sev]
         if (!group?.length) return null
@@ -94,13 +96,14 @@ function IssueCard({
       )}
       {issue.suggestedFix && onApplyFix && (
         <button
-          className="btn btn-ghost text-xs mt-1 px-2 py-0.5"
+          className="btn-ghost text-xs mt-1 px-2 py-0.5"
           onClick={() => {
             if (!issue.suggestedFix) return
             const { columnName, op, params } = issue.suggestedFix
             onApplyFix({ column: columnName, op, params } as TransformSpec)
           }}
         >
+          <Wrench size={13} aria-hidden />
           Apply fix: {issue.suggestedFix.label}
         </button>
       )}
@@ -109,9 +112,9 @@ function IssueCard({
 }
 
 function SeverityIcon({ severity }: { severity: Issue['severity'] }) {
-  if (severity === 'error') return <span className="text-danger">✕</span>
-  if (severity === 'warning') return <span className="text-warning">⚠</span>
-  return <span className="text-info">ℹ</span>
+  if (severity === 'error') return <XCircle size={14} className="text-danger" aria-hidden />
+  if (severity === 'warning') return <AlertTriangle size={14} className="text-warning" aria-hidden />
+  return <Info size={14} className="text-info" aria-hidden />
 }
 
 function severityTextClass(severity: Issue['severity']) {

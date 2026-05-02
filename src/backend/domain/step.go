@@ -4,8 +4,12 @@ import "time"
 
 // TransformSpec describes a single column transformation operation.
 type TransformSpec struct {
-	// Column is the source column name.
+	// Column is the source column name (used for derived op and single-column transforms).
 	Column string `json:"column"`
+	// Columns, if non-empty, specifies multiple source columns and takes precedence over Column.
+	// Each column is transformed in-place with the same op and params.
+	// OutputColumn is ignored when more than one column is specified.
+	Columns []string `json:"columns,omitempty"`
 	// Op is the operation to perform.
 	Op TransformOp `json:"op"`
 	// Params holds op-specific parameters.
@@ -48,6 +52,12 @@ const (
 
 	// Derived
 	OpDerived TransformOp = "derived"
+
+	// Row-level operations
+	OpFilterRows TransformOp = "filter_rows"
+	OpDedupRows  TransformOp = "dedup_rows"
+	OpSortRows   TransformOp = "sort_rows"
+	OpSliceRows  TransformOp = "slice_rows"
 )
 
 // DerivedColumnSpec describes a computed column built from an expression.

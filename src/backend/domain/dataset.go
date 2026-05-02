@@ -16,6 +16,8 @@ type Dataset struct {
 	CreatedAt time.Time         `json:"createdAt"`
 	// SourceID is the ID of the dataset this was derived from (if any).
 	SourceID string            `json:"sourceId,omitempty"`
+	// ProjectID optionally associates this dataset with a project.
+	ProjectID string            `json:"projectId,omitempty"`
 	Meta     map[string]string `json:"meta,omitempty"`
 }
 

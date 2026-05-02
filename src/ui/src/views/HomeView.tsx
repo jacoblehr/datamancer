@@ -1,27 +1,43 @@
 import { useEffect, useState } from 'react'
 import { open as openDialog } from '@tauri-apps/plugin-dialog'
-import { useWorkflowStore } from '../store/workflowStore'
+import {
+  ArrowRight,
+  Boxes,
+  Plus,
+  Search,
+  Sparkles,
+  UploadCloud,
+} from 'lucide-react'
+import { useProjectStore } from '../store/projectStore'
 import { useDatasetStore } from '../store/datasetStore'
-import type { Workflow } from '../types'
+import type { Project } from '../types'
 
 interface Props {
-  onOpenWorkflow: (workflowId: string) => void
-  onNewWorkflow: (datasetId?: string) => void
+  onOpenProject: (projectId: string) => void
+  onNewProject: (datasetId?: string) => void
 }
 
 /**
- * Home screen — recent workflows, new workflow CTA, drag-and-drop file import.
+ * Home screen — list of projects (workspaces), create or import to start.
  */
-export function HomeView({ onOpenWorkflow, onNewWorkflow }: Props) {
-  const { workflows, loadWorkflows } = useWorkflowStore()
+export function HomeView({ onOpenProject, onNewProject }: Props) {
+  const { projects, loadProjects } = useProjectStore()
   const { importFile } = useDatasetStore()
   const [dragging, setDragging] = useState(false)
   const [loading, setLoading] = useState(false)
   const [importError, setImportError] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
 
   useEffect(() => {
-    loadWorkflows()
-  }, [loadWorkflows])
+    loadProjects()
+  }, [loadProjects])
+
+  const sorted = [...projects].sort(
+    (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
+  )
+  const filtered = sorted.filter((p) =>
+    p.name.toLowerCase().includes(query.trim().toLowerCase()),
+  )
 
   async function handleDrop(e: React.DragEvent) {
     e.preventDefault()
@@ -51,7 +67,7 @@ export function HomeView({ onOpenWorkflow, onNewWorkflow }: Props) {
     setImportError(null)
     try {
       const dataset = await importFile(filePath)
-      onNewWorkflow(dataset.id)
+      onNewProject(dataset.id)
     } catch (err) {
       setImportError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -60,37 +76,61 @@ export function HomeView({ onOpenWorkflow, onNewWorkflow }: Props) {
   }
 
   return (
-    <div className="min-h-screen bg-surface flex flex-col items-center px-6 py-14">
-      <header className="mb-10 text-center">
-        <h1 className="text-3xl font-bold text-gray-100 tracking-tight">Refinery</h1>
-        <p className="text-gray-500 mt-2 text-sm">Local-first data workbench</p>
+    <div className="min-h-screen bg-surface flex flex-col items-center px-6 py-10 overflow-y-auto">
+      <header className="mb-8 w-full max-w-3xl">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <div className="inline-flex items-center gap-2 rounded-full border border-brand/25 bg-brand/10 px-2.5 py-1 text-2xs font-semibold uppercase tracking-wider text-brand">
+              <Sparkles size={12} aria-hidden />
+              Local-first
+            </div>
+            <h1 className="mt-3 text-4xl font-bold text-gray-100 tracking-tight">Refinery</h1>
+            <p className="text-gray-500 mt-2 text-sm max-w-md">Organise your data workflows into projects. Import, clean, and export — all in one place.</p>
+          </div>
+          <button className="btn-ghost border border-surface-border bg-surface-raised/60 text-xs flex-shrink-0" onClick={() => onNewProject()}>
+            <Plus size={14} aria-hidden />
+            New project
+          </button>
+        </div>
       </header>
 
       {/* Drop zone */}
       <div
         onClick={openFilePicker}
+        onDragEnter={() => setDragging(true)}
         onDragOver={(e) => { e.preventDefault(); setDragging(true) }}
         onDragLeave={() => setDragging(false)}
         onDrop={handleDrop}
         className={`
-          relative w-full max-w-lg border-2 border-dashed rounded-xl p-10 flex flex-col items-center gap-4
-          transition-all cursor-pointer select-none
+          relative w-full max-w-3xl border border-dashed rounded-xl p-8 flex flex-col items-center gap-5
+          transition-all cursor-pointer select-none panel-soft
           ${dragging
-            ? 'border-brand bg-brand/10 scale-[1.01]'
-            : 'border-surface-border hover:border-brand/50 hover:bg-surface-raised/50'}
+            ? 'border-brand bg-brand/10 scale-[1.01] shadow-lg shadow-brand/10'
+            : 'hover:border-brand/50 hover:bg-surface-raised/80'}
         `}
       >
-        <UploadIcon dragging={dragging} />
+        <div className={`flex h-16 w-16 items-center justify-center rounded-xl border transition-colors ${
+          dragging ? 'border-brand/50 bg-brand/15 text-brand' : 'border-surface-border bg-surface-raised text-gray-400'
+        }`}>
+          <UploadCloud size={32} aria-hidden />
+        </div>
         <div className="text-center">
-          <p className="text-sm text-gray-300 font-medium">
-            {dragging ? 'Drop to import' : 'Drop a CSV, XLSX, or JSON file here'}
+          <p className="text-base text-gray-200 font-semibold">
+            {dragging ? 'Drop to create a project' : 'Drop a CSV, XLSX, or JSON file here'}
           </p>
-          <p className="text-xs text-gray-500 mt-1">or click anywhere to browse</p>
+          <p className="text-xs text-gray-500 mt-1.5">Refinery will create a new project and workflow from the imported file.</p>
+          <div className="mt-4 flex justify-center gap-2">
+            {['CSV', 'XLSX', 'JSON'].map((format) => (
+              <span key={format} className="rounded-full border border-surface-border bg-surface px-2.5 py-1 text-2xs font-semibold text-gray-500">
+                {format}
+              </span>
+            ))}
+          </div>
         </div>
         {loading && (
           <div className="absolute inset-0 bg-surface/70 rounded-xl flex items-center justify-center backdrop-blur-[1px]">
             <span className="inline-flex items-center gap-2 text-sm text-gray-300">
-              <span className="h-2 w-2 rounded-full bg-brand animate-pulse" />
+              <span className="h-2 w-2 rounded-full bg-brand animate-pulse" aria-hidden />
               Importing…
             </span>
           </div>
@@ -98,31 +138,53 @@ export function HomeView({ onOpenWorkflow, onNewWorkflow }: Props) {
       </div>
 
       {importError && (
-        <div className="mt-3 w-full max-w-lg bg-danger/10 border border-danger/30 rounded-lg px-3 py-2 text-xs text-danger">
+        <div className="mt-3 w-full max-w-3xl bg-danger/10 border border-danger/30 rounded-lg px-3 py-2 text-xs text-danger">
           {importError}
         </div>
       )}
 
-      {/* Recent workflows */}
-      <section className="mt-12 w-full max-w-lg">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-500">
-            Recent workflows
-          </h2>
-          <button className="btn-ghost text-xs px-2.5 py-1" onClick={() => onNewWorkflow()}>
-            + New workflow
-          </button>
+      {/* Projects list */}
+      <section className="mt-10 w-full max-w-3xl">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-500">Projects</h2>
+            <p className="mt-1 text-xs text-gray-600">
+              {projects.length === 0 ? 'Nothing saved yet' : `${projects.length} project${projects.length === 1 ? '' : 's'}`}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <label className="relative block">
+              <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-600" aria-hidden />
+              <input
+                className="field-input w-48 pl-8"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search projects"
+              />
+            </label>
+            <button className="btn-primary text-xs px-3 py-1.5" onClick={() => onNewProject()}>
+              <Plus size={14} aria-hidden />
+              New
+            </button>
+          </div>
         </div>
 
-        {workflows.length === 0 ? (
-          <div className="py-10 text-center rounded-lg border border-dashed border-surface-border">
-            <p className="text-gray-500 text-sm">No workflows yet</p>
-            <p className="text-xs text-gray-600 mt-1.5">Import a file above to get started</p>
+        {projects.length === 0 ? (
+          <div className="panel-soft py-10 text-center">
+            <Boxes size={28} className="mx-auto mb-3 text-gray-600" aria-hidden />
+            <p className="text-gray-400 text-sm font-medium">No projects yet</p>
+            <p className="text-xs text-gray-600 mt-1.5">Drop a file above or create a blank project to get started.</p>
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="panel-soft py-10 text-center">
+            <Search size={26} className="mx-auto mb-3 text-gray-600" aria-hidden />
+            <p className="text-gray-400 text-sm font-medium">No matching projects</p>
+            <button className="btn-ghost mt-3 text-xs" onClick={() => setQuery('')}>Clear search</button>
           </div>
         ) : (
-          <ul className="space-y-2">
-            {workflows.map((wf) => (
-              <WorkflowCard key={wf.id} workflow={wf} onClick={() => onOpenWorkflow(wf.id)} />
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {filtered.map((p) => (
+              <ProjectCard key={p.id} project={p} onClick={() => onOpenProject(p.id)} />
             ))}
           </ul>
         )}
@@ -131,47 +193,32 @@ export function HomeView({ onOpenWorkflow, onNewWorkflow }: Props) {
   )
 }
 
-function UploadIcon({ dragging }: { dragging: boolean }) {
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      width="36"
-      height="36"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={`transition-colors ${dragging ? 'text-brand' : 'text-gray-500'}`}
-    >
-      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-      <polyline points="17 8 12 3 7 8" />
-      <line x1="12" y1="3" x2="12" y2="15" />
-    </svg>
-  )
+function formatUpdatedAt(value: string) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return 'recently'
+  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
-function WorkflowCard({ workflow, onClick }: { workflow: Workflow; onClick: () => void }) {
-  const stepCount = workflow.steps?.length ?? 0
+function ProjectCard({ project, onClick }: { project: Project; onClick: () => void }) {
   return (
     <li>
       <button
-        className="w-full panel p-3 text-left hover:border-brand/40 hover:bg-surface-overlay/20 transition-all group"
+        className="w-full panel p-4 text-left hover:border-brand/40 hover:bg-surface-overlay/20 transition-all group"
         onClick={onClick}
       >
-        <div className="flex items-center gap-3">
-          <span className="font-medium text-gray-100 text-sm flex-1 truncate">{workflow.name}</span>
-          <span className="text-xs text-gray-600 flex-shrink-0">
-            {stepCount} step{stepCount !== 1 ? 's' : ''}
+        <div className="flex items-start gap-3 min-w-0">
+          <span className="flex h-9 w-9 flex-none items-center justify-center rounded-lg border border-surface-border bg-surface text-gray-500 group-hover:border-brand/40 group-hover:text-brand transition-colors mt-0.5">
+            <Boxes size={16} aria-hidden />
           </span>
-          <span className="text-gray-600 group-hover:text-gray-400 transition-colors text-sm flex-shrink-0">›</span>
+          <div className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-semibold text-gray-100 group-hover:text-white transition-colors">{project.name}</span>
+            <p className="mt-1.5 text-2xs text-gray-600">
+              Updated {formatUpdatedAt(project.updatedAt)}
+            </p>
+          </div>
+          <ArrowRight size={15} className="flex-none text-gray-600 transition-all mt-0.5 group-hover:translate-x-0.5 group-hover:text-brand" aria-hidden />
         </div>
-        <p className="text-xs text-gray-600 mt-1">
-          Updated {new Date(workflow.updatedAt).toLocaleDateString()}
-        </p>
       </button>
     </li>
   )
 }
-

@@ -72,6 +72,10 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /projects", s.handleListProjects)
 	s.mux.HandleFunc("POST /projects", s.handleCreateProject)
 	s.mux.HandleFunc("GET /projects/{id}", s.handleGetProject)
+	s.mux.HandleFunc("PUT /projects/{id}", s.handleUpdateProject)
+	s.mux.HandleFunc("DELETE /projects/{id}", s.handleDeleteProject)
+	s.mux.HandleFunc("GET /projects/{id}/workflows", s.handleListProjectWorkflows)
+	s.mux.HandleFunc("GET /projects/{id}/datasets", s.handleListProjectDatasets)
 
 	// DSL expressions
 	s.mux.HandleFunc("POST /expressions/validate", s.handleExprValidate)
@@ -91,7 +95,8 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		FilePath string `json:"filePath"`
+		FilePath  string `json:"filePath"`
+		ProjectID string `json:"projectId,omitempty"`
 	}
 	if err := readBody(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
@@ -108,8 +113,15 @@ func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if req.ProjectID != "" {
+		ds.ProjectID = req.ProjectID
+	}
+
 	s.cacheDataset(ds)
-	writeJSON(w, http.StatusOK, ds)
+	// Return metadata only — rows are large and fetched on demand.
+	meta := *ds
+	meta.Rows = nil
+	writeJSON(w, http.StatusOK, &meta)
 }
 
 // ── Datasets ──────────────────────────────────────────────────────────────────
@@ -428,7 +440,10 @@ func (s *Server) handleTransformCommit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.cacheDataset(newDS)
-	writeJSON(w, http.StatusOK, newDS)
+	// Return metadata only — rows are cached server-side and fetched on demand.
+	meta := *newDS
+	meta.Rows = nil
+	writeJSON(w, http.StatusOK, &meta)
 }
 
 // ── Binding ───────────────────────────────────────────────────────────────────
@@ -744,6 +759,68 @@ func (s *Server) handleGetProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, p)
+}
+
+func (s *Server) handleUpdateProject(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	existing, err := s.store.GetProject(id)
+	if err != nil {
+		writeError(w, http.StatusNotFound, err.Error())
+		return
+	}
+	var patch struct {
+		Name      string `json:"name"`
+		Directory string `json:"directory"`
+	}
+	if err := readBody(r, &patch); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid body")
+		return
+	}
+	if patch.Name != "" {
+		existing.Name = patch.Name
+	}
+	if patch.Directory != "" {
+		existing.Directory = patch.Directory
+	}
+	if err := s.store.SaveProject(existing); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, existing)
+}
+
+func (s *Server) handleDeleteProject(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if err := s.store.DeleteProject(id); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleListProjectWorkflows(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	wfs, err := s.store.ListWorkflowsByProject(id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, wfs)
+}
+
+func (s *Server) handleListProjectDatasets(w http.ResponseWriter, r *http.Request) {
+	projectID := r.PathValue("id")
+	s.datasetMu.RLock()
+	defer s.datasetMu.RUnlock()
+	result := make([]*domain.Dataset, 0)
+	for _, ds := range s.datasets {
+		if ds.ProjectID == projectID {
+			summary := *ds
+			summary.Rows = nil
+			result = append(result, &summary)
+		}
+	}
+	writeJSON(w, http.StatusOK, result)
 }
 
 // ── DSL expressions ───────────────────────────────────────────────────────────

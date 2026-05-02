@@ -53,38 +53,82 @@ func Preview(ds *domain.Dataset, spec domain.TransformSpec, previewRows int) (*D
 
 // Apply applies spec to ds and returns a new Dataset.
 // The input dataset is never mutated.
+// If spec.Columns is non-empty, the same op is applied to each column in-place
+// (OutputColumn is ignored for multi-column transforms).
 func Apply(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, error) {
 	if err := validateSpec(ds, spec); err != nil {
 		return nil, err
 	}
 
+	// Row-level ops operate on the whole dataset, not per-cell.
+	switch spec.Op {
+	case domain.OpFilterRows:
+		return applyFilterRows(ds, spec)
+	case domain.OpDedupRows:
+		return applyDedupRows(ds, spec)
+	case domain.OpSortRows:
+		return applySortRows(ds, spec)
+	case domain.OpSliceRows:
+		return applySliceRows(ds, spec)
+	}
+
 	newRows := copyRows(ds.Rows)
 
-	targetCol := spec.Column
-	outputCol := spec.OutputColumn
-	if outputCol == "" {
-		outputCol = targetCol
+	if spec.Op == domain.OpDerived {
+		// Derived: expression produces a single output column; no source column is needed.
+		outputCol := spec.OutputColumn
+		for i, row := range newRows {
+			result, err := applyOp(spec.Op, "", spec.Params, row)
+			if err != nil {
+				return nil, fmt.Errorf("transform: row %d: %w", i, err)
+			}
+			newRows[i][outputCol] = result
+		}
+		return &domain.Dataset{
+			ID:        uuid.New().String(),
+			Name:      ds.Name,
+			Columns:   buildColumns(newRows, ds.Columns, outputCol, ""),
+			Rows:      newRows,
+			RowCount:  int64(len(newRows)),
+			CreatedAt: time.Now(),
+			SourceID:  ds.ID,
+		}, nil
+	}
+
+	// Multi-column (or single-column) transform.
+	targets := effectiveColumns(spec)
+
+	// OutputColumn only applies when there is exactly one target.
+	buildSrc := ""
+	buildDst := ""
+	if len(targets) == 1 {
+		buildSrc = targets[0]
+		buildDst = spec.OutputColumn
+		if buildDst == "" {
+			buildDst = buildSrc
+		}
 	}
 
 	for i, row := range newRows {
-		raw := row[targetCol]
-		str, _ := toString(raw)
-
-		var result interface{}
-		var err error
-
-		result, err = applyOp(spec.Op, str, spec.Params, row)
-		if err != nil {
-			return nil, fmt.Errorf("transform: row %d, column %q: %w", i, targetCol, err)
+		for _, targetCol := range targets {
+			raw := row[targetCol]
+			str, _ := toString(raw)
+			result, err := applyOp(spec.Op, str, spec.Params, row)
+			if err != nil {
+				return nil, fmt.Errorf("transform: row %d, column %q: %w", i, targetCol, err)
+			}
+			dest := targetCol
+			if len(targets) == 1 && buildDst != targetCol {
+				dest = buildDst
+			}
+			newRows[i][dest] = result
 		}
-
-		newRows[i][outputCol] = result
 	}
 
 	return &domain.Dataset{
 		ID:        uuid.New().String(),
 		Name:      ds.Name,
-		Columns:   buildColumns(newRows, ds.Columns, outputCol, targetCol),
+		Columns:   buildColumns(newRows, ds.Columns, buildDst, buildSrc),
 		Rows:      newRows,
 		RowCount:  int64(len(newRows)),
 		CreatedAt: time.Now(),
@@ -92,9 +136,25 @@ func Apply(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, erro
 	}, nil
 }
 
+// effectiveColumns returns the list of columns to transform from a spec.
+// spec.Columns takes precedence over spec.Column.
+func effectiveColumns(spec domain.TransformSpec) []string {
+	if len(spec.Columns) > 0 {
+		return spec.Columns
+	}
+	if strings.TrimSpace(spec.Column) != "" {
+		return []string{spec.Column}
+	}
+	return nil
+}
+
 func validateSpec(ds *domain.Dataset, spec domain.TransformSpec) error {
 	if spec.Op == "" {
 		return fmt.Errorf("transform: op is required")
+	}
+	// Row-level ops don't require a source column.
+	if isRowOp(spec.Op) {
+		return nil
 	}
 	if spec.Op == domain.OpDerived {
 		if expr, _ := spec.Params["expression"].(string); strings.TrimSpace(expr) == "" {
@@ -105,11 +165,14 @@ func validateSpec(ds *domain.Dataset, spec domain.TransformSpec) error {
 		}
 		return nil
 	}
-	if strings.TrimSpace(spec.Column) == "" {
+	targets := effectiveColumns(spec)
+	if len(targets) == 0 {
 		return fmt.Errorf("transform: column is required")
 	}
-	if !hasColumn(ds.Columns, spec.Column) {
-		return fmt.Errorf("transform: column %q not found", spec.Column)
+	for _, col := range targets {
+		if !hasColumn(ds.Columns, col) {
+			return fmt.Errorf("transform: column %q not found", col)
+		}
 	}
 	return nil
 }
@@ -288,23 +351,76 @@ func applyOp(op domain.TransformOp, value string, params map[string]interface{},
 }
 
 func parseDate(value string, params map[string]interface{}) (interface{}, error) {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return nil, nil
+	}
+
+	outFmt := dateOutputFormat(params)
+
+	// Handle Unix timestamps (integer seconds or milliseconds)
+	if unix, err := strconv.ParseInt(trimmed, 10, 64); err == nil {
+		var t time.Time
+		switch {
+		case unix >= 1_000_000_000_000: // milliseconds (~year 2001 at ms scale)
+			t = time.Unix(unix/1000, (unix%1000)*1_000_000).UTC()
+		case unix >= 100_000_000: // seconds (>= ~1973)
+			t = time.Unix(unix, 0).UTC()
+		}
+		if !t.IsZero() {
+			return t.Format(outFmt), nil
+		}
+	}
+
 	formats := []string{
+		time.RFC3339Nano,
+		time.RFC3339,
+		"2006-01-02T15:04:05.999999999",
+		"2006-01-02T15:04:05",
+		"2006-01-02 15:04:05 MST",
+		"2006-01-02 15:04:05",
 		"2006-01-02",
 		"01/02/2006",
+		"01/02/06",
+		"1/2/2006",
+		"1/2/06",
 		"02-01-2006",
+		"02/01/2006",
+		"2/1/2006",
 		"January 2, 2006",
 		"Jan 2, 2006",
+		"2 January 2006",
+		"2 Jan 2006",
+		"02 Jan 2006",
+		"Jan 2 2006",
 		"2006/01/02",
+		"2006.01.02",
+		"01-02-2006",
+		time.RFC1123,
+		time.RFC1123Z,
+		"Jan 2006",
+		"January 2006",
 	}
-	if fmt2, ok := params["format"].(string); ok {
+	if fmt2, ok := params["format"].(string); ok && fmt2 != "" {
 		formats = append([]string{fmt2}, formats...)
 	}
 	for _, f := range formats {
-		if t, err := time.Parse(f, strings.TrimSpace(value)); err == nil {
-			return t.Format("2006-01-02"), nil
+		if t, err := time.Parse(f, trimmed); err == nil {
+			return t.Format(outFmt), nil
 		}
 	}
 	return nil, nil
+}
+
+// dateOutputFormat returns the strftime-like layout from params["outputFormat"],
+// defaulting to ISO date only ("2006-01-02").
+func dateOutputFormat(params map[string]interface{}) string {
+	if params != nil {
+		if f, ok := params["outputFormat"].(string); ok && f != "" {
+			return f
+		}
+	}
+	return "2006-01-02"
 }
 
 func parseNumber(value string) interface{} {
@@ -527,4 +643,261 @@ func hasAddedValue(before, after domain.Row) bool {
 		}
 	}
 	return false
+}
+
+// ── Row-level operations ──────────────────────────────────────────────────────
+
+func isRowOp(op domain.TransformOp) bool {
+	switch op {
+	case domain.OpFilterRows, domain.OpDedupRows, domain.OpSortRows, domain.OpSliceRows:
+		return true
+	}
+	return false
+}
+
+// applyFilterRows keeps or removes rows where the DSL expression is truthy.
+// Params:
+//   - expression (string): DSL expression evaluated per row
+//   - mode (string): "keep" (default) or "remove"
+func applyFilterRows(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, error) {
+	exprStr, _ := spec.Params["expression"].(string)
+	mode, _ := spec.Params["mode"].(string)
+	if mode == "" {
+		mode = "keep"
+	}
+	if strings.TrimSpace(exprStr) == "" {
+		return copyDataset(ds), nil
+	}
+	expr, err := dsl.Parse(exprStr)
+	if err != nil {
+		return nil, fmt.Errorf("filter_rows: invalid expression: %w", err)
+	}
+	kept := make([]domain.Row, 0, len(ds.Rows))
+	for _, row := range ds.Rows {
+		rowMap := make(map[string]interface{}, len(row))
+		for k, v := range row {
+			rowMap[k] = v
+		}
+		result, evalErr := dsl.EvalRow(expr, rowMap)
+		truthy := evalErr == nil && isTruthy(result)
+		if (mode == "keep" && truthy) || (mode == "remove" && !truthy) {
+			newRow := make(domain.Row, len(row))
+			for k, v := range row {
+				newRow[k] = v
+			}
+			kept = append(kept, newRow)
+		}
+	}
+	return &domain.Dataset{
+		ID:        uuid.New().String(),
+		Name:      ds.Name,
+		Columns:   ds.Columns,
+		Rows:      kept,
+		RowCount:  int64(len(kept)),
+		CreatedAt: time.Now(),
+		SourceID:  ds.ID,
+	}, nil
+}
+
+// applyDedupRows removes duplicate rows, keeping the first or last occurrence.
+// Params:
+//   - columns ([]interface{}): column names to deduplicate on (default: all)
+//   - keep (string): "first" (default) or "last"
+func applyDedupRows(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, error) {
+	keepLast := false
+	if keep, _ := spec.Params["keep"].(string); keep == "last" {
+		keepLast = true
+	}
+	var keyColumns []string
+	if cols, ok := spec.Params["columns"].([]interface{}); ok {
+		for _, c := range cols {
+			if s, _ := c.(string); s != "" {
+				keyColumns = append(keyColumns, s)
+			}
+		}
+	}
+	if len(keyColumns) == 0 {
+		for _, col := range ds.Columns {
+			keyColumns = append(keyColumns, col.Name)
+		}
+	}
+	seen := make(map[string]int) // key → index in result
+	result := make([]domain.Row, 0, len(ds.Rows))
+	for _, row := range ds.Rows {
+		key := dedupRowKey(row, keyColumns)
+		if idx, exists := seen[key]; exists {
+			if keepLast {
+				newRow := make(domain.Row, len(row))
+				for k, v := range row {
+					newRow[k] = v
+				}
+				result[idx] = newRow
+			}
+			// keep first: skip duplicate
+		} else {
+			seen[key] = len(result)
+			newRow := make(domain.Row, len(row))
+			for k, v := range row {
+				newRow[k] = v
+			}
+			result = append(result, newRow)
+		}
+	}
+	return &domain.Dataset{
+		ID:        uuid.New().String(),
+		Name:      ds.Name,
+		Columns:   ds.Columns,
+		Rows:      result,
+		RowCount:  int64(len(result)),
+		CreatedAt: time.Now(),
+		SourceID:  ds.ID,
+	}, nil
+}
+
+// applySortRows sorts rows by a column value.
+// Params:
+//   - column (string): column to sort by
+//   - direction (string): "asc" (default) or "desc"
+func applySortRows(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, error) {
+	column, _ := spec.Params["column"].(string)
+	direction, _ := spec.Params["direction"].(string)
+	if direction == "" {
+		direction = "asc"
+	}
+	if strings.TrimSpace(column) == "" {
+		return copyDataset(ds), nil
+	}
+	rows := copyRows(ds.Rows)
+	sort.SliceStable(rows, func(i, j int) bool {
+		cmp := compareValues(rows[i][column], rows[j][column])
+		if direction == "desc" {
+			return cmp > 0
+		}
+		return cmp < 0
+	})
+	return &domain.Dataset{
+		ID:        uuid.New().String(),
+		Name:      ds.Name,
+		Columns:   ds.Columns,
+		Rows:      rows,
+		RowCount:  int64(len(rows)),
+		CreatedAt: time.Now(),
+		SourceID:  ds.ID,
+	}, nil
+}
+
+// applySliceRows keeps a contiguous range of rows.
+// Params:
+//   - start (int): 0-based start index (default 0)
+//   - end (int): exclusive end index; -1 means EOF (default -1)
+//   - count (int): alternative to end — keep this many rows from start
+func applySliceRows(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, error) {
+	start := intParam(spec.Params, "start", 0)
+	count := intParam(spec.Params, "count", -1)
+	end := intParam(spec.Params, "end", -1)
+	if count > 0 {
+		end = start + count
+	}
+	total := len(ds.Rows)
+	if start < 0 {
+		start = 0
+	}
+	if start > total {
+		start = total
+	}
+	if end < 0 || end > total {
+		end = total
+	}
+	if end < start {
+		end = start
+	}
+	kept := copyRows(ds.Rows[start:end])
+	return &domain.Dataset{
+		ID:        uuid.New().String(),
+		Name:      ds.Name,
+		Columns:   ds.Columns,
+		Rows:      kept,
+		RowCount:  int64(len(kept)),
+		CreatedAt: time.Now(),
+		SourceID:  ds.ID,
+	}, nil
+}
+
+// copyDataset returns a new Dataset that is a shallow copy of ds.
+func copyDataset(ds *domain.Dataset) *domain.Dataset {
+	return &domain.Dataset{
+		ID:        uuid.New().String(),
+		Name:      ds.Name,
+		Columns:   ds.Columns,
+		Rows:      copyRows(ds.Rows),
+		RowCount:  ds.RowCount,
+		CreatedAt: time.Now(),
+		SourceID:  ds.ID,
+	}
+}
+
+// isTruthy returns whether v is a truthy value for row filtering expressions.
+func isTruthy(v interface{}) bool {
+	if v == nil {
+		return false
+	}
+	switch t := v.(type) {
+	case bool:
+		return t
+	case int:
+		return t != 0
+	case int64:
+		return t != 0
+	case float64:
+		return t != 0
+	case string:
+		lo := strings.ToLower(strings.TrimSpace(t))
+		return lo != "" && lo != "0" && lo != "false"
+	}
+	return true
+}
+
+// compareValues compares two values numerically when possible, lexicographically otherwise.
+// Returns -1, 0, or 1.
+func compareValues(a, b interface{}) int {
+	if a == nil && b == nil {
+		return 0
+	}
+	if a == nil {
+		return -1
+	}
+	if b == nil {
+		return 1
+	}
+	an, aErr := strconv.ParseFloat(fmt.Sprint(a), 64)
+	bn, bErr := strconv.ParseFloat(fmt.Sprint(b), 64)
+	if aErr == nil && bErr == nil {
+		switch {
+		case an < bn:
+			return -1
+		case an > bn:
+			return 1
+		default:
+			return 0
+		}
+	}
+	as, bs := fmt.Sprint(a), fmt.Sprint(b)
+	switch {
+	case as < bs:
+		return -1
+	case as > bs:
+		return 1
+	default:
+		return 0
+	}
+}
+
+// dedupRowKey builds a string key from the specified columns of a row.
+func dedupRowKey(row domain.Row, columns []string) string {
+	var sb strings.Builder
+	for _, col := range columns {
+		sb.WriteString(fmt.Sprint(row[col]))
+		sb.WriteByte('|')
+	}
+	return sb.String()
 }

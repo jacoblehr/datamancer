@@ -6,16 +6,17 @@ export default {
     extend: {
       colors: {
         surface: {
-          DEFAULT: '#0f1117',
-          raised: '#1a1d27',
-          overlay: '#242735',
-          border: '#2e3147',
+          DEFAULT: '#101113',
+          raised: '#191b1f',
+          overlay: '#24272d',
+          border: '#343842',
         },
         brand: {
-          DEFAULT: '#6366f1',
-          hover: '#818cf8',
-          muted: '#3730a3',
+          DEFAULT: '#2dd4bf',
+          hover: '#5eead4',
+          muted: '#115e59',
         },
+        accent: '#f59e0b',
         success: '#22c55e',
         warning: '#f59e0b',
         danger: '#ef4444',

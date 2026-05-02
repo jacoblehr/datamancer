@@ -1,5 +1,23 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { open as openDialog } from '@tauri-apps/plugin-dialog'
+import {
+  Activity,
+  AlertTriangle,
+  ArrowLeft,
+  BarChart3,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Database,
+  Download,
+  FileDown,
+  Loader2,
+  Pencil,
+  Play,
+  Table2,
+  Upload,
+  XCircle,
+} from 'lucide-react'
 import { Layout } from '../components/Layout'
 import { StepStack } from '../components/StepStack'
 import { ProfileView } from './ProfileView'
@@ -10,6 +28,7 @@ import { BindingReview } from '../components/BindingReview'
 import { useWorkflowStore } from '../store/workflowStore'
 import { useDatasetStore } from '../store/datasetStore'
 import { useRunStore } from '../store/runStore'
+import { useRunStream } from '../hooks/useRunStream'
 import { workflowApi } from '../api/workflow'
 import type { Run, TransformSpec, WorkflowStep } from '../types'
 
@@ -17,7 +36,8 @@ type PanelMode = 'grid' | 'profile' | 'transform' | 'chart' | 'binding'
 
 interface Props {
   workflowId: string
-  onBack: () => void
+  /** When provided, a Back button is shown in the toolbar. Omit when used as a workspace tab. */
+  onBack?: () => void
 }
 
 function formatDuration(ns: number): string {
@@ -39,7 +59,10 @@ export function WorkflowView({ workflowId, onBack }: Props) {
     activeWorkflow, loadWorkflow, addStep, removeStep, reorderStep, updateStep,
     computeBinding, setBinding, activeBinding,
   } = useWorkflowStore()
-  const { activeDatasetId, loadDataset, setActiveDataset, importFile } = useDatasetStore()
+  const { loadDataset, importFile, datasets } = useDatasetStore()
+  // Each WorkflowView instance tracks its own active dataset so multiple tabs
+  // can work with independent datasets simultaneously.
+  const [localDatasetId, setLocalDatasetId] = useState<string | null>(null)
   const { startRun, pollUntilDone } = useRunStore()
 
   const [mode, setMode] = useState<PanelMode>('grid')
@@ -51,6 +74,10 @@ export function WorkflowView({ workflowId, onBack }: Props) {
   const [editingName, setEditingName] = useState(false)
   const [nameValue, setNameValue] = useState('')
   const [exportOpen, setExportOpen] = useState(false)
+  const [logsOpen, setLogsOpen] = useState(false)
+  const logsEndRef = useRef<HTMLDivElement>(null)
+
+  const runStream = useRunStream(run?.id ?? null)
 
   useEffect(() => {
     loadWorkflow(workflowId)
@@ -59,6 +86,19 @@ export function WorkflowView({ workflowId, onBack }: Props) {
   useEffect(() => {
     if (activeWorkflow) setNameValue(activeWorkflow.name)
   }, [activeWorkflow])
+
+  useEffect(() => {
+    if (localDatasetId && !datasets[localDatasetId]) loadDataset(localDatasetId)
+  }, [localDatasetId, datasets, loadDataset])
+
+  // Auto-open log panel when run starts, auto-scroll as logs arrive.
+  useEffect(() => {
+    if (running) setLogsOpen(true)
+  }, [running])
+
+  useEffect(() => {
+    if (logsOpen) logsEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [runStream.logs, logsOpen])
 
   if (!activeWorkflow) {
     return (
@@ -70,13 +110,13 @@ export function WorkflowView({ workflowId, onBack }: Props) {
 
   /** Actually execute the run — called after binding is confirmed or skipped. */
   async function executeRun() {
-    if (!activeWorkflow || !activeDatasetId) return
+    if (!activeWorkflow || !localDatasetId) return
     setRunning(true)
     setRunError(null)
     setRun(null)
     setRunResultDatasetId(null)
     try {
-      const started = await startRun(activeWorkflow.id, { main: activeDatasetId })
+      const started = await startRun(activeWorkflow.id, { main: localDatasetId })
       setRun(started)
       const completed = await pollUntilDone(started.id, (r) => setRun({ ...r }))
       setRun({ ...completed })
@@ -89,7 +129,7 @@ export function WorkflowView({ workflowId, onBack }: Props) {
           const dsId = tableArtifact.meta.datasetId as string
           await loadDataset(dsId)
           setRunResultDatasetId(dsId)
-          setActiveDataset(dsId)
+          setLocalDatasetId(dsId)
           setMode('grid')
         }
       }
@@ -102,7 +142,7 @@ export function WorkflowView({ workflowId, onBack }: Props) {
 
   async function handleRun() {
     if (!activeWorkflow) return
-    if (!activeDatasetId) {
+    if (!localDatasetId) {
       setRunError('Import or select a dataset before running.')
       return
     }
@@ -111,7 +151,7 @@ export function WorkflowView({ workflowId, onBack }: Props) {
     // If workflow has input contracts, check schema binding first.
     if (activeWorkflow.inputContracts.length > 0) {
       try {
-        const b = await computeBinding(activeDatasetId)
+        const b = await computeBinding(localDatasetId)
         if (b.status === 'needs_review' || b.status === 'blocked') {
           setMode('binding')
           return
@@ -138,11 +178,11 @@ export function WorkflowView({ workflowId, onBack }: Props) {
   }
 
   async function handleExport(format: 'csv' | 'xlsx') {
-    if (!activeWorkflow || !activeDatasetId) return
+    if (!activeWorkflow || !localDatasetId) return
     setRunError(null)
     setExportOpen(false)
     try {
-      await workflowApi.exportDataset(activeDatasetId, `/tmp/${activeWorkflow.name}.${format}`)
+      await workflowApi.exportDataset(localDatasetId, `/tmp/${activeWorkflow.name}.${format}`)
     } catch (err) {
       setRunError(err instanceof Error ? err.message : String(err))
     }
@@ -157,7 +197,7 @@ export function WorkflowView({ workflowId, onBack }: Props) {
       try {
         const dataset = await importFile(selected)
         await loadDataset(dataset.id)
-        setActiveDataset(dataset.id)
+        setLocalDatasetId(dataset.id)
       } catch (err) {
         setRunError(err instanceof Error ? err.message : String(err))
       }
@@ -168,6 +208,11 @@ export function WorkflowView({ workflowId, onBack }: Props) {
     grid: 'Data',
     profile: 'Profile',
     chart: 'Charts',
+  }
+  const TAB_ICONS: Partial<Record<PanelMode, typeof Table2>> = {
+    grid: Table2,
+    profile: Activity,
+    chart: BarChart3,
   }
 
   /**
@@ -207,74 +252,126 @@ export function WorkflowView({ workflowId, onBack }: Props) {
         />
       )
     }
-    if (mode === 'profile' && activeDatasetId) {
+    if (mode === 'profile' && localDatasetId) {
       return (
         <ProfileView
-          datasetId={activeDatasetId}
+          datasetId={localDatasetId}
           onNavigateToTransform={handleApplyFix}
         />
       )
     }
-    if (mode === 'transform' && activeStep && activeDatasetId) {
+    if (mode === 'transform' && activeStep && localDatasetId) {
       return (
         <TransformView
-          datasetId={activeDatasetId}
+          datasetId={localDatasetId}
           step={activeStep}
+          onUpdateStep={async (patch) => {
+            await updateStep(activeStep.id, patch)
+            setActiveStep((current) =>
+              current?.id === activeStep.id ? { ...current, ...patch } : current,
+            )
+          }}
         />
       )
     }
-    if (mode === 'chart' && activeDatasetId) {
-      return <ChartView datasetId={activeDatasetId} />
+    if (mode === 'chart' && localDatasetId) {
+      return <ChartView datasetId={localDatasetId} />
     }
-    if (activeDatasetId) {
-      return <GridView datasetId={activeDatasetId} />
+    if (localDatasetId) {
+      return <GridView datasetId={localDatasetId} />
     }
     return (
-      <div className="flex flex-col items-center justify-center h-full gap-4 text-gray-500">
-        <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="text-gray-600">
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-          <polyline points="17 8 12 3 7 8" />
-          <line x1="12" y1="3" x2="12" y2="15" />
-        </svg>
-        <div className="text-center">
-          <p className="text-sm text-gray-400">No dataset loaded</p>
-          <p className="text-xs text-gray-600 mt-1">Use the Import file button above to get started</p>
+      <div className="flex flex-col items-center justify-center h-full gap-4 text-gray-500 px-6 text-center">
+        <div className="flex h-16 w-16 items-center justify-center rounded-xl border border-surface-border bg-surface-raised text-gray-500">
+          <Upload size={30} aria-hidden />
         </div>
+        <div className="text-center">
+          <p className="text-sm font-semibold text-gray-300">No dataset loaded</p>
+          <p className="text-xs text-gray-600 mt-1">Import a data file to preview rows, profile columns, and run transforms.</p>
+        </div>
+        <button className="btn-primary text-xs" onClick={openFilePicker}>
+          <Upload size={14} aria-hidden />
+          Import file
+        </button>
       </div>
     )
   })()
 
+  const activeDataset = localDatasetId ? datasets[localDatasetId] : null
+  const enabledStepCount = (activeWorkflow.steps ?? []).filter((step) => step.enabled).length
+
   const runPanel = run ? (
-    <div className="flex h-full items-center gap-3 px-4 text-xs min-w-0">
-      <RunStatusBadge status={run.status} />
-      <span className="text-surface-border select-none">│</span>
-      <span className="text-gray-500 capitalize flex-shrink-0">{formatPhase(run.phase)}</span>
-      {run.status === 'succeeded' && (
-        <div className="flex items-center gap-3 min-w-0">
-          <span className="text-gray-500 whitespace-nowrap">{run.metrics.rowsIn.toLocaleString()} rows in</span>
-          <span className="text-gray-600">→</span>
-          <span className="text-gray-200 font-medium whitespace-nowrap">{run.metrics.rowsOut.toLocaleString()} out</span>
-          {run.metrics.rowsChanged > 0 && (
-            <span className="text-warning whitespace-nowrap">{run.metrics.rowsChanged.toLocaleString()} changed</span>
+    <div className="flex flex-col text-xs min-w-0">
+      {/* Status bar row */}
+      <div className="flex h-10 items-center gap-3 px-4 min-w-0">
+        <RunStatusBadge status={run.status} />
+        <span className="h-5 w-px bg-surface-border" aria-hidden />
+        <span className="rounded-full bg-surface px-2 py-0.5 text-gray-500 capitalize flex-shrink-0">{formatPhase(run.phase)}</span>
+        {run.status === 'succeeded' && (
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="text-gray-500 whitespace-nowrap">{run.metrics.rowsIn.toLocaleString()} rows in</span>
+            <span className="text-gray-600">→</span>
+            <span className="text-gray-200 font-medium whitespace-nowrap">{run.metrics.rowsOut.toLocaleString()} out</span>
+            {run.metrics.rowsChanged > 0 && (
+              <span className="text-warning whitespace-nowrap">{run.metrics.rowsChanged.toLocaleString()} changed</span>
+            )}
+            <span className="text-gray-600 whitespace-nowrap">{formatDuration(run.metrics.duration)}</span>
+          </div>
+        )}
+        {run.status === 'failed' && (
+          <span className="text-danger truncate" title={run.error || 'Run failed'}>
+            {run.error || 'Run failed'}
+          </span>
+        )}
+        {(run.status === 'pending' || run.status === 'running') && (
+          <span className="inline-flex items-center gap-1.5 text-gray-400">
+            <span className="live-dot" aria-hidden />
+            <span>
+              {runStream.rowsProcessed > 0
+                ? `Processing · ${runStream.rowsProcessed.toLocaleString()} rows`
+                : 'Running workflow…'}
+            </span>
+          </span>
+        )}
+        <div className="ml-auto flex items-center gap-2 flex-shrink-0">
+          {run.status === 'succeeded' && runResultDatasetId && localDatasetId !== runResultDatasetId && (
+            <button
+              className="btn-ghost text-xs px-2.5 py-1 border border-surface-border"
+              onClick={() => { setLocalDatasetId(runResultDatasetId); setMode('grid') }}
+            >
+              View output →
+            </button>
           )}
-          <span className="text-gray-600 whitespace-nowrap">{formatDuration(run.metrics.duration)}</span>
+          <button
+            className="icon-btn h-7 w-7"
+            onClick={() => setLogsOpen((o) => !o)}
+            title={logsOpen ? 'Hide logs' : 'Show logs'}
+            aria-label={logsOpen ? 'Collapse log panel' : 'Expand log panel'}
+          >
+            {logsOpen ? <ChevronDown size={13} aria-hidden /> : <ChevronUp size={13} aria-hidden />}
+          </button>
         </div>
-      )}
-      {run.status === 'failed' && (
-        <span className="text-danger truncate" title={run.error || 'Run failed'}>
-          {run.error || 'Run failed'}
-        </span>
-      )}
-      {(run.status === 'pending' || run.status === 'running') && (
-        <span className="text-gray-400 animate-pulse truncate">Running workflow…</span>
-      )}
-      {run.status === 'succeeded' && runResultDatasetId && activeDatasetId !== runResultDatasetId && (
-        <button
-          className="btn-ghost text-xs px-2.5 py-1 ml-auto flex-shrink-0 border border-surface-border"
-          onClick={() => { setActiveDataset(runResultDatasetId); setMode('grid') }}
-        >
-          View output →
-        </button>
+      </div>
+
+      {/* Expandable log panel */}
+      {logsOpen && (
+        <div className="border-t border-surface-border bg-surface/60 max-h-36 overflow-y-auto px-4 py-2 font-mono text-2xs text-gray-500 space-y-0.5 stream-card">
+          {runStream.logs.length === 0 ? (
+            <span className="text-gray-700 italic">No log output yet…</span>
+          ) : (
+            runStream.logs.map((line, i) => (
+              <div
+                key={i}
+                className="stream-row whitespace-pre-wrap break-all text-gray-400"
+                style={{ animationDelay: `${Math.min(i % 10, 9) * 0.02}s` }}
+              >
+                <span className="text-gray-700 select-none mr-2">{String(i + 1).padStart(3, '0')}</span>
+                {line}
+              </div>
+            ))
+          )}
+          <div ref={logsEndRef} />
+        </div>
       )}
     </div>
   ) : null
@@ -283,12 +380,17 @@ export function WorkflowView({ workflowId, onBack }: Props) {
     <Layout
       topBar={
         <div className="flex items-center gap-2 h-full w-full min-w-0">
-          {/* Left: back + workflow name */}
+          {/* Left: back button (only in standalone mode) + workflow name */}
           <div className="flex items-center gap-2 shrink-0 min-w-0">
-            <button className="btn-ghost text-xs px-2 py-1 flex-shrink-0" onClick={onBack}>
-              ← Back
-            </button>
-            <span className="text-surface-border select-none text-lg font-thin">│</span>
+            {onBack && (
+              <>
+                <button className="btn-ghost text-xs px-2 py-1 flex-shrink-0" onClick={onBack}>
+                  <ArrowLeft size={14} aria-hidden />
+                  Back
+                </button>
+                <span className="h-6 w-px bg-surface-border" aria-hidden />
+              </>
+            )}
 
             {editingName ? (
               <form
@@ -305,39 +407,61 @@ export function WorkflowView({ workflowId, onBack }: Props) {
               </form>
             ) : (
               <button
-                className="text-sm font-semibold text-gray-100 hover:text-brand transition-colors truncate max-w-[200px]"
+                className="group inline-flex max-w-[220px] items-center gap-1.5 truncate rounded px-1 py-0.5 text-sm font-semibold text-gray-100 hover:text-brand transition-colors"
                 onClick={() => setEditingName(true)}
                 title="Click to rename"
               >
-                {activeWorkflow.name}
+                <span className="truncate">{activeWorkflow.name}</span>
+                <Pencil size={12} className="text-gray-600 opacity-0 transition-opacity group-hover:opacity-100" aria-hidden />
               </button>
             )}
           </div>
 
           {/* Center: view tabs */}
-          <div className="flex-1 flex justify-center">
+          <div className="flex-1 flex justify-center min-w-0">
             <div className="tab-bar">
-              {(['grid', 'profile', 'chart'] as PanelMode[]).map((m) => (
-                <button
-                  key={m}
-                  onClick={() => setMode(m)}
-                  className={mode === m ? 'tab-item-active' : 'tab-item-inactive'}
-                >
-                  {TAB_LABELS[m] ?? m}
-                </button>
-              ))}
+              {(['grid', 'profile', 'chart'] as PanelMode[]).map((m) => {
+                const Icon = TAB_ICONS[m] ?? Table2
+                return (
+                  <button
+                    key={m}
+                    onClick={() => setMode(m)}
+                    className={mode === m ? 'tab-item-active' : 'tab-item-inactive'}
+                  >
+                    <Icon size={14} aria-hidden />
+                    {TAB_LABELS[m] ?? m}
+                  </button>
+                )
+              })}
             </div>
           </div>
 
           {/* Right: actions */}
           <div className="flex items-center gap-2 shrink-0">
+            {activeDataset && (
+              <div className="flex max-w-[220px] items-center gap-2 rounded-md border border-surface-border bg-surface px-2.5 py-1.5 text-xs text-gray-500">
+                <Database size={13} className="text-brand flex-shrink-0" aria-hidden />
+                <span className="truncate text-gray-300">{activeDataset.name}</span>
+                <span className="text-gray-600 tabular-nums whitespace-nowrap">{activeDataset.rowCount.toLocaleString()} rows</span>
+              </div>
+            )}
             {runError && (
-              <span className="text-danger text-xs max-w-[200px] truncate" title={runError}>
-                ⚠ {runError}
+              <span className="inline-flex max-w-[220px] items-center gap-1.5 rounded-md border border-danger/30 bg-danger/10 px-2 py-1 text-danger text-xs truncate" title={runError}>
+                <AlertTriangle size={13} className="flex-none" aria-hidden />
+                <span className="truncate">{runError}</span>
               </span>
             )}
-            {!activeDatasetId && (
+            <div className="flex items-center gap-1 rounded-md bg-surface px-2 py-1 text-2xs text-gray-600">
+              <span>{enabledStepCount} enabled</span>
+            </div>
+            {localDatasetId ? (
               <button className="btn-ghost text-xs px-2 py-1" onClick={openFilePicker}>
+                <Upload size={14} aria-hidden />
+                Replace data
+              </button>
+            ) : (
+              <button className="btn-ghost text-xs px-2 py-1" onClick={openFilePicker}>
+                <Upload size={14} aria-hidden />
                 Import file
               </button>
             )}
@@ -349,25 +473,29 @@ export function WorkflowView({ workflowId, onBack }: Props) {
             >
               <button
                 className="btn-ghost text-xs px-2 py-1 disabled:opacity-40"
-                disabled={!activeDatasetId}
+                disabled={!localDatasetId}
                 onClick={() => setExportOpen((open) => !open)}
                 aria-haspopup="menu"
                 aria-expanded={exportOpen}
               >
-                Export ▾
+                <Download size={14} aria-hidden />
+                Export
+                <ChevronDown size={13} aria-hidden />
               </button>
               {exportOpen && (
-                <div className="absolute right-0 top-full mt-1 min-w-36 bg-surface-overlay border border-surface-border rounded-md shadow-lg z-20 overflow-hidden">
+                <div className="menu absolute right-0 top-full mt-1 min-w-40 z-20">
                   <button
-                    className="block w-full text-left px-4 py-2 text-xs hover:bg-surface-border transition-colors"
+                    className="menu-item"
                     onClick={() => handleExport('csv')}
                   >
+                    <FileDown size={14} aria-hidden />
                     Export CSV
                   </button>
                   <button
-                    className="block w-full text-left px-4 py-2 text-xs hover:bg-surface-border transition-colors"
+                    className="menu-item"
                     onClick={() => handleExport('xlsx')}
                   >
+                    <FileDown size={14} aria-hidden />
                     Export XLSX
                   </button>
                 </div>
@@ -375,10 +503,11 @@ export function WorkflowView({ workflowId, onBack }: Props) {
             </div>
             <button
               className="btn-primary text-xs px-4 py-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
-              disabled={running || !activeDatasetId}
+              disabled={running || !localDatasetId}
               onClick={handleRun}
-              title={activeDatasetId ? 'Run workflow' : 'Import a dataset before running'}
+              title={localDatasetId ? 'Run workflow' : 'Import a dataset before running'}
             >
+              {running ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Play size={14} aria-hidden />}
               {running ? 'Running…' : 'Run'}
             </button>
           </div>
@@ -388,6 +517,8 @@ export function WorkflowView({ workflowId, onBack }: Props) {
         <StepStack
           steps={activeWorkflow.steps ?? []}
           activeStepId={activeStep?.id ?? null}
+          runActivity={runStream.stepActivity}
+          activeRunStepId={runStream.activeStepId}
           onSelect={(step) => {
             setActiveStep(step)
             setMode('transform')
@@ -421,8 +552,27 @@ export function WorkflowView({ workflowId, onBack }: Props) {
 }
 
 function RunStatusBadge({ status }: { status: Run['status'] }) {
-  if (status === 'succeeded') return <span className="badge-success text-2xs">✓ Succeeded</span>
-  if (status === 'failed') return <span className="badge-error text-2xs">✕ Failed</span>
+  if (status === 'succeeded') {
+    return (
+      <span className="badge-success gap-1 text-2xs">
+        <CheckCircle2 size={12} aria-hidden />
+        Succeeded
+      </span>
+    )
+  }
+  if (status === 'failed') {
+    return (
+      <span className="badge-error gap-1 text-2xs">
+        <XCircle size={12} aria-hidden />
+        Failed
+      </span>
+    )
+  }
   if (status === 'cancelled') return <span className="badge text-gray-500 bg-surface-overlay text-2xs">Cancelled</span>
-  return <span className="badge-info text-2xs animate-pulse">◉ Running</span>
+  return (
+    <span className="badge-info gap-1 text-2xs">
+      <Loader2 size={12} className="animate-spin" aria-hidden />
+      Running
+    </span>
+  )
 }
