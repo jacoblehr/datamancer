@@ -79,6 +79,10 @@ export function WorkflowView({ workflowId, onBack }: Props) {
   const [logsOpen, setLogsOpen] = useState(false)
   const logsEndRef = useRef<HTMLDivElement>(null)
 
+  const pendingSpecRef = useRef<TransformSpec | null>(null)
+  const [pendingStepId, setPendingStepId] = useState<string | null>(null)
+  const [pendingTarget, setPendingTarget] = useState<WorkflowStep | null>(null)
+
   const runStream = useRunStream(run?.id ?? null)
 
   useEffect(() => {
@@ -307,6 +311,7 @@ export function WorkflowView({ workflowId, onBack }: Props) {
               current?.id === activeStep.id ? { ...current, ...patch } : current,
             )
           }}
+          onSpecChange={(spec) => { pendingSpecRef.current = spec }}
         />
       )
     }
@@ -567,35 +572,83 @@ export function WorkflowView({ workflowId, onBack }: Props) {
         </div>
       }
       left={
-        <StepStack
-          steps={activeWorkflow.steps ?? []}
-          activeStepId={activeStep?.id ?? null}
-          runActivity={runStream.stepActivity}
-          activeRunStepId={runStream.activeStepId}
-          onSelect={(step) => {
-            setActiveStep(step)
-            setMode('transform')
-          }}
-          onAdd={async () => {
-            const newStep = await addStep({
-              type: 'transform',
-              name: 'New step',
-              enabled: true,
-              config: {},
-            })
-            setActiveStep(newStep)
-            setMode('transform')
-          }}
-          onRemove={(id) => removeStep(id)}
-          onReorder={(id, dir) => {
-            const sorted = [...(activeWorkflow.steps ?? [])].sort((a, b) => a.position - b.position)
-            const idx = sorted.findIndex((s) => s.id === id)
-            const swapIdx = dir === 'up' ? idx - 1 : idx + 1
-            if (swapIdx < 0 || swapIdx >= sorted.length) return
-            reorderStep(id, sorted[swapIdx].position)
-          }}
-          onToggle={(stepId, enabled) => updateStep(stepId, { enabled })}
-        />
+        <div className="flex flex-col h-full">
+          {pendingTarget && pendingStepId && (
+            <div className="mx-2 mt-2 rounded border border-warning/30 bg-warning/8 px-3 py-2 text-xs">
+              <p className="font-semibold text-warning mb-1.5">Unsaved changes</p>
+              <p className="text-gray-400 mb-2">Save or discard before switching steps.</p>
+              <div className="flex gap-2">
+                <button
+                  className="btn-primary text-xs px-2 py-1"
+                  onClick={async () => {
+                    if (pendingSpecRef.current && pendingStepId) {
+                      await updateStep(pendingStepId, { config: pendingSpecRef.current as unknown as Record<string, unknown> })
+                    }
+                    pendingSpecRef.current = null
+                    setPendingStepId(null)
+                    setActiveStep(pendingTarget)
+                    setPendingTarget(null)
+                    setMode('transform')
+                  }}
+                >
+                  Save
+                </button>
+                <button
+                  className="btn-ghost text-xs px-2 py-1"
+                  onClick={() => {
+                    pendingSpecRef.current = null
+                    setPendingStepId(null)
+                    setActiveStep(pendingTarget)
+                    setPendingTarget(null)
+                    setMode('transform')
+                  }}
+                >
+                  Discard
+                </button>
+              </div>
+            </div>
+          )}
+          <StepStack
+            steps={activeWorkflow.steps ?? []}
+            activeStepId={activeStep?.id ?? null}
+            runActivity={runStream.stepActivity}
+            activeRunStepId={runStream.activeStepId}
+            onSelect={(step) => {
+              if (
+                pendingSpecRef.current &&
+                activeStep &&
+                activeStep.id !== step.id &&
+                JSON.stringify(pendingSpecRef.current) !== JSON.stringify(activeStep.config)
+              ) {
+                setPendingStepId(activeStep.id)
+                setPendingTarget(step)
+                return
+              }
+              pendingSpecRef.current = null
+              setActiveStep(step)
+              setMode('transform')
+            }}
+            onAdd={async () => {
+              const newStep = await addStep({
+                type: 'transform',
+                name: 'New step',
+                enabled: true,
+                config: {},
+              })
+              setActiveStep(newStep)
+              setMode('transform')
+            }}
+            onRemove={(id) => removeStep(id)}
+            onReorder={(id, dir) => {
+              const sorted = [...(activeWorkflow.steps ?? [])].sort((a, b) => a.position - b.position)
+              const idx = sorted.findIndex((s) => s.id === id)
+              const swapIdx = dir === 'up' ? idx - 1 : idx + 1
+              if (swapIdx < 0 || swapIdx >= sorted.length) return
+              reorderStep(id, sorted[swapIdx].position)
+            }}
+            onToggle={(stepId, enabled) => updateStep(stepId, { enabled })}
+          />
+        </div>
       }
       center={centerContent}
       right={null}

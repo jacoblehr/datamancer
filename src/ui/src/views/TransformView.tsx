@@ -8,6 +8,7 @@ interface Props {
   datasetId: string
   step: WorkflowStep
   onUpdateStep?: (patch: Partial<WorkflowStep>) => Promise<void>
+  onSpecChange?: (spec: TransformSpec) => void
 }
 
 // ─── Op groups ───────────────────────────────────────────────────────────────
@@ -51,7 +52,7 @@ function pairsFromParams(params: unknown): EnumPair[] {
  * params form (including map_enum table and parse_json key path),
  * live preview with warnings and per-column diff stats, commit.
  */
-export function TransformView({ datasetId, step, onUpdateStep }: Props) {
+export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: Props) {
   const { registerDataset, datasets, updateDatasetMetadata } = useDatasetStore()
 
   const [columns, setColumns] = useState<string[]>(() => {
@@ -95,6 +96,10 @@ export function TransformView({ datasetId, step, onUpdateStep }: Props) {
 
   const spec = useMemo(makeSpec, [op, columns, params, enumPairs, outputColumn]) // eslint-disable-line react-hooks/exhaustive-deps
   const specSnapshot = JSON.stringify(spec)
+
+  useEffect(() => {
+    onSpecChange?.(spec)
+  }, [spec, onSpecChange])
 
   const canPreview = op === 'derived'
     ? Boolean(params.expression?.trim() && outputColumn.trim())
