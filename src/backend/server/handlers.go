@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -17,6 +18,7 @@ import (
 	"refinery/src/backend/importer"
 	"refinery/src/backend/profiler"
 	"refinery/src/backend/recipe"
+	"refinery/src/backend/scheduler"
 	"refinery/src/backend/transform"
 
 	"github.com/google/uuid"
@@ -858,8 +860,17 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Execute asynchronously.
-	go s.executeRun(run, wf)
+	// Execute asynchronously via scheduler.
+	if _, err := s.sched.Submit(
+		scheduler.QueueLocalTransform,
+		func(ctx context.Context) error {
+			return s.executeRun(ctx, run, wf)
+		},
+		scheduler.WithIDs(run.ID, wf.ID, ""),
+	); err != nil {
+		s.internalError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusAccepted, run)
 }
 
@@ -873,7 +884,7 @@ func (s *Server) handleGetRun(w http.ResponseWriter, r *http.Request) {
 }
 
 // executeRun runs the workflow steps sequentially and updates the run record.
-func (s *Server) executeRun(run *domain.Run, wf *domain.Workflow) {
+func (s *Server) executeRun(ctx context.Context, run *domain.Run, wf *domain.Workflow) error {
 	now := time.Now()
 
 	// Import input files
@@ -883,7 +894,7 @@ func (s *Server) executeRun(run *domain.Run, wf *domain.Workflow) {
 		ds, err := s.resolveRunInput(filePath)
 		if err != nil {
 			s.failRun(run, err.Error())
-			return
+			return fmt.Errorf("%s", err.Error())
 		}
 		inputDatasets[contractID] = ds
 		rowsIn += ds.RowCount
@@ -897,13 +908,17 @@ func (s *Server) executeRun(run *domain.Run, wf *domain.Workflow) {
 	}
 	if current == nil {
 		s.failRun(run, "no input datasets")
-		return
+		return fmt.Errorf("%s", "no input datasets")
 	}
 
 	run.Phase = domain.RunPhaseExecute
 
 	// Apply enabled transform steps
 	for _, step := range wf.Steps {
+		if ctx.Err() != nil {
+			s.failRun(run, "cancelled")
+			return ctx.Err()
+		}
 		if !step.Enabled || step.Type != domain.StepTypeTransform {
 			continue
 		}
@@ -920,7 +935,7 @@ func (s *Server) executeRun(run *domain.Run, wf *domain.Workflow) {
 		newDS, err := transform.Apply(current, spec)
 		if err != nil {
 			s.failRun(run, fmt.Sprintf("step %q: %s", step.Name, err))
-			return
+			return fmt.Errorf("%s", fmt.Sprintf("step %q: %s", step.Name, err))
 		}
 		s.cacheDataset(newDS)
 		current = newDS
@@ -948,6 +963,7 @@ func (s *Server) executeRun(run *domain.Run, wf *domain.Workflow) {
 	})
 
 	_ = s.store.SaveRun(run)
+	return nil
 }
 
 func (s *Server) failRun(run *domain.Run, msg string) {
