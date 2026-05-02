@@ -337,6 +337,15 @@ export function WorkflowView({ workflowId, onBack }: Props) {
 
   const runPanel = run ? (
     <div className="flex flex-col text-xs min-w-0">
+      {runError && (
+        <div className="flex items-start gap-2 border-b border-danger/20 bg-danger/8 px-4 py-2 text-xs">
+          <AlertTriangle size={14} className="flex-none mt-0.5 text-danger" aria-hidden />
+          <div className="flex-1 min-w-0">
+            <span className="font-semibold text-danger">Run failed</span>
+            <p className="mt-0.5 text-gray-400 break-words line-clamp-3">{runError}</p>
+          </div>
+        </div>
+      )}
       {/* Status bar row */}
       <div className="flex h-10 items-center gap-3 px-4 min-w-0">
         <RunStatusBadge status={run.status} />
