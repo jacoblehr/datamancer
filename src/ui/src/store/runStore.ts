@@ -15,6 +15,7 @@ interface RunState {
     onUpdate?: (run: Run) => void,
     timeoutMs?: number,
   ) => Promise<Run>
+  pruneRuns: () => void
 }
 
 const TERMINAL: Run['status'][] = ['succeeded', 'failed', 'cancelled']
@@ -53,6 +54,24 @@ export const useRunStore = create<RunState>((set, get) => ({
     } finally {
       set({ isPolling: false })
     }
+  },
+
+  pruneRuns: () => {
+    set((s) => {
+      const FIVE_MIN_MS = 5 * 60 * 1000
+      const now = Date.now()
+      const entries = Object.values(s.runs)
+      // Keep all non-terminal runs + terminal runs finished within 5 min
+      const keep = entries.filter(
+        (r) => !TERMINAL.includes(r.status) || (r.finishedAt && now - new Date(r.finishedAt).getTime() < FIVE_MIN_MS),
+      )
+      // Cap at 10 most recent
+      const sorted = [...keep].sort(
+        (a, b) => new Date(b.finishedAt ?? b.startedAt ?? 0).getTime() - new Date(a.finishedAt ?? a.startedAt ?? 0).getTime(),
+      )
+      const pruned = sorted.slice(0, 10)
+      return { runs: Object.fromEntries(pruned.map((r) => [r.id, r])) }
+    })
   },
 }))
 

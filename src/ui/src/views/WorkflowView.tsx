@@ -64,7 +64,7 @@ export function WorkflowView({ workflowId, onBack }: Props) {
   // Each WorkflowView instance tracks its own active dataset so multiple tabs
   // can work with independent datasets simultaneously.
   const [localDatasetId, setLocalDatasetId] = useState<string | null>(null)
-  const { startRun, pollUntilDone } = useRunStore()
+  const { startRun, pollUntilDone, pruneRuns } = useRunStore()
   const toast = useToast()
 
   const [mode, setMode] = useState<PanelMode>('grid')
@@ -146,6 +146,7 @@ export function WorkflowView({ workflowId, onBack }: Props) {
       setRun(started)
       const completed = await pollUntilDone(started.id, (r) => setRun({ ...r }))
       setRun({ ...completed })
+      pruneRuns()
 
       if (completed.status === 'succeeded') {
         const tableArtifact = completed.artifacts?.find(
