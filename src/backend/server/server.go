@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 
 	"refinery/src/backend/domain"
@@ -67,13 +68,27 @@ func (s *Server) Start() error {
 	return http.Serve(ln, corsMiddleware(s.mux))
 }
 
-// corsMiddleware adds permissive CORS headers for the Tauri WebView origin.
+// isTrustedOrigin reports whether origin is an allowed CORS origin.
+func isTrustedOrigin(origin string) bool {
+	return origin == "tauri://localhost" ||
+		strings.HasPrefix(origin, "http://localhost:")
+}
+
+// corsMiddleware sets CORS headers only for trusted origins and blocks
+// untrusted preflight requests with 403.
 func corsMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		origin := r.Header.Get("Origin")
+		if origin != "" && isTrustedOrigin(origin) {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		}
 		if r.Method == http.MethodOptions {
+			if origin == "" || !isTrustedOrigin(origin) {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}

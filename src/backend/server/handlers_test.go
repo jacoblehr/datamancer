@@ -69,6 +69,48 @@ func TestHandleUpdateRowUpdatesCellAndColumnMetadata(t *testing.T) {
 	}
 }
 
+func TestCORSMiddleware(t *testing.T) {
+	handler := corsMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	// Trusted origin (Tauri production) gets CORS header
+	req := httptest.NewRequest("GET", "/", nil)
+	req.Header.Set("Origin", "tauri://localhost")
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, req)
+	if got := w.Header().Get("Access-Control-Allow-Origin"); got != "tauri://localhost" {
+		t.Errorf("expected tauri://localhost, got %q", got)
+	}
+
+	// Untrusted origin gets no CORS header
+	req2 := httptest.NewRequest("GET", "/", nil)
+	req2.Header.Set("Origin", "https://evil.example.com")
+	w2 := httptest.NewRecorder()
+	handler.ServeHTTP(w2, req2)
+	if got := w2.Header().Get("Access-Control-Allow-Origin"); got != "" {
+		t.Errorf("expected no ACAO header for untrusted origin, got %q", got)
+	}
+
+	// Untrusted preflight gets 403
+	req3 := httptest.NewRequest("OPTIONS", "/", nil)
+	req3.Header.Set("Origin", "https://evil.example.com")
+	w3 := httptest.NewRecorder()
+	handler.ServeHTTP(w3, req3)
+	if w3.Code != http.StatusForbidden {
+		t.Errorf("expected 403 for untrusted preflight, got %d", w3.Code)
+	}
+
+	// Localhost dev server is trusted
+	req4 := httptest.NewRequest("GET", "/", nil)
+	req4.Header.Set("Origin", "http://localhost:5173")
+	w4 := httptest.NewRecorder()
+	handler.ServeHTTP(w4, req4)
+	if got := w4.Header().Get("Access-Control-Allow-Origin"); got != "http://localhost:5173" {
+		t.Errorf("expected http://localhost:5173, got %q", got)
+	}
+}
+
 func TestReadBodySizeLimit(t *testing.T) {
 	s := &Server{
 		mux:      http.NewServeMux(),
