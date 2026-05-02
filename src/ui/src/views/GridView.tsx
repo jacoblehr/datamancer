@@ -26,6 +26,7 @@ import {
   MinusSquare,
   Pencil,
   Loader2,
+  Download,
 } from 'lucide-react'
 import { importApi } from '../api/import'
 import { useDatasetStore } from '../store/datasetStore'
@@ -42,6 +43,7 @@ const VALUE_LIST_LIMIT = 250
 
 interface Props {
   datasetId: string
+  onExport?: (format: 'csv' | 'xlsx' | 'parquet') => void
 }
 
 type SortDir = 'asc' | 'desc'
@@ -80,7 +82,7 @@ type GridRow = Row & {
   __rowIndex: number
 }
 
-export function GridView({ datasetId }: Props) {
+export function GridView({ datasetId, onExport }: Props) {
   const {
     datasets,
     profiles,
@@ -870,6 +872,7 @@ export function GridView({ datasetId }: Props) {
           <button className="icon-btn h-7 w-7 disabled:opacity-40" disabled={offset >= maxOffset || loading} onClick={() => setOffset(maxOffset)} title="Last page" aria-label="Last page">
             <ChevronsRight size={14} aria-hidden />
           </button>
+          {onExport && <ExportButton onExport={onExport} />}
         </div>
       </div>
 
@@ -945,6 +948,40 @@ interface FilterPopoutProps {
   onApply: () => void
   onClear: () => void
   onClose: () => void
+}
+
+function ExportButton({ onExport }: { onExport: (format: 'csv' | 'xlsx' | 'parquet') => void }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div
+      className="relative"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false)
+      }}
+    >
+      <button
+        className="icon-btn h-7 w-7"
+        title="Export dataset"
+        aria-label="Export dataset"
+        onClick={() => setOpen((o) => !o)}
+      >
+        <Download size={14} aria-hidden />
+      </button>
+      {open && (
+        <div className="menu absolute right-0 top-full mt-1 min-w-32 z-20">
+          {(['csv', 'xlsx', 'parquet'] as const).map((fmt) => (
+            <button
+              key={fmt}
+              className="menu-item"
+              onClick={() => { setOpen(false); onExport(fmt) }}
+            >
+              {fmt.toUpperCase()}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
 }
 
 function FilterPopout({ state, draft, options, totalOptionCount, sortDir, onDraftChange, onSort, onApply, onClear, onClose }: FilterPopoutProps) {

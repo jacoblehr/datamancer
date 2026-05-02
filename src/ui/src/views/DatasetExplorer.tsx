@@ -1,9 +1,12 @@
 import { useState } from 'react'
 import { Activity, BarChart3, Database, Table2 } from 'lucide-react'
+import { save as saveDialog } from '@tauri-apps/plugin-dialog'
 import { GridView } from './GridView'
 import { ProfileView } from './ProfileView'
 import { ChartView } from './ChartView'
 import { useDatasetStore } from '../store/datasetStore'
+import { workflowApi } from '../api/workflow'
+import { useToast } from '../components/ToastProvider'
 
 type ExplorerTab = 'grid' | 'profile' | 'chart'
 
@@ -25,6 +28,7 @@ export function DatasetExplorer({ datasetId }: Props) {
   const [activeTab, setActiveTab] = useState<ExplorerTab>('grid')
   const { datasets } = useDatasetStore()
   const dataset = datasets[datasetId]
+  const toast = useToast()
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
@@ -58,7 +62,24 @@ export function DatasetExplorer({ datasetId }: Props) {
 
       {/* Content */}
       <div className="flex-1 overflow-hidden">
-        {activeTab === 'grid' && <GridView datasetId={datasetId} />}
+        {activeTab === 'grid' && (
+          <GridView
+            datasetId={datasetId}
+            onExport={async (format) => {
+              const savePath = await saveDialog({
+                defaultPath: `${dataset?.name ?? datasetId}.${format}`,
+                filters: [{ name: format.toUpperCase(), extensions: [format] }],
+              })
+              if (!savePath) return
+              try {
+                await workflowApi.exportDataset(datasetId, savePath)
+                toast.success(`Exported to ${savePath.split('/').pop() ?? savePath}`)
+              } catch (err) {
+                toast.error(err instanceof Error ? err.message : String(err))
+              }
+            }}
+          />
+        )}
         {activeTab === 'profile' && <ProfileView datasetId={datasetId} />}
         {activeTab === 'chart' && <ChartView datasetId={datasetId} />}
       </div>
