@@ -73,6 +73,12 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
   const [committing, setCommitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [committed, setCommitted] = useState(false)
+  const [undoAvailable, setUndoAvailable] = useState(false)
+  const [lastCommitStepId, setLastCommitStepId] = useState<string | null>(null)
+  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  // Cleanup undo timer on unmount
+  useEffect(() => () => { if (undoTimerRef.current) clearTimeout(undoTimerRef.current) }, [])
   const [opSearch, setOpSearch] = useState('')
   const [showChangedOnly, setShowChangedOnly] = useState(true)
   const errorRef = useRef<HTMLDivElement>(null)
@@ -227,6 +233,10 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
         },
       })
       setCommitted(true)
+      setLastCommitStepId(step.id)
+      setUndoAvailable(true)
+      if (undoTimerRef.current) clearTimeout(undoTimerRef.current)
+      undoTimerRef.current = setTimeout(() => setUndoAvailable(false), 30_000)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -648,6 +658,27 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
           <div className="bg-success/10 border border-success/30 rounded px-2.5 py-1.5 text-xs text-success">
             ✓ Transform applied
           </div>
+        )}
+
+        {committed && undoAvailable && lastCommitStepId && (
+          <button
+            type="button"
+            className="btn-ghost text-xs px-3 py-1.5 text-warning border-warning/30 w-full"
+            onClick={async () => {
+              setUndoAvailable(false)
+              if (undoTimerRef.current) clearTimeout(undoTimerRef.current)
+              try {
+                const reverted = await transformApi.revert(datasetId, lastCommitStepId)
+                registerDataset(reverted)
+                updateDatasetMetadata(reverted)
+                setCommitted(false)
+              } catch (err) {
+                setError(err instanceof Error ? err.message : String(err))
+              }
+            }}
+          >
+            Undo commit
+          </button>
         )}
 
         <div className="flex gap-2 pt-1">

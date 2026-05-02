@@ -21,4 +21,11 @@ export const transformApi = {
   commit(datasetId: string, spec: TransformSpec, stepId?: string): Promise<Dataset> {
     return api('POST', '/transform/commit', { datasetId, spec, stepId: stepId ?? '' })
   },
+
+  /**
+   * Revert the last commit for (datasetId, stepId) within the 5-minute snapshot window.
+   */
+  revert(datasetId: string, stepId: string): Promise<Dataset> {
+    return api('POST', '/transform/revert', { datasetId, stepId })
+  },
 }

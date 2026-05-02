@@ -12,6 +12,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"time"
 
 	"refinery/src/backend/domain"
 	"refinery/src/backend/events"
@@ -20,6 +21,14 @@ import (
 )
 
 const maxDatasetCacheSize = 20
+
+// revertSnapshotTTL is the window during which an undo revert is available.
+const revertSnapshotTTL = 5 * time.Minute
+
+type snapshotEntry struct {
+	dataset   *domain.Dataset
+	expiresAt time.Time
+}
 
 // Server holds the HTTP mux and shared application dependencies.
 type Server struct {
@@ -31,16 +40,20 @@ type Server struct {
 	// datasets is an in-memory cache of loaded datasets, keyed by dataset ID.
 	datasets    map[string]*domain.Dataset
 	datasetKeys []string // insertion order for FIFO eviction
+	// snapshots holds pre-commit dataset snapshots keyed by "datasetId:stepId".
+	snapshotMu sync.Mutex
+	snapshots  map[string]snapshotEntry
 }
 
 // New creates a Server wired to the given store, event hub, and scheduler.
 func New(st *store.Store, hub *events.Hub, sched *scheduler.Scheduler) *Server {
 	s := &Server{
-		store:    st,
-		hub:      hub,
-		sched:    sched,
-		mux:      http.NewServeMux(),
-		datasets: make(map[string]*domain.Dataset),
+		store:     st,
+		hub:       hub,
+		sched:     sched,
+		mux:       http.NewServeMux(),
+		datasets:  make(map[string]*domain.Dataset),
+		snapshots: make(map[string]snapshotEntry),
 	}
 	s.registerRoutes()
 	return s
@@ -65,6 +78,35 @@ func (s *Server) getDataset(id string) (*domain.Dataset, bool) {
 	defer s.datasetMu.RUnlock()
 	ds, ok := s.datasets[id]
 	return ds, ok
+}
+
+// storeSnapshot saves a pre-commit snapshot for a (datasetId, stepId) pair.
+func (s *Server) storeSnapshot(datasetID, stepID string, ds *domain.Dataset) {
+	// Deep-copy the dataset for the snapshot.
+	copy := *ds
+	rows := make([]domain.Row, len(ds.Rows))
+	for i, r := range ds.Rows {
+		nr := make(domain.Row, len(r))
+		for k, v := range r {
+			nr[k] = v
+		}
+		rows[i] = nr
+	}
+	copy.Rows = rows
+	s.snapshotMu.Lock()
+	defer s.snapshotMu.Unlock()
+	s.snapshots[datasetID+":"+stepID] = snapshotEntry{dataset: &copy, expiresAt: time.Now().Add(revertSnapshotTTL)}
+}
+
+// getSnapshot retrieves a valid snapshot for a (datasetId, stepId) pair.
+func (s *Server) getSnapshot(datasetID, stepID string) (*domain.Dataset, bool) {
+	s.snapshotMu.Lock()
+	defer s.snapshotMu.Unlock()
+	entry, ok := s.snapshots[datasetID+":"+stepID]
+	if !ok || time.Now().After(entry.expiresAt) {
+		return nil, false
+	}
+	return entry.dataset, true
 }
 
 // Start binds to a random available port, prints the port to stdout, and serves.

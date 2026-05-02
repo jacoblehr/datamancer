@@ -62,6 +62,7 @@ func (s *Server) registerRoutes() {
 	// Transform
 	s.mux.HandleFunc("POST /transform/preview", s.handleTransformPreview)
 	s.mux.HandleFunc("POST /transform/commit", s.handleTransformCommit)
+	s.mux.HandleFunc("POST /transform/revert", s.handleTransformRevert)
 
 	// Binding
 	s.mux.HandleFunc("POST /bind", s.handleBind)
@@ -753,6 +754,8 @@ func (s *Server) handleTransformCommit(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "dataset not found")
 		return
 	}
+	// Snapshot the pre-commit state so the client can revert within the TTL.
+	s.storeSnapshot(req.DatasetID, req.StepID, ds)
 	newDS, err := transform.Apply(ds, req.Spec)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -761,6 +764,26 @@ func (s *Server) handleTransformCommit(w http.ResponseWriter, r *http.Request) {
 	s.cacheDataset(newDS)
 	// Return metadata only — rows are cached server-side and fetched on demand.
 	meta := *newDS
+	meta.Rows = nil
+	writeJSON(w, http.StatusOK, &meta)
+}
+
+func (s *Server) handleTransformRevert(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		DatasetID string `json:"datasetId"`
+		StepID    string `json:"stepId"`
+	}
+	if err := readBody(w, r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid body")
+		return
+	}
+	snapshot, ok := s.getSnapshot(req.DatasetID, req.StepID)
+	if !ok {
+		writeError(w, http.StatusGone, "no snapshot available — revert window may have expired")
+		return
+	}
+	s.cacheDataset(snapshot)
+	meta := *snapshot
 	meta.Rows = nil
 	writeJSON(w, http.StatusOK, &meta)
 }
