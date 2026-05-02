@@ -88,6 +88,7 @@ export function GridView({ datasetId }: Props) {
     activeColumnName,
     setActiveColumn,
     updateDatasetMetadata,
+    loadRows,
   } = useDatasetStore()
   const toast = useToast()
   const [offset, setOffset] = useState(0)
@@ -406,6 +407,7 @@ export function GridView({ datasetId }: Props) {
         [rowIndex]: response.row,
       }))
       setEditError(null)
+      void loadRows(datasetId, offset)
     } catch (error) {
       setEditedRows((prev) => ({
         ...prev,
@@ -424,7 +426,7 @@ export function GridView({ datasetId }: Props) {
         return next
       })
     }
-  }, [dataset?.columns, datasetId, editingCell, pageRowsByIndex, updateDatasetMetadata])
+  }, [dataset?.columns, datasetId, editingCell, loadRows, offset, pageRowsByIndex, updateDatasetMetadata])
 
   const cancelEdit = useCallback(() => {
     setEditingCell(null)
