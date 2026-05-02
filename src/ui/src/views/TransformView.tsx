@@ -75,6 +75,12 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
   const [committed, setCommitted] = useState(false)
   const [opSearch, setOpSearch] = useState('')
   const [showChangedOnly, setShowChangedOnly] = useState(true)
+  const errorRef = useRef<HTMLDivElement>(null)
+
+  // Scroll prominent error into view when it appears
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  }, [error])
 
   const dataset = datasets[datasetId]
 
@@ -631,8 +637,11 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
         )}
 
         {error && (
-          <div className="bg-danger/10 border border-danger/30 rounded px-2.5 py-1.5 text-xs text-danger">
-            {error}
+          <div ref={errorRef} className="border-l-2 border-danger rounded bg-danger/10 px-3 py-2 text-xs text-danger">
+            <div className="flex items-start gap-2">
+              <AlertTriangle size={15} className="flex-none mt-0.5 text-danger" aria-hidden />
+              <span className="break-all">{error}</span>
+            </div>
           </div>
         )}
         {committed && (
