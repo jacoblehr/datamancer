@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strconv"
@@ -302,11 +303,21 @@ func sqlDriverAndDSN(source domain.DatasetSource) (string, string, error) {
 	}
 }
 
+func validateSelectQuery(q string) error {
+	if !strings.HasPrefix(strings.ToLower(strings.TrimSpace(q)), "select") {
+		return errors.New("query must be a SELECT statement")
+	}
+	return nil
+}
+
 func selectQuery(source domain.DatasetSource) (string, error) {
 	if source.Query != "" && source.Table != "" {
 		return "", fmt.Errorf("importer/%s: specify query or table, not both", source.Type)
 	}
 	if source.Query != "" {
+		if err := validateSelectQuery(source.Query); err != nil {
+			return "", fmt.Errorf("importer/%s: %w", source.Type, err)
+		}
 		return source.Query, nil
 	}
 	if source.Table == "" {
