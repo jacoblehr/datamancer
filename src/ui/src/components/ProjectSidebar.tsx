@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { open as openDialog } from '@tauri-apps/plugin-dialog'
 import {
   ChevronDown,
@@ -45,6 +45,7 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
   const [importing, setImporting] = useState(false)
   const [creatingWf, setCreatingWf] = useState(false)
   const [connectDialogOpen, setConnectDialogOpen] = useState(false)
+  const sqlDraftRef = useRef<{ sourceType: 'sqlite' | 'mysql' | 'postgres'; dsn: string; filePath: string } | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
 
   useEffect(() => {
@@ -258,6 +259,8 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
         open={connectDialogOpen}
         onClose={() => setConnectDialogOpen(false)}
         onImport={handleImportSource}
+        initialDraft={sqlDraftRef.current}
+        onDraftChange={(d) => { sqlDraftRef.current = d }}
       />
     </div>
   )

@@ -8,10 +8,18 @@ type SQLSourceType = Extract<DatasetSourceType, 'sqlite' | 'mysql' | 'postgres'>
 type QueryMode = 'table' | 'query'
 type ConnStatus = 'idle' | 'checking' | 'ok' | 'error'
 
+interface SQLDraft {
+  sourceType: SQLSourceType
+  dsn: string
+  filePath: string
+}
+
 interface Props {
   open: boolean
   onClose: () => void
   onImport: (source: DatasetSource) => Promise<void>
+  initialDraft?: SQLDraft | null
+  onDraftChange?: (draft: SQLDraft) => void
 }
 
 const SQL_TYPES: { value: SQLSourceType; label: string; hint: string }[] = [
@@ -20,11 +28,11 @@ const SQL_TYPES: { value: SQLSourceType; label: string; hint: string }[] = [
   { value: 'mysql', label: 'MySQL', hint: 'host:3306 connection string' },
 ]
 
-export function ImportDatasetDialog({ open, onClose, onImport }: Props) {
-  const [sourceType, setSourceType] = useState<SQLSourceType>('sqlite')
+export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onDraftChange }: Props) {
+  const [sourceType, setSourceType] = useState<SQLSourceType>(initialDraft?.sourceType ?? 'sqlite')
   const [queryMode, setQueryMode] = useState<QueryMode>('table')
-  const [filePath, setFilePath] = useState('')
-  const [dsn, setDsn] = useState('')
+  const [filePath, setFilePath] = useState(initialDraft?.filePath ?? '')
+  const [dsn, setDsn] = useState(initialDraft?.dsn ?? '')
   const [table, setTable] = useState('')
   const [query, setQuery] = useState('')
   const [name, setName] = useState('')
@@ -103,6 +111,11 @@ export function ImportDatasetDialog({ open, onClose, onImport }: Props) {
     setConnError(null)
     setTable('')
   }, [sourceType])
+
+  // Persist draft to parent so settings survive dialog close/reopen
+  useEffect(() => {
+    onDraftChange?.({ sourceType, dsn, filePath })
+  }, [sourceType, dsn, filePath, onDraftChange])
 
   if (!open) return null
 

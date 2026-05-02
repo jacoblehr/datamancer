@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { open as openDialog } from '@tauri-apps/plugin-dialog'
 import {
   ArrowLeft,
@@ -40,6 +40,7 @@ export function ProjectView({ projectId, onOpenWorkflow, onBack }: Props) {
   const [editingName, setEditingName] = useState(false)
   const [nameValue, setNameValue] = useState('')
   const [connectDialogOpen, setConnectDialogOpen] = useState(false)
+  const sqlDraftRef = useRef<{ sourceType: 'sqlite' | 'mysql' | 'postgres'; dsn: string; filePath: string } | null>(null)
 
   useEffect(() => {
     loadProject(projectId)
@@ -269,6 +270,8 @@ export function ProjectView({ projectId, onOpenWorkflow, onBack }: Props) {
         open={connectDialogOpen}
         onClose={() => setConnectDialogOpen(false)}
         onImport={handleImportSource}
+        initialDraft={sqlDraftRef.current}
+        onDraftChange={(d) => { sqlDraftRef.current = d }}
       />
     </div>
   )

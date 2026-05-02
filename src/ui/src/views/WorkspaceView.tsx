@@ -51,6 +51,7 @@ export function WorkspaceView({ projectId, onBack }: Props) {
   const dragging = useRef(false)
   const startX = useRef(0)
   const startW = useRef(0)
+  const sqlDraftRef = useRef<{ sourceType: 'sqlite' | 'mysql' | 'postgres'; dsn: string; filePath: string } | null>(null)
   const [sidebarWidth, setSidebarWidth] = useState(() => {
     try { return Math.max(160, Math.min(360, Number(localStorage.getItem('workspace-sidebar-width') || 224))) } catch { return 224 }
   })
@@ -313,6 +314,8 @@ export function WorkspaceView({ projectId, onBack }: Props) {
         open={connectDialogOpen}
         onClose={() => setConnectDialogOpen(false)}
         onImport={handleImportSource}
+        initialDraft={sqlDraftRef.current}
+        onDraftChange={(d) => { sqlDraftRef.current = d }}
       />
     </div>
   )
