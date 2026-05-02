@@ -19,6 +19,8 @@ import (
 	"refinery/src/backend/store"
 )
 
+const maxDatasetCacheSize = 20
+
 // Server holds the HTTP mux and shared application dependencies.
 type Server struct {
 	store     *store.Store
@@ -27,7 +29,8 @@ type Server struct {
 	mux       *http.ServeMux
 	datasetMu sync.RWMutex
 	// datasets is an in-memory cache of loaded datasets, keyed by dataset ID.
-	datasets map[string]*domain.Dataset
+	datasets    map[string]*domain.Dataset
+	datasetKeys []string // insertion order for FIFO eviction
 }
 
 // New creates a Server wired to the given store, event hub, and scheduler.
@@ -46,6 +49,14 @@ func New(st *store.Store, hub *events.Hub, sched *scheduler.Scheduler) *Server {
 func (s *Server) cacheDataset(ds *domain.Dataset) {
 	s.datasetMu.Lock()
 	defer s.datasetMu.Unlock()
+	if _, exists := s.datasets[ds.ID]; !exists {
+		s.datasetKeys = append(s.datasetKeys, ds.ID)
+		if len(s.datasetKeys) > maxDatasetCacheSize {
+			oldest := s.datasetKeys[0]
+			s.datasetKeys = s.datasetKeys[1:]
+			delete(s.datasets, oldest)
+		}
+	}
 	s.datasets[ds.ID] = ds
 }
 
