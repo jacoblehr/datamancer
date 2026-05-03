@@ -121,7 +121,7 @@ export function GridView({ datasetId, onExport }: Props) {
 
   const dataset = datasets[datasetId]
   const profile = profiles[datasetId]
-  const { rows: visibleRows, total: streamTotal, loading } = useIncrementalRows(datasetId, offset, pageSize)
+  const { rows: visibleRows, total: streamTotal, loading, error: rowFetchError } = useIncrementalRows(datasetId, offset, pageSize)
   const deferredFilterQuery = useDeferredValue(filterQuery)
   const deferredColumnFilters = useDeferredValue(columnFilters)
   const dataColumnNames = useMemo(() => (dataset?.columns ?? []).map((col) => col.name), [dataset?.columns])
@@ -706,6 +706,13 @@ export function GridView({ datasetId, onExport }: Props) {
               setFilterDraft(null)
             }}
           />
+        )}
+
+        {rowFetchError && (
+          <div role="alert" className="flex items-center gap-2 border-b border-red-500/30 bg-red-950/40 px-4 py-2.5 text-xs text-red-400">
+            <span className="font-semibold">Failed to load rows:</span>
+            <span>{rowFetchError}</span>
+          </div>
         )}
 
         {loading && visibleRows.length === 0 && (

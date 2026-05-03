@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { workflowApi } from '../api/workflow'
-import type { InputBinding, Run, Workflow, WorkflowStep } from '../types'
+import type { InputBinding, Workflow, WorkflowStep } from '../types'
 
 interface WorkflowState {
   workflows: Workflow[]
@@ -26,9 +26,6 @@ interface WorkflowState {
 
   computeBinding: (datasetId: string) => Promise<InputBinding>
   setBinding: (binding: InputBinding | null) => void
-
-  startRun: (workflowId: string, inputFiles: Record<string, string>) => Promise<Run>
-  pollRun: (runId: string) => Promise<Run>
 }
 
 export const useWorkflowStore = create<WorkflowState>((set, get) => ({
@@ -155,11 +152,5 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
   },
 
   setBinding: (binding) => set({ activeBinding: binding }),
-
-  startRun: async (workflowId, inputFiles) => {
-    return workflowApi.run(workflowId, inputFiles)
-  },
-
-  pollRun: (runId) => workflowApi.getRun(runId),
 }))
 

@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { importApi } from '../api/import'
 import { projectApi } from '../api/project'
 import { workflowApi } from '../api/workflow'
 import type { Dataset, Project, Workflow } from '../types'
@@ -23,6 +24,7 @@ interface ProjectState {
   deleteWorkflowFromProject: (workflowId: string) => Promise<void>
   loadProjectDatasets: (projectId: string) => Promise<void>
   addProjectDataset: (dataset: Dataset) => void
+  deleteProjectDataset: (datasetId: string) => Promise<void>
 }
 
 export const useProjectStore = create<ProjectState>((set) => ({
@@ -121,5 +123,12 @@ export const useProjectStore = create<ProjectState>((set) => ({
         ? s.projectDatasets
         : [dataset, ...s.projectDatasets],
     })),
+
+  deleteProjectDataset: async (datasetId) => {
+    await importApi.deleteDataset(datasetId)
+    set((s) => ({
+      projectDatasets: s.projectDatasets.filter((d) => d.id !== datasetId),
+    }))
+  },
 }))
 

@@ -5,13 +5,14 @@ interface Props {
   binding: InputBinding
   onUpdateMapping: (expectedName: string, actualName: string) => void
   onConfirm: () => void
+  onCancel?: () => void
 }
 
 /**
  * Binding review table — shown before re-running a workflow on new data.
  * Displays each expected column, its matched actual column, confidence, and any mismatch.
  */
-export function BindingReview({ binding, onUpdateMapping, onConfirm }: Props) {
+export function BindingReview({ binding, onUpdateMapping, onConfirm, onCancel }: Props) {
   const canConfirm = binding.status !== 'blocked'
 
   return (
@@ -51,7 +52,12 @@ export function BindingReview({ binding, onUpdateMapping, onConfirm }: Props) {
         </tbody>
       </table>
 
-      <div className="flex justify-end pt-2">
+      <div className="flex justify-end gap-2 pt-2">
+        {onCancel && (
+          <button className="btn-secondary" onClick={onCancel}>
+            Cancel
+          </button>
+        )}
         <button
           className={`btn-primary ${!canConfirm ? 'opacity-50 cursor-not-allowed' : ''}`}
           disabled={!canConfirm}

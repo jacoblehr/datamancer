@@ -134,6 +134,22 @@ export function ScriptNodeEditor({ node, onSave }: Props) {
       <textarea
         value={spec.code}
         onChange={(e) => setSpec((s) => ({ ...s, code: e.target.value }))}
+        onKeyDown={(e) => {
+          if (e.key === 'Tab') {
+            e.preventDefault()
+            const el = e.currentTarget
+            const start = el.selectionStart
+            const end = el.selectionEnd
+            const indent = '  '
+            const next = el.value.slice(0, start) + indent + el.value.slice(end)
+            setSpec((s) => ({ ...s, code: next }))
+            // Restore cursor after React re-renders
+            requestAnimationFrame(() => {
+              el.selectionStart = start + indent.length
+              el.selectionEnd = start + indent.length
+            })
+          }
+        }}
         className="flex-1 min-h-[200px] bg-black/40 border border-white/10 rounded p-3 text-sm text-gray-200 font-mono resize-none focus:outline-none focus:border-brand/60"
         spellCheck={false}
         placeholder="// TypeScript code here"

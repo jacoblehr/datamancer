@@ -61,6 +61,7 @@ export function StepStack({ steps, activeStepId, onSelect, onToggle, onRemove, o
   const enabledCount = sorted.filter((step) => step.enabled).length
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [renameValue, setRenameValue] = useState('')
+  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null)
 
   return (
     <div className="p-3 flex flex-col gap-1.5">
@@ -109,8 +110,11 @@ export function StepStack({ steps, activeStepId, onSelect, onToggle, onRemove, o
               isRunning={activeRunStepId === step.id}
               onSelect={onSelect}
               onToggle={onToggle}
-              onRemove={onRemove}
+              onRemove={(id) => { onRemove(id); setConfirmRemoveId(null) }}
               onReorder={onReorder}
+              confirmRemoveId={confirmRemoveId}
+              onRequestRemove={(id) => setConfirmRemoveId(id)}
+              onCancelRemove={() => setConfirmRemoveId(null)}
               renamingId={renamingId}
               renameValue={renameValue}
               onBeginRename={(s) => { setRenamingId(s.id); setRenameValue(s.name) }}
@@ -153,6 +157,9 @@ function StepRow({
   onToggle,
   onRemove,
   onReorder,
+  confirmRemoveId,
+  onRequestRemove,
+  onCancelRemove,
   renamingId,
   renameValue,
   onBeginRename,
@@ -170,6 +177,9 @@ function StepRow({
   onToggle: (stepId: string, enabled: boolean) => void
   onRemove: (stepId: string) => void
   onReorder: (stepId: string, direction: 'up' | 'down') => void
+  confirmRemoveId: string | null
+  onRequestRemove: (stepId: string) => void
+  onCancelRemove: () => void
   renamingId: string | null
   renameValue: string
   onBeginRename: (step: WorkflowStep) => void
@@ -191,7 +201,7 @@ function StepRow({
   return (
     <div
       className={clsx(
-        'group grid grid-cols-[auto_1fr_auto] items-center gap-2 rounded-lg border px-2.5 py-2.5 text-sm transition-all focus-within:bg-surface-overlay',
+        'relative group grid grid-cols-[auto_1fr_auto] items-center gap-2 rounded-lg border px-2.5 py-2.5 text-sm transition-all focus-within:bg-surface-overlay',
         active
           ? 'border-brand/50 bg-brand/10 text-brand-hover shadow-sm shadow-brand/10'
           : runBorderColor
@@ -306,13 +316,33 @@ function StepRow({
           className="icon-btn h-6 w-6 hover:bg-danger/10 hover:text-danger"
           onClick={(e) => {
             e.stopPropagation()
-            if (window.confirm(`Remove "${step.name}"?`)) onRemove(step.id)
+            onRequestRemove(step.id)
           }}
           title="Remove step"
           aria-label="Remove step"
         >
           <Trash2 size={13} aria-hidden />
         </button>
+        {confirmRemoveId === step.id && (
+          <span
+            className="absolute right-2 top-full z-10 mt-1 flex items-center gap-1 rounded-md border border-surface-border bg-popover px-2 py-1 shadow-lg"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <span className="text-2xs text-gray-300 mr-1">Remove?</span>
+            <button
+              className="rounded px-1.5 py-0.5 text-2xs font-medium bg-danger/90 text-white hover:bg-danger"
+              onClick={(e) => { e.stopPropagation(); onRemove(step.id) }}
+            >
+              Remove
+            </button>
+            <button
+              className="rounded px-1.5 py-0.5 text-2xs font-medium text-gray-400 hover:text-gray-200 hover:bg-surface-overlay"
+              onClick={(e) => { e.stopPropagation(); onCancelRemove() }}
+            >
+              Cancel
+            </button>
+          </span>
+        )}
       </span>
     </div>
   )

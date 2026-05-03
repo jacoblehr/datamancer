@@ -140,6 +140,7 @@ export function WorkflowView({ workflowId, onBack }: Props) {
       if (ctrl && e.key === '1') { e.preventDefault(); setMode('grid') }
       if (ctrl && e.key === '2') { e.preventDefault(); setMode('profile') }
       if (ctrl && e.key === '3') { e.preventDefault(); setMode('chart') }
+      if (ctrl && e.key === '4') { e.preventDefault(); setMode('nodes') }
       if (e.key === 'Escape' && m === 'transform') setMode('grid')
     }
     window.addEventListener('keydown', onKey)
@@ -222,10 +223,13 @@ export function WorkflowView({ workflowId, onBack }: Props) {
   }
 
   async function handleSaveName() {
-    if (!activeWorkflow || !nameValue.trim()) return
+    setEditingName(false)
+    if (!activeWorkflow || !nameValue.trim()) {
+      setNameValue(activeWorkflow?.name ?? '')
+      return
+    }
     const updated = await workflowApi.update(activeWorkflow.id, { name: nameValue.trim() })
     updateTabTitle(activeWorkflow.id, updated.name)
-    setEditingName(false)
     loadWorkflow(workflowId)
   }
 
@@ -325,6 +329,7 @@ export function WorkflowView({ workflowId, onBack }: Props) {
             setBinding({ ...activeBinding, columnMappings: updated })
           }}
           onConfirm={handleBindingConfirm}
+          onCancel={() => setMode('grid')}
         />
       )
     }
@@ -589,6 +594,13 @@ export function WorkflowView({ workflowId, onBack }: Props) {
                   value={nameValue}
                   onChange={(e) => setNameValue(e.target.value)}
                   onBlur={handleSaveName}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      e.preventDefault()
+                      setNameValue(activeWorkflow?.name ?? '')
+                      setEditingName(false)
+                    }
+                  }}
                 />
               </form>
             ) : (

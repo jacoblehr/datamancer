@@ -39,6 +39,7 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
     loadProjectDatasets,
     createWorkflowInProject,
     deleteWorkflowFromProject,
+    deleteProjectDataset,
     addProjectDataset,
   } = useProjectStore()
   const { importFile, importSource } = useDatasetStore()
@@ -52,6 +53,7 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
   const sqlDraftRef = useRef<{ sourceType: 'sqlite' | 'mysql' | 'postgres'; dsn: string; filePath: string } | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [confirmDeleteWfId, setConfirmDeleteWfId] = useState<string | null>(null)
+  const [confirmDeleteDsId, setConfirmDeleteDsId] = useState<string | null>(null)
 
   useEffect(() => {
     loadProjectWorkflows(projectId)
@@ -80,6 +82,17 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
       toast.error(err instanceof Error ? err.message : String(err))
     } finally {
       setConfirmDeleteWfId(null)
+    }
+  }
+
+  async function handleDeleteDataset(dsId: string, dsName: string) {
+    try {
+      await deleteProjectDataset(dsId)
+      toast.success(`Deleted "${dsName}"`)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err))
+    } finally {
+      setConfirmDeleteDsId(null)
     }
   }
 
@@ -278,6 +291,10 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
                   active={activeTabId === ds.id}
                   onClick={() => openDataset(ds)}
                   meta={`${ds.rowCount.toLocaleString()} rows · ${ds.columns.length} cols`}
+                  confirmingDelete={confirmDeleteDsId === ds.id}
+                  onDeleteRequest={(e) => { e.stopPropagation(); setConfirmDeleteDsId(ds.id) }}
+                  onConfirmDelete={() => handleDeleteDataset(ds.id, ds.name)}
+                  onCancelDelete={() => setConfirmDeleteDsId(null)}
                 />
               ))
             )}

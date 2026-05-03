@@ -89,6 +89,18 @@ func (s *Server) getDataset(id string) (*domain.Dataset, bool) {
 	return ds, ok
 }
 
+func (s *Server) removeDataset(id string) {
+	s.datasetMu.Lock()
+	defer s.datasetMu.Unlock()
+	delete(s.datasets, id)
+	for i, k := range s.datasetKeys {
+		if k == id {
+			s.datasetKeys = append(s.datasetKeys[:i], s.datasetKeys[i+1:]...)
+			break
+		}
+	}
+}
+
 // storeSnapshot saves a pre-commit snapshot for a (datasetId, stepId) pair.
 func (s *Server) storeSnapshot(datasetID, stepID string, ds *domain.Dataset) {
 	// Deep-copy the dataset for the snapshot.

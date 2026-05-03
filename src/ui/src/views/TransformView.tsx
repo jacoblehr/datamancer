@@ -215,7 +215,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
     const capturedId = datasetId
     const timer = setTimeout(() => { runPreview(capturedSpec, capturedId) }, 700)
     return () => clearTimeout(timer)
-  }, [specSnapshot, canPreview]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [specSnapshot, canPreview, datasetId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function handleCommit() {
     if (!canPreview) return

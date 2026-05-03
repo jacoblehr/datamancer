@@ -51,7 +51,8 @@ function dispatch(event: BackendEvent) {
 
 // ── Hook ──────────────────────────────────────────────────────────────────────
 
-const RECONNECT_DELAY_MS = 3_000
+const BASE_RECONNECT_DELAY_MS = 1_000
+const MAX_RECONNECT_DELAY_MS = 30_000
 const MAX_RECONNECT_ATTEMPTS = 10
 
 export function useBackendEvents() {
@@ -89,8 +90,12 @@ export function useBackendEvents() {
         ws.onclose = () => {
           wsRef.current = null
           if (!unmountedRef.current && attemptsRef.current < MAX_RECONNECT_ATTEMPTS) {
+            const delay = Math.min(
+              BASE_RECONNECT_DELAY_MS * 2 ** attemptsRef.current,
+              MAX_RECONNECT_DELAY_MS,
+            )
             attemptsRef.current++
-            setTimeout(connect, RECONNECT_DELAY_MS)
+            setTimeout(connect, delay)
           }
         }
       } catch {

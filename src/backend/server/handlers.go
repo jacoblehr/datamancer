@@ -35,6 +35,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /datasets/{id}", s.handleGetDataset)
 	s.mux.HandleFunc("GET /datasets/{id}/rows", s.handleGetRows)
 	s.mux.HandleFunc("PUT /datasets/{id}/rows/{rowIndex}", s.handleUpdateRow)
+	s.mux.HandleFunc("DELETE /datasets/{id}", s.handleDeleteDataset)
 
 	// Profile
 	s.mux.HandleFunc("POST /profile/{id}", s.handleProfile)
@@ -196,6 +197,16 @@ func (s *Server) handleGetDataset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, summary)
+}
+
+func (s *Server) handleDeleteDataset(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if _, ok := s.getDataset(id); !ok {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("dataset %q not found", id))
+		return
+	}
+	s.removeDataset(id)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) handleGetRows(w http.ResponseWriter, r *http.Request) {

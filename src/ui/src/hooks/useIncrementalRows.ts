@@ -15,6 +15,8 @@ interface State {
   total: number
   /** True while the request is in-flight. */
   loading: boolean
+  /** Non-null when the last fetch failed. */
+  error: string | null
 }
 
 export function useIncrementalRows(
@@ -22,18 +24,21 @@ export function useIncrementalRows(
   offset: number,
   pageSize: number,
 ): State {
-  const [state, setState] = useState<State>({ rows: [], total: 0, loading: false })
+  const [state, setState] = useState<State>({ rows: [], total: 0, loading: false, error: null })
 
   useEffect(() => {
-    setState({ rows: [], total: 0, loading: true })
+    setState({ rows: [], total: 0, loading: true, error: null })
 
     let cancelled = false
 
     importApi.getRows(datasetId, offset, pageSize).then((paged) => {
       if (cancelled) return
-      setState({ rows: paged.rows, total: paged.total, loading: false })
-    }).catch(() => {
-      if (!cancelled) setState((prev) => ({ ...prev, loading: false }))
+      setState({ rows: paged.rows, total: paged.total, loading: false, error: null })
+    }).catch((e: unknown) => {
+      if (!cancelled) {
+        const message = e instanceof Error ? e.message : String(e)
+        setState((prev) => ({ ...prev, loading: false, error: message }))
+      }
     })
 
     return () => {

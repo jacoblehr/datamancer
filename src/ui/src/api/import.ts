@@ -36,4 +36,9 @@ export const importApi = {
   updateCell(id: string, rowIndex: number, column: string, value: unknown): Promise<UpdateCellResponse> {
     return api('PUT', `/datasets/${id}/rows/${rowIndex}`, { column, value })
   },
+
+  /** Remove a dataset from the backend cache. */
+  deleteDataset(id: string): Promise<void> {
+    return api('DELETE', `/datasets/${id}`)
+  },
 }

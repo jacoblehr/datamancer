@@ -51,10 +51,11 @@ export function WorkspaceView({ projectId, initialTab, onBack }: Props) {
     projectWorkflows,
     projectDatasets,
     loadProject,
+    loadProjectWorkflows,
     updateProject,
     createWorkflowInProject,
+    addProjectDataset,
   } = useProjectStore()
-  const { addProjectDataset } = useProjectStore()
   const { importFile, importSource } = useDatasetStore()
   const { tabs, activeTabId, openTab, closeTab, setActiveTab, closeAll } = useTabStore()
   const toast = useToast()
@@ -186,6 +187,7 @@ export function WorkspaceView({ projectId, initialTab, onBack }: Props) {
     try {
       const wf = await workflowApi.importWorkflow(selected)
       openTab({ id: wf.id, type: 'workflow', resourceId: wf.id, title: wf.name })
+      await loadProjectWorkflows(projectId)
       toast.success(`Imported workflow "${wf.name}"`)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err))
