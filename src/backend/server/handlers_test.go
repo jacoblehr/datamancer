@@ -2,14 +2,43 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"refinery/src/backend/domain"
+	"refinery/src/backend/events"
+	"refinery/src/backend/scheduler"
+	"refinery/src/backend/store"
+
+	"github.com/gorilla/websocket"
 )
+
+func openTestStore(t *testing.T) *store.Store {
+	t.Helper()
+	st, err := store.Open(filepath.Join(t.TempDir(), "refinery.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	t.Cleanup(func() { st.Close() }) //nolint:errcheck
+	return st
+}
+
+func waitForServerCondition(t *testing.T, timeout time.Duration, condition func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		if condition() {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal("condition not met within timeout")
+}
 
 func TestHandleUpdateRowUpdatesCellAndColumnMetadata(t *testing.T) {
 	s := &Server{
@@ -128,6 +157,109 @@ func TestReadBodySizeLimit(t *testing.T) {
 
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 for oversized body, got %d (body: %s)", rec.Code, rec.Body.String())
+	}
+}
+
+func TestSchedulerStateChangesPublishAndPersistRunEvents(t *testing.T) {
+	st := openTestStore(t)
+	hub := events.New()
+	sched := scheduler.New()
+	_ = New(st, hub, sched)
+
+	wsServer := httptest.NewServer(hub)
+	defer wsServer.Close()
+	header := http.Header{}
+	header.Set("Origin", "tauri://localhost")
+	conn, _, err := websocket.DefaultDialer.Dial("ws"+wsServer.URL[len("http"):], header)
+	if err != nil {
+		t.Fatalf("dial websocket: %v", err)
+	}
+	defer conn.Close() //nolint:errcheck
+
+	runID := "run-events"
+	job, err := sched.Submit(scheduler.QueueLocalTransform, func(_ context.Context) error {
+		return nil
+	}, scheduler.WithIDs(runID, "wf-events", "node-events"))
+	if err != nil {
+		t.Fatalf("Submit: %v", err)
+	}
+
+	seenStarted := false
+	seenCompleted := false
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) && (!seenStarted || !seenCompleted) {
+		conn.SetReadDeadline(time.Now().Add(500 * time.Millisecond)) //nolint:errcheck
+		var ev struct {
+			Type    string                 `json:"type"`
+			Payload map[string]interface{} `json:"payload"`
+		}
+		if err := conn.ReadJSON(&ev); err != nil {
+			continue
+		}
+		if ev.Payload["runId"] != runID {
+			continue
+		}
+		if ev.Type == "run.started" {
+			seenStarted = true
+		}
+		if ev.Type == "run.completed" {
+			seenCompleted = true
+		}
+	}
+	if !seenStarted || !seenCompleted {
+		t.Fatalf("websocket events: started=%v completed=%v", seenStarted, seenCompleted)
+	}
+
+	waitForServerCondition(t, 2*time.Second, func() bool {
+		got, ok := sched.GetJob(job.ID)
+		return ok && got.State == scheduler.JobStateDone
+	})
+	waitForServerCondition(t, 2*time.Second, func() bool {
+		saved, err := st.ListExecutionEvents(runID)
+		if err != nil {
+			t.Fatalf("ListExecutionEvents: %v", err)
+		}
+		hasStarted := false
+		hasCompleted := false
+		for _, ev := range saved {
+			if ev["type"] == "run.started" {
+				hasStarted = true
+			}
+			if ev["type"] == "run.completed" {
+				hasCompleted = true
+			}
+		}
+		return hasStarted && hasCompleted
+	})
+}
+
+func TestHandleCancelRunRequiresScheduledJob(t *testing.T) {
+	st := openTestStore(t)
+	s := New(st, events.New(), scheduler.New())
+	run := &domain.Run{
+		ID:         "run-no-job",
+		WorkflowID: "wf-1",
+		Status:     domain.RunStatusRunning,
+		Phase:      domain.RunPhaseExecute,
+		StartedAt:  time.Now(),
+	}
+	if err := st.SaveRun(run); err != nil {
+		t.Fatalf("SaveRun: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/runs/run-no-job/cancel", nil)
+	rec := httptest.NewRecorder()
+	s.mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("status = %d, want 409, body = %s", rec.Code, rec.Body.String())
+	}
+
+	got, err := st.GetRun("run-no-job")
+	if err != nil {
+		t.Fatalf("GetRun: %v", err)
+	}
+	if got.Status != domain.RunStatusRunning {
+		t.Fatalf("run status = %q, want running", got.Status)
 	}
 }
 

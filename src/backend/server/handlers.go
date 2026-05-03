@@ -1028,7 +1028,7 @@ func (s *Server) executeRun(ctx context.Context, run *domain.Run, wf *domain.Wor
 	// Apply enabled transform steps
 	for _, step := range wf.Steps {
 		if ctx.Err() != nil {
-			s.failRun(run, "cancelled")
+			s.cancelRun(run, "cancelled")
 			return ctx.Err()
 		}
 		if !step.Enabled || step.Type != domain.StepTypeTransform {
@@ -1086,6 +1086,14 @@ func (s *Server) failRun(run *domain.Run, msg string) {
 	_ = s.store.SaveRun(run)
 }
 
+func (s *Server) cancelRun(run *domain.Run, msg string) {
+	now := time.Now()
+	run.Status = domain.RunStatusCancelled
+	run.Error = msg
+	run.FinishedAt = &now
+	_ = s.store.SaveRun(run)
+}
+
 func (s *Server) resolveRunInput(input string) (*domain.Dataset, error) {
 	if ds, ok := s.getDataset(input); ok {
 		return ds, nil
@@ -1122,11 +1130,11 @@ func (s *Server) handleCancelRun(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "run is not in running state")
 		return
 	}
-	s.sched.CancelByRun(id)
-	now := time.Now()
-	run.Status = domain.RunStatusCancelled
-	run.FinishedAt = &now
-	_ = s.store.SaveRun(run)
+	if !s.sched.CancelByRun(id) {
+		writeError(w, http.StatusConflict, "run is not scheduled")
+		return
+	}
+	s.cancelRun(run, "cancelled")
 	writeJSON(w, http.StatusOK, run)
 }
 
