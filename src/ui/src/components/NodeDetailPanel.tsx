@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import {
   AlertCircle,
@@ -12,6 +12,7 @@ import {
 import type { ComputeNode, ExecutionResult, NodeState, ValidationResult, WorkflowGraph } from '../types'
 import { graphApi } from '../api/graph'
 import { ScriptNodeEditor } from './ScriptNodeEditor'
+import { createRequestTracker } from './requestTracking'
 
 // ── NodeDetailPanel ───────────────────────────────────────────────────────────
 
@@ -44,11 +45,20 @@ export function NodeDetailPanel({ node, graph, onGraphChange, onDeleted }: Props
   const [addEdgeMode, setAddEdgeMode] = useState<'upstream' | 'downstream' | null>(null)
   const [edgeTarget, setEdgeTarget] = useState('')
   const [edgeAdding, setEdgeAdding] = useState(false)
+  const validationTrackerRef = useRef(createRequestTracker())
+  const previewTrackerRef = useRef(createRequestTracker())
+  const executionTrackerRef = useRef(createRequestTracker())
 
   // Reset per-node state when the selected node changes.
   useEffect(() => {
+    validationTrackerRef.current.invalidate()
+    previewTrackerRef.current.invalidate()
+    executionTrackerRef.current.invalidate()
+    setValidating(false)
     setValidation(null)
+    setPreviewing(false)
     setExecResult(null)
+    setExecuting(false)
     setPreviewRows(null)
     setPreviewCols([])
     setSpecJson(safeStringify(node.specJson))
@@ -73,47 +83,62 @@ export function NodeDetailPanel({ node, graph, onGraphChange, onDeleted }: Props
   // ── Actions ────────────────────────────────────────────────────────────────
 
   const handleValidate = useCallback(async () => {
+    const requestToken = validationTrackerRef.current.begin()
     setValidating(true)
     setValidation(null)
     setExecResult(null)
     try {
       const r = await graphApi.validateNode(node.id)
+      if (!validationTrackerRef.current.isCurrent(requestToken)) return
       setValidation(r)
     } catch (e) {
+      if (!validationTrackerRef.current.isCurrent(requestToken)) return
       setValidation({ valid: false, errors: [String(e)] })
     } finally {
-      setValidating(false)
+      if (validationTrackerRef.current.isCurrent(requestToken)) {
+        setValidating(false)
+      }
     }
   }, [node.id])
 
   const handlePreview = useCallback(async () => {
+    const requestToken = previewTrackerRef.current.begin()
     setPreviewing(true)
     setPreviewRows(null)
     setExecResult(null)
     try {
       const r = await graphApi.previewNode(node.id)
+      if (!previewTrackerRef.current.isCurrent(requestToken)) return
       setPreviewRows(r.rows)
       setPreviewCols(r.columns)
     } catch (e) {
+      if (!previewTrackerRef.current.isCurrent(requestToken)) return
       setValidation({ valid: false, errors: [`Preview failed: ${String(e)}`] })
     } finally {
-      setPreviewing(false)
+      if (previewTrackerRef.current.isCurrent(requestToken)) {
+        setPreviewing(false)
+      }
     }
   }, [node.id])
 
   const handleExecute = useCallback(async () => {
+    const requestToken = executionTrackerRef.current.begin()
     setExecuting(true)
     setExecResult(null)
     setPreviewRows(null)
     try {
       const runId = crypto.randomUUID()
       const r = await graphApi.executeNode(node.id, runId)
+      if (!executionTrackerRef.current.isCurrent(requestToken)) return
       setExecResult(r)
       onGraphChange()
     } catch (e) {
+      if (!executionTrackerRef.current.isCurrent(requestToken)) return
       setExecResult({ success: false, error: { code: 'execute_error', message: String(e) } })
     } finally {
-      setExecuting(false)
+      if (executionTrackerRef.current.isCurrent(requestToken)) {
+        setExecuting(false)
+      }
     }
   }, [node.id, onGraphChange])
 

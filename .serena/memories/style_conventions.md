@@ -1,0 +1,1 @@
+Frontend uses functional React components, hooks, strict TypeScript, and store-based shared state. Keep IPC/backend access inside src/ui/src/api. Preserve existing UI language and Tailwind utility style. Backend favors explicit dependencies, pure-ish step functions, and structured errors.

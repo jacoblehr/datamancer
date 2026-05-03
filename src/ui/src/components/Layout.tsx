@@ -115,6 +115,11 @@ export function Layout({
     return () => {
       window.removeEventListener('mousemove', onMouseMove)
       window.removeEventListener('mouseup', onMouseUp)
+      if (dragging.current) {
+        document.body.style.cursor = ''
+        document.body.style.userSelect = ''
+        dragging.current = null
+      }
     }
   }, [onMouseMove, onMouseUp])
 

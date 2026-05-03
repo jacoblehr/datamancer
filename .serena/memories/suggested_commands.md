@@ -1,0 +1,1 @@
+- cd /home/jake/workspace/refinery/src/ui && npm test — run frontend Vitest suite\n- cd /home/jake/workspace/refinery/src/ui && npm run build — TypeScript check + Vite build\n- cd /home/jake/workspace/refinery && go test ./... — Go tests\n- cd /home/jake/workspace/refinery && go build ./... — Go build\n- cd /home/jake/workspace/refinery && npm run tauri dev — run app in dev shell

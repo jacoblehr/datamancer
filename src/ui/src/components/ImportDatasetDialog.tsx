@@ -3,6 +3,7 @@ import { open as openDialog } from '@tauri-apps/plugin-dialog'
 import { CheckCircle2, ChevronDown, Database, FileUp, Loader2, Server, Table2, X, XCircle } from 'lucide-react'
 import type { DatasetSource, DatasetSourceType } from '../types'
 import { importApi } from '../api/import'
+import { createRequestTracker, getAutoSelectedTable } from './requestTracking'
 
 type SQLSourceType = Extract<DatasetSourceType, 'sqlite' | 'mysql' | 'postgres'>
 type QueryMode = 'table' | 'query'
@@ -46,6 +47,9 @@ export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onD
   const [tableDropdownOpen, setTableDropdownOpen] = useState(false)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const connectionKeyRef = useRef('')
+  const tableLookupTrackerRef = useRef(createRequestTracker())
+  const queryModeRef = useRef(queryMode)
+  const tableRef = useRef(table)
 
   const selectedType = SQL_TYPES.find((t) => t.value === sourceType) ?? SQL_TYPES[0]
   const connectionValue = sourceType === 'sqlite' ? filePath.trim() || dsn.trim() : dsn.trim()
@@ -58,6 +62,14 @@ export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onD
     if (sourceType === 'mysql') return 'user:password@tcp(localhost:3306)/database'
     return '/path/to/database.sqlite'
   }, [sourceType])
+
+  useEffect(() => {
+    queryModeRef.current = queryMode
+  }, [queryMode])
+
+  useEffect(() => {
+    tableRef.current = table
+  }, [table])
 
   useEffect(() => {
     if (!open) return
@@ -80,7 +92,15 @@ export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onD
 
   // Auto-detect tables whenever the active connection string changes
   useEffect(() => {
+    if (debounceRef.current) clearTimeout(debounceRef.current)
+
+    if (!open) {
+      tableLookupTrackerRef.current.invalidate()
+      return
+    }
+
     if (!connectionValue) {
+      tableLookupTrackerRef.current.invalidate()
       setConnStatus('idle')
       setConnError(null)
       setAvailableTables(null)
@@ -92,7 +112,7 @@ export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onD
     setConnError(null)
     setAvailableTables(null)
 
-    if (debounceRef.current) clearTimeout(debounceRef.current)
+    const requestToken = tableLookupTrackerRef.current.begin()
 
     debounceRef.current = setTimeout(async () => {
       try {
@@ -106,13 +126,16 @@ export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onD
           setTimeout(() => reject(new Error('Connection timed out after 5s')), 5000),
         )
         const result = await Promise.race([importApi.listSQLTables(source), timeoutPromise])
+        if (!tableLookupTrackerRef.current.isCurrent(requestToken)) return
         setAvailableTables(result.tables)
         setConnStatus('ok')
-        // Auto-select first table if none chosen yet
-        if (queryMode === 'table' && !table && result.tables.length > 0) {
-          setTable(result.tables[0])
+        setConnError(null)
+        const nextTable = getAutoSelectedTable(queryModeRef.current, tableRef.current, result.tables)
+        if (nextTable !== tableRef.current) {
+          setTable(nextTable)
         }
       } catch (err) {
+        if (!tableLookupTrackerRef.current.isCurrent(requestToken)) return
         setConnStatus('error')
         setConnError(err instanceof Error ? err.message : String(err))
         setAvailableTables(null)
@@ -122,8 +145,7 @@ export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onD
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current)
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connectionValue, sourceType])
+  }, [connectionValue, open, sourceType])
 
   // Reset table auto-selection when source type changes
   useEffect(() => {

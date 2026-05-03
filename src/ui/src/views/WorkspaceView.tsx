@@ -146,6 +146,11 @@ export function WorkspaceView({ projectId, initialTab, onBack }: Props) {
     return () => {
       window.removeEventListener('mousemove', onSidebarMouseMove)
       window.removeEventListener('mouseup', onSidebarMouseUp)
+      if (dragging.current) {
+        document.body.style.cursor = ''
+        document.body.style.userSelect = ''
+        dragging.current = false
+      }
     }
   }, [onSidebarMouseMove, onSidebarMouseUp])
 

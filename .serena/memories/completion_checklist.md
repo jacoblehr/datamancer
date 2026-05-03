@@ -1,0 +1,1 @@
+Before claiming completion: run focused tests for the touched slice, then run frontend npm test and npm run build for UI changes. Prefer narrow validation first, widen only after the first passing check. Do not claim success without fresh command output.
