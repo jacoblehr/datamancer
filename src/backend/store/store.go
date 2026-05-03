@@ -269,14 +269,29 @@ func (s *Store) ListWorkflowsByProject(projectID string) ([]*domain.Workflow, er
 	return result, rows.Err()
 }
 
-// DeleteWorkflow removes a workflow and its associated runs.
+// DeleteWorkflow removes a workflow and all of its associated data:
+// execution_events, runs, edges (on nodes belonging to this workflow), and nodes.
 func (s *Store) DeleteWorkflow(id string) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer tx.Rollback() //nolint:errcheck
+	// Execution events for every run in this workflow.
+	if _, err := tx.Exec(
+		`DELETE FROM execution_events WHERE run_id IN (SELECT id FROM runs WHERE workflow_id = ?)`, id); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(`DELETE FROM runs WHERE workflow_id = ?`, id); err != nil {
+		return err
+	}
+	// Edges that connect nodes belonging to this workflow.
+	if _, err := tx.Exec(
+		`DELETE FROM edges WHERE from_node_id IN (SELECT id FROM nodes WHERE workflow_id = ?)
+		    OR to_node_id IN (SELECT id FROM nodes WHERE workflow_id = ?)`, id, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM nodes WHERE workflow_id = ?`, id); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(`DELETE FROM workflows WHERE id = ?`, id); err != nil {
@@ -452,7 +467,17 @@ func (s *Store) scanProject(row *sql.Row) (*domain.Project, error) {
 }
 
 func (s *Store) DeleteProject(id string) error {
-	_, err := s.db.Exec(`DELETE FROM projects WHERE id = ?`, id)
+	// Cascade: delete all workflows (and their children) that belong to this project.
+	wfs, err := s.ListWorkflowsByProject(id)
+	if err != nil {
+		return err
+	}
+	for _, wf := range wfs {
+		if err := s.DeleteWorkflow(wf.ID); err != nil {
+			return err
+		}
+	}
+	_, err = s.db.Exec(`DELETE FROM projects WHERE id = ?`, id)
 	return err
 }
 
@@ -717,7 +742,7 @@ func scanNode(row nodeScanner) (*domain.Node, error) {
 	if err := row.Scan(&n.ID, &n.WorkflowID, &n.Type, &n.Name, &n.Runtime,
 		&specJSON, &n.State, &n.CacheKey, &createdAt, &updatedAt); err != nil {
 		if err == sql.ErrNoRows {
-			return nil, fmt.Errorf("store: node not found")
+			return nil, nil
 		}
 		return nil, err
 	}

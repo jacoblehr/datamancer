@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -1005,7 +1006,7 @@ func (s *Server) executeRun(ctx context.Context, run *domain.Run, wf *domain.Wor
 		ds, err := s.resolveRunInput(filePath)
 		if err != nil {
 			s.failRun(run, err.Error())
-			return fmt.Errorf("%s", err.Error())
+			return err
 		}
 		inputDatasets[contractID] = ds
 		rowsIn += ds.RowCount
@@ -1019,7 +1020,7 @@ func (s *Server) executeRun(ctx context.Context, run *domain.Run, wf *domain.Wor
 	}
 	if current == nil {
 		s.failRun(run, "no input datasets")
-		return fmt.Errorf("%s", "no input datasets")
+		return errors.New("no input datasets")
 	}
 
 	run.Phase = domain.RunPhaseExecute
@@ -1046,7 +1047,7 @@ func (s *Server) executeRun(ctx context.Context, run *domain.Run, wf *domain.Wor
 		newDS, err := transform.Apply(current, spec)
 		if err != nil {
 			s.failRun(run, fmt.Sprintf("step %q: %s", step.Name, err))
-			return fmt.Errorf("%s", fmt.Sprintf("step %q: %s", step.Name, err))
+			return fmt.Errorf("step %q: %w", step.Name, err)
 		}
 		s.cacheDataset(newDS)
 		current = newDS
@@ -1148,7 +1149,8 @@ func (s *Server) handleGetRecipe(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleImportRecipe(w http.ResponseWriter, r *http.Request) {
-	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20)) // 1 MB limit
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1 MiB limit
+	body, err := io.ReadAll(r.Body)
 	defer r.Body.Close()
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "failed to read body")
