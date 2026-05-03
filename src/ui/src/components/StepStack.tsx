@@ -201,7 +201,7 @@ function StepRow({
   return (
     <div
       className={clsx(
-        'relative group grid grid-cols-[auto_1fr_auto] items-center gap-2 rounded-lg border px-2.5 py-2.5 text-sm transition-all focus-within:bg-surface-overlay',
+        'relative group grid grid-cols-[1fr_auto] items-center gap-2 rounded-lg border px-2.5 py-2.5 text-sm transition-all focus-within:bg-surface-overlay',
         active
           ? 'border-brand/50 bg-brand/10 text-brand-hover shadow-sm shadow-brand/10'
           : runBorderColor
@@ -209,35 +209,16 @@ function StepRow({
             : 'border-transparent text-gray-300 hover:border-surface-border hover:bg-surface-overlay/70',
         !step.enabled && 'opacity-55',
       )}
-      onClick={() => onSelect(step)}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === ' ') onSelect(step)
-      }}
     >
-      <span className={clsx(
-        'relative flex h-8 w-8 items-center justify-center rounded-md bg-surface',
-        STEP_TYPE_COLOR[step.type] ?? 'text-gray-500',
-      )}>
-        <Icon size={15} aria-hidden />
-        {/* Step number — hidden during run activity */}
-        {!isRunning && !runActivity && (
-          <span className="absolute -bottom-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-surface-overlay border border-surface-border text-[8px] font-bold text-gray-500 leading-none">
-            {index + 1}
-          </span>
-        )}
-        {isRunning && (
-          <span className="absolute -top-0.5 -right-0.5 live-dot" aria-hidden />
-        )}
-        {runActivity?.status === 'done' && !isRunning && (
-          <span className="absolute -top-0.5 -right-0.5 flex h-3 w-3 items-center justify-center rounded-full bg-success/90">
-            <CheckCircle2 size={9} className="text-gray-950" aria-hidden />
-          </span>
-        )}
-      </span>
-      <span className="min-w-0 flex-1">
-        {renamingId === step.id ? (
+      {renamingId === step.id ? (
+        <div className="flex min-w-0 items-center gap-2">
+          <StepIcon
+            Icon={Icon}
+            colorClass={STEP_TYPE_COLOR[step.type] ?? 'text-gray-500'}
+            index={index}
+            isRunning={isRunning}
+            runActivity={runActivity}
+          />
           <input
             autoFocus
             className="field-input py-0 text-xs w-full"
@@ -250,25 +231,40 @@ function StepRow({
             }}
             onClick={(e) => e.stopPropagation()}
           />
-        ) : (
-          <span className="block truncate font-medium text-gray-100">{step.name}</span>
-        )}
-        <span className="mt-0.5 block truncate text-2xs text-gray-600">
-          {isRunning ? (
-            <span className="text-brand animate-pulse">
-              processing{runActivity?.rowsProcessed ? ` · ${runActivity.rowsProcessed.toLocaleString()} rows` : '…'}
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="flex min-w-0 items-center gap-2 text-left"
+          onClick={() => onSelect(step)}
+        >
+          <StepIcon
+            Icon={Icon}
+            colorClass={STEP_TYPE_COLOR[step.type] ?? 'text-gray-500'}
+            index={index}
+            isRunning={isRunning}
+            runActivity={runActivity}
+          />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-medium text-gray-100">{step.name}</span>
+            <span className="mt-0.5 block truncate text-2xs text-gray-600">
+              {isRunning ? (
+                <span className="text-brand animate-pulse">
+                  processing{runActivity?.rowsProcessed ? ` · ${runActivity.rowsProcessed.toLocaleString()} rows` : '…'}
+                </span>
+              ) : runActivity?.status === 'done' ? (
+                <span className="text-success/80">
+                  done{runActivity.durationMs ? ` · ${runActivity.durationMs}ms` : ''}
+                </span>
+              ) : runActivity?.status === 'failed' ? (
+                <span className="text-danger/80">failed</span>
+              ) : (
+                description
+              )}
             </span>
-          ) : runActivity?.status === 'done' ? (
-            <span className="text-success/80">
-              done{runActivity.durationMs ? ` · ${runActivity.durationMs}ms` : ''}
-            </span>
-          ) : runActivity?.status === 'failed' ? (
-            <span className="text-danger/80">failed</span>
-          ) : (
-            description
-          )}
-        </span>
-      </span>
+          </span>
+        </button>
+      )}
 
       <span
         className={clsx(
@@ -325,7 +321,7 @@ function StepRow({
         </button>
         {confirmRemoveId === step.id && (
           <span
-            className="absolute right-2 top-full z-10 mt-1 flex items-center gap-1 rounded-md border border-surface-border bg-popover px-2 py-1 shadow-lg"
+            className="absolute right-2 top-full z-10 mt-1 flex items-center gap-1 rounded-md border border-surface-border bg-surface-raised px-2 py-1 shadow-lg"
             onClick={(e) => e.stopPropagation()}
           >
             <span className="text-2xs text-gray-300 mr-1">Remove?</span>
@@ -345,5 +341,36 @@ function StepRow({
         )}
       </span>
     </div>
+  )
+}
+
+function StepIcon({
+  Icon,
+  colorClass,
+  index,
+  isRunning,
+  runActivity,
+}: {
+  Icon: typeof Settings2
+  colorClass: string
+  index: number
+  isRunning?: boolean
+  runActivity?: StepActivity
+}) {
+  return (
+    <span className={clsx('relative flex h-8 w-8 flex-none items-center justify-center rounded-md bg-surface', colorClass)}>
+      <Icon size={15} aria-hidden />
+      {!isRunning && !runActivity && (
+        <span className="absolute -bottom-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-surface-overlay border border-surface-border text-[8px] font-bold text-gray-500 leading-none">
+          {index + 1}
+        </span>
+      )}
+      {isRunning && <span className="absolute -top-0.5 -right-0.5 live-dot" aria-hidden />}
+      {runActivity?.status === 'done' && !isRunning && (
+        <span className="absolute -top-0.5 -right-0.5 flex h-3 w-3 items-center justify-center rounded-full bg-success/90">
+          <CheckCircle2 size={9} className="text-gray-950" aria-hidden />
+        </span>
+      )}
+    </span>
   )
 }

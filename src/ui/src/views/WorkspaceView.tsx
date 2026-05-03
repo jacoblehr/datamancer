@@ -210,7 +210,7 @@ export function WorkspaceView({ projectId, initialTab, onBack }: Props) {
   return (
     <div className="h-full flex flex-col overflow-hidden bg-surface">
       {/* ── Top bar ───────────────────────────────────────────────────── */}
-      <header className="flex-none h-12 flex items-center gap-2 px-4 border-b border-surface-border bg-surface-raised/95 backdrop-blur-sm shadow-sm shadow-black/25 z-20">
+      <header className="flex-none h-12 flex items-center gap-2 overflow-x-auto px-4 border-b border-surface-border bg-surface-raised/95 backdrop-blur-sm shadow-sm shadow-black/25 z-20">
         <button
           className="btn-ghost text-xs px-2 py-1 flex-shrink-0"
           onClick={onBack}
@@ -251,27 +251,27 @@ export function WorkspaceView({ projectId, initialTab, onBack }: Props) {
           </button>
         )}
 
-        <div className="flex-1" />
+        <div className="min-w-2 flex-1" />
 
         <button className="btn-ghost text-xs px-2 py-1" onClick={handleImportDataset}>
           <UploadCloud size={13} aria-hidden />
-          Import dataset
+          <span className="hidden xl:inline">Import dataset</span>
         </button>
         <button className="btn-ghost text-xs px-2 py-1" onClick={() => setConnectDialogOpen(true)}>
           <Database size={13} aria-hidden />
-          Connect SQL
+          <span className="hidden xl:inline">Connect SQL</span>
         </button>
         <button className="btn-ghost text-xs px-2 py-1" onClick={() => setCommandOpen(true)} title="Command palette (Ctrl+K)">
           <Command size={13} aria-hidden />
-          Command
+          <span className="hidden xl:inline">Command</span>
         </button>
         <button className="btn-ghost text-xs px-2 py-1" onClick={handleImportWorkflow}>
           <FileDown size={13} aria-hidden />
-          Import workflow
+          <span className="hidden xl:inline">Import workflow</span>
         </button>
         <button className="btn-primary text-xs px-2.5 py-1.5" onClick={handleNewWorkflow}>
           <Plus size={13} aria-hidden />
-          New workflow
+          <span className="hidden lg:inline">New workflow</span>
         </button>
       </header>
 
@@ -444,35 +444,35 @@ function TabButton({
 }) {
   const Icon = tab.type === 'dataset' ? Database : Layers
   const iconCls = tab.type === 'dataset' ? 'text-info' : 'text-brand'
+  const tabClasses = active
+    ? 'bg-surface text-gray-100 border-b-2 border-b-brand'
+    : 'bg-surface-raised/30 text-gray-500 hover:text-gray-200 hover:bg-surface-raised/60'
 
   return (
-    <button
-      role="tab"
-      aria-selected={active}
-      className={`
-        group flex items-center gap-1.5 px-3 py-2 text-xs font-medium border-r border-surface-border/50
-        min-w-0 max-w-[180px] flex-none transition-colors
-        ${active
-          ? 'bg-surface text-gray-100 border-b-2 border-b-brand'
-          : 'bg-surface-raised/30 text-gray-500 hover:text-gray-200 hover:bg-surface-raised/60'}
-      `}
-      onClick={onClick}
+    <div
+      className={`group flex min-w-0 max-w-[180px] flex-none items-center border-r border-surface-border/50 text-xs font-medium transition-colors ${tabClasses}`}
       onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); onClose() } }}
-      title="Click to focus · Middle-click to close"
     >
-      <Icon size={12} className={`${iconCls} flex-none`} aria-hidden />
-      <span className="truncate flex-1">{tab.title}</span>
-      <span
-        role="button"
-        tabIndex={0}
+      <button
+        type="button"
+        role="tab"
+        aria-selected={active}
+        className="flex min-w-0 flex-1 items-center gap-1.5 px-3 py-2 text-left"
+        onClick={onClick}
+        title="Click to focus · Middle-click tab to close"
+      >
+        <Icon size={12} className={`${iconCls} flex-none`} aria-hidden />
+        <span className="truncate flex-1">{tab.title}</span>
+      </button>
+      <button
+        type="button"
         aria-label={`Close ${tab.title}`}
-        className="flex-none h-4 w-4 flex items-center justify-center rounded opacity-0 group-hover:opacity-100 hover:bg-surface-overlay transition-opacity"
+        className="mr-1 flex h-4 w-4 flex-none items-center justify-center rounded opacity-0 transition-opacity hover:bg-surface-overlay focus:opacity-100 group-hover:opacity-100"
         onClick={(e) => { e.stopPropagation(); onClose() }}
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); onClose() } }}
       >
         <X size={10} aria-hidden />
-      </span>
-    </button>
+      </button>
+    </div>
   )
 }
 
@@ -493,7 +493,7 @@ function EmptyWorkspace({
           Select a workflow or dataset from the sidebar, or start fresh below.
         </p>
       </div>
-      <div className="flex gap-3">
+      <div className="flex flex-wrap justify-center gap-3">
         <button className="btn-ghost border border-surface-border text-xs px-3 py-2" onClick={onNewWorkflow}>
           <Layers size={14} className="text-brand" aria-hidden />
           New workflow

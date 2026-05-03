@@ -44,7 +44,7 @@ const STATE_COLOR: Record<NodeState, string> = {
   done: 'text-success',
   succeeded: 'text-success',
   committed: 'text-success',
-  failed: 'text-error',
+  failed: 'text-danger',
   cancelled: 'text-gray-500',
   skipped: 'text-gray-400',
   cache_hit: 'text-success',

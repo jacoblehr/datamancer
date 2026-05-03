@@ -1247,8 +1247,6 @@ function EditableGridCell({ value, cellId, rowIndex, columnId, copied, selected,
       onClick={onSelect}
       onDoubleClick={onEdit}
       title={displayValue || undefined}
-      role="button"
-      tabIndex={-1}
       aria-label={`Cell ${columnId}: ${displayValue || 'null'}`}
       data-cell-id={cellId}
     >

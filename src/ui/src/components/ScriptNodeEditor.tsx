@@ -172,7 +172,7 @@ export function ScriptNodeEditor({ node, onSave }: Props) {
         <div
           className={clsx(
             'flex items-start gap-2 text-xs p-2 rounded',
-            validation.valid ? 'bg-success/15 text-success' : 'bg-error/15 text-error',
+            validation.valid ? 'bg-success/15 text-success' : 'bg-danger/15 text-danger',
           )}
         >
           {validation.valid ? (

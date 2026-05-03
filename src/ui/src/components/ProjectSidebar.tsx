@@ -331,7 +331,7 @@ function SectionHeader({
 }) {
   return (
     <button
-      className="flex w-full items-center gap-1.5 px-3 py-1.5 text-gray-500 hover:text-gray-300 hover:bg-surface-overlay/50 transition-colors group"
+      className="group flex w-full items-center gap-1.5 px-3 py-1.5 text-gray-500 transition-colors hover:bg-surface-overlay/50 hover:text-gray-300"
       onClick={onToggle}
     >
       <span className="flex-none text-gray-600">{icon}</span>
@@ -339,7 +339,7 @@ function SectionHeader({
       <span className="text-2xs text-gray-700 tabular-nums">{count}</span>
       {action && (
         <span
-          className="opacity-0 group-hover:opacity-100 transition-opacity"
+          className="opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
           onClick={(e) => e.stopPropagation()}
         >
           {action}
@@ -373,7 +373,7 @@ function SidebarItem({
 }) {
   if (confirmingDelete) {
     return (
-      <div className="mx-2 my-0.5 rounded border border-danger/30 bg-danger/8 px-2.5 py-1.5 text-2xs">
+      <div className="mx-2 my-0.5 rounded border border-danger/30 bg-danger/[0.08] px-2.5 py-1.5 text-2xs">
         <p className="font-semibold text-danger mb-1 truncate">Delete "{label}"?</p>
         <div className="flex gap-1.5">
           <button
@@ -394,32 +394,35 @@ function SidebarItem({
   }
 
   return (
-    <button
+    <div
       className={`
-        group flex w-full items-center gap-2 pl-5 pr-1.5 py-1.5 text-left transition-colors
+        group flex w-full items-center gap-2 transition-colors
         ${active
           ? 'bg-brand/10 text-gray-100 border-r-2 border-brand'
           : 'text-gray-400 hover:bg-surface-overlay/50 hover:text-gray-200'}
       `}
-      onClick={onClick}
-      title={label}
     >
-      {icon}
-      <span className="flex-1 truncate text-xs">{label}</span>
-      {meta && <span className="text-2xs text-gray-700 tabular-nums flex-none group-hover:hidden">{meta}</span>}
+      <button
+        type="button"
+        className="flex min-w-0 flex-1 items-center gap-2 py-1.5 pl-5 text-left"
+        onClick={onClick}
+        title={label}
+      >
+        {icon}
+        <span className="flex-1 truncate text-xs">{label}</span>
+      </button>
+      {meta && <span className="flex-none text-2xs tabular-nums text-gray-700 group-hover:hidden">{meta}</span>}
       {onDeleteRequest && (
-        <span
-          role="button"
-          tabIndex={0}
+        <button
+          type="button"
           aria-label={`Delete ${label}`}
-          className="flex-none hidden group-hover:flex h-5 w-5 items-center justify-center rounded text-gray-600 hover:bg-danger/20 hover:text-danger transition-colors"
+          className="mr-1.5 flex h-5 w-5 flex-none items-center justify-center rounded text-gray-600 opacity-0 pointer-events-none transition-colors hover:bg-danger/20 hover:text-danger focus:opacity-100 focus:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto group-hover:opacity-100 group-hover:pointer-events-auto"
           onClick={onDeleteRequest}
-          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onDeleteRequest(e as unknown as React.MouseEvent) } }}
         >
           <Trash2 size={11} aria-hidden />
-        </span>
+        </button>
       )}
-    </button>
+    </div>
   )
 }
 

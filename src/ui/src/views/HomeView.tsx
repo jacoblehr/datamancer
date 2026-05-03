@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { open as openDialog } from '@tauri-apps/plugin-dialog'
 import {
   ArrowRight,
@@ -30,6 +30,7 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
   const [importError, setImportError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const dragDepthRef = useRef(0)
 
   async function handleDeleteProject(e: React.MouseEvent, projectId: string, _projectName: string) {
     e.stopPropagation()
@@ -60,6 +61,7 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
 
   async function handleDrop(e: React.DragEvent) {
     e.preventDefault()
+    dragDepthRef.current = 0
     setDragging(false)
     const dt = e.dataTransfer
     const tauriPaths = (dt as unknown as { paths?: string[] }).paths
@@ -115,9 +117,17 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
       {/* Drop zone */}
       <div
         onClick={openFilePicker}
-        onDragEnter={() => setDragging(true)}
+        onDragEnter={(e) => {
+          e.preventDefault()
+          dragDepthRef.current += 1
+          setDragging(true)
+        }}
         onDragOver={(e) => { e.preventDefault(); setDragging(true) }}
-        onDragLeave={() => setDragging(false)}
+        onDragLeave={(e) => {
+          e.preventDefault()
+          dragDepthRef.current = Math.max(0, dragDepthRef.current - 1)
+          if (dragDepthRef.current === 0) setDragging(false)
+        }}
         onDrop={handleDrop}
         className={`
           relative w-full max-w-3xl border border-dashed rounded-xl p-8 flex flex-col items-center gap-5
@@ -254,7 +264,7 @@ function ProjectCard({
   onCancelDelete: () => void
 }) {
   return (
-    <li>
+    <li className="group relative">
       {confirmingDelete ? (
         <div className="panel p-4 border-danger/40 bg-danger/5">
           <p className="text-xs font-semibold text-danger mb-2">Delete "{project.name}"?</p>
@@ -265,8 +275,9 @@ function ProjectCard({
           </div>
         </div>
       ) : (
+        <>
         <button
-          className="relative w-full panel p-4 text-left hover:border-brand/40 hover:bg-surface-overlay/20 transition-all group"
+          className="group w-full panel p-4 pr-11 text-left hover:border-brand/40 hover:bg-surface-overlay/20 transition-all"
           onClick={onClick}
         >
           <div className="flex items-start gap-3 min-w-0">
@@ -281,17 +292,16 @@ function ProjectCard({
             </div>
             <ArrowRight size={15} className="flex-none text-gray-600 transition-all mt-0.5 group-hover:translate-x-0.5 group-hover:text-brand" aria-hidden />
           </div>
-          <span
-            role="button"
-            tabIndex={0}
-            aria-label={`Delete ${project.name}`}
-            className="absolute top-2 right-2 flex h-6 w-6 items-center justify-center rounded text-gray-700 opacity-0 transition-opacity hover:bg-danger/20 hover:text-danger group-hover:opacity-100"
-            onClick={onDeleteRequest}
-            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onDeleteRequest(e as unknown as React.MouseEvent) } }}
-          >
-            <Trash2 size={12} aria-hidden />
-          </span>
         </button>
+        <button
+          type="button"
+          aria-label={`Delete ${project.name}`}
+          className="absolute top-2 right-2 flex h-6 w-6 items-center justify-center rounded text-gray-700 opacity-0 transition-opacity hover:bg-danger/20 hover:text-danger focus:opacity-100 group-hover:opacity-100"
+          onClick={onDeleteRequest}
+        >
+          <Trash2 size={12} aria-hidden />
+        </button>
+        </>
       )}
     </li>
   )

@@ -45,17 +45,38 @@ export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onD
   const [availableTables, setAvailableTables] = useState<string[] | null>(null)
   const [tableDropdownOpen, setTableDropdownOpen] = useState(false)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const connectionKeyRef = useRef('')
 
   const selectedType = SQL_TYPES.find((t) => t.value === sourceType) ?? SQL_TYPES[0]
   const connectionValue = sourceType === 'sqlite' ? filePath.trim() || dsn.trim() : dsn.trim()
   const targetValue = queryMode === 'table' ? table.trim() : query.trim()
-  const canSubmit = connectionValue.length > 0 && targetValue.length > 0 && !submitting
+  const queryLooksSelect = queryMode !== 'query' || query.trim().toLowerCase().startsWith('select')
+  const canSubmit = connectionValue.length > 0 && targetValue.length > 0 && queryLooksSelect && !submitting
 
   const dsnPlaceholder = useMemo(() => {
     if (sourceType === 'postgres') return 'postgres://user:password@localhost:5432/database'
     if (sourceType === 'mysql') return 'user:password@tcp(localhost:3306)/database'
     return '/path/to/database.sqlite'
   }, [sourceType])
+
+  useEffect(() => {
+    if (!open) return
+    const nextKey = `${sourceType}:${connectionValue}`
+    if (connectionKeyRef.current && connectionKeyRef.current !== nextKey) {
+      setTable('')
+      setTableDropdownOpen(false)
+    }
+    connectionKeyRef.current = nextKey
+  }, [connectionValue, open, sourceType])
+
+  useEffect(() => {
+    if (!open) return
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [onClose, open])
 
   // Auto-detect tables whenever the active connection string changes
   useEffect(() => {
@@ -159,8 +180,8 @@ export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onD
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 px-4 py-6 backdrop-blur-sm">
-      <form className="panel w-full max-w-lg overflow-hidden shadow-2xl shadow-black/40" onSubmit={submit}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 px-4 py-6 backdrop-blur-sm" onMouseDown={onClose}>
+      <form className="panel max-h-[calc(100vh-3rem)] w-full max-w-lg overflow-y-auto shadow-2xl shadow-black/40" onMouseDown={(e) => e.stopPropagation()} onSubmit={submit}>
         <div className="flex items-center gap-3 border-b border-surface-border px-4 py-3">
           <span className="flex h-8 w-8 flex-none items-center justify-center rounded-lg border border-info/25 bg-info/10 text-info">
             <Database size={16} aria-hidden />
@@ -332,6 +353,9 @@ export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onD
                 placeholder="SELECT * FROM orders LIMIT 10000"
                 spellCheck={false}
               />
+            )}
+            {queryMode === 'query' && query.trim() && !queryLooksSelect && (
+              <p className="mt-1.5 text-2xs text-danger/80">Only SELECT queries can be imported.</p>
             )}
           </div>
 

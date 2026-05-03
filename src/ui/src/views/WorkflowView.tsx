@@ -445,7 +445,7 @@ export function WorkflowView({ workflowId, onBack }: Props) {
   const runPanel = run ? (
     <div className="flex flex-col text-xs min-w-0">
       {runError && (
-        <div className="flex items-start gap-2 border-b border-danger/20 bg-danger/8 px-4 py-2 text-xs">
+        <div className="flex items-start gap-2 border-b border-danger/20 bg-danger/[0.08] px-4 py-2 text-xs">
           <AlertTriangle size={14} className="flex-none mt-0.5 text-danger" aria-hidden />
           <div className="flex-1 min-w-0">
             <span className="font-semibold text-danger">Run failed</span>
@@ -814,7 +814,7 @@ export function WorkflowView({ workflowId, onBack }: Props) {
       left={
         <div className="flex flex-col h-full">
           {pendingTarget && pendingStepId && (
-            <div className="mx-2 mt-2 rounded border border-warning/30 bg-warning/8 px-3 py-2 text-xs">
+            <div className="mx-2 mt-2 rounded border border-warning/30 bg-warning/[0.08] px-3 py-2 text-xs">
               <p className="font-semibold text-warning mb-1.5">Unsaved changes</p>
               <p className="text-gray-400 mb-2">Save or discard before switching steps.</p>
               <div className="flex gap-2">

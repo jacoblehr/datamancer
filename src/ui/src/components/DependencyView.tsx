@@ -70,7 +70,7 @@ function NodeDependencyCard({ node, upstream, downstream, isSelected, onSelect }
         'rounded-lg border p-3 transition-colors cursor-pointer',
         isSelected
           ? 'border-brand/60 bg-brand/10'
-          : 'border-white/10 bg-white/5 hover:bg-white/8',
+          : 'border-white/10 bg-white/5 hover:bg-white/[0.08]',
       )}
       onClick={() => onSelect?.(node)}
     >
