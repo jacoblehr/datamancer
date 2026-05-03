@@ -21,6 +21,17 @@ func waitFor(t *testing.T, timeout time.Duration, condition func() bool) {
 	t.Fatal("condition not met within timeout")
 }
 
+func waitForJobState(t *testing.T, s *Scheduler, jobID string, state JobState) *Job {
+	t.Helper()
+	var job *Job
+	waitFor(t, 2*time.Second, func() bool {
+		var ok bool
+		job, ok = s.GetJob(jobID)
+		return ok && job.State == state
+	})
+	return job
+}
+
 func TestSubmitRunsJob(t *testing.T) {
 	s := New()
 	done := make(chan struct{})
@@ -36,9 +47,9 @@ func TestSubmitRunsJob(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("job did not run within 2s")
 	}
-	waitFor(t, 2*time.Second, func() bool { return job.State == JobStateDone })
-	if job.State != JobStateDone {
-		t.Fatalf("job state = %q, want %q", job.State, JobStateDone)
+	got := waitForJobState(t, s, job.ID, JobStateDone)
+	if got.State != JobStateDone {
+		t.Fatalf("job state = %q, want %q", got.State, JobStateDone)
 	}
 }
 
@@ -59,11 +70,11 @@ func TestJobFailsWhenFnReturnsError(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
-	waitFor(t, 2*time.Second, func() bool { return job.State == JobStateFailed })
-	if job.State != JobStateFailed {
-		t.Fatalf("job state = %q, want %q", job.State, JobStateFailed)
+	got := waitForJobState(t, s, job.ID, JobStateFailed)
+	if got.State != JobStateFailed {
+		t.Fatalf("job state = %q, want %q", got.State, JobStateFailed)
 	}
-	if job.Err == nil {
+	if got.Err == nil {
 		t.Fatal("job.Err is nil, want the returned error")
 	}
 }
@@ -76,11 +87,11 @@ func TestPanicRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
-	waitFor(t, 2*time.Second, func() bool { return job.State == JobStateFailed })
-	if job.State != JobStateFailed {
-		t.Fatalf("job state = %q, want %q after panic", job.State, JobStateFailed)
+	got := waitForJobState(t, s, job.ID, JobStateFailed)
+	if got.State != JobStateFailed {
+		t.Fatalf("job state = %q, want %q after panic", got.State, JobStateFailed)
 	}
-	if job.Err == nil {
+	if got.Err == nil {
 		t.Fatal("job.Err is nil after panic")
 	}
 }
@@ -104,9 +115,9 @@ func TestCancelRunningJob(t *testing.T) {
 	if !s.Cancel(job.ID) {
 		t.Fatal("Cancel returned false")
 	}
-	waitFor(t, 2*time.Second, func() bool { return job.State == JobStateCancelled })
-	if job.State != JobStateCancelled {
-		t.Fatalf("job state = %q, want %q", job.State, JobStateCancelled)
+	got := waitForJobState(t, s, job.ID, JobStateCancelled)
+	if got.State != JobStateCancelled {
+		t.Fatalf("job state = %q, want %q", got.State, JobStateCancelled)
 	}
 }
 
@@ -129,9 +140,50 @@ func TestCancelByRun(t *testing.T) {
 	if !s.CancelByRun("run-abc") {
 		t.Fatal("CancelByRun returned false")
 	}
-	waitFor(t, 2*time.Second, func() bool { return job.State == JobStateCancelled })
-	if job.State != JobStateCancelled {
-		t.Fatalf("job state = %q, want cancelled", job.State)
+	got := waitForJobState(t, s, job.ID, JobStateCancelled)
+	if got.State != JobStateCancelled {
+		t.Fatalf("job state = %q, want cancelled", got.State)
+	}
+}
+
+func TestCancelQueuedJob(t *testing.T) {
+	s := New()
+	blocked := make(chan struct{})
+	startedFirst := make(chan struct{})
+	startedSecond := make(chan struct{})
+
+	first, err := s.Submit(QueueLocalTransform, func(_ context.Context) error {
+		close(startedFirst)
+		<-blocked
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("first Submit: %v", err)
+	}
+	select {
+	case <-startedFirst:
+	case <-time.After(2 * time.Second):
+		t.Fatal("first job did not start")
+	}
+
+	second, err := s.Submit(QueueLocalTransform, func(_ context.Context) error {
+		close(startedSecond)
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("second Submit: %v", err)
+	}
+	if !s.Cancel(second.ID) {
+		t.Fatal("Cancel returned false for queued job")
+	}
+
+	close(blocked)
+	waitForJobState(t, s, first.ID, JobStateDone)
+	waitForJobState(t, s, second.ID, JobStateCancelled)
+	select {
+	case <-startedSecond:
+		t.Fatal("queued job function ran after cancellation")
+	default:
 	}
 }
 
@@ -207,7 +259,7 @@ func TestOnStateChangeCallback(t *testing.T) {
 		mu.Unlock()
 	})
 	job, _ := s.Submit(QueueLocalTransform, func(_ context.Context) error { return nil })
-	waitFor(t, 2*time.Second, func() bool { return job.State == JobStateDone })
+	waitForJobState(t, s, job.ID, JobStateDone)
 	mu.Lock()
 	defer mu.Unlock()
 	// Must see at least Running and Done transitions.
@@ -254,11 +306,41 @@ func TestConcurrencyLimitLocalTransform(t *testing.T) {
 	j2, _ := s.Submit(QueueLocalTransform, run)
 
 	waitFor(t, 5*time.Second, func() bool {
-		return j1.State == JobStateDone && j2.State == JobStateDone
+		got1, ok1 := s.GetJob(j1.ID)
+		got2, ok2 := s.GetJob(j2.ID)
+		return ok1 && ok2 && got1.State == JobStateDone && got2.State == JobStateDone
 	})
 
+	mu.Lock()
+	defer mu.Unlock()
 	if maxConcurrent > 1 {
 		t.Errorf("local_transform ran %d jobs concurrently, want max 1", maxConcurrent)
+	}
+}
+
+func TestReturnedJobsAreSnapshots(t *testing.T) {
+	s := New()
+	blocked := make(chan struct{})
+	job, err := s.Submit(QueueLocalTransform, func(_ context.Context) error {
+		<-blocked
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("Submit: %v", err)
+	}
+
+	running := waitForJobState(t, s, job.ID, JobStateRunning)
+	if running.State != JobStateRunning {
+		t.Fatalf("stored job state = %q, want running", running.State)
+	}
+	if job.State != JobStateQueued {
+		t.Fatalf("returned job state mutated to %q, want original queued snapshot", job.State)
+	}
+
+	close(blocked)
+	waitForJobState(t, s, job.ID, JobStateDone)
+	if job.State != JobStateQueued {
+		t.Fatalf("returned job state mutated after completion to %q", job.State)
 	}
 }
 

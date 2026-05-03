@@ -53,8 +53,28 @@ type Job struct {
 	StartedAt  *time.Time
 	FinishedAt *time.Time
 
+	ctx    context.Context
 	fn     func(ctx context.Context) error
 	cancel context.CancelFunc
+}
+
+func (j *Job) snapshot() *Job {
+	if j == nil {
+		return nil
+	}
+	cp := *j
+	if j.StartedAt != nil {
+		startedAt := *j.StartedAt
+		cp.StartedAt = &startedAt
+	}
+	if j.FinishedAt != nil {
+		finishedAt := *j.FinishedAt
+		cp.FinishedAt = &finishedAt
+	}
+	cp.fn = nil
+	cp.cancel = nil
+	cp.ctx = nil
+	return &cp
 }
 
 // JobOption configures a job.
@@ -97,6 +117,11 @@ func New() *Scheduler {
 // OnStateChange registers a callback invoked whenever a job changes state.
 // Used to publish WebSocket events from the server layer.
 func (s *Scheduler) OnStateChange(fn func(job *Job)) {
+	if fn == nil {
+		fn = func(*Job) {}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.onStateChange = fn
 }
 
@@ -107,12 +132,15 @@ func (s *Scheduler) Submit(class QueueClass, fn func(ctx context.Context) error,
 	if !ok {
 		return nil, fmt.Errorf("scheduler: unknown queue class %q", class)
 	}
+	ctx, cancel := context.WithCancel(context.Background())
 	job := &Job{
 		ID:       fmt.Sprintf("job_%d", time.Now().UnixNano()),
 		Class:    class,
 		State:    JobStateQueued,
 		QueuedAt: time.Now(),
+		ctx:      ctx,
 		fn:       fn,
+		cancel:   cancel,
 	}
 	for _, opt := range opts {
 		opt(job)
@@ -123,22 +151,27 @@ func (s *Scheduler) Submit(class QueueClass, fn func(ctx context.Context) error,
 
 	s.mu.Lock()
 	s.jobs[job.ID] = job
+	snapshot := job.snapshot()
 	s.mu.Unlock()
 
 	q.submit(job, s.runJob)
-	return job, nil
+	return snapshot, nil
 }
 
-// Cancel requests cancellation of a running job by its ID.
+// Cancel requests cancellation of a queued or running job by its ID.
 func (s *Scheduler) Cancel(jobID string) bool {
 	s.mu.RLock()
 	job, ok := s.jobs[jobID]
+	var cancel context.CancelFunc
+	if ok {
+		cancel = job.cancel
+	}
 	s.mu.RUnlock()
 	if !ok {
 		return false
 	}
-	if job.cancel != nil {
-		job.cancel()
+	if cancel != nil {
+		cancel()
 	}
 	return true
 }
@@ -153,7 +186,10 @@ func (s *Scheduler) GetJob(jobID string) (*Job, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	j, ok := s.jobs[jobID]
-	return j, ok
+	if !ok {
+		return nil, false
+	}
+	return j.snapshot(), true
 }
 
 // ActiveJobs returns all non-terminal jobs.
@@ -163,22 +199,43 @@ func (s *Scheduler) ActiveJobs() []*Job {
 	var result []*Job
 	for _, j := range s.jobs {
 		if j.State == JobStateQueued || j.State == JobStateRunning {
-			result = append(result, j)
+			result = append(result, j.snapshot())
 		}
 	}
 	return result
 }
 
+func (s *Scheduler) transitionJob(j *Job, update func()) {
+	s.mu.Lock()
+	update()
+	snapshot := j.snapshot()
+	onStateChange := s.onStateChange
+	s.mu.Unlock()
+
+	onStateChange(snapshot)
+}
+
 // runJob executes a job, managing state transitions.
 func (s *Scheduler) runJob(j *Job) {
-	ctx, cancel := context.WithCancel(context.Background())
-	j.cancel = cancel
+	ctx := j.ctx
+	cancel := j.cancel
 	defer cancel()
 
+	if ctx.Err() != nil {
+		finish := time.Now()
+		s.transitionJob(j, func() {
+			j.FinishedAt = &finish
+			j.State = JobStateCancelled
+		})
+		s.scheduleCleanup(j.ID)
+		return
+	}
+
 	now := time.Now()
-	j.StartedAt = &now
-	j.State = JobStateRunning
-	s.onStateChange(j)
+	s.transitionJob(j, func() {
+		j.StartedAt = &now
+		j.State = JobStateRunning
+	})
 
 	err := func() (err error) {
 		defer func() {
@@ -191,25 +248,29 @@ func (s *Scheduler) runJob(j *Job) {
 	}()
 
 	finish := time.Now()
-	j.FinishedAt = &finish
-
-	if ctx.Err() == context.Canceled && err != nil {
-		j.State = JobStateCancelled
-	} else if err != nil {
-		j.State = JobStateFailed
-		j.Err = err
-	} else {
-		j.State = JobStateDone
-	}
-	s.onStateChange(j)
+	s.transitionJob(j, func() {
+		j.FinishedAt = &finish
+		if ctx.Err() == context.Canceled && err != nil {
+			j.State = JobStateCancelled
+		} else if err != nil {
+			j.State = JobStateFailed
+			j.Err = err
+		} else {
+			j.State = JobStateDone
+		}
+	})
 
 	// Remove terminal jobs from the map after a TTL so the map stays bounded.
-	go func(id string) {
+	s.scheduleCleanup(j.ID)
+}
+
+func (s *Scheduler) scheduleCleanup(id string) {
+	go func() {
 		time.Sleep(5 * time.Minute)
 		s.mu.Lock()
 		delete(s.jobs, id)
 		s.mu.Unlock()
-	}(j.ID)
+	}()
 }
 
 // ── queue ─────────────────────────────────────────────────────────────────────
