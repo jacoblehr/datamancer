@@ -39,10 +39,10 @@ func (s *Server) handleCreateNode(w http.ResponseWriter, r *http.Request) {
 	workflowID := r.PathValue("id")
 
 	var body struct {
-		Type    domain.NodeType    `json:"type"`
-		Name    string             `json:"name"`
-		Runtime domain.RuntimeKind `json:"runtime"`
-		SpecJSON json.RawMessage   `json:"specJson,omitempty"`
+		Type     domain.NodeType    `json:"type"`
+		Name     string             `json:"name"`
+		Runtime  domain.RuntimeKind `json:"runtime"`
+		SpecJSON json.RawMessage    `json:"specJson,omitempty"`
 	}
 	if err := readBody(w, r, &body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
@@ -101,9 +101,9 @@ func (s *Server) handlePatchNode(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var body struct {
-		Name     *string             `json:"name,omitempty"`
-		State    *domain.NodeState   `json:"state,omitempty"`
-		SpecJSON json.RawMessage     `json:"specJson,omitempty"`
+		Name     *string           `json:"name,omitempty"`
+		State    *domain.NodeState `json:"state,omitempty"`
+		SpecJSON json.RawMessage   `json:"specJson,omitempty"`
 	}
 	if err := readBody(w, r, &body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
@@ -250,9 +250,9 @@ func (s *Server) handleGetRunEvents(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleCreateEdge(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		FromNodeID string           `json:"fromNodeId"`
-		ToNodeID   string           `json:"toNodeId"`
-		Kind       domain.EdgeKind  `json:"kind"`
+		FromNodeID string          `json:"fromNodeId"`
+		ToNodeID   string          `json:"toNodeId"`
+		Kind       domain.EdgeKind `json:"kind"`
 	}
 	if err := readBody(w, r, &body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")

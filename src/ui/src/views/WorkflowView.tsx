@@ -15,6 +15,7 @@ import {
   Loader2,
   Pencil,
   Play,
+  Plus,
   Table2,
   Upload,
   XCircle,
@@ -28,7 +29,8 @@ import { ChartView } from './ChartView'
 import { BindingReview } from '../components/BindingReview'
 import { WorkflowTreeView } from '../components/WorkflowTreeView'
 import { DependencyView } from '../components/DependencyView'
-import { ScriptNodeEditor } from '../components/ScriptNodeEditor'
+import { NodeDetailPanel } from '../components/NodeDetailPanel'
+import { AddNodeDialog } from '../components/AddNodeDialog'
 import { useWorkflowStore } from '../store/workflowStore'
 import { useDatasetStore } from '../store/datasetStore'
 import { useProjectStore } from '../store/projectStore'
@@ -68,7 +70,7 @@ export function WorkflowView({ workflowId, onBack }: Props) {
     computeBinding, setBinding, activeBinding,
   } = useWorkflowStore()
   const { loadDataset, importFile, datasets } = useDatasetStore()
-  const { addProjectDataset } = useProjectStore()
+  const { addProjectDataset, projectDatasets } = useProjectStore()
   const { updateTabTitle } = useTabStore()
   // Each WorkflowView instance tracks its own active dataset so multiple tabs
   // can work with independent datasets simultaneously.
@@ -86,6 +88,8 @@ export function WorkflowView({ workflowId, onBack }: Props) {
   const [nameValue, setNameValue] = useState('')
   const [exportOpen, setExportOpen] = useState(false)
   const [logsOpen, setLogsOpen] = useState(false)
+  const [datasetPickerOpen, setDatasetPickerOpen] = useState(false)
+  const [addNodeOpen, setAddNodeOpen] = useState(false)
   const logsEndRef = useRef<HTMLDivElement>(null)
 
   const pendingSpecRef = useRef<TransformSpec | null>(null)
@@ -353,36 +357,60 @@ export function WorkflowView({ workflowId, onBack }: Props) {
     if (mode === 'nodes') {
       const nodes = graph?.nodes ?? []
       return (
-        <div className="flex h-full overflow-hidden">
-          {/* Left: tree list */}
-          <div className="w-56 shrink-0 border-r border-white/10 overflow-auto">
-            <WorkflowTreeView
-              nodes={nodes}
-              selectedNodeId={selectedNodeId}
-              onSelectNode={(n: ComputeNode) => setSelectedNodeId(n.id)}
-            />
+        <div className="flex flex-col h-full overflow-hidden">
+          {/* Toolbar */}
+          <div className="flex items-center gap-2 px-3 py-2 border-b border-white/10 shrink-0">
+            <button
+              type="button"
+              onClick={() => setAddNodeOpen(true)}
+              className="btn-primary text-xs py-1 px-2.5"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Add node
+            </button>
+            <span className="text-2xs text-gray-600">
+              {nodes.length} node{nodes.length !== 1 ? 's' : ''}
+            </span>
           </div>
-          {/* Center: dependency view or node editor */}
-          <div className="flex-1 overflow-auto">
-            {selectedNode?.type === 'script_typescript' ? (
-              <div className="p-4 h-full">
-                <ScriptNodeEditor
-                  node={selectedNode}
-                  onSave={() => refreshGraph()}
-                />
-              </div>
-            ) : graph ? (
-              <DependencyView
-                graph={graph}
+
+          <div className="flex flex-1 overflow-hidden">
+            {/* Left: tree list */}
+            <div className="w-56 shrink-0 border-r border-white/10 overflow-auto">
+              <WorkflowTreeView
+                nodes={nodes}
                 selectedNodeId={selectedNodeId}
                 onSelectNode={(n: ComputeNode) => setSelectedNodeId(n.id)}
               />
-            ) : (
-              <div className="flex items-center justify-center h-full text-sm text-gray-600">
-                Loading graph…
-              </div>
-            )}
+            </div>
+            {/* Center: node detail or overview */}
+            <div className="flex-1 overflow-auto">
+              {selectedNode && graph ? (
+                <NodeDetailPanel
+                  node={selectedNode}
+                  graph={graph}
+                  onGraphChange={refreshGraph}
+                  onDeleted={() => setSelectedNodeId(null)}
+                />
+              ) : graph ? (
+                <DependencyView
+                  graph={graph}
+                  selectedNodeId={selectedNodeId}
+                  onSelectNode={(n: ComputeNode) => setSelectedNodeId(n.id)}
+                />
+              ) : (
+                <div className="flex items-center justify-center h-full text-sm text-gray-600">
+                  Loading graph…
+                </div>
+              )}
+            </div>
           </div>
+
+          <AddNodeDialog
+            open={addNodeOpen}
+            workflowId={workflowId}
+            onClose={() => setAddNodeOpen(false)}
+            onCreated={() => { setAddNodeOpen(false); void refreshGraph() }}
+          />
         </div>
       )
     }
@@ -440,6 +468,9 @@ export function WorkflowView({ workflowId, onBack }: Props) {
           <span className="text-danger truncate" title={run.error || 'Run failed'}>
             {run.error || 'Run failed'}
           </span>
+        )}
+        {run.status === 'cancelled' && (
+          <span className="text-gray-500 truncate">Run cancelled</span>
         )}
         {(run.status === 'pending' || run.status === 'running') && (
           <span className="inline-flex items-center gap-1.5 text-gray-400">
@@ -611,15 +642,99 @@ export function WorkflowView({ workflowId, onBack }: Props) {
               <span>{enabledStepCount} enabled</span>
             </div>
             {localDatasetId ? (
-              <button className="btn-ghost text-xs px-2 py-1" onClick={openFilePicker}>
-                <Upload size={14} aria-hidden />
-                Replace data
-              </button>
+              <div
+                className="relative"
+                onBlur={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDatasetPickerOpen(false)
+                }}
+              >
+                <button
+                  className="btn-ghost text-xs px-2 py-1"
+                  onClick={() => setDatasetPickerOpen((o) => !o)}
+                  aria-haspopup="menu"
+                  aria-expanded={datasetPickerOpen}
+                >
+                  <Upload size={14} aria-hidden />
+                  Replace data
+                  <ChevronDown size={13} aria-hidden />
+                </button>
+                {datasetPickerOpen && (
+                  <div className="menu absolute left-0 top-full mt-1 min-w-52 z-20 max-h-64 overflow-y-auto">
+                    <button className="menu-item" onClick={() => { setDatasetPickerOpen(false); openFilePicker() }}>
+                      <Upload size={13} aria-hidden />
+                      Import new file…
+                    </button>
+                    {projectDatasets.filter((d) => d.id !== localDatasetId).length > 0 && (
+                      <>
+                        <div className="px-2 py-1 text-2xs font-semibold text-gray-600 uppercase tracking-wider border-t border-surface-border mt-1 pt-1.5">Project datasets</div>
+                        {projectDatasets
+                          .filter((d) => d.id !== localDatasetId)
+                          .map((d) => (
+                            <button
+                              key={d.id}
+                              className="menu-item"
+                              onClick={async () => {
+                                setDatasetPickerOpen(false)
+                                await loadDataset(d.id)
+                                setLocalDatasetId(d.id)
+                                setRunResultDatasetId(null)
+                              }}
+                            >
+                              <Database size={13} className="text-info" aria-hidden />
+                              <span className="flex-1 truncate">{d.name}</span>
+                              <span className="text-2xs text-gray-600 tabular-nums whitespace-nowrap">{d.rowCount.toLocaleString()}r</span>
+                            </button>
+                          ))}
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
             ) : (
-              <button className="btn-ghost text-xs px-2 py-1" onClick={openFilePicker}>
-                <Upload size={14} aria-hidden />
-                Import file
-              </button>
+              <div
+                className="relative"
+                onBlur={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDatasetPickerOpen(false)
+                }}
+              >
+                <button
+                  className="btn-ghost text-xs px-2 py-1"
+                  onClick={() => {
+                    if (projectDatasets.length > 0) setDatasetPickerOpen((o) => !o)
+                    else openFilePicker()
+                  }}
+                  aria-haspopup={projectDatasets.length > 0 ? 'menu' : undefined}
+                  aria-expanded={datasetPickerOpen}
+                >
+                  <Upload size={14} aria-hidden />
+                  Import file
+                  {projectDatasets.length > 0 && <ChevronDown size={13} aria-hidden />}
+                </button>
+                {datasetPickerOpen && projectDatasets.length > 0 && (
+                  <div className="menu absolute left-0 top-full mt-1 min-w-52 z-20 max-h-64 overflow-y-auto">
+                    <button className="menu-item" onClick={() => { setDatasetPickerOpen(false); openFilePicker() }}>
+                      <Upload size={13} aria-hidden />
+                      Import new file…
+                    </button>
+                    <div className="px-2 py-1 text-2xs font-semibold text-gray-600 uppercase tracking-wider border-t border-surface-border mt-1 pt-1.5">Project datasets</div>
+                    {projectDatasets.map((d) => (
+                      <button
+                        key={d.id}
+                        className="menu-item"
+                        onClick={async () => {
+                          setDatasetPickerOpen(false)
+                          await loadDataset(d.id)
+                          setLocalDatasetId(d.id)
+                        }}
+                      >
+                        <Database size={13} className="text-info" aria-hidden />
+                        <span className="flex-1 truncate">{d.name}</span>
+                        <span className="text-2xs text-gray-600 tabular-nums whitespace-nowrap">{d.rowCount.toLocaleString()}r</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             )}
             <div
               className="relative"

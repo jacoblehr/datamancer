@@ -40,7 +40,7 @@ type Server struct {
 	graphSvc   *dag.GraphService
 	runtimeReg *runtimepkg.Registry
 	mux        *http.ServeMux
-	datasetMu sync.RWMutex
+	datasetMu  sync.RWMutex
 	// datasets is an in-memory cache of loaded datasets, keyed by dataset ID.
 	datasets    map[string]*domain.Dataset
 	datasetKeys []string // insertion order for FIFO eviction

@@ -95,6 +95,9 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
       return { column: '', op, params: buildParams(op, params, enumPairs), outputColumn: outputColumn || undefined }
     }
     if (isRowOp(op)) {
+      if (op === 'dedup_rows' && columns.length > 0) {
+        return { column: '', op, params: { ...buildParams(op, params, enumPairs), columns } }
+      }
       return { column: '', op, params: buildParams(op, params, enumPairs) }
     }
     return {
@@ -225,7 +228,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
       await onUpdateStep?.({
         name: formatStepName(spec, columns),
         config: {
-          columns: (op === 'derived' || isRowOp(op)) ? [] : columns,
+          columns: (op === 'derived' || (isRowOp(op) && op !== 'dedup_rows')) ? [] : columns,
           column: (op === 'derived' || isRowOp(op)) ? '' : (columns[0] ?? ''),
           op: spec.op,
           ...(spec.params ? { params: spec.params } : {}),
@@ -300,7 +303,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
         </div>
 
         {/* ── Column selector ───────────────────────────────────── */}
-        {op !== 'derived' && !isRowOp(op) && (
+        {op !== 'derived' && (!isRowOp(op) || op === 'dedup_rows') && (
           <Field label={columns.length > 0 ? `Columns (${columns.length} selected)` : 'Columns'}>
             {/* Search box — visible when ≥ 6 columns */}
             {allCols.length >= 6 && (
@@ -539,7 +542,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
               <option value="first">First occurrence</option>
               <option value="last">Last occurrence</option>
             </select>
-            <p className="mt-1 text-2xs text-gray-700">Deduplicates across all columns. Use the column picker to scope to specific columns.</p>
+            <p className="mt-1 text-2xs text-gray-700">Deduplicates across all columns by default. Select specific columns above to scope deduplication.</p>
           </Field>
         )}
 

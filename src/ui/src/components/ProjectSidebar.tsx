@@ -8,6 +8,7 @@ import {
   Loader2,
   Plus,
   Search,
+  Trash2,
   UploadCloud,
   Workflow,
   X,
@@ -37,6 +38,7 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
     loadProjectWorkflows,
     loadProjectDatasets,
     createWorkflowInProject,
+    deleteWorkflowFromProject,
     addProjectDataset,
   } = useProjectStore()
   const { importFile, importSource } = useDatasetStore()
@@ -49,6 +51,7 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
   const [connectDialogOpen, setConnectDialogOpen] = useState(false)
   const sqlDraftRef = useRef<{ sourceType: 'sqlite' | 'mysql' | 'postgres'; dsn: string; filePath: string } | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
+  const [confirmDeleteWfId, setConfirmDeleteWfId] = useState<string | null>(null)
 
   useEffect(() => {
     loadProjectWorkflows(projectId)
@@ -66,6 +69,17 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
       onOpenTab({ id: wf.id, type: 'workflow', resourceId: wf.id, title: wf.name })
     } finally {
       setCreatingWf(false)
+    }
+  }
+
+  async function handleDeleteWorkflow(wfId: string, wfName: string) {
+    try {
+      await deleteWorkflowFromProject(wfId)
+      toast.success(`Deleted "${wfName}"`)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err))
+    } finally {
+      setConfirmDeleteWfId(null)
     }
   }
 
@@ -198,6 +212,10 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
                   active={activeTabId === wf.id}
                   onClick={() => openWorkflow(wf)}
                   meta={`${(wf.steps ?? []).length} steps`}
+                  confirmingDelete={confirmDeleteWfId === wf.id}
+                  onDeleteRequest={(e) => { e.stopPropagation(); setConfirmDeleteWfId(wf.id) }}
+                  onConfirmDelete={() => handleDeleteWorkflow(wf.id, wf.name)}
+                  onCancelDelete={() => setConfirmDeleteWfId(null)}
                 />
               ))
             )}
@@ -321,17 +339,47 @@ function SidebarItem({
   active,
   onClick,
   meta,
+  confirmingDelete,
+  onDeleteRequest,
+  onConfirmDelete,
+  onCancelDelete,
 }: {
   icon: React.ReactNode
   label: string
   active: boolean
   onClick: () => void
   meta?: string
+  confirmingDelete?: boolean
+  onDeleteRequest?: (e: React.MouseEvent) => void
+  onConfirmDelete?: () => void
+  onCancelDelete?: () => void
 }) {
+  if (confirmingDelete) {
+    return (
+      <div className="mx-2 my-0.5 rounded border border-danger/30 bg-danger/8 px-2.5 py-1.5 text-2xs">
+        <p className="font-semibold text-danger mb-1 truncate">Delete "{label}"?</p>
+        <div className="flex gap-1.5">
+          <button
+            className="btn-danger text-2xs px-2 py-0.5"
+            onClick={(e) => { e.stopPropagation(); onConfirmDelete?.() }}
+          >
+            Delete
+          </button>
+          <button
+            className="btn-ghost text-2xs px-2 py-0.5 border border-surface-border"
+            onClick={(e) => { e.stopPropagation(); onCancelDelete?.() }}
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <button
       className={`
-        flex w-full items-center gap-2 pl-5 pr-3 py-1.5 text-left transition-colors
+        group flex w-full items-center gap-2 pl-5 pr-1.5 py-1.5 text-left transition-colors
         ${active
           ? 'bg-brand/10 text-gray-100 border-r-2 border-brand'
           : 'text-gray-400 hover:bg-surface-overlay/50 hover:text-gray-200'}
@@ -341,7 +389,19 @@ function SidebarItem({
     >
       {icon}
       <span className="flex-1 truncate text-xs">{label}</span>
-      {meta && <span className="text-2xs text-gray-700 tabular-nums flex-none">{meta}</span>}
+      {meta && <span className="text-2xs text-gray-700 tabular-nums flex-none group-hover:hidden">{meta}</span>}
+      {onDeleteRequest && (
+        <span
+          role="button"
+          tabIndex={0}
+          aria-label={`Delete ${label}`}
+          className="flex-none hidden group-hover:flex h-5 w-5 items-center justify-center rounded text-gray-600 hover:bg-danger/20 hover:text-danger transition-colors"
+          onClick={onDeleteRequest}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onDeleteRequest(e as unknown as React.MouseEvent) } }}
+        >
+          <Trash2 size={11} aria-hidden />
+        </span>
+      )}
     </button>
   )
 }

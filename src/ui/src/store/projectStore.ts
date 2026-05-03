@@ -20,6 +20,7 @@ interface ProjectState {
 
   loadProjectWorkflows: (projectId: string) => Promise<void>
   createWorkflowInProject: (projectId: string, name: string) => Promise<Workflow>
+  deleteWorkflowFromProject: (workflowId: string) => Promise<void>
   loadProjectDatasets: (projectId: string) => Promise<void>
   addProjectDataset: (dataset: Dataset) => void
 }
@@ -96,6 +97,13 @@ export const useProjectStore = create<ProjectState>((set) => ({
     })
     set((s) => ({ projectWorkflows: [wf, ...s.projectWorkflows] }))
     return wf
+  },
+
+  deleteWorkflowFromProject: async (workflowId) => {
+    await workflowApi.delete(workflowId)
+    set((s) => ({
+      projectWorkflows: s.projectWorkflows.filter((w) => w.id !== workflowId),
+    }))
   },
 
   loadProjectDatasets: async (projectId) => {

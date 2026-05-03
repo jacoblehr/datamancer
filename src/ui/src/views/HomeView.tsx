@@ -6,9 +6,11 @@ import {
   Plus,
   Search,
   Sparkles,
+  Trash2,
   UploadCloud,
 } from 'lucide-react'
 import { useProjectStore } from '../store/projectStore'
+import { useToast } from '../components/ToastProvider'
 import type { Project } from '../types'
 
 interface Props {
@@ -21,11 +23,29 @@ interface Props {
  * Home screen — list of projects (workspaces), create or import to start.
  */
 export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject }: Props) {
-  const { projects, loadProjects } = useProjectStore()
+  const { projects, loadProjects, deleteProject } = useProjectStore()
+  const toast = useToast()
   const [dragging, setDragging] = useState(false)
   const [loading, setLoading] = useState(false)
   const [importError, setImportError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+
+  async function handleDeleteProject(e: React.MouseEvent, projectId: string, _projectName: string) {
+    e.stopPropagation()
+    setDeletingId(projectId)
+  }
+
+  async function confirmDeleteProject(projectId: string, projectName: string) {
+    try {
+      await deleteProject(projectId)
+      toast.success(`Deleted "${projectName}"`)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err))
+    } finally {
+      setDeletingId(null)
+    }
+  }
 
   useEffect(() => {
     loadProjects()
@@ -182,7 +202,15 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
         ) : (
           <ul className="grid gap-2 sm:grid-cols-2">
             {filtered.map((p) => (
-              <ProjectCard key={p.id} project={p} onClick={() => onOpenProject(p.id)} />
+              <ProjectCard
+                key={p.id}
+                project={p}
+                onClick={() => onOpenProject(p.id)}
+                onDeleteRequest={(e) => handleDeleteProject(e, p.id, p.name)}
+                confirmingDelete={deletingId === p.id}
+                onConfirmDelete={() => confirmDeleteProject(p.id, p.name)}
+                onCancelDelete={() => setDeletingId(null)}
+              />
             ))}
           </ul>
         )}
@@ -210,26 +238,61 @@ function formatRelativeTime(value: string) {
   return `${Math.floor(months / 12)}y ago`
 }
 
-function ProjectCard({ project, onClick }: { project: Project; onClick: () => void }) {
+function ProjectCard({
+  project,
+  onClick,
+  onDeleteRequest,
+  confirmingDelete,
+  onConfirmDelete,
+  onCancelDelete,
+}: {
+  project: Project
+  onClick: () => void
+  onDeleteRequest: (e: React.MouseEvent) => void
+  confirmingDelete: boolean
+  onConfirmDelete: () => void
+  onCancelDelete: () => void
+}) {
   return (
     <li>
-      <button
-        className="w-full panel p-4 text-left hover:border-brand/40 hover:bg-surface-overlay/20 transition-all group"
-        onClick={onClick}
-      >
-        <div className="flex items-start gap-3 min-w-0">
-          <span className="flex h-9 w-9 flex-none items-center justify-center rounded-lg border border-surface-border bg-surface text-gray-500 group-hover:border-brand/40 group-hover:text-brand transition-colors mt-0.5">
-            <Boxes size={16} aria-hidden />
-          </span>
-          <div className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-semibold text-gray-100 group-hover:text-white transition-colors">{project.name}</span>
-            <p className="mt-1.5 text-2xs text-gray-600">
-              Updated {formatRelativeTime(project.updatedAt)}
-            </p>
+      {confirmingDelete ? (
+        <div className="panel p-4 border-danger/40 bg-danger/5">
+          <p className="text-xs font-semibold text-danger mb-2">Delete "{project.name}"?</p>
+          <p className="text-2xs text-gray-500 mb-3">This project and all its workflows will be permanently removed.</p>
+          <div className="flex gap-2">
+            <button className="btn-danger text-xs px-2.5 py-1" onClick={onConfirmDelete}>Delete</button>
+            <button className="btn-ghost text-xs px-2.5 py-1 border border-surface-border" onClick={onCancelDelete}>Cancel</button>
           </div>
-          <ArrowRight size={15} className="flex-none text-gray-600 transition-all mt-0.5 group-hover:translate-x-0.5 group-hover:text-brand" aria-hidden />
         </div>
-      </button>
+      ) : (
+        <button
+          className="relative w-full panel p-4 text-left hover:border-brand/40 hover:bg-surface-overlay/20 transition-all group"
+          onClick={onClick}
+        >
+          <div className="flex items-start gap-3 min-w-0">
+            <span className="flex h-9 w-9 flex-none items-center justify-center rounded-lg border border-surface-border bg-surface text-gray-500 group-hover:border-brand/40 group-hover:text-brand transition-colors mt-0.5">
+              <Boxes size={16} aria-hidden />
+            </span>
+            <div className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold text-gray-100 group-hover:text-white transition-colors">{project.name}</span>
+              <p className="mt-1.5 text-2xs text-gray-600">
+                Updated {formatRelativeTime(project.updatedAt)}
+              </p>
+            </div>
+            <ArrowRight size={15} className="flex-none text-gray-600 transition-all mt-0.5 group-hover:translate-x-0.5 group-hover:text-brand" aria-hidden />
+          </div>
+          <span
+            role="button"
+            tabIndex={0}
+            aria-label={`Delete ${project.name}`}
+            className="absolute top-2 right-2 flex h-6 w-6 items-center justify-center rounded text-gray-700 opacity-0 transition-opacity hover:bg-danger/20 hover:text-danger group-hover:opacity-100"
+            onClick={onDeleteRequest}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onDeleteRequest(e as unknown as React.MouseEvent) } }}
+          >
+            <Trash2 size={12} aria-hidden />
+          </span>
+        </button>
+      )}
     </li>
   )
 }

@@ -1112,8 +1112,7 @@ func (s *Server) handleCancelRun(w http.ResponseWriter, r *http.Request) {
 	}
 	s.sched.CancelByRun(id)
 	now := time.Now()
-	run.Status = domain.RunStatusFailed
-	run.Error = "cancelled by user"
+	run.Status = domain.RunStatusCancelled
 	run.FinishedAt = &now
 	_ = s.store.SaveRun(run)
 	writeJSON(w, http.StatusOK, run)
