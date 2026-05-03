@@ -5,7 +5,7 @@ import { invoke } from '@tauri-apps/api/core'
  * All backend HTTP requests flow through this function.
  */
 export async function api<T>(
-  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH',
   path: string,
   body?: unknown,
 ): Promise<T> {

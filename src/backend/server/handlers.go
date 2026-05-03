@@ -96,6 +96,26 @@ func (s *Server) registerRoutes() {
 
 	// WebSocket event stream
 	s.mux.HandleFunc("GET /events", s.handleEvents)
+
+	// Workflow graph (nodes, edges, planning)
+	s.mux.HandleFunc("GET /workflows/{id}/graph", s.handleGetWorkflowGraph)
+	s.mux.HandleFunc("GET /workflows/{id}/graph/plan", s.handlePlanWorkflow)
+	s.mux.HandleFunc("POST /workflows/{id}/nodes", s.handleCreateNode)
+	s.mux.HandleFunc("POST /workflows/{id}/edges", s.handleCreateEdge)
+
+	// Individual node CRUD + runtime operations
+	s.mux.HandleFunc("GET /nodes/{id}", s.handleGetNode)
+	s.mux.HandleFunc("PATCH /nodes/{id}", s.handlePatchNode)
+	s.mux.HandleFunc("DELETE /nodes/{id}", s.handleDeleteNode)
+	s.mux.HandleFunc("POST /nodes/{id}/validate", s.handleValidateNode)
+	s.mux.HandleFunc("POST /nodes/{id}/preview", s.handlePreviewNode)
+	s.mux.HandleFunc("POST /nodes/{id}/execute", s.handleExecuteNode)
+
+	// Edge delete
+	s.mux.HandleFunc("DELETE /edges", s.handleDeleteEdge)
+
+	// Execution event log
+	s.mux.HandleFunc("GET /runs/{id}/events", s.handleGetRunEvents)
 }
 
 // ── Health ────────────────────────────────────────────────────────────────────

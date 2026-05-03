@@ -20,6 +20,7 @@ const (
 	NodeTypeVisual        NodeType = "visual"
 	NodeTypeDiff          NodeType = "diff"
 	NodeTypeScript        NodeType = "script"
+	NodeTypeScriptTS      NodeType = "script_typescript" // TypeScript/Deno runtime
 	NodeTypeHTTP          NodeType = "http"
 	NodeTypeExport        NodeType = "export"
 	NodeTypeBinding       NodeType = "binding"
@@ -42,6 +43,7 @@ const (
 type NodeState string
 
 const (
+	// Original states (backward-compatible)
 	NodeStateIdle    NodeState = "idle"
 	NodeStateDirty   NodeState = "dirty"
 	NodeStateRunning NodeState = "running"
@@ -49,6 +51,16 @@ const (
 	NodeStateFailed  NodeState = "failed"
 	NodeStateStale   NodeState = "stale"
 	NodeTypeCacheHit NodeState = "cache_hit"
+
+	// Extended lifecycle states per workflow graph spec
+	NodeStateDraft     NodeState = "draft"
+	NodeStateValidated NodeState = "validated"
+	NodeStatePlanned   NodeState = "planned"
+	NodeStateQueued    NodeState = "queued"
+	NodeStateSucceeded NodeState = "succeeded"
+	NodeStateCancelled NodeState = "cancelled"
+	NodeStateCommitted NodeState = "committed"
+	NodeStateSkipped   NodeState = "skipped"
 )
 
 // Node is a single compute node in the workflow DAG.
@@ -123,6 +135,16 @@ type PermissionSpec struct {
 	AllowRun     bool     `json:"allowRun,omitempty"`
 	TimeoutMs    int      `json:"timeoutMs,omitempty"`
 	MemoryMB     int      `json:"memoryMb,omitempty"`
+}
+
+// TypeScriptScriptSpec is the spec JSON for script_typescript nodes.
+type TypeScriptScriptSpec struct {
+	Code             string         `json:"code"`
+	Mode             string         `json:"mode"` // "row" | "table" | "run"
+	InputArtifactIDs []string       `json:"input_artifact_ids,omitempty"`
+	OutputName       string         `json:"output_name"`
+	Permissions      PermissionSpec `json:"permissions,omitempty"`
+	TimeoutMs        int            `json:"timeout_ms,omitempty"`
 }
 
 // VisualSpec is the spec for a VisualNode.

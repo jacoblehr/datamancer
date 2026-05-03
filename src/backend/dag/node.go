@@ -36,6 +36,9 @@ type BaseNode struct {
 
 func (b BaseNode) ID() string   { return b.NodeID }
 func (b BaseNode) Type() string { return b.NodeType }
+func (b *BaseNode) Execute(_ context.Context, _ map[string]Payload) (Payload, error) {
+	return Payload{}, nil
+}
 
 // ImportNode loads raw file data into a Dataset.
 type ImportNode struct {

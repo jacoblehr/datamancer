@@ -565,85 +565,6 @@ func (s *Store) ListEvents(runID string) ([]map[string]any, error) {
 	return result, rows.Err()
 }
 
-// ── Nodes ─────────────────────────────────────────────────────────────────────
-
-func (s *Store) SaveNode(n *domain.Node) error {
-	if n.ID == "" {
-		n.ID = uuid.New().String()
-	}
-	now := time.Now()
-	if n.CreatedAt.IsZero() {
-		n.CreatedAt = now
-	}
-	n.UpdatedAt = now
-	specJSON := ""
-	if n.SpecJSON != nil {
-		specJSON = string(n.SpecJSON)
-	}
-	_, err := s.db.Exec(`
-		INSERT INTO nodes (id, workflow_id, type, name, runtime, spec_json, state, cache_key, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(id) DO UPDATE SET
-			state=excluded.state, spec_json=excluded.spec_json,
-			cache_key=excluded.cache_key, updated_at=excluded.updated_at`,
-		n.ID, n.WorkflowID, string(n.Type), n.Name, string(n.Runtime),
-		specJSON, string(n.State), n.CacheKey,
-		n.CreatedAt.Format(time.RFC3339), n.UpdatedAt.Format(time.RFC3339),
-	)
-	return err
-}
-
-func (s *Store) GetNode(id string) (*domain.Node, error) {
-	row := s.db.QueryRow(`
-		SELECT id, workflow_id, type, name, runtime, spec_json, state, cache_key, created_at, updated_at
-		FROM nodes WHERE id = ?`, id)
-	return s.scanNode(row)
-}
-
-func (s *Store) ListNodes(workflowID string) ([]*domain.Node, error) {
-	rows, err := s.db.Query(`
-		SELECT id, workflow_id, type, name, runtime, spec_json, state, cache_key, created_at, updated_at
-		FROM nodes WHERE workflow_id = ? ORDER BY created_at ASC`, workflowID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	result := make([]*domain.Node, 0)
-	for rows.Next() {
-		n, err := s.scanNode(rows)
-		if err != nil {
-			return nil, err
-		}
-		result = append(result, n)
-	}
-	return result, rows.Err()
-}
-
-type scannable interface {
-	Scan(dest ...any) error
-}
-
-func (s *Store) scanNode(row scannable) (*domain.Node, error) {
-	var n domain.Node
-	var specJSON, cacheKey string
-	var createdAt, updatedAt string
-	if err := row.Scan(&n.ID, &n.WorkflowID, (*string)(&n.Type), &n.Name,
-		(*string)(&n.Runtime), &specJSON, (*string)(&n.State),
-		&cacheKey, &createdAt, &updatedAt); err != nil {
-		if err == sql.ErrNoRows {
-			return nil, fmt.Errorf("store: node not found")
-		}
-		return nil, err
-	}
-	if specJSON != "" {
-		n.SpecJSON = []byte(specJSON)
-	}
-	n.CacheKey = cacheKey
-	n.CreatedAt, _ = time.Parse(time.RFC3339, createdAt)
-	n.UpdatedAt, _ = time.Parse(time.RFC3339, updatedAt)
-	return &n, nil
-}
-
 // ── Binding Profiles ──────────────────────────────────────────────────────────
 
 // SaveBindingProfile stores a completed binding for future drift comparison.
@@ -701,4 +622,180 @@ func (s *Store) GetWorkflowVersion(workflowID string, version int) (string, erro
 		return "", err
 	}
 	return yaml, nil
+}
+
+// ── Nodes ─────────────────────────────────────────────────────────────────────
+
+// SaveNode inserts or updates a compute node.
+func (s *Store) SaveNode(n *domain.Node) error {
+	if n.ID == "" {
+		n.ID = uuid.New().String()
+	}
+	now := time.Now()
+	if n.CreatedAt.IsZero() {
+		n.CreatedAt = now
+	}
+	n.UpdatedAt = now
+	specJSON := "{}"
+	if len(n.SpecJSON) > 0 {
+		specJSON = string(n.SpecJSON)
+	}
+	_, err := s.db.Exec(`
+		INSERT INTO nodes (id, workflow_id, type, name, runtime, spec_json, state, cache_key, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(id) DO UPDATE SET
+			name=excluded.name, runtime=excluded.runtime,
+			spec_json=excluded.spec_json, state=excluded.state,
+			cache_key=excluded.cache_key, updated_at=excluded.updated_at`,
+		n.ID, n.WorkflowID, string(n.Type), n.Name, string(n.Runtime),
+		specJSON, string(n.State), n.CacheKey,
+		n.CreatedAt.Format(time.RFC3339), n.UpdatedAt.Format(time.RFC3339),
+	)
+	return err
+}
+
+// GetNode retrieves a node by ID.
+func (s *Store) GetNode(id string) (*domain.Node, error) {
+	row := s.db.QueryRow(
+		`SELECT id, workflow_id, type, name, runtime, spec_json, state, cache_key, created_at, updated_at FROM nodes WHERE id = ?`, id)
+	return scanNode(row)
+}
+
+// ListNodesByWorkflow returns all nodes for a workflow, ordered by creation time.
+func (s *Store) ListNodesByWorkflow(workflowID string) ([]*domain.Node, error) {
+	rows, err := s.db.Query(
+		`SELECT id, workflow_id, type, name, runtime, spec_json, state, cache_key, created_at, updated_at
+		 FROM nodes WHERE workflow_id = ? ORDER BY created_at`, workflowID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var result []*domain.Node
+	for rows.Next() {
+		n, err := scanNode(rows)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, n)
+	}
+	if result == nil {
+		result = []*domain.Node{}
+	}
+	return result, rows.Err()
+}
+
+// UpdateNodeState sets a single node's state field.
+func (s *Store) UpdateNodeState(id string, state domain.NodeState) error {
+	_, err := s.db.Exec(`UPDATE nodes SET state = ?, updated_at = ? WHERE id = ?`,
+		string(state), time.Now().Format(time.RFC3339), id)
+	return err
+}
+
+// DeleteNode removes a node and its incident edges.
+func (s *Store) DeleteNode(id string) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() //nolint:errcheck
+	if _, err := tx.Exec(`DELETE FROM edges WHERE from_node_id = ? OR to_node_id = ?`, id, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM nodes WHERE id = ?`, id); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+type nodeScanner interface {
+	Scan(dest ...any) error
+}
+
+func scanNode(row nodeScanner) (*domain.Node, error) {
+	var n domain.Node
+	var specJSON, createdAt, updatedAt string
+	if err := row.Scan(&n.ID, &n.WorkflowID, &n.Type, &n.Name, &n.Runtime,
+		&specJSON, &n.State, &n.CacheKey, &createdAt, &updatedAt); err != nil {
+		if err == sql.ErrNoRows {
+			return nil, fmt.Errorf("store: node not found")
+		}
+		return nil, err
+	}
+	n.SpecJSON = json.RawMessage(specJSON)
+	n.CreatedAt, _ = time.Parse(time.RFC3339, createdAt)
+	n.UpdatedAt, _ = time.Parse(time.RFC3339, updatedAt)
+	return &n, nil
+}
+
+// ── Edges ─────────────────────────────────────────────────────────────────────
+
+// SaveEdge inserts a directed edge (idempotent via OR IGNORE).
+func (s *Store) SaveEdge(fromNodeID, toNodeID string, kind domain.EdgeKind) error {
+	_, err := s.db.Exec(
+		`INSERT OR IGNORE INTO edges (from_node_id, to_node_id, kind) VALUES (?, ?, ?)`,
+		fromNodeID, toNodeID, string(kind))
+	return err
+}
+
+// DeleteEdge removes a directed edge.
+func (s *Store) DeleteEdge(fromNodeID, toNodeID string) error {
+	_, err := s.db.Exec(`DELETE FROM edges WHERE from_node_id = ? AND to_node_id = ?`, fromNodeID, toNodeID)
+	return err
+}
+
+// ListEdgesByWorkflow returns all edges connecting nodes in the given workflow.
+func (s *Store) ListEdgesByWorkflow(workflowID string) ([]domain.Edge, error) {
+	rows, err := s.db.Query(`
+		SELECT e.from_node_id, e.to_node_id, e.kind
+		FROM edges e
+		JOIN nodes n ON n.id = e.from_node_id
+		WHERE n.workflow_id = ?`, workflowID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var result []domain.Edge
+	for rows.Next() {
+		var e domain.Edge
+		if err := rows.Scan(&e.FromNodeID, &e.ToNodeID, &e.Kind); err != nil {
+			return nil, err
+		}
+		result = append(result, e)
+	}
+	return result, rows.Err()
+}
+
+// ── Execution Events ──────────────────────────────────────────────────────────
+
+// SaveExecutionEvent appends an event for a run.
+func (s *Store) SaveExecutionEvent(runID, eventType, payload string) error {
+	_, err := s.db.Exec(
+		`INSERT INTO execution_events (id, run_id, type, payload, created_at) VALUES (?, ?, ?, ?, ?)`,
+		uuid.New().String(), runID, eventType, payload, time.Now().Format(time.RFC3339))
+	return err
+}
+
+// ListExecutionEvents returns all events for a run, oldest first.
+func (s *Store) ListExecutionEvents(runID string) ([]map[string]string, error) {
+	rows, err := s.db.Query(
+		`SELECT id, run_id, type, payload, created_at FROM execution_events WHERE run_id = ? ORDER BY created_at`, runID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var result []map[string]string
+	for rows.Next() {
+		var id, rid, typ, payload, createdAt string
+		if err := rows.Scan(&id, &rid, &typ, &payload, &createdAt); err != nil {
+			return nil, err
+		}
+		result = append(result, map[string]string{
+			"id":        id,
+			"runId":     rid,
+			"type":      typ,
+			"payload":   payload,
+			"createdAt": createdAt,
+		})
+	}
+	return result, rows.Err()
 }

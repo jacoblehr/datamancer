@@ -14,18 +14,22 @@ type NodeID = string
 // Edges represent data dependencies: an edge A→B means B depends on A's output.
 // The DAG validates acyclicity on every mutation.
 type DAG struct {
-	mu       sync.RWMutex
-	nodes    map[NodeID]Node
-	edges    map[NodeID][]NodeID // node → its dependencies (predecessors)
-	children map[NodeID][]NodeID // node → downstream dependents
+	mu         sync.RWMutex
+	nodes      map[NodeID]Node
+	edges      map[NodeID][]NodeID // node → its dependencies (predecessors)
+	children   map[NodeID][]NodeID // node → downstream dependents
+	dirtyNodes map[NodeID]bool     // nodes flagged as dirty
+	staleNodes map[NodeID]bool     // nodes flagged as stale (transitively)
 }
 
 // New returns an empty, valid DAG.
 func New() *DAG {
 	return &DAG{
-		nodes:    make(map[NodeID]Node),
-		edges:    make(map[NodeID][]NodeID),
-		children: make(map[NodeID][]NodeID),
+		nodes:      make(map[NodeID]Node),
+		edges:      make(map[NodeID][]NodeID),
+		children:   make(map[NodeID][]NodeID),
+		dirtyNodes: make(map[NodeID]bool),
+		staleNodes: make(map[NodeID]bool),
 	}
 }
 
@@ -176,4 +180,92 @@ func (d *DAG) topoSort() ([]NodeID, error) {
 		return nil, fmt.Errorf("dag: cycle detected during topological sort")
 	}
 	return order, nil
+}
+
+// RemoveEdge removes the dependency edge from→to.
+func (d *DAG) RemoveEdge(from, to NodeID) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	deps := d.edges[to]
+	filtered := make([]NodeID, 0, len(deps))
+	for _, dep := range deps {
+		if dep != from {
+			filtered = append(filtered, dep)
+		}
+	}
+	d.edges[to] = filtered
+
+	ch := d.children[from]
+	chFiltered := make([]NodeID, 0, len(ch))
+	for _, child := range ch {
+		if child != to {
+			chFiltered = append(chFiltered, child)
+		}
+	}
+	d.children[from] = chFiltered
+}
+
+// MarkDirty marks a node dirty and propagates stale state to all downstream nodes.
+func (d *DAG) MarkDirty(id NodeID) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.dirtyNodes[id] = true
+	d.propagateStale(id)
+}
+
+// propagateStale recursively marks all reachable downstream nodes stale.
+// Must be called with the write lock held.
+func (d *DAG) propagateStale(id NodeID) {
+	for _, child := range d.children[id] {
+		if !d.staleNodes[child] {
+			d.staleNodes[child] = true
+			d.propagateStale(child)
+		}
+	}
+}
+
+// IsDirty reports whether a node has been marked dirty.
+func (d *DAG) IsDirty(id NodeID) bool {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	return d.dirtyNodes[id]
+}
+
+// IsStale reports whether a node is transitively stale.
+func (d *DAG) IsStale(id NodeID) bool {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	return d.staleNodes[id]
+}
+
+// ClearState resets dirty and stale flags for a single node.
+func (d *DAG) ClearState(id NodeID) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	delete(d.dirtyNodes, id)
+	delete(d.staleNodes, id)
+}
+
+// AllNodes returns a snapshot of all nodes in the DAG.
+func (d *DAG) AllNodes() []Node {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	result := make([]Node, 0, len(d.nodes))
+	for _, n := range d.nodes {
+		result = append(result, n)
+	}
+	return result
+}
+
+// AllEdges returns all (from, to) dependency pairs in the DAG.
+func (d *DAG) AllEdges() [][2]NodeID {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	var edges [][2]NodeID
+	for to, deps := range d.edges {
+		for _, from := range deps {
+			edges = append(edges, [2]NodeID{from, to})
+		}
+	}
+	return edges
 }

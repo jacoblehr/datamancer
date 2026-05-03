@@ -364,3 +364,136 @@ export interface Run {
   startedAt: string
   finishedAt?: string
 }
+
+// ─── Compute graph (nodes + edges) ───────────────────────────────────────────
+
+export type NodeType =
+  | 'import'
+  | 'excel_import'
+  | 'transform'
+  | 'derived_column'
+  | 'analysis'
+  | 'visual'
+  | 'diff'
+  | 'script'
+  | 'script_typescript'
+  | 'http'
+  | 'export'
+  | 'binding'
+
+export type RuntimeKind =
+  | 'duckdb'
+  | 'dsl'
+  | 'deno'
+  | 'http'
+  | 'chart'
+  | 'excel'
+  | 'export'
+
+export type NodeState =
+  | 'idle'
+  | 'dirty'
+  | 'running'
+  | 'done'
+  | 'failed'
+  | 'stale'
+  | 'cache_hit'
+  | 'draft'
+  | 'validated'
+  | 'planned'
+  | 'queued'
+  | 'succeeded'
+  | 'cancelled'
+  | 'committed'
+  | 'skipped'
+
+export interface ComputeNode {
+  id: string
+  workflowId: string
+  type: NodeType
+  name: string
+  runtime: RuntimeKind
+  specJson?: unknown
+  state: NodeState
+  cacheKey?: string
+  createdAt: string
+  updatedAt: string
+}
+
+export type EdgeKind = 'data' | 'control' | 'permission' | 'view'
+
+export interface NodeEdge {
+  fromNodeId: string
+  toNodeId: string
+  kind: EdgeKind
+}
+
+export interface WorkflowGraph {
+  workflowId: string
+  nodes: ComputeNode[]
+  edges: NodeEdge[]
+}
+
+export interface PlannedNode {
+  node: ComputeNode
+  order: number
+  reasons?: string[]
+}
+
+export interface PlanWarning {
+  code: string
+  message: string
+  nodeId?: string
+}
+
+export interface ExecutionPlan {
+  workflowId: string
+  steps: PlannedNode[]
+  warnings?: PlanWarning[]
+}
+
+// ─── TypeScript script spec ───────────────────────────────────────────────────
+
+export interface PermissionSpec {
+  networkHosts?: string[]
+  readPaths?: string[]
+  writePaths?: string[]
+  secrets?: string[]
+  allowRun?: boolean
+  timeoutMs?: number
+  memoryMb?: number
+}
+
+export interface TypeScriptScriptSpec {
+  code: string
+  mode: 'row' | 'table' | 'run'
+  input_artifact_ids?: string[]
+  output_name: string
+  permissions?: PermissionSpec
+  timeout_ms?: number
+}
+
+// ─── Runtime validation / execution results ───────────────────────────────────
+
+export interface ValidationResult {
+  valid: boolean
+  errors?: string[]
+}
+
+export interface ExecutionResult {
+  success: boolean
+  artifactId?: string
+  logs?: string[]
+  error?: {
+    code: string
+    message: string
+    recoverable?: boolean
+  }
+}
+
+export interface ExecutionEvent {
+  type: string
+  payload: string
+  createdAt: string
+}
+

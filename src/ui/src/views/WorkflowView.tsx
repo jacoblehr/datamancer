@@ -11,6 +11,7 @@ import {
   Database,
   Download,
   FileDown,
+  GitBranch,
   Loader2,
   Pencil,
   Play,
@@ -25,17 +26,21 @@ import { TransformView } from './TransformView'
 import { GridView } from './GridView'
 import { ChartView } from './ChartView'
 import { BindingReview } from '../components/BindingReview'
+import { WorkflowTreeView } from '../components/WorkflowTreeView'
+import { DependencyView } from '../components/DependencyView'
+import { ScriptNodeEditor } from '../components/ScriptNodeEditor'
 import { useWorkflowStore } from '../store/workflowStore'
 import { useDatasetStore } from '../store/datasetStore'
 import { useProjectStore } from '../store/projectStore'
 import { useRunStore } from '../store/runStore'
 import { useTabStore } from '../store/tabStore'
 import { useRunStream } from '../hooks/useRunStream'
+import { useWorkflowGraph } from '../hooks/useWorkflowGraph'
 import { workflowApi } from '../api/workflow'
 import { useToast } from '../components/ToastProvider'
-import type { Run, TransformSpec, WorkflowStep } from '../types'
+import type { ComputeNode, Run, TransformSpec, WorkflowStep } from '../types'
 
-type PanelMode = 'grid' | 'profile' | 'transform' | 'chart' | 'binding'
+type PanelMode = 'grid' | 'profile' | 'transform' | 'chart' | 'binding' | 'nodes'
 
 interface Props {
   workflowId: string
@@ -88,6 +93,9 @@ export function WorkflowView({ workflowId, onBack }: Props) {
   const [pendingTarget, setPendingTarget] = useState<WorkflowStep | null>(null)
 
   const runStream = useRunStream(run?.id ?? null)
+  const { graph, refresh: refreshGraph } = useWorkflowGraph(workflowId)
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
+  const selectedNode = graph?.nodes.find((n) => n.id === selectedNodeId) ?? null
 
   useEffect(() => {
     loadWorkflow(workflowId)
@@ -270,11 +278,13 @@ export function WorkflowView({ workflowId, onBack }: Props) {
     grid: 'Data',
     profile: 'Profile',
     chart: 'Charts',
+    nodes: 'Nodes',
   }
   const TAB_ICONS: Partial<Record<PanelMode, typeof Table2>> = {
     grid: Table2,
     profile: Activity,
     chart: BarChart3,
+    nodes: GitBranch,
   }
 
   /**
@@ -339,6 +349,42 @@ export function WorkflowView({ workflowId, onBack }: Props) {
     }
     if (mode === 'chart' && localDatasetId) {
       return <ChartView datasetId={localDatasetId} />
+    }
+    if (mode === 'nodes') {
+      const nodes = graph?.nodes ?? []
+      return (
+        <div className="flex h-full overflow-hidden">
+          {/* Left: tree list */}
+          <div className="w-56 shrink-0 border-r border-white/10 overflow-auto">
+            <WorkflowTreeView
+              nodes={nodes}
+              selectedNodeId={selectedNodeId}
+              onSelectNode={(n: ComputeNode) => setSelectedNodeId(n.id)}
+            />
+          </div>
+          {/* Center: dependency view or node editor */}
+          <div className="flex-1 overflow-auto">
+            {selectedNode?.type === 'script_typescript' ? (
+              <div className="p-4 h-full">
+                <ScriptNodeEditor
+                  node={selectedNode}
+                  onSave={() => refreshGraph()}
+                />
+              </div>
+            ) : graph ? (
+              <DependencyView
+                graph={graph}
+                selectedNodeId={selectedNodeId}
+                onSelectNode={(n: ComputeNode) => setSelectedNodeId(n.id)}
+              />
+            ) : (
+              <div className="flex items-center justify-center h-full text-sm text-gray-600">
+                Loading graph…
+              </div>
+            )}
+          </div>
+        </div>
+      )
     }
     if (localDatasetId) {
       return <GridView datasetId={localDatasetId} />
@@ -529,7 +575,7 @@ export function WorkflowView({ workflowId, onBack }: Props) {
           {/* Center: view tabs */}
           <div className="flex-1 flex justify-center min-w-0">
             <div className="tab-bar">
-              {(['grid', 'profile', 'chart'] as PanelMode[]).map((m, i) => {
+              {(['grid', 'profile', 'chart', 'nodes'] as PanelMode[]).map((m, i) => {
                 const Icon = TAB_ICONS[m] ?? Table2
                 return (
                   <button
