@@ -22,7 +22,9 @@ pub fn start(app: AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn wait_for_port(rx: &mut tauri::async_runtime::Receiver<tauri_plugin_shell::process::CommandEvent>) -> Result<u16, String> {
+fn wait_for_port(
+    rx: &mut tauri::async_runtime::Receiver<tauri_plugin_shell::process::CommandEvent>,
+) -> Result<u16, String> {
     use tauri_plugin_shell::process::CommandEvent;
 
     // Poll with a hard timeout of 10 seconds.

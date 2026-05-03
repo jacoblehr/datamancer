@@ -20,6 +20,8 @@ pub async fn invoke_backend(
     body: Option<Value>,
     port: State<'_, BackendPort>,
 ) -> Result<Value, String> {
+    validate_backend_path(&path)?;
+
     let base = format!("http://127.0.0.1:{}", port.0);
     let url = format!("{}{}", base, path);
 
@@ -72,4 +74,38 @@ pub async fn invoke_backend(
     }
 
     Ok(json)
+}
+
+fn validate_backend_path(path: &str) -> Result<(), String> {
+    if !path.starts_with('/') {
+        return Err("backend path must be relative and start with '/'".to_string());
+    }
+    if path.starts_with("//") || path.contains("://") || path.contains('\\') {
+        return Err("backend path must not contain an absolute URL or backslashes".to_string());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_backend_path;
+
+    #[test]
+    fn backend_path_accepts_relative_api_paths() {
+        assert!(validate_backend_path("/datasets/ds-1/rows?offset=0").is_ok());
+    }
+
+    #[test]
+    fn backend_path_rejects_absolute_or_ambiguous_paths() {
+        for path in [
+            "http://127.0.0.1:1/health",
+            "https://example.com",
+            "//example.com/path",
+            "/http://example.com",
+            "/datasets\\evil",
+            "datasets",
+        ] {
+            assert!(validate_backend_path(path).is_err(), "{path} should fail");
+        }
+    }
 }
