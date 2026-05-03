@@ -22,11 +22,9 @@ export default defineConfig({
 
   build: {
     // Tauri uses Chromium on Linux/Windows and WebKit on macOS/iOS.
-    // Set the build target accordingly.
-    target:
-      process.env.TAURI_ENV_PLATFORM === 'windows'
-        ? 'chrome105'
-        : 'safari13',
+    // ES2020 keeps output compatible with supported Tauri webviews and avoids
+    // Vite 8/Rolldown downlevel gaps for destructuring in vendor chunks.
+    target: 'es2020',
     minify: !process.env.TAURI_ENV_DEBUG ? 'esbuild' : false,
     sourcemap: !!process.env.TAURI_ENV_DEBUG,
     rollupOptions: {
