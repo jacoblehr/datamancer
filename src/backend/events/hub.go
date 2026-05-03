@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"strings"
 	"sync"
 
 	"github.com/gorilla/websocket"
@@ -72,9 +73,16 @@ func New() *Hub {
 	return &Hub{
 		clients: make(map[*client]struct{}),
 		upgrader: websocket.Upgrader{
-			CheckOrigin: func(r *http.Request) bool { return true }, // Tauri WebView
+			CheckOrigin: func(r *http.Request) bool {
+				return isTrustedOrigin(r.Header.Get("Origin"))
+			},
 		},
 	}
+}
+
+func isTrustedOrigin(origin string) bool {
+	return origin == "tauri://localhost" ||
+		strings.HasPrefix(origin, "http://localhost:")
 }
 
 // ServeHTTP upgrades an HTTP connection to WebSocket and registers the client.
