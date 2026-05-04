@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, Eye, Filter, Loader2, Minus, Plus, Search, Settings2, Sparkles, X } from 'lucide-react'
 import { transformApi } from '../api/transform'
+import { createRequestTracker } from '../components/requestTracking'
 import { useDatasetStore } from '../store/datasetStore'
 import type { ColumnDiff, WorkflowStep, TransformSpec, TransformOp, DiffResult } from '../types'
 
@@ -76,9 +77,13 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
   const [undoAvailable, setUndoAvailable] = useState(false)
   const [lastCommitStepId, setLastCommitStepId] = useState<string | null>(null)
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const previewTrackerRef = useRef(createRequestTracker())
 
-  // Cleanup undo timer on unmount
-  useEffect(() => () => { if (undoTimerRef.current) clearTimeout(undoTimerRef.current) }, [])
+  // Cleanup transient async work on unmount
+  useEffect(() => () => {
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current)
+    previewTrackerRef.current.invalidate()
+  }, [])
   const [opSearch, setOpSearch] = useState('')
   const [showChangedOnly, setShowChangedOnly] = useState(true)
   const errorRef = useRef<HTMLDivElement>(null)
@@ -190,15 +195,20 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
   }
 
   async function runPreview(specToUse: TransformSpec, datasetIdToUse: string) {
+    const requestToken = previewTrackerRef.current.begin()
     setPreviewLoading(true)
     setError(null)
     try {
       const result = await transformApi.preview(datasetIdToUse, specToUse, 50)
+      if (!previewTrackerRef.current.isCurrent(requestToken)) return
       setPreview(result)
     } catch (err) {
+      if (!previewTrackerRef.current.isCurrent(requestToken)) return
       setError(err instanceof Error ? err.message : String(err))
     } finally {
-      setPreviewLoading(false)
+      if (previewTrackerRef.current.isCurrent(requestToken)) {
+        setPreviewLoading(false)
+      }
     }
   }
 
@@ -210,11 +220,18 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
   // Auto-preview: debounce-triggered whenever the spec or canPreview changes.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!canPreview) return
+    if (!canPreview) {
+      previewTrackerRef.current.invalidate()
+      setPreviewLoading(false)
+      return
+    }
     const capturedSpec = spec
     const capturedId = datasetId
     const timer = setTimeout(() => { runPreview(capturedSpec, capturedId) }, 700)
-    return () => clearTimeout(timer)
+    return () => {
+      clearTimeout(timer)
+      previewTrackerRef.current.invalidate()
+    }
   }, [specSnapshot, canPreview, datasetId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function handleCommit() {

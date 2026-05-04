@@ -3,7 +3,7 @@ import { open as openDialog } from '@tauri-apps/plugin-dialog'
 import { CheckCircle2, ChevronDown, Database, FileUp, Loader2, Server, Table2, X, XCircle } from 'lucide-react'
 import type { DatasetSource, DatasetSourceType } from '../types'
 import { importApi } from '../api/import'
-import { createRequestTracker, getAutoSelectedTable } from './requestTracking'
+import { createRequestTracker, getAutoSelectedTable, withTimeout } from './requestTracking'
 
 type SQLSourceType = Extract<DatasetSourceType, 'sqlite' | 'mysql' | 'postgres'>
 type QueryMode = 'table' | 'query'
@@ -92,7 +92,10 @@ export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onD
 
   // Auto-detect tables whenever the active connection string changes
   useEffect(() => {
-    if (debounceRef.current) clearTimeout(debounceRef.current)
+    if (debounceRef.current) {
+      clearTimeout(debounceRef.current)
+      debounceRef.current = null
+    }
 
     if (!open) {
       tableLookupTrackerRef.current.invalidate()
@@ -122,10 +125,11 @@ export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onD
             ? filePath.trim() ? { filePath: filePath.trim() } : { dsn: dsn.trim() }
             : { dsn: dsn.trim() }),
         }
-        const timeoutPromise = new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error('Connection timed out after 5s')), 5000),
+        const result = await withTimeout(
+          importApi.listSQLTables(source),
+          5000,
+          'Connection timed out after 5s',
         )
-        const result = await Promise.race([importApi.listSQLTables(source), timeoutPromise])
         if (!tableLookupTrackerRef.current.isCurrent(requestToken)) return
         setAvailableTables(result.tables)
         setConnStatus('ok')
@@ -143,7 +147,11 @@ export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onD
     }, 700)
 
     return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current)
+      if (debounceRef.current) {
+        clearTimeout(debounceRef.current)
+        debounceRef.current = null
+      }
+      tableLookupTrackerRef.current.invalidate()
     }
   }, [connectionValue, open, sourceType])
 
