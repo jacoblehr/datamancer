@@ -52,6 +52,16 @@ interface ProgressPayload {
 interface LogPayload {
   runId?: string
   line?: string
+  message?: string
+}
+
+export function getRunLogLine(payload: unknown): string | null {
+  if (!payload || typeof payload !== 'object') return null
+
+  const log = payload as LogPayload
+  if (typeof log.line === 'string' && log.line.length > 0) return log.line
+  if (typeof log.message === 'string' && log.message.length > 0) return log.message
+  return null
 }
 
 export function useRunStream(runId: string | null): RunStreamState {
@@ -120,10 +130,11 @@ export function useRunStream(runId: string | null): RunStreamState {
       onBackendEvent(EventTypes.RunLogAppended, (ev) => {
         const p = ev.payload as LogPayload
         if (p.runId && p.runId !== runId) return
-        if (!p.line) return
+        const line = getRunLogLine(p)
+        if (!line) return
         patch((prev) => ({
           ...prev,
-          logs: [...prev.logs.slice(-199), p.line!],
+          logs: [...prev.logs.slice(-199), line],
         }))
       }),
 
