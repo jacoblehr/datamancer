@@ -59,14 +59,26 @@ export function useBackendEvents() {
   const wsRef = useRef<WebSocket | null>(null)
   const attemptsRef = useRef(0)
   const unmountedRef = useRef(false)
+  const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
     unmountedRef.current = false
 
+    function clearReconnectTimer() {
+      if (reconnectTimerRef.current) {
+        clearTimeout(reconnectTimerRef.current)
+        reconnectTimerRef.current = null
+      }
+    }
+
     async function connect() {
       if (unmountedRef.current) return
+      clearReconnectTimer()
+
       try {
         const port = await invoke<number>('get_backend_port')
+        if (unmountedRef.current) return
+
         const ws = new WebSocket(`ws://127.0.0.1:${port}/events`)
         wsRef.current = ws
 
@@ -88,14 +100,16 @@ export function useBackendEvents() {
         }
 
         ws.onclose = () => {
-          wsRef.current = null
+          if (wsRef.current === ws) {
+            wsRef.current = null
+          }
           if (!unmountedRef.current && attemptsRef.current < MAX_RECONNECT_ATTEMPTS) {
             const delay = Math.min(
               BASE_RECONNECT_DELAY_MS * 2 ** attemptsRef.current,
               MAX_RECONNECT_DELAY_MS,
             )
             attemptsRef.current++
-            setTimeout(connect, delay)
+            reconnectTimerRef.current = setTimeout(connect, delay)
           }
         }
       } catch {
@@ -107,7 +121,10 @@ export function useBackendEvents() {
 
     return () => {
       unmountedRef.current = true
-      wsRef.current?.close()
+      clearReconnectTimer()
+      const ws = wsRef.current
+      wsRef.current = null
+      ws?.close()
     }
   }, [])
 }
