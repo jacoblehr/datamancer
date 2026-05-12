@@ -201,7 +201,7 @@ func TestActiveJobs_ReturnsQueuedAndRunning(t *testing.T) {
 	submitted.Add(n)
 	for i := 0; i < n; i++ {
 		go func() {
-			s.Submit(scheduler.QueueAnalysis, func(ctx context.Context) error { //nolint
+			s.Submit(scheduler.QueueAnalysis, func(ctx context.Context) error { //nolint:errcheck
 				submitted.Done()
 				<-barrier
 				return nil
@@ -275,7 +275,7 @@ func TestConcurrencyLimit_LocalTransform(t *testing.T) {
 	var wg sync.WaitGroup
 	wg.Add(n)
 	for i := 0; i < n; i++ {
-		s.Submit(scheduler.QueueLocalTransform, func(ctx context.Context) error { //nolint
+		s.Submit(scheduler.QueueLocalTransform, func(ctx context.Context) error { //nolint:errcheck
 			mu.Lock()
 			running++
 			if running > maxConcurrent {
