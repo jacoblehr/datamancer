@@ -101,8 +101,9 @@ browser cannot drive the backend. SQL nodes cannot read arbitrary local files.
 - [x] Full-dataset preview summary for order-sensitive steps (sort, dedup, filter): row-count
       and diff statistics across the whole dataset, not just the first-N preview.
 - [x] **Join/union step** with a reference dataset (`join` inner/left on key columns, `union` by
-      name), including *recurring* reference inputs: `params.input` names a second workflow input with its own captured contract, bound on every run (CLI: `--input NAME=FILE`). Original note: bring in a second named input contract (the multi-input model,
-      without a general graph).
+      name), including recurring reference inputs: `params.input` names a workflow input with its own
+      contract. Select or import each reference in the desktop and review mappings as needed;
+      in the CLI, pass `--input NAME=FILE` and configure aliases for unattended runs.
 - [x] **SQL step**: user SQL against the table `input`, run in a per-step sandbox DuckDB file (no file/network access); replaces the in-memory `duckdb.OpenSandbox`
       (replaces Deno scripting as the escape hatch).
 - [x] **Step caching**: cache key = input dataset + step definition (binding and transforms; SQL steps uncached).
@@ -115,8 +116,8 @@ no supported operation has a row cap.
 ## Phase 4 — Trustworthy recurring runs (~1 week)
 
 - [x] Detect data changes between runs: store per-run input stats (null rate, distinct count,
-      enum values, row count) and compare them with the previous run. Wire up the existing
-      `binding.DetectDrift`.
+      enum values, row count) and compare them with the previous successful run, for the primary
+      input and each named reference. Identify inputs without a baseline rather than reporting no drift.
 - [x] Contract editor UI (validated server-side): required/optional fields, types, aliases. Today these are edited
       only through JSON/YAML/API.
 - [x] Run history: input file → mapping used → output, with drift warnings; re-export any
@@ -147,8 +148,8 @@ the data directory works.
 - [x] Recipe file format (YAML, `workflow.v2`) as the single source of truth for steps + input contract (columns, types, required, aliases).
 - [x] Command-line runner (`refinery-backend run --recipe … --input … --out … [--data-dir] [--fail-on-drift]`; exit 2 = needs mapping review, 3 = drift): `refinery run recipe.yaml --input march.csv --out clean.csv`.
       It uses the same engine and column-matching rules, and exits with a non-zero code when
-      a match needs approval. With `--fail-on-drift`, primary-input drift rejects the run
-      before exporting; the attempt remains in history without advancing the drift baseline.
+      a match needs approval. With `--fail-on-drift`, detected drift on any input rejects the
+      run before exporting; the attempt remains in history without advancing the drift baseline.
 - [x] Package for Linux: `npm run build` produces a `.deb` (app + backend, desktop entry, icons). Still open: signing and auto-update (need release keys and an update server), and other OSes.
 - [x] Graceful sidecar lifecycle: the backend stops gracefully when the app exits (stdin closes) or on SIGTERM; the shell restarts it after a crash (backoff, max 3 per 5 min) and the UI shows a banner.
 

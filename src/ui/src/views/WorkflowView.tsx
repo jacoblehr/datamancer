@@ -35,6 +35,8 @@ import { useRunStore } from '../store/runStore'
 import { useTabStore } from '../store/tabStore'
 import { useRunStream } from '../hooks/useRunStream'
 import { workflowApi } from '../api/workflow'
+import { checkRunInputs, referenceInputIds } from './workflow/runInputs'
+import { ReferenceInputPicker } from './workflow/ReferenceInputPicker'
 import { useToast } from '../components/ToastProvider'
 import type { InputBinding, Run, TransformSpec, WorkflowStep } from '../types'
 
@@ -79,19 +81,31 @@ export function WorkflowView({ workflowId, onBack }: Props) {
   const [run, setRun] = useState<Run | null>(null)
   const [runResultDatasetId, setRunResultDatasetId] = useState<string | null>(null)
   const [showRunResult, setShowRunResult] = useState(false)
-  const [activeBinding, setBinding] = useState<InputBinding | null>(null)
+  const [referenceSelections, setReferenceSelections] = useState<Map<string, string>>(() => new Map())
+  const referenceIds = referenceInputIds(activeWorkflow?.steps ?? [])
+  const references = referenceIds.map((id) => [id, referenceSelections.get(id) ?? ''] as const)
+  const [pendingBindings, setPendingBindings] = useState<InputBinding[] | null>(null)
+  const reviewIndex = pendingBindings?.findIndex((b) => b.status !== 'ready') ?? -1
+  const activeBinding = pendingBindings?.[reviewIndex]
   const [bindingBusy, setBindingBusy] = useState(false)
-  const inputContextRef = useRef({ workflowId, datasetId: localDatasetId })
-  inputContextRef.current = { workflowId, datasetId: localDatasetId }
+  const [contractSelection, setContractSelection] = useState('')
+  const inputContext = JSON.stringify([workflowId, localDatasetId, references])
+  const inputContextRef = useRef(inputContext)
+  inputContextRef.current = inputContext
   const displayDatasetId = showRunResult && runResultDatasetId ? runResultDatasetId : localDatasetId
 
   useEffect(() => {
-    setBinding(null)
+    setPendingBindings(null)
+    setMode((current) => current === 'binding' ? 'grid' : current)
     setRunResultDatasetId(null)
     setShowRunResult(false)
     setRun(null)
     setRunError(null)
-  }, [workflowId, localDatasetId])
+  }, [inputContext])
+  useEffect(() => {
+    setReferenceSelections(new Map())
+    setContractSelection('')
+  }, [workflowId])
   const [runError, setRunError] = useState<string | null>(null)
   const [editingName, setEditingName] = useState(false)
   const [nameValue, setNameValue] = useState('')
@@ -139,7 +153,7 @@ export function WorkflowView({ workflowId, onBack }: Props) {
       const tag = (e.target as HTMLElement)?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
       const { running: r, localDatasetId: dsId, mode: m } = shortcutStateRef.current
-      if (ctrl && e.key === 'Enter') {
+      if (ctrl && e.key === 'Enter' && m !== 'transform' && m !== 'binding') {
         e.preventDefault()
         if (!r && dsId) void handleRunRef.current()
       }
@@ -152,7 +166,7 @@ export function WorkflowView({ workflowId, onBack }: Props) {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  if (!activeWorkflow) {
+  if (activeWorkflow?.id !== workflowId) {
     return (
       <div className="flex items-center justify-center h-full text-gray-400 text-sm">
         Loading workflow…
@@ -160,18 +174,18 @@ export function WorkflowView({ workflowId, onBack }: Props) {
     )
   }
 
-  /** Execute only a validated binding tied to this workflow's selected input. */
-  async function executeRun(approved: InputBinding) {
-    if (!activeWorkflow || !localDatasetId || approved.datasetId !== localDatasetId) return
-    const inputId = localDatasetId
-    const id = workflowId
-    const isCurrent = () => inputContextRef.current.datasetId === inputId && inputContextRef.current.workflowId === id
+  /** Execute only approvals tied to this workflow's selected inputs. */
+  async function executeRun([primary, ...lookups]: InputBinding[]) {
+    const isCurrent = () => inputContextRef.current === inputContext
+    if (!isCurrent() || !localDatasetId || primary.datasetId !== localDatasetId) return
+    const files = { ...Object.fromEntries(references), [primary.contractId]: localDatasetId }
+    const approvals = lookups.length ? Object.fromEntries(lookups.map((b) => [b.contractId, b])) : undefined
     setRunning(true)
     setRunError(null)
     setRun(null)
     setRunResultDatasetId(null)
     try {
-      const started = await startRun(id, { [approved.contractId]: inputId }, approved)
+      const started = await startRun(workflowId, files, primary, approvals)
       if (isCurrent()) setRun(started)
       const completed = await pollUntilDone(started.id, (r) => { if (isCurrent()) setRun({ ...r }) })
       if (!isCurrent()) return
@@ -206,57 +220,44 @@ export function WorkflowView({ workflowId, onBack }: Props) {
     }
   }
 
-  async function handleRun() {
-    if (!activeWorkflow || running || bindingBusy) return
-    if (!localDatasetId) {
-      setRunError('Import or select a dataset before running.')
+  async function reviewOrRun(bindings: InputBinding[]) {
+    if (bindings.some((b) => b.status !== 'ready')) {
+      setPendingBindings(bindings)
+      setMode('binding')
       return
     }
-    const inputId = localDatasetId
-    const id = workflowId
+    setPendingBindings(null)
+    setMode('grid')
+    await executeRun(bindings)
+  }
+
+  async function handleRun() {
+    if (activeWorkflow?.id !== workflowId || running || bindingBusy || !localDatasetId) return
     setRunError(null)
     setBindingBusy(true)
     try {
-      // First binding captures the baseline; subsequent calls never replace it.
-      const b = await workflowApi.bind(id, inputId)
-      if (inputContextRef.current.datasetId !== inputId || inputContextRef.current.workflowId !== id) return
-      setBinding(b)
-      void loadWorkflow(id)
-      if (b.status !== 'ready') {
-        setMode('binding')
-        return
-      }
-      await executeRun(b)
+      const bindings = await checkRunInputs(workflowId, localDatasetId, references)
+      if (inputContextRef.current !== inputContext) return
+      void loadWorkflow(workflowId)
+      await reviewOrRun(bindings)
     } catch (err) {
-      // Binding failures are blocking, never permission to run unvalidated data.
-      if (inputContextRef.current.datasetId === inputId) {
-        setRunError(err instanceof Error ? err.message : String(err))
-      }
+      if (inputContextRef.current === inputContext) setRunError(err instanceof Error ? err.message : String(err))
     } finally {
       setBindingBusy(false)
     }
   }
   handleRunRef.current = handleRun
 
-  /** Called when user confirms schema binding and wants to proceed with the run. */
   async function handleBindingConfirm() {
-    if (!activeWorkflow || !localDatasetId || !activeBinding || bindingBusy || running) return
-    const inputId = localDatasetId
-    const id = workflowId
-    if (activeBinding.datasetId !== inputId) {
-      setRunError('The input changed. Review its schema again before running.')
-      return
-    }
+    if (!pendingBindings || !activeBinding || bindingBusy || running) return
     setBindingBusy(true)
+    setRunError(null)
     try {
-      const reviewed = await workflowApi.bind(id, inputId, activeBinding.columnMappings)
-      if (inputContextRef.current.datasetId !== inputId || inputContextRef.current.workflowId !== id) return
-      setBinding(reviewed)
-      if (reviewed.status !== 'ready') return
-      setMode('grid')
-      await executeRun(reviewed)
+      const reviewed = await workflowApi.bind(workflowId, activeBinding.datasetId, activeBinding.columnMappings, activeBinding.contractId)
+      if (inputContextRef.current !== inputContext) return
+      await reviewOrRun(pendingBindings.map((b, i) => i === reviewIndex ? reviewed : b))
     } catch (err) {
-      setRunError(err instanceof Error ? err.message : String(err))
+      if (inputContextRef.current === inputContext) setRunError(err instanceof Error ? err.message : String(err))
     } finally {
       setBindingBusy(false)
     }
@@ -304,21 +305,30 @@ export function WorkflowView({ workflowId, onBack }: Props) {
     }
   }
 
-  async function openFilePicker() {
-    const selected = await openDialog({
-      multiple: false,
-      filters: [{ name: 'Data files', extensions: ['csv', 'xlsx', 'json', 'parquet'] }],
-    })
-    if (selected && typeof selected === 'string') {
-      try {
-        const dataset = await importFile(selected, activeWorkflow?.projectId)
-        addProjectDataset(dataset)
-        await loadDataset(dataset.id)
-        setLocalDatasetId(dataset.id)
-        toast.success(`Loaded "${dataset.name}"`)
-      } catch (err) {
-        setRunError(err instanceof Error ? err.message : String(err))
-      }
+  function selectReference(inputId: string, datasetId: string) {
+    setReferenceSelections((current) => new Map(current).set(inputId, datasetId))
+  }
+
+  function openFilePicker() {
+    return importInputFile()
+  }
+
+  async function importInputFile(referenceId?: string) {
+    try {
+      const selected = await openDialog({
+        multiple: false,
+        filters: [{ name: 'Data files', extensions: ['csv', 'xlsx', 'json', 'parquet'] }],
+      })
+      if (typeof selected !== 'string') return
+      const dataset = await importFile(selected, activeWorkflow?.projectId)
+      addProjectDataset(dataset)
+      await loadDataset(dataset.id)
+      if (inputContextRef.current !== inputContext) return
+      if (referenceId) selectReference(referenceId, dataset.id)
+      else setLocalDatasetId(dataset.id)
+      toast.success(`Loaded "${dataset.name}"`)
+    } catch (err) {
+      if (inputContextRef.current === inputContext) setRunError(err instanceof Error ? err.message : String(err))
     }
   }
 
@@ -358,8 +368,10 @@ export function WorkflowView({ workflowId, onBack }: Props) {
     if (mode === 'binding' && activeBinding) {
       return (
         <BindingReview
+          key={activeBinding.contractId}
+          inputLabel={referenceIds.length > 0 ? activeBinding.contractId : undefined}
           binding={activeBinding}
-          availableColumns={localDatasetId ? datasets[localDatasetId]?.columns.map((column) => column.name) : []}
+          availableColumns={(datasets[activeBinding.datasetId] ?? projectDatasets.find((d) => d.id === activeBinding.datasetId))?.columns.map((column) => column.name)}
           busy={bindingBusy || running}
           onUpdateMapping={(expectedName, actualName) => {
             if (!activeBinding) return
@@ -367,10 +379,11 @@ export function WorkflowView({ workflowId, onBack }: Props) {
               m.expectedName === expectedName ? { ...m, actualName, missing: actualName === '', typeMismatch: false, reason: 'manual' } : m,
             )
             // The backend recomputes all flags and collisions on confirmation.
-            setBinding({ ...activeBinding, columnMappings: updated, status: 'needs_review', problems: [] })
+            setPendingBindings((current) => current?.map((b, i) => i === reviewIndex ? { ...b, columnMappings: updated, status: 'needs_review', problems: [] } : b) ?? null)
           }}
           onConfirm={handleBindingConfirm}
           onCancel={() => {
+            setPendingBindings(null)
             setMode('grid')
             toast.info('Schema review cancelled — run not started.')
           }}
@@ -378,7 +391,9 @@ export function WorkflowView({ workflowId, onBack }: Props) {
       )
     }
     if (mode === 'contract') {
-      const contract = activeWorkflow.inputContracts?.[0]
+      const contracts = activeWorkflow.inputContracts ?? []
+      const contract = contracts.find((input) => input.id === contractSelection)
+        ?? contracts.find((input) => !referenceIds.includes(input.id)) ?? contracts[0]
       if (!contract) {
         return (
           <p className="p-4 text-xs text-gray-500">
@@ -387,15 +402,25 @@ export function WorkflowView({ workflowId, onBack }: Props) {
         )
       }
       return (
-        <ContractEditor
-          key={`${activeWorkflow.id}:${activeWorkflow.version}`}
-          contract={contract}
-          onSave={async (schema) => {
-            const updated = await workflowApi.updateContractSchema(activeWorkflow.id, contract.id, schema)
-            setActiveWorkflow(updated)
-            toast.success('Input contract saved')
-          }}
-        />
+        <div className="flex min-h-0 flex-1 flex-col overflow-auto">
+          {contracts.length > 1 && (
+            <label className="px-4 pt-3 text-xs text-gray-400">
+              Input contract{' '}
+              <select className="input text-xs" value={contract.id} onChange={(e) => setContractSelection(e.target.value)}>
+                {contracts.map((input) => <option key={input.id} value={input.id}>{input.id}</option>)}
+              </select>
+            </label>
+          )}
+          <ContractEditor
+            key={`${activeWorkflow.id}:${activeWorkflow.version}:${contract.id}`}
+            contract={contract}
+            onSave={async (schema) => {
+              const updated = await workflowApi.updateContractSchema(activeWorkflow.id, contract.id, schema)
+              setActiveWorkflow(updated)
+              toast.success('Input contract saved')
+            }}
+          />
+        </div>
       )
     }
     if (mode === 'profile' && displayDatasetId) {
@@ -875,6 +900,14 @@ export function WorkflowView({ workflowId, onBack }: Props) {
       }
       left={
         <div className="flex flex-col h-full">
+          <ReferenceInputPicker
+            references={references}
+            projectDatasets={projectDatasets}
+            loadedDatasets={datasets}
+            disabled={running || bindingBusy}
+            onSelect={selectReference}
+            onImport={(inputId) => void importInputFile(inputId)}
+          />
           {pendingTarget && pendingStepId && (
             <div className="mx-2 mt-2 rounded border border-warning/30 bg-warning/[0.08] px-3 py-2 text-xs">
               <p className="font-semibold text-warning mb-1.5">Unsaved changes</p>

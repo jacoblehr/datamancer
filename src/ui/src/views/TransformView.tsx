@@ -126,6 +126,11 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
     onSpecChange?.(spec)
   }, [spec, onSpecChange])
 
+  const usesNamedInput = (op === 'join' || op === 'union') && Boolean(params.input)
+  const canSaveNamedStep = usesNamedInput && (op === 'union' || Boolean(params.on)) && Boolean(onUpdateStep)
+  const namedStepSaved = usesNamedInput && step.config?.op === op &&
+    JSON.stringify(step.config?.params) === JSON.stringify(spec.params)
+
   const canPreview = op === 'sql'
     ? Boolean(params.query?.trim())
     : op === 'join'
@@ -245,8 +250,21 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
     }
   }, [specSnapshot, canPreview, datasetId]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  async function saveNamedStep() {
+    if (!canSaveNamedStep || !onUpdateStep) return
+    setCommitting(true)
+    setError(null)
+    try {
+      await onUpdateStep({ name: formatStepName(spec, columns), config: { ...spec } })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setCommitting(false)
+    }
+  }
+
   async function handleCommit() {
-    if (!canPreview) return
+    if (!canPreview || usesNamedInput) return
     setCommitting(true)
     setError(null)
     try {
@@ -636,8 +654,8 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
                 placeholder="input name, e.g. prices"
               />
               <p className="mt-1 text-2xs text-gray-700">
-                Names a second workflow input (with its own captured columns). Workflow runs take its file
-                each time; leave empty to always use the dataset above. Preview uses the dataset above.
+                Save a named step, then select a file under Reference inputs before each run.
+                The dataset above is optional and used for preview only when a name is set.
               </p>
             </Field>
             {op === 'join' && (
@@ -796,15 +814,15 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
           </button>
           <button
             className="btn-primary text-xs flex-1 disabled:opacity-40"
-            disabled={!canPreview || !preview || committing || committed}
-            onClick={handleCommit}
-            title="Ctrl+Enter"
+            disabled={usesNamedInput ? !canSaveNamedStep || committing || namedStepSaved : !canPreview || !preview || committing || committed}
+            onClick={usesNamedInput ? saveNamedStep : handleCommit}
+            title={usesNamedInput ? 'Save this step without creating a dataset' : 'Ctrl+Enter'}
           >
             {committing ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <CheckCircle2 size={14} aria-hidden />}
-            {committing ? 'Applying…' : 'Apply'}
+            {usesNamedInput ? (committing ? 'Saving…' : namedStepSaved ? 'Saved for runs' : 'Save for runs') : committing ? 'Applying…' : 'Apply'}
           </button>
         </div>
-        <p className="text-2xs text-gray-700 text-center">⌘/Ctrl+Enter to confirm</p>
+        {!usesNamedInput && <p className="text-2xs text-gray-700 text-center">⌘/Ctrl+Enter to confirm</p>}
       </div>
 
       {/* ── Preview pane ─────────────────────────────────────────── */}

@@ -5,28 +5,25 @@
 Refinery is a **local-first data workbench** for messy, recurring data workflows.
 Import CSV/XLSX/JSON/Parquet or database tables, profile and clean them step-by-step, save those steps as a **Workflow**, then rerun it on next month's export in seconds.
 
-> **Revival status:** The CSV import → profile → preview → commit → export path
-> and dataset/run-output persistence now have integration coverage. Single-input
-> transformation recipes now enforce schema bindings, reviewed header changes,
-> and type checks on rerun. Common CSV/Parquet transforms now stay disk-backed,
-> exports stream, and large profiles are explicitly sample-based. Execution has
-> memory/spill settings, time budgets, and bounded Go fallbacks—not a hard RSS cap.
-> Workflows are ordered lists of saved steps; the earlier experimental graph
-> engine (Deno scripting, HTTP nodes) has been removed. See [revival status and next milestones](docs/REVIVAL.md)
-> for verified behavior, limitations, and a sample-file walkthrough.
+> Workflows are ordered lists of saved steps. Imports become immutable Parquet
+> snapshots; DuckDB runs transforms, profiles and exports against them. The runner
+> checks each input's schema and reports drift on rerun. Memory and spill settings
+> are cooperative limits, not an OS-level memory cap. See the [roadmap](docs/ROADMAP.md).
 
 ---
 
 ## Headless runs
 
-A workflow exported as a recipe (`workflow.v2` YAML) runs without the desktop app, with the same engine and column-matching rules:
+A `workflow.v2` YAML recipe runs without the desktop app, using the same engine and column-matching rules:
 
 ```bash
 refinery-backend run --recipe examples/monthly-customers.recipe.yaml \
-  --input examples/monthly-customers-next.csv --out clean.csv [--fail-on-drift]
+  --input examples/monthly-customers-next.csv --out clean.csv --fail-on-drift
 ```
 
-It keeps its own data directory (`~/.refinery-cli`, or `--data-dir`) so the captured contract, drift baseline and step cache persist between scheduled runs. Exit codes: `0` success, `1` failure, `2` the input's columns need a mapping decision, `3` `--fail-on-drift` detected primary-input drift. Exit `3` leaves the destination untouched and records the rejected attempt without advancing the drift baseline. Without the flag, detected drift is reported as a warning and does not block export.
+It keeps its own data directory (`~/.refinery-cli`, or `--data-dir`) so contracts, drift baselines and the step cache persist between runs. Supply the primary file as `--input FILE` and each named reference as `--input NAME=FILE`, for example `--input prices=prices.csv`.
+
+Exit codes: `0` success, `1` failure, `2` an input needs a mapping decision (add a contract alias to the recipe for subsequent unattended runs), `3` `--fail-on-drift` detected drift in a primary or reference input. Exit `3` leaves the destination untouched and records the rejected attempt without advancing the baseline. Without the flag, drift is reported but does not block export.
 
 Back up and restore: the app's sidebar writes a backup archive; `refinery-backend restore <archive>` restores it into an empty data directory (`REFINERY_DATA_DIR`, default `~/.refinery`) while the app is closed.
 
@@ -35,7 +32,7 @@ Back up and restore: the app's sidebar writes a backup archive; `refinery-backen
 ```
 src/
   ui/          TypeScript + React (Tauri frontend)
-  backend/     Go — business logic, file I/O, DAG execution
+  backend/     Go — business logic, file I/O, ordered step execution
 src-tauri/     Tauri (Rust) — OS shell, IPC bridge, native windows
 ```
 
@@ -97,8 +94,7 @@ npm run build        # Rebuilds the Go sidecar, then bundles the Tauri app
 ```
 src/
   backend/
-    domain/      Core types: Dataset, Workflow, Step, Run, Binding, Issue, Node, Artifact
-    dag/         Async reactive DAG engine
+    domain/      Core types: Dataset, Workflow, Step, Run, Binding, Issue, Artifact
     profiler/    Auto-profiling + issue detection
     importer/    File and database importers
     transform/   Column and row transforms
@@ -134,14 +130,13 @@ src-tauri/
 
 | Term | Meaning |
 |------|---------|
-| **Dataset** | Immutable snapshot of tabular data at a DAG node |
+| **Dataset** | Immutable snapshot of tabular data |
 | **Step** | A single transformation (filter, rename, parse, …) |
-| **Workflow** | Ordered, serializable DAG of Steps / Nodes |
-| **Node** | A compute node in the DAG with a type, runtime kind, and spec |
-| **Run** | One execution of a Workflow against a bound input |
+| **Workflow** | Ordered steps and their input contracts |
+| **Run** | One execution of a Workflow against its bound inputs |
 | **Schema Binding** | Mapping that reconciles a new file's columns to a saved Workflow's schema |
 | **Issue** | Auto-detected data quality problem with a suggested fix |
-| **Artifact** | Persisted result of a node execution (URI, hash, schema) |
+| **Artifact** | A result attached to a run, such as its output dataset |
 | **Recipe** | YAML serialisation of a Workflow for sharing or version control |
 
 ---
@@ -187,12 +182,11 @@ Non-destructive preview → diff → commit model. All transforms produce a new 
 
 ### Workflows
 
-A workflow is an ordered list of saved steps plus one input contract:
+A workflow has one primary input and can have named reference inputs for joins or unions. Each input has its own schema contract; uncertain column matches require review before execution.
 
-- **Steps:** built-in transformations, compiled and validated before a run starts
-- **Input contract:** the captured schema; later files are matched to it, and uncertain matches need review
-- **Lazy preview** (first N rows) and **full execution** are separate paths
-- **Recipe:** export any workflow to a portable YAML file and reimport it
+To rerun a join against a changing lookup, name the reference in the Join step and choose **Save for runs**. In **Reference inputs**, select an imported dataset or import a new file. Click **Run** and review any flagged mappings. **History** shows which mappings and snapshots the run used. To make a renamed header match automatically next time, add it as an alias in **Contract**.
+
+Portable YAML recipes are available through the backend recipe API for headless runs and version control. The desktop’s **Export workflow** dialog currently saves JSON.
 
 ### Projects
 
@@ -221,12 +215,11 @@ Execution progress streams to the frontend over WebSocket (`GET /events`). The s
 - [x] Rerun on new file with schema binding
 - [x] Basic visuals (histogram, bar, time series)
 - [x] Export CSV / XLSX / Parquet
-- [x] Workflow recipe YAML export / import
+- [x] Workflow recipe YAML export / import via the backend API
 - [x] Projects for grouping workflows and datasets
 - [x] Async job scheduler with per-class concurrency limits
 - [x] Real-time execution events over WebSocket
 
 ## Roadmap
 
-**v2:** Workflow versioning, run history browser, scheduled/recurring runs  
-**v3:** WASM plugins, cloud sync (opt-in), additional connectors
+See [docs/ROADMAP.md](docs/ROADMAP.md) for completed phases and what's still open.

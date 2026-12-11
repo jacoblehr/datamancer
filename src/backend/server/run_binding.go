@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -13,14 +14,26 @@ import (
 	"refinery/src/backend/workflow"
 )
 
-// ensureInputContract returns the contract for input key, capturing it from
-// ds the first time (never from a later, drifted file). The primary input is
-// captured only while the workflow has no contracts; a reference input (used
-// by a join/union step) is captured when its contract is missing. The store
-// merges the capture into the latest workflow.
+// primaryInputKey returns the declared primary ID, or an unused default.
+func primaryInputKey(wf *domain.Workflow) string {
+	refs := workflow.ReferencedInputs(wf)
+	for _, contract := range wf.InputContracts {
+		if !refs[contract.ID] {
+			return contract.ID
+		}
+	}
+	key := "main"
+	for i := 2; refs[key]; i++ {
+		key = fmt.Sprintf("main-%d", i)
+	}
+	return key
+}
+
+// ensureInputContract captures the first dataset's schema for a new input;
+// the store merges the capture into the latest workflow.
 func (s *Server) ensureInputContract(wf *domain.Workflow, ds *domain.Dataset, key string, reference bool) (*domain.InputContract, error) {
 	if key == "" {
-		key = "main"
+		key = primaryInputKey(wf)
 	}
 	find := func() *domain.InputContract {
 		for i := range wf.InputContracts {
@@ -95,30 +108,40 @@ func runInputKeys(run *domain.Run, wf *domain.Workflow) (string, []string, error
 	return primary[0], references, nil
 }
 
-// prepareRunInputs binds the primary input (honouring a reviewed approval)
-// and every reference input (which must bind automatically). It returns the
-// canonical primary dataset and the bound dataset ID of each reference.
-func (s *Server) prepareRunInputs(ctx context.Context, run *domain.Run, wf *domain.Workflow) (*domain.Dataset, map[string]string, error) {
+// prepareRunInputs binds the primary and every reference, revalidating any
+// explicitly reviewed mappings against the captured dataset and contract.
+func (s *Server) prepareRunInputs(ctx context.Context, run *domain.Run, wf *domain.Workflow, approvals map[string]domain.InputBinding) (*domain.Dataset, map[string]*domain.Dataset, error) {
 	primaryKey, references, err := runInputKeys(run, wf)
 	if err != nil {
 		return nil, nil, err
 	}
-	primary, err := s.prepareInput(ctx, run, wf, primaryKey, false)
+	for key := range approvals {
+		if !slices.Contains(references, key) {
+			return nil, nil, fmt.Errorf("binding approval for unknown reference input %q", key)
+		}
+	}
+	primary, err := s.prepareInput(ctx, run, wf, primaryKey, false, run.Binding)
 	if err != nil {
 		return nil, nil, err
 	}
-	bound := map[string]string{}
+	bound := make(map[string]*domain.Dataset, len(references))
+	run.ReferenceInputs = make(map[string]*domain.RunReferenceInput, len(references))
 	for _, key := range references {
-		ds, err := s.prepareInput(ctx, run, wf, key, true)
+		var approval *domain.InputBinding
+		if reviewed, ok := approvals[key]; ok {
+			approval = &reviewed
+		}
+		ds, err := s.prepareInput(ctx, run, wf, key, true, approval)
 		if err != nil {
 			return nil, nil, fmt.Errorf("input %q: %w", key, err)
 		}
-		bound[key] = ds.ID
+		run.ReferenceInputs[key].DatasetID = ds.ID
+		bound[key] = ds
 	}
 	return primary, bound, nil
 }
 
-func (s *Server) prepareInput(ctx context.Context, run *domain.Run, wf *domain.Workflow, key string, reference bool) (*domain.Dataset, error) {
+func (s *Server) prepareInput(ctx context.Context, run *domain.Run, wf *domain.Workflow, key string, reference bool, approval *domain.InputBinding) (*domain.Dataset, error) {
 	raw, err := s.runInputMetadata(ctx, run.InputFiles[key])
 	if err != nil {
 		return nil, err
@@ -129,14 +152,16 @@ func (s *Server) prepareInput(ctx context.Context, run *domain.Run, wf *domain.W
 	}
 	var resolved domain.InputBinding
 	switch {
-	case reference || run.Binding == nil:
+	case approval == nil:
 		resolved = binding.Match(*contract, raw)
-	case run.Binding.DatasetID != raw.ID || run.Binding.ContractID != contract.ID:
+	case approval.DatasetID != raw.ID || approval.ContractID != contract.ID:
 		return nil, fmt.Errorf("binding approval belongs to a different dataset or input contract; review the selected input again")
 	default:
-		resolved = binding.Review(*contract, raw, run.Binding.ColumnMappings)
+		resolved = binding.Review(*contract, raw, approval.ColumnMappings)
 	}
-	if !reference {
+	if reference {
+		run.ReferenceInputs[key] = &domain.RunReferenceInput{Binding: resolved}
+	} else {
 		run.Binding = &resolved
 	}
 	if resolved.Status != domain.BindingStatusReady {
@@ -167,12 +192,12 @@ func (s *Server) prepareInput(ctx context.Context, run *domain.Run, wf *domain.W
 
 // resolveInputs replaces a join/union step's params.input with the run's
 // bound dataset for that input (part of the step cache key).
-func resolveInputs(spec domain.TransformSpec, bound map[string]string) (domain.TransformSpec, error) {
+func resolveInputs(spec domain.TransformSpec, bound map[string]*domain.Dataset) (domain.TransformSpec, error) {
 	input, _ := spec.Params["input"].(string)
 	if input == "" {
 		return spec, nil
 	}
-	id, ok := bound[input]
+	dataset, ok := bound[input]
 	if !ok {
 		return spec, fmt.Errorf("input %q was not provided", input)
 	}
@@ -181,7 +206,7 @@ func resolveInputs(spec domain.TransformSpec, bound map[string]string) (domain.T
 		params[k] = v
 	}
 	delete(params, "input")
-	params["dataset"] = id
+	params["dataset"] = dataset.ID
 	spec.Params = params
 	return spec, nil
 }

@@ -87,3 +87,36 @@ steps:
 	}
 	run(changed, true, 0)
 }
+
+func TestRunCommandRejectsReferenceOnlyDrift(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, text string) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	recipe := write("recipe.yaml", `version: workflow.v2
+name: Monthly orders
+inputs: [{id: orders}, {id: prices}]
+steps:
+  - {id: join, type: transform, op: join, params: {input: prices, on: [sku], how: left}}
+`)
+	orders := write("orders.csv", "sku,qty\nA,1\n")
+	jan := write("jan.csv", "sku,price\nA,10\n")
+	feb := write("feb.csv", "sku,price\nA,11\nB,20\nC,30\n")
+	out := filepath.Join(dir, "out.csv")
+	run := func(prices string, want int) {
+		t.Helper()
+		if got := runCommand([]string{"--recipe", recipe, "--input", orders, "--input", "prices=" + prices, "--out", out, "--data-dir", filepath.Join(dir, "data"), "--fail-on-drift"}); got != want {
+			t.Fatalf("exit code = %d, want %d", got, want)
+		}
+	}
+	run(jan, 0)
+	run(feb, 3)
+	if got, err := os.ReadFile(out); err != nil || string(got) != "sku,qty,price\nA,1,10\n" {
+		t.Fatalf("reference drift replaced the accepted export: %q, %v", got, err)
+	}
+}

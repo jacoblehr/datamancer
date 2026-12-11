@@ -48,13 +48,13 @@ export const workflowApi = {
   },
 
   /** Compute schema binding for a workflow + incoming dataset. */
-  bind(workflowId: string, datasetId: string, columnMappings?: ColumnMapping[]): Promise<InputBinding> {
-    return api('POST', '/bind', { workflowId, datasetId, ...(columnMappings ? { columnMappings } : {}) })
+  bind(workflowId: string, datasetId: string, columnMappings?: ColumnMapping[], inputId?: string): Promise<InputBinding> {
+    return api('POST', '/bind', { workflowId, datasetId, ...(columnMappings ? { columnMappings } : {}), ...(inputId ? { inputId } : {}) })
   },
 
   /** Kick off an async run. Returns immediately with a pending Run. */
-  run(workflowId: string, inputFiles: Record<string, string>, binding?: InputBinding): Promise<Run> {
-    return api('POST', `/workflows/${workflowId}/run`, { inputFiles, ...(binding ? { binding } : {}) })
+  run(workflowId: string, inputFiles: Record<string, string>, binding?: InputBinding, referenceBindings?: Record<string, InputBinding>): Promise<Run> {
+    return api('POST', `/workflows/${workflowId}/run`, { inputFiles, ...(binding ? { binding } : {}), ...(referenceBindings ? { referenceBindings } : {}) })
   },
 
   getRun(runId: string): Promise<Run> {

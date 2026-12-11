@@ -16,7 +16,9 @@ type Run struct {
 	InputDatasetID string `json:"inputDatasetId,omitempty"`
 	// InputStats describes the canonical input, for drift checks.
 	InputStats *InputStats `json:"inputStats,omitempty"`
-	// Drift compares InputStats with the previous successful run's.
+	// ReferenceInputs records the binding and statistics of each named input.
+	ReferenceInputs map[string]*RunReferenceInput `json:"referenceInputs,omitempty"`
+	// Drift compares the input statistics with the previous successful run's.
 	Drift []DriftWarning `json:"drift,omitempty"`
 	// PreviousRunID is the run Drift was compared against.
 	PreviousRunID string `json:"previousRunId,omitempty"`
@@ -26,6 +28,14 @@ type Run struct {
 	Error          string     `json:"error,omitempty"`
 	StartedAt      time.Time  `json:"startedAt"`
 	FinishedAt     *time.Time `json:"finishedAt,omitempty"`
+}
+
+// RunReferenceInput is the resolved reference input used by join or union.
+type RunReferenceInput struct {
+	Binding   InputBinding `json:"binding"`
+	DatasetID string       `json:"datasetId,omitempty"` // canonical (bound) dataset
+	Stats     *InputStats  `json:"stats,omitempty"`
+	Compared  bool         `json:"compared"` // a baseline existed for this reference
 }
 
 // RunStatus is the lifecycle state of a Run.

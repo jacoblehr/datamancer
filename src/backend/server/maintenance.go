@@ -61,6 +61,12 @@ func (s *Server) collectGarbage(ctx context.Context) (GCResult, error) {
 	perWorkflow := map[string]int{}
 	for _, run := range runs {
 		keep[run.InputDatasetID] = true
+		for _, ref := range run.ReferenceInputs {
+			if ref != nil {
+				keep[ref.DatasetID] = true
+				keep[ref.Binding.DatasetID] = true
+			}
+		}
 		for _, artifact := range run.Artifacts {
 			if id, ok := artifact.Meta["datasetId"].(string); ok {
 				keep[id] = true

@@ -8,6 +8,7 @@ import (
 	"refinery/src/backend/binding"
 	"refinery/src/backend/domain"
 	"refinery/src/backend/duckdb"
+	"refinery/src/backend/workflow"
 )
 
 // ── Transform ─────────────────────────────────────────────────────────────────
@@ -122,6 +123,7 @@ func (s *Server) handleBind(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		WorkflowID     string                  `json:"workflowId"`
 		DatasetID      string                  `json:"datasetId"`
+		InputID        string                  `json:"inputId,omitempty"`
 		ColumnMappings *[]domain.ColumnMapping `json:"columnMappings,omitempty"`
 	}
 	if err := readBody(w, r, &req); err != nil {
@@ -138,7 +140,17 @@ func (s *Server) handleBind(w http.ResponseWriter, r *http.Request) {
 		s.datasetError(w, err)
 		return
 	}
-	contract, err := s.ensureInputContract(wf, ds, "main", false)
+	key := req.InputID
+	primary := primaryInputKey(wf)
+	if key == "" {
+		key = primary
+	}
+	reference := workflow.ReferencedInputs(wf)[key]
+	if !reference && key != primary {
+		writeError(w, http.StatusUnprocessableEntity, "unknown workflow input")
+		return
+	}
+	contract, err := s.ensureInputContract(wf, ds, key, reference)
 	if err != nil {
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 		return

@@ -28,6 +28,18 @@ describe('schema-bound workflow API', () => {
     })
   })
 
+  it('sends reference reviews by contract ID for binding and execution', async () => {
+    const reference = { ...approved, datasetId: 'lookup-file', contractId: 'prices' }
+    await workflowApi.bind('workflow', reference.datasetId, reference.columnMappings, reference.contractId)
+    expect(api).toHaveBeenCalledWith('POST', '/bind', {
+      workflowId: 'workflow', datasetId: 'lookup-file', columnMappings: reference.columnMappings, inputId: 'prices',
+    })
+    await workflowApi.run('workflow', { customers: 'month-2', prices: 'lookup-file' }, approved, { prices: reference })
+    expect(api).toHaveBeenCalledWith('POST', '/workflows/workflow/run', {
+      inputFiles: { customers: 'month-2', prices: 'lookup-file' }, binding: approved, referenceBindings: { prices: reference },
+    })
+  })
+
   it('preserves an explicit empty mapping list for server validation', async () => {
     await workflowApi.bind('workflow', 'month-2', [])
     expect(api).toHaveBeenCalledWith('POST', '/bind', {

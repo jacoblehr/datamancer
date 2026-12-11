@@ -3,6 +3,7 @@ import type { ColumnMapping, InputBinding } from '../types'
 
 interface Props {
   binding: InputBinding
+  inputLabel?: string
   availableColumns?: string[]
   busy?: boolean
   onUpdateMapping: (expectedName: string, actualName: string) => void
@@ -14,14 +15,14 @@ interface Props {
  * Binding review table — shown before re-running a workflow on new data.
  * Displays each expected column, its matched actual column, confidence, and any mismatch.
  */
-export function BindingReview({ binding, availableColumns = [], busy = false, onUpdateMapping, onConfirm, onCancel }: Props) {
+export function BindingReview({ binding, inputLabel, availableColumns = [], busy = false, onUpdateMapping, onConfirm, onCancel }: Props) {
   const canConfirm = binding.status !== 'blocked' && !busy
 
   return (
     <div className="p-4 flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-base font-semibold">Schema Binding</h2>
+          <h2 className="text-base font-semibold">Schema Binding{inputLabel ? ` · ${inputLabel}` : ''}</h2>
           <p className="text-xs text-gray-400 mt-0.5">
             Review how the new file's columns map to this workflow's expected schema.
           </p>
@@ -71,7 +72,7 @@ export function BindingReview({ binding, availableColumns = [], busy = false, on
           disabled={!canConfirm}
           onClick={onConfirm}
         >
-          {busy ? 'Validating…' : canConfirm ? 'Validate & Run' : 'Resolve schema problems first'}
+          {busy ? 'Validating…' : canConfirm ? (inputLabel ? 'Validate mapping' : 'Validate & Run') : 'Resolve schema problems first'}
         </button>
       </div>
     </div>

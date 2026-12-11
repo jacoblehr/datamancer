@@ -23,6 +23,19 @@ describe('schema-bound run submission', () => {
     expect(run).toHaveBeenCalledWith('workflow', { customers: 'raw-input' }, binding)
   })
 
+  it('submits named approvals only for their corresponding selected snapshots', async () => {
+    const run = vi.spyOn(workflowApi, 'run').mockResolvedValue(started)
+    const files = { customers: 'raw-input', prices: 'look-up' }
+    const prices = { ...binding, contractId: 'prices', datasetId: 'look-up' }
+    await expect(useRunStore.getState().startRun('workflow', files, binding)).rejects.toThrow('Review')
+    await expect(useRunStore.getState().startRun('workflow', files, binding, {
+      prices: { ...prices, datasetId: 'last-month' },
+    })).rejects.toThrow('Review')
+    expect(run).not.toHaveBeenCalled()
+    await useRunStore.getState().startRun('workflow', files, binding, { prices })
+    expect(run).toHaveBeenCalledWith('workflow', files, binding, { prices })
+  })
+
   it.each(['blocked', 'needs_review'] as const)('does not submit a %s mapping', async (status) => {
     const run = vi.spyOn(workflowApi, 'run').mockResolvedValue(started)
     await expect(useRunStore.getState().startRun('workflow', { customers: 'raw-input' }, { ...binding, status })).rejects.toThrow('Review')

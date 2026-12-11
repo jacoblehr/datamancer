@@ -87,13 +87,9 @@ func (s *Server) RunHeadlessInputs(ctx context.Context, recipeYAML string, input
 		}
 	}
 	// Inputs without columns are captured from the first file they see.
-	refs := workflow.ReferencedInputs(wf)
-	primaryKey := "main"
+	primaryKey := primaryInputKey(wf)
 	var declared []domain.InputContract
 	for _, contract := range wf.InputContracts {
-		if !refs[contract.ID] {
-			primaryKey = contract.ID
-		}
 		if len(contract.Schema) > 0 {
 			declared = append(declared, contract)
 		}
@@ -125,7 +121,7 @@ func (s *Server) RunHeadlessInputs(ctx context.Context, recipeYAML string, input
 	if err := s.store.SaveRun(run); err != nil {
 		return nil, err
 	}
-	if err := s.executeRunWithDriftPolicy(ctx, run, wf, options.FailOnDrift); err != nil {
+	if err := s.executeRunWithOptions(ctx, run, wf, runOptions{failOnDrift: options.FailOnDrift}); err != nil {
 		return &HeadlessResult{Run: run}, err
 	}
 	if len(run.Artifacts) == 0 {

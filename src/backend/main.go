@@ -171,6 +171,9 @@ func runCommand(args []string) int {
 			if column == "" {
 				column = "dataset"
 			}
+			if w.InputID != "" {
+				column = w.InputID + "." + column
+			}
 			fmt.Fprintf(os.Stderr, "refinery: drift: %s: %s\n", column, w.Message)
 		}
 	}

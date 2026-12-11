@@ -297,6 +297,7 @@ export interface ColumnMapping {
 }
 
 export interface DriftWarning {
+  inputId?: string
   column: string
   kind: DriftKind
   before: unknown
@@ -361,6 +362,13 @@ export interface RunMetrics {
   cacheHits: number
 }
 
+export interface RunReferenceInput {
+  binding: InputBinding
+  datasetId?: string
+  stats?: { rows: number }
+  compared: boolean
+}
+
 export interface Run {
   id: string
   workflowId: string
@@ -376,6 +384,7 @@ export interface Run {
   /** Canonical (bound) input the steps ran on. */
   inputDatasetId?: string
   inputStats?: { rows: number }
+  referenceInputs?: Record<string, RunReferenceInput>
   /** Changes since the previous successful run of this workflow. */
   drift?: DriftWarning[]
   previousRunId?: string

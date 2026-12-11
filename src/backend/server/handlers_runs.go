@@ -3,7 +3,9 @@ package server
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 	"time"
 
 	"refinery/src/backend/binding"
@@ -25,8 +27,9 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
-		InputFiles map[string]string    `json:"inputFiles"` // contractID → file path or dataset ID
-		Binding    *domain.InputBinding `json:"binding,omitempty"`
+		InputFiles        map[string]string              `json:"inputFiles"` // contractID → file path or dataset ID
+		Binding           *domain.InputBinding           `json:"binding,omitempty"`
+		ReferenceBindings map[string]domain.InputBinding `json:"referenceBindings,omitempty"`
 	}
 	if err := readBody(w, r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid body")
@@ -53,7 +56,7 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 	if _, err := s.sched.Submit(
 		scheduler.QueueLocalTransform,
 		func(ctx context.Context) error {
-			return s.executeRun(ctx, run, wf)
+			return s.executeRunWithOptions(ctx, run, wf, runOptions{referenceBindings: req.ReferenceBindings})
 		},
 		scheduler.WithIDs(run.ID, wf.ID, ""),
 	); err != nil {
@@ -74,10 +77,15 @@ func (s *Server) handleGetRun(w http.ResponseWriter, r *http.Request) {
 
 // executeRun runs the workflow steps sequentially and updates the run record.
 func (s *Server) executeRun(ctx context.Context, run *domain.Run, wf *domain.Workflow) error {
-	return s.executeRunWithDriftPolicy(ctx, run, wf, false)
+	return s.executeRunWithOptions(ctx, run, wf, runOptions{})
 }
 
-func (s *Server) executeRunWithDriftPolicy(ctx context.Context, run *domain.Run, wf *domain.Workflow, failOnDrift bool) error {
+type runOptions struct {
+	failOnDrift       bool
+	referenceBindings map[string]domain.InputBinding
+}
+
+func (s *Server) executeRunWithOptions(ctx context.Context, run *domain.Run, wf *domain.Workflow, options runOptions) error {
 	ctx, cancel := context.WithTimeout(ctx, operationTimeout)
 	defer cancel()
 	// Step snapshots must stay alive until the run records their IDs.
@@ -94,7 +102,7 @@ func (s *Server) executeRunWithDriftPolicy(ctx context.Context, run *domain.Run,
 		return err
 	}
 	run.Phase = domain.RunPhaseValidate
-	current, references, err := s.prepareRunInputs(ctx, run, wf)
+	current, references, err := s.prepareRunInputs(ctx, run, wf, options.referenceBindings)
 	if err != nil {
 		if ctx.Err() != nil {
 			s.cancelRun(run, "cancelled")
@@ -122,7 +130,7 @@ func (s *Server) executeRunWithDriftPolicy(ctx context.Context, run *domain.Run,
 	}
 	s.cacheDataset(current)
 	run.InputDatasetID = current.ID
-	if err := s.recordInputDrift(ctx, run, current); err != nil {
+	if err := s.recordInputDrift(ctx, run, current, references); err != nil {
 		if ctx.Err() != nil {
 			s.cancelRun(run, "cancelled")
 		} else {
@@ -130,7 +138,7 @@ func (s *Server) executeRunWithDriftPolicy(ctx context.Context, run *domain.Run,
 		}
 		return err
 	}
-	if failOnDrift && len(run.Drift) > 0 {
+	if options.failOnDrift && len(run.Drift) > 0 {
 		if err := s.failRun(run, ErrInputDrift.Error()); err != nil {
 			return fmt.Errorf("record drift rejection: %w", err)
 		}
@@ -253,20 +261,38 @@ func (s *Server) handleCancelRun(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, run)
 }
 
-// recordInputDrift stores the canonical input's statistics on the run and
-// compares them with the workflow's previous successful run.
-func (s *Server) recordInputDrift(ctx context.Context, run *domain.Run, input *domain.Dataset) error {
+// recordInputDrift compares each canonical input with the matching input
+// of the previous successful run, when that run captured its statistics.
+func (s *Server) recordInputDrift(ctx context.Context, run *domain.Run, input *domain.Dataset, references map[string]*domain.Dataset) error {
 	stats, err := s.duckDB.InputStats(ctx, input.SnapshotPath, input.Columns)
 	if err != nil {
 		return err
 	}
 	run.InputStats = stats
 	previous, err := s.previousSuccessfulRun(run)
-	if err != nil || previous == nil {
+	if err != nil {
 		return err
 	}
-	run.PreviousRunID = previous.ID
-	run.Drift = binding.CompareStats(previous.InputStats, stats)
+	if previous != nil {
+		run.PreviousRunID = previous.ID
+		run.Drift = binding.CompareStats(previous.InputStats, stats)
+	}
+	for _, key := range slices.Sorted(maps.Keys(references)) {
+		dataset, ref := references[key], run.ReferenceInputs[key]
+		ref.Stats, err = s.duckDB.InputStats(ctx, dataset.SnapshotPath, dataset.Columns)
+		if err != nil {
+			return fmt.Errorf("input %q: %w", key, err)
+		}
+		if previous != nil {
+			if baseline := previous.ReferenceInputs[key]; baseline != nil && baseline.Stats != nil {
+				ref.Compared = true
+				for _, warning := range binding.CompareStats(baseline.Stats, ref.Stats) {
+					warning.InputID = key
+					run.Drift = append(run.Drift, warning)
+				}
+			}
+		}
+	}
 	for _, warning := range run.Drift {
 		s.publishRunEvent(run.ID, "run.log.appended", events.RunLogPayload{RunID: run.ID, Level: "warn", Message: driftMessage(warning)})
 	}
@@ -274,10 +300,17 @@ func (s *Server) recordInputDrift(ctx context.Context, run *domain.Run, input *d
 }
 
 func driftMessage(w domain.DriftWarning) string {
-	if w.Column == "" {
-		return w.Message
+	label := w.InputID
+	if w.Column != "" {
+		if label != "" {
+			label += "."
+		}
+		label += w.Column
 	}
-	return w.Column + ": " + w.Message
+	if label != "" {
+		return label + ": " + w.Message
+	}
+	return w.Message
 }
 
 // previousSuccessfulRun returns the workflow's latest succeeded run with input

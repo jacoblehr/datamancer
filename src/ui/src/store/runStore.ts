@@ -8,7 +8,7 @@ interface RunState {
   isPolling: boolean
 
   setRun: (run: Run) => void
-  startRun: (workflowId: string, inputFiles: Record<string, string>, binding?: InputBinding) => Promise<Run>
+  startRun: (workflowId: string, inputFiles: Record<string, string>, binding?: InputBinding, referenceBindings?: Record<string, InputBinding>) => Promise<Run>
   /** Poll run status until terminal state or timeout. */
   pollUntilDone: (
     runId: string,
@@ -29,12 +29,17 @@ export const useRunStore = create<RunState>((set, get) => ({
   setRun: (run) =>
     set((s) => ({ runs: { ...s.runs, [run.id]: run } })),
 
-  startRun: async (workflowId, inputFiles, binding) => {
-    if (binding && (binding.status !== 'ready' || binding.problems?.length ||
-      Object.keys(inputFiles).length !== 1 || inputFiles[binding.contractId] !== binding.datasetId)) {
-      throw new Error('Review the schema mapping for the selected input before running.')
+  startRun: async (workflowId, inputFiles, binding, referenceBindings) => {
+    const validates = (key: string, approval: InputBinding) =>
+      approval.status === 'ready' && !approval.problems?.length && approval.contractId === key && inputFiles[key] === approval.datasetId
+    const refs = Object.entries(referenceBindings ?? {})
+    if ((binding && (!validates(binding.contractId, binding) || Object.keys(inputFiles).length !== refs.length + 1)) ||
+      refs.some(([key, approval]) => key === binding?.contractId || !validates(key, approval))) {
+      throw new Error('Review the schema mapping for each selected input before running.')
     }
-    const run = await workflowApi.run(workflowId, inputFiles, binding)
+    const run = referenceBindings
+      ? await workflowApi.run(workflowId, inputFiles, binding, referenceBindings)
+      : await workflowApi.run(workflowId, inputFiles, binding)
     set((s) => ({
       runs: { ...s.runs, [run.id]: run },
       activeRunId: run.id,

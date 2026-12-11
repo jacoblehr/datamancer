@@ -6,10 +6,12 @@ import type { Run } from '../types'
 export function RunSummary({ run }: { run: Run }) {
   const [open, setOpen] = useState(false)
   if (run.status !== 'succeeded') return null
-  const mappings = run.binding?.columnMappings ?? []
+  const refs = Object.entries(run.referenceInputs ?? {})
+  const mappings = [run.binding, ...refs.map(([, ref]) => ref.binding)].flatMap((b) => b?.columnMappings ?? [])
   const matched = mappings.filter((m) => !m.missing).length
   const drift = run.drift ?? []
   const compared = Boolean(run.previousRunId)
+  const withoutBaseline = refs.filter(([, ref]) => !ref.compared).map(([name]) => name)
   return (
     <div className="border-t border-surface-border px-4 py-2 text-xs">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -17,10 +19,13 @@ export function RunSummary({ run }: { run: Run }) {
           <span className="text-gray-400">Matched {matched}/{mappings.length} columns</span>
         )}
         {!compared && <span className="text-gray-500">First run — nothing to compare yet</span>}
-        {compared && drift.length === 0 && (
+        {compared && withoutBaseline.length === 0 && drift.length === 0 && (
           <span className="inline-flex items-center gap-1 text-success">
-            <CheckCircle2 size={12} aria-hidden /> No changes since the previous run
+            <CheckCircle2 size={12} aria-hidden /> No input drift detected since the previous run
           </span>
+        )}
+        {compared && withoutBaseline.length > 0 && (
+          <span className="text-gray-500">No baseline for: {withoutBaseline.join(', ')}</span>
         )}
         {drift.length > 0 && (
           <button
@@ -31,6 +36,7 @@ export function RunSummary({ run }: { run: Run }) {
           >
             <AlertTriangle size={12} aria-hidden />
             {drift.length} change{drift.length === 1 ? '' : 's'} since the previous run
+            {drift.some((w) => w.inputId) && ` · ${[...new Set(drift.map((w) => w.inputId ?? 'primary input'))].join(', ')}` }
             {open ? <ChevronDown size={12} aria-hidden /> : <ChevronRight size={12} aria-hidden />}
           </button>
         )}
@@ -39,7 +45,9 @@ export function RunSummary({ run }: { run: Run }) {
         <ul className="mt-2 space-y-1">
           {drift.map((w, i) => (
             <li key={i} className="flex gap-2 text-gray-400">
-              <span className="w-32 flex-none truncate font-mono text-gray-300" title={w.column || 'dataset'}>{w.column || 'dataset'}</span>
+              <span className="w-32 flex-none truncate font-mono text-gray-300" title={[w.inputId, w.column].filter(Boolean).join('.') || 'dataset'}>
+                {[w.inputId, w.column].filter(Boolean).join('.') || 'dataset'}
+              </span>
               <span>{w.message}</span>
             </li>
           ))}
