@@ -114,14 +114,14 @@ no supported operation has a row cap.
 
 ## Phase 4 — Trustworthy recurring runs (~1 week)
 
-- [ ] Detect data changes between runs: store per-run input stats (null rate, distinct count,
+- [x] Detect data changes between runs: store per-run input stats (null rate, distinct count,
       enum values, row count) and compare them with the previous run. Wire up the existing
       `binding.DetectDrift`.
-- [ ] Contract editor UI: required/optional fields, types, aliases. Today these are edited
+- [x] Contract editor UI (validated server-side): required/optional fields, types, aliases. Today these are edited
       only through JSON/YAML/API.
-- [ ] Run history: input file → mapping used → output, with drift warnings; re-export any
+- [x] Run history: input file → mapping used → output, with drift warnings; re-export any
       past run.
-- [ ] Run summary banner ("Matched N/N columns · M warnings · output schema unchanged").
+- [x] Run summary banner ("Matched N/N columns · M warnings · output schema unchanged").
 
 **Done when:** a second month's run reports schema and statistical changes, and the user can
 audit and reproduce any earlier run.
