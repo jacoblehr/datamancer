@@ -11,11 +11,9 @@ import {
   Database,
   Download,
   FileDown,
-  GitBranch,
   Loader2,
   Pencil,
   Play,
-  Plus,
   Table2,
   Upload,
   XCircle,
@@ -27,22 +25,17 @@ import { TransformView } from './TransformView'
 import { GridView } from './GridView'
 import { ChartView } from './ChartView'
 import { BindingReview } from '../components/BindingReview'
-import { WorkflowTreeView } from '../components/WorkflowTreeView'
-import { DependencyView } from '../components/DependencyView'
-import { NodeDetailPanel } from '../components/NodeDetailPanel'
-import { AddNodeDialog } from '../components/AddNodeDialog'
 import { useWorkflowStore } from '../store/workflowStore'
 import { useDatasetStore } from '../store/datasetStore'
 import { useProjectStore } from '../store/projectStore'
 import { useRunStore } from '../store/runStore'
 import { useTabStore } from '../store/tabStore'
 import { useRunStream } from '../hooks/useRunStream'
-import { useWorkflowGraph } from '../hooks/useWorkflowGraph'
 import { workflowApi } from '../api/workflow'
 import { useToast } from '../components/ToastProvider'
-import type { ComputeNode, Run, TransformSpec, WorkflowStep } from '../types'
+import type { InputBinding, Run, TransformSpec, WorkflowStep } from '../types'
 
-type PanelMode = 'grid' | 'profile' | 'transform' | 'chart' | 'binding' | 'nodes'
+type PanelMode = 'grid' | 'profile' | 'transform' | 'chart' | 'binding'
 
 interface Props {
   workflowId: string
@@ -67,7 +60,6 @@ function formatPhase(phase: Run['phase']): string {
 export function WorkflowView({ workflowId, onBack }: Props) {
   const {
     activeWorkflow, loadWorkflow, addStep, removeStep, reorderStep, updateStep,
-    computeBinding, setBinding, activeBinding,
   } = useWorkflowStore()
   const { loadDataset, importFile, datasets } = useDatasetStore()
   const { addProjectDataset, projectDatasets } = useProjectStore()
@@ -83,13 +75,26 @@ export function WorkflowView({ workflowId, onBack }: Props) {
   const [running, setRunning] = useState(false)
   const [run, setRun] = useState<Run | null>(null)
   const [runResultDatasetId, setRunResultDatasetId] = useState<string | null>(null)
+  const [showRunResult, setShowRunResult] = useState(false)
+  const [activeBinding, setBinding] = useState<InputBinding | null>(null)
+  const [bindingBusy, setBindingBusy] = useState(false)
+  const inputContextRef = useRef({ workflowId, datasetId: localDatasetId })
+  inputContextRef.current = { workflowId, datasetId: localDatasetId }
+  const displayDatasetId = showRunResult && runResultDatasetId ? runResultDatasetId : localDatasetId
+
+  useEffect(() => {
+    setBinding(null)
+    setRunResultDatasetId(null)
+    setShowRunResult(false)
+    setRun(null)
+    setRunError(null)
+  }, [workflowId, localDatasetId])
   const [runError, setRunError] = useState<string | null>(null)
   const [editingName, setEditingName] = useState(false)
   const [nameValue, setNameValue] = useState('')
   const [exportOpen, setExportOpen] = useState(false)
   const [logsOpen, setLogsOpen] = useState(false)
   const [datasetPickerOpen, setDatasetPickerOpen] = useState(false)
-  const [addNodeOpen, setAddNodeOpen] = useState(false)
   const logsEndRef = useRef<HTMLDivElement>(null)
 
   const pendingSpecRef = useRef<TransformSpec | null>(null)
@@ -97,9 +102,6 @@ export function WorkflowView({ workflowId, onBack }: Props) {
   const [pendingTarget, setPendingTarget] = useState<WorkflowStep | null>(null)
 
   const runStream = useRunStream(run?.id ?? null)
-  const { graph, refresh: refreshGraph } = useWorkflowGraph(workflowId)
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
-  const selectedNode = graph?.nodes.find((n) => n.id === selectedNodeId) ?? null
 
   useEffect(() => {
     loadWorkflow(workflowId)
@@ -125,7 +127,7 @@ export function WorkflowView({ workflowId, onBack }: Props) {
   // Stable refs for keyboard handler so no deps needed on the effect.
   const handleRunRef = useRef<() => Promise<void>>(() => Promise.resolve())
   const shortcutStateRef = useRef({ running, localDatasetId, mode: 'grid' as PanelMode })
-  shortcutStateRef.current = { running, localDatasetId, mode }
+  shortcutStateRef.current = { running: running || bindingBusy, localDatasetId, mode }
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -140,7 +142,6 @@ export function WorkflowView({ workflowId, onBack }: Props) {
       if (ctrl && e.key === '1') { e.preventDefault(); setMode('grid') }
       if (ctrl && e.key === '2') { e.preventDefault(); setMode('profile') }
       if (ctrl && e.key === '3') { e.preventDefault(); setMode('chart') }
-      if (ctrl && e.key === '4') { e.preventDefault(); setMode('nodes') }
       if (e.key === 'Escape' && m === 'transform') setMode('grid')
     }
     window.addEventListener('keydown', onKey)
@@ -155,17 +156,21 @@ export function WorkflowView({ workflowId, onBack }: Props) {
     )
   }
 
-  /** Actually execute the run — called after binding is confirmed or skipped. */
-  async function executeRun() {
-    if (!activeWorkflow || !localDatasetId) return
+  /** Execute only a validated binding tied to this workflow's selected input. */
+  async function executeRun(approved: InputBinding) {
+    if (!activeWorkflow || !localDatasetId || approved.datasetId !== localDatasetId) return
+    const inputId = localDatasetId
+    const id = workflowId
+    const isCurrent = () => inputContextRef.current.datasetId === inputId && inputContextRef.current.workflowId === id
     setRunning(true)
     setRunError(null)
     setRun(null)
     setRunResultDatasetId(null)
     try {
-      const started = await startRun(activeWorkflow.id, { main: localDatasetId })
-      setRun(started)
-      const completed = await pollUntilDone(started.id, (r) => setRun({ ...r }))
+      const started = await startRun(id, { [approved.contractId]: inputId }, approved)
+      if (isCurrent()) setRun(started)
+      const completed = await pollUntilDone(started.id, (r) => { if (isCurrent()) setRun({ ...r }) })
+      if (!isCurrent()) return
       setRun({ ...completed })
       pruneRuns()
 
@@ -176,13 +181,19 @@ export function WorkflowView({ workflowId, onBack }: Props) {
         if (tableArtifact?.meta?.datasetId) {
           const dsId = tableArtifact.meta.datasetId as string
           await loadDataset(dsId)
+          if (!isCurrent()) return
           setRunResultDatasetId(dsId)
-          setLocalDatasetId(dsId)
+          setShowRunResult(true)
           setMode('grid')
           toast.success(`Run complete — ${completed.metrics.rowsOut.toLocaleString()} rows out in ${formatDuration(completed.metrics.duration)}`)
         }
+      } else {
+        const message = completed.error || `Run ${completed.status}`
+        setRunError(message)
+        toast.error(message)
       }
     } catch (err) {
+      if (!isCurrent()) return
       const msg = err instanceof Error ? err.message : String(err)
       setRunError(msg)
       toast.error(msg)
@@ -192,34 +203,59 @@ export function WorkflowView({ workflowId, onBack }: Props) {
   }
 
   async function handleRun() {
-    if (!activeWorkflow) return
+    if (!activeWorkflow || running || bindingBusy) return
     if (!localDatasetId) {
       setRunError('Import or select a dataset before running.')
       return
     }
+    const inputId = localDatasetId
+    const id = workflowId
     setRunError(null)
-
-    // If workflow has input contracts, check schema binding first.
-    if (activeWorkflow.inputContracts.length > 0) {
-      try {
-        const b = await computeBinding(localDatasetId)
-        if (b.status === 'needs_review' || b.status === 'blocked') {
-          setMode('binding')
-          return
-        }
-      } catch {
-        // No contracts or binding failed — proceed without.
+    setBindingBusy(true)
+    try {
+      // First binding captures the baseline; subsequent calls never replace it.
+      const b = await workflowApi.bind(id, inputId)
+      if (inputContextRef.current.datasetId !== inputId || inputContextRef.current.workflowId !== id) return
+      setBinding(b)
+      void loadWorkflow(id)
+      if (b.status !== 'ready') {
+        setMode('binding')
+        return
       }
+      await executeRun(b)
+    } catch (err) {
+      // Binding failures are blocking, never permission to run unvalidated data.
+      if (inputContextRef.current.datasetId === inputId) {
+        setRunError(err instanceof Error ? err.message : String(err))
+      }
+    } finally {
+      setBindingBusy(false)
     }
-
-    await executeRun()
   }
   handleRunRef.current = handleRun
 
   /** Called when user confirms schema binding and wants to proceed with the run. */
   async function handleBindingConfirm() {
-    setMode('grid')
-    await executeRun()
+    if (!activeWorkflow || !localDatasetId || !activeBinding || bindingBusy || running) return
+    const inputId = localDatasetId
+    const id = workflowId
+    if (activeBinding.datasetId !== inputId) {
+      setRunError('The input changed. Review its schema again before running.')
+      return
+    }
+    setBindingBusy(true)
+    try {
+      const reviewed = await workflowApi.bind(id, inputId, activeBinding.columnMappings)
+      if (inputContextRef.current.datasetId !== inputId || inputContextRef.current.workflowId !== id) return
+      setBinding(reviewed)
+      if (reviewed.status !== 'ready') return
+      setMode('grid')
+      await executeRun(reviewed)
+    } catch (err) {
+      setRunError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setBindingBusy(false)
+    }
   }
 
   async function handleSaveName() {
@@ -234,7 +270,7 @@ export function WorkflowView({ workflowId, onBack }: Props) {
   }
 
   async function handleExport(format: 'csv' | 'xlsx' | 'parquet') {
-    if (!activeWorkflow || !localDatasetId) return
+    if (!activeWorkflow || !displayDatasetId) return
     setExportOpen(false)
     const savePath = await saveDialog({
       defaultPath: `${activeWorkflow.name}.${format}`,
@@ -242,7 +278,7 @@ export function WorkflowView({ workflowId, onBack }: Props) {
     })
     if (!savePath) return
     try {
-      await workflowApi.exportDataset(localDatasetId, savePath)
+      await workflowApi.exportDataset(displayDatasetId, savePath)
       toast.success(`Exported to ${savePath.split('/').pop() ?? savePath}`)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err))
@@ -286,13 +322,11 @@ export function WorkflowView({ workflowId, onBack }: Props) {
     grid: 'Data',
     profile: 'Profile',
     chart: 'Charts',
-    nodes: 'Nodes',
   }
   const TAB_ICONS: Partial<Record<PanelMode, typeof Table2>> = {
     grid: Table2,
     profile: Activity,
     chart: BarChart3,
-    nodes: GitBranch,
   }
 
   /**
@@ -321,22 +355,28 @@ export function WorkflowView({ workflowId, onBack }: Props) {
       return (
         <BindingReview
           binding={activeBinding}
+          availableColumns={localDatasetId ? datasets[localDatasetId]?.columns.map((column) => column.name) : []}
+          busy={bindingBusy || running}
           onUpdateMapping={(expectedName, actualName) => {
             if (!activeBinding) return
             const updated = activeBinding.columnMappings.map((m) =>
-              m.expectedName === expectedName ? { ...m, actualName } : m,
+              m.expectedName === expectedName ? { ...m, actualName, missing: actualName === '', typeMismatch: false, reason: 'manual' } : m,
             )
-            setBinding({ ...activeBinding, columnMappings: updated })
+            // The backend recomputes all flags and collisions on confirmation.
+            setBinding({ ...activeBinding, columnMappings: updated, status: 'needs_review', problems: [] })
           }}
           onConfirm={handleBindingConfirm}
-          onCancel={() => setMode('grid')}
+          onCancel={() => {
+            setMode('grid')
+            toast.info('Schema review cancelled — run not started.')
+          }}
         />
       )
     }
-    if (mode === 'profile' && localDatasetId) {
+    if (mode === 'profile' && displayDatasetId) {
       return (
         <ProfileView
-          datasetId={localDatasetId}
+          datasetId={displayDatasetId}
           onNavigateToTransform={handleApplyFix}
         />
       )
@@ -356,71 +396,11 @@ export function WorkflowView({ workflowId, onBack }: Props) {
         />
       )
     }
-    if (mode === 'chart' && localDatasetId) {
-      return <ChartView datasetId={localDatasetId} />
+    if (mode === 'chart' && displayDatasetId) {
+      return <ChartView datasetId={displayDatasetId} />
     }
-    if (mode === 'nodes') {
-      const nodes = graph?.nodes ?? []
-      return (
-        <div className="flex flex-col h-full overflow-hidden">
-          {/* Toolbar */}
-          <div className="flex items-center gap-2 px-3 py-2 border-b border-white/10 shrink-0">
-            <button
-              type="button"
-              onClick={() => setAddNodeOpen(true)}
-              className="btn-primary text-xs py-1 px-2.5"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Add node
-            </button>
-            <span className="text-2xs text-gray-600">
-              {nodes.length} node{nodes.length !== 1 ? 's' : ''}
-            </span>
-          </div>
-
-          <div className="flex flex-1 overflow-hidden">
-            {/* Left: tree list */}
-            <div className="w-56 shrink-0 border-r border-white/10 overflow-auto">
-              <WorkflowTreeView
-                nodes={nodes}
-                selectedNodeId={selectedNodeId}
-                onSelectNode={(n: ComputeNode) => setSelectedNodeId(n.id)}
-              />
-            </div>
-            {/* Center: node detail or overview */}
-            <div className="flex-1 overflow-auto">
-              {selectedNode && graph ? (
-                <NodeDetailPanel
-                  node={selectedNode}
-                  graph={graph}
-                  onGraphChange={refreshGraph}
-                  onDeleted={() => setSelectedNodeId(null)}
-                />
-              ) : graph ? (
-                <DependencyView
-                  graph={graph}
-                  selectedNodeId={selectedNodeId}
-                  onSelectNode={(n: ComputeNode) => setSelectedNodeId(n.id)}
-                />
-              ) : (
-                <div className="flex items-center justify-center h-full text-sm text-gray-600">
-                  Loading graph…
-                </div>
-              )}
-            </div>
-          </div>
-
-          <AddNodeDialog
-            open={addNodeOpen}
-            workflowId={workflowId}
-            onClose={() => setAddNodeOpen(false)}
-            onCreated={() => { setAddNodeOpen(false); void refreshGraph() }}
-          />
-        </div>
-      )
-    }
-    if (localDatasetId) {
-      return <GridView datasetId={localDatasetId} />
+    if (displayDatasetId) {
+      return <GridView datasetId={displayDatasetId} />
     }
     return (
       <div className="flex flex-col items-center justify-center h-full gap-4 text-gray-500 px-6 text-center">
@@ -435,6 +415,27 @@ export function WorkflowView({ workflowId, onBack }: Props) {
           <Upload size={14} aria-hidden />
           Import file
         </button>
+        {projectDatasets.length > 0 && (
+          <div className="w-full max-w-xs">
+            <p className="text-2xs text-gray-600 mb-2">or use a project dataset</p>
+            <div className="flex flex-col gap-1 max-h-48 overflow-y-auto">
+              {projectDatasets.map((d) => (
+                <button
+                  key={d.id}
+                  className="flex items-center gap-2 px-3 py-2 rounded text-left text-xs bg-surface border border-surface-border hover:bg-white/5 transition-colors"
+                  onClick={async () => {
+                    await loadDataset(d.id)
+                    setLocalDatasetId(d.id)
+                  }}
+                >
+                  <Database size={13} className="text-info shrink-0" aria-hidden />
+                  <span className="flex-1 truncate text-gray-300">{d.name}</span>
+                  <span className="text-2xs text-gray-600 tabular-nums whitespace-nowrap">{d.rowCount.toLocaleString()} rows</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     )
   })()
@@ -491,9 +492,9 @@ export function WorkflowView({ workflowId, onBack }: Props) {
           {run.status === 'succeeded' && runResultDatasetId && localDatasetId !== runResultDatasetId && (
             <button
               className="btn-ghost text-xs px-2.5 py-1 border border-surface-border"
-              onClick={() => { setLocalDatasetId(runResultDatasetId); setMode('grid') }}
+              onClick={() => { setShowRunResult((value) => !value); setMode('grid') }}
             >
-              View output →
+              {showRunResult ? 'View original input' : 'View output →'}
             </button>
           )}
           <button
@@ -618,7 +619,7 @@ export function WorkflowView({ workflowId, onBack }: Props) {
           {/* Center: view tabs */}
           <div className="flex-1 flex justify-center min-w-0">
             <div className="tab-bar">
-              {(['grid', 'profile', 'chart', 'nodes'] as PanelMode[]).map((m, i) => {
+              {(['grid', 'profile', 'chart'] as PanelMode[]).map((m, i) => {
                 const Icon = TAB_ICONS[m] ?? Table2
                 return (
                   <button
@@ -793,7 +794,7 @@ export function WorkflowView({ workflowId, onBack }: Props) {
             </div>
             <button
               className="btn-primary text-xs px-4 py-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
-              disabled={running || !localDatasetId}
+              disabled={running || bindingBusy || !localDatasetId}
               onClick={handleRun}
               title={localDatasetId ? 'Run workflow (Ctrl+Enter)' : 'Import a dataset before running'}
             >

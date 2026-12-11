@@ -265,6 +265,9 @@ export interface ColumnProfile {
 
 export interface Profile {
   datasetId: string
+  sampled?: boolean
+  sampleRows?: number
+  totalRows?: number
   columnProfiles: ColumnProfile[]
   issues: Issue[]
   duplicateRows: number
@@ -298,6 +301,8 @@ export interface DriftWarning {
 }
 
 export interface InputBinding {
+  datasetId: string
+  problems?: string[]
   contractId: string
   columnMappings: ColumnMapping[]
   confidence: number
@@ -358,6 +363,7 @@ export interface Run {
   status: RunStatus
   phase: RunPhase
   inputFiles: Record<string, string>
+  binding?: InputBinding
   artifacts?: Artifact[]
   metrics: RunMetrics
   error?: string

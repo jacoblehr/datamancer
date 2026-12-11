@@ -1,0 +1,227 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"encoding/csv"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/xuri/excelize/v2"
+	"refinery/src/backend/domain"
+)
+
+func largeCSV(t *testing.T, s *Server, dir string) domain.Dataset {
+	t.Helper()
+	path := filepath.Join(dir, "large.csv")
+	file, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer := csv.NewWriter(file)
+	if err := writer.Write([]string{"name", "email", "group"}); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i <= maxGoRows; i++ {
+		if err := writer.Write([]string{" Alice ", "ALICE@example.com", strconv.Itoa(i % 100)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writer.Flush()
+	if err := writer.Error(); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	var ds domain.Dataset
+	lifecycleRequest(t, s, http.MethodPost, "/import", map[string]any{"filePath": path}, &ds)
+	return ds
+}
+
+func TestLargeCleanupAndExportsNeverRequireGoMaterialization(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
+	ds := largeCSV(t, s, dir)
+	if _, err := s.loadDataset(t.Context(), ds.ID, 0); !errors.Is(err, errMaterializationLimit) {
+		t.Fatalf("full Go load must be refused: %v", err)
+	}
+	var committed domain.Dataset
+	lifecycleRequest(t, s, http.MethodPost, "/transform/commit", map[string]any{
+		"datasetId": ds.ID, "stepId": "trim", "spec": domain.TransformSpec{Column: "name", Op: domain.OpTrim},
+	}, &committed)
+	if committed.RowCount != maxGoRows+1 || committed.SnapshotPath == "" {
+		t.Fatalf("disk commit: %+v", committed)
+	}
+	if got := lifecycleRows(t, s, committed.ID); len(got.Rows) != 100 || got.Rows[0]["name"] != "Alice" {
+		t.Fatalf("paged commit: %+v", got)
+	}
+
+	var profile domain.Profile
+	lifecycleRequest(t, s, http.MethodPost, "/profile/"+committed.ID, map[string]any{}, &profile)
+	if !profile.Sampled || profile.SampleRows != 1000 || profile.TotalRows != maxGoRows+1 {
+		t.Fatalf("profile must disclose sample scope: %+v", profile)
+	}
+
+	for _, format := range []string{"csv", "parquet", "xlsx"} {
+		path := filepath.Join(dir, "export."+format)
+		lifecycleRequest(t, s, http.MethodPost, "/export", map[string]any{"datasetId": committed.ID, "outputPath": path}, nil)
+		switch format {
+		case "csv":
+			file, err := os.Open(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			reader := csv.NewReader(file)
+			count := 0
+			for {
+				record, err := reader.Read()
+				if err == io.EOF {
+					break
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				if count > 0 && record[0] != "Alice" {
+					t.Fatalf("bad exported name %q", record[0])
+				}
+				count++
+			}
+			file.Close()
+			if count != maxGoRows+2 {
+				t.Fatalf("exported %d CSV records", count)
+			}
+		case "parquet":
+			var imported domain.Dataset
+			lifecycleRequest(t, s, http.MethodPost, "/import", map[string]any{"filePath": path}, &imported)
+			if imported.RowCount != maxGoRows+1 || imported.SnapshotPath == "" {
+				t.Fatalf("Parquet round trip: %+v", imported)
+			}
+		case "xlsx":
+			file, err := excelize.OpenFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rows, err := file.Rows("Sheet1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !rows.Next() || !rows.Next() {
+				t.Fatal("missing XLSX rows")
+			}
+			values, err := rows.Columns()
+			if err != nil || values[0] != "Alice" {
+				t.Fatalf("XLSX data: %v, %v", values, err)
+			}
+			rows.Close()
+			file.Close()
+		}
+	}
+	wf := &domain.Workflow{ID: "large-run", Name: "Large cleanup", Steps: []domain.WorkflowStep{
+		{ID: "trim", Position: 0, Type: domain.StepTypeTransform, Enabled: true, Config: domain.StepConfig{"column": "name", "op": "trim"}},
+		{ID: "lower", Position: 1, Type: domain.StepTypeTransform, Enabled: true, Config: domain.StepConfig{"column": "email", "op": "lowercase"}},
+		{ID: "dedup", Position: 2, Type: domain.StepTypeTransform, Enabled: true, Config: domain.StepConfig{"op": "dedup_rows", "params": map[string]any{"columns": []string{"group"}}}},
+	}}
+	if err := s.store.SaveWorkflow(wf); err != nil {
+		t.Fatal(err)
+	}
+	run := replayRun(t, s, wf.ID, "main", ds.ID, nil)
+	if run.Status != domain.RunStatusSucceeded || run.Metrics.RowsIn != maxGoRows+1 || run.Metrics.RowsOut != 100 {
+		t.Fatalf("large run: %+v", run)
+	}
+	for id, cached := range s.datasets {
+		if len(cached.Rows) != 0 {
+			t.Fatalf("dataset %s cached %d materialized rows", id, len(cached.Rows))
+		}
+	}
+}
+
+func TestLargeUnsupportedTransformFailsExplicitly(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
+	ds := largeCSV(t, s, dir)
+	body, _ := json.Marshal(map[string]any{"datasetId": ds.ID, "spec": domain.TransformSpec{Column: "name", Op: domain.OpParseDate}})
+	recorder := httptest.NewRecorder()
+	s.mux.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/transform/commit", bytes.NewReader(body)))
+	if recorder.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("status %d: %s", recorder.Code, recorder.Body.String())
+	}
+	wf := &domain.Workflow{ID: "unsupported-large", Steps: []domain.WorkflowStep{{ID: "parse", Type: domain.StepTypeTransform, Enabled: true, Config: domain.StepConfig{"column": "name", "op": "parse_date"}}}}
+	if err := s.store.SaveWorkflow(wf); err != nil {
+		t.Fatal(err)
+	}
+	run := replayRun(t, s, wf.ID, "main", ds.ID, nil)
+	if run.Status != domain.RunStatusFailed || len(run.Artifacts) != 0 || !strings.Contains(run.Error, "materialization limit") {
+		t.Fatalf("unsupported large run: %+v", run)
+	}
+}
+
+func TestCancelledExportPreservesExistingFileAndCleansTemps(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
+	ds := importLifecycleCSV(t, s, dir)
+	path := filepath.Join(dir, "output.csv")
+	if err := os.WriteFile(path, []byte("keep previous output"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	err := s.exportDataset(ctx, ds.ID, domain.DatasetSource{Type: domain.DatasetSourceFile, FilePath: path})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled export: %v", err)
+	}
+	got, _ := os.ReadFile(path)
+	if string(got) != "keep previous output" {
+		t.Fatal("cancelled export replaced existing output")
+	}
+	files, _ := filepath.Glob(filepath.Join(dir, ".refinery-export-*"))
+	if len(files) != 0 {
+		t.Fatalf("export temps left behind: %v", files)
+	}
+	if err := s.exportDataset(t.Context(), ds.ID, domain.DatasetSource{Type: domain.DatasetSourceParquet, FilePath: ds.SnapshotPath}); err == nil {
+		t.Fatal("export overwrote a managed snapshot")
+	}
+}
+
+func TestMetadataUndoSurvivesViewEviction(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
+	ds := importLifecycleCSV(t, s, dir)
+	var committed domain.Dataset
+	lifecycleRequest(t, s, http.MethodPost, "/transform/commit", map[string]any{"datasetId": ds.ID, "stepId": "trim", "spec": domain.TransformSpec{Column: "name", Op: domain.OpTrim}}, &committed)
+	for i := 0; i <= maxDatasetCacheSize; i++ {
+		s.cacheDataset(&domain.Dataset{ID: fmt.Sprintf("evict-%d", i)})
+	}
+	lifecycleRequest(t, s, http.MethodPost, "/transform/revert", map[string]any{"datasetId": ds.ID, "stepId": "trim"}, nil)
+	if got := lifecycleRows(t, s, ds.ID); len(got.Rows) != 3 || got.Rows[0]["name"] != " Alice " {
+		t.Fatalf("metadata undo lost original data: %+v", got)
+	}
+}
+
+func TestHTTPBudgetAndWeightedCache(t *testing.T) {
+	handler := withOperationBudget(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		deadline, bounded := r.Context().Deadline()
+		if !bounded || time.Until(deadline) > operationTimeout {
+			t.Fatal("request is missing execution budget")
+		}
+	}))
+	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/health", nil))
+	s := &Server{datasets: map[string]*domain.Dataset{}}
+	value := strings.Repeat("x", 14<<20)
+	for i := 0; i < 10; i++ {
+		s.cacheDataset(&domain.Dataset{ID: fmt.Sprint(i), Rows: []domain.Row{{"value": value}}, RowCount: 1})
+	}
+	if s.cacheWeight > maxDatasetCacheWeight || len(s.datasets) >= 10 {
+		t.Fatalf("weighted cache budget not enforced: %d bytes, %d entries", s.cacheWeight, len(s.datasets))
+	}
+}

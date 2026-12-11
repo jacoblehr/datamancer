@@ -5,6 +5,16 @@
 Refinery is a **local-first data workbench** for messy, recurring data workflows.
 Import CSV/XLSX/JSON/Parquet or database tables, profile and clean them step-by-step, save those steps as a **Workflow**, then rerun it on next month's export in seconds.
 
+> **Revival status:** The CSV import → profile → preview → commit → export path
+> and dataset/run-output persistence now have integration coverage. Single-input
+> transformation recipes now enforce schema bindings, reviewed header changes,
+> and type checks on rerun. Common CSV/Parquet transforms now stay disk-backed,
+> exports stream, and large profiles are explicitly sample-based. Execution has
+> memory/spill settings, time budgets, and bounded Go fallbacks—not a hard RSS cap.
+> The broader feature list includes unfinished advanced graph execution and
+> scripting. See [revival status and next milestones](docs/REVIVAL.md)
+> for verified behavior, limitations, and a sample-file walkthrough.
+
 ---
 
 ## Architecture
@@ -36,7 +46,7 @@ The Tauri Rust shell reads this, stores the port, and proxies all `invoke()` cal
 
 | Tool | Version |
 |------|---------|
-| Node.js | ≥ 20 |
+| Node.js | 20.19+ or 22.12+ (Vite 8 requirement) |
 | Go | ≥ 1.25 |
 | Rust | stable (via `rustup`) |
 | Tauri CLI | `npm install` installs it |
@@ -51,7 +61,7 @@ go mod download      # Go deps
 ### Dev mode
 
 ```bash
-npm run dev          # Starts Tauri dev shell (UI hot-reload + Go backend)
+npm run dev          # Rebuilds the Go sidecar, then starts Tauri + UI hot-reload
 ```
 
 ### Run tests
@@ -64,7 +74,7 @@ npm test             # Frontend tests (Vitest)
 ### Production build
 
 ```bash
-npm run build        # Bundles Tauri app + Go sidecar
+npm run build        # Rebuilds the Go sidecar, then bundles the Tauri app
 ```
 
 ---
@@ -79,7 +89,8 @@ src/
     profiler/    Auto-profiling + issue detection
     importer/    File and database importers
     transform/   Column and row transforms
-    binding/     Schema matching for rerun
+    binding/     Schema matching, approval validation, canonical column mappings
+    workflow/    Deterministic saved-step plan compilation
     exporter/    File and database exporters
     store/       SQLite metadata store
     scheduler/   Concurrent job queue with priority classes

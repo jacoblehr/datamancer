@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"reflect"
@@ -16,11 +17,10 @@ import (
 	"refinery/src/backend/binding"
 	"refinery/src/backend/domain"
 	"refinery/src/backend/dsl"
-	"refinery/src/backend/exporter"
 	"refinery/src/backend/importer"
-	"refinery/src/backend/profiler"
 	"refinery/src/backend/recipe"
 	"refinery/src/backend/scheduler"
+	"refinery/src/backend/store"
 	"refinery/src/backend/transform"
 
 	"github.com/google/uuid"
@@ -150,21 +150,17 @@ func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ds, err := importer.ImportSource(r.Context(), source)
+	ds, err := s.importDataset(r.Context(), source, req.ProjectID)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		if errors.Is(err, importer.ErrResourceLimit) || errors.Is(err, errMaterializationLimit) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			s.datasetError(w, err)
+		} else {
+			writeError(w, http.StatusBadRequest, err.Error())
+		}
 		return
 	}
-
-	if req.ProjectID != "" {
-		ds.ProjectID = req.ProjectID
-	}
-
-	s.cacheDataset(ds)
-	// Return metadata only — rows are large and fetched on demand.
-	meta := *ds
-	meta.Rows = nil
-	writeJSON(w, http.StatusOK, &meta)
+	// Never send full datasets to the frontend.
+	writeJSON(w, http.StatusOK, datasetSummary(ds))
 }
 
 // ── SQL utilities ─────────────────────────────────────────────────────────────
@@ -193,6 +189,16 @@ func (s *Server) handleSQLTables(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleGetDataset(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	summary, ok := s.getDatasetSummary(id)
+	if ok {
+		writeJSON(w, http.StatusOK, summary)
+		return
+	}
+	// Not in memory — try to restore from persisted metadata.
+	if err := s.restoreDataset(r.Context(), id); err != nil {
+		s.datasetError(w, err)
+		return
+	}
+	summary, ok = s.getDatasetSummary(id)
 	if !ok {
 		writeError(w, http.StatusNotFound, fmt.Sprintf("dataset %q not found", id))
 		return
@@ -202,11 +208,11 @@ func (s *Server) handleGetDataset(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDeleteDataset(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if _, ok := s.getDataset(id); !ok {
-		writeError(w, http.StatusNotFound, fmt.Sprintf("dataset %q not found", id))
-		return
-	}
+	// Accept delete even if not currently in memory (persisted but evicted).
 	s.removeDataset(id)
+	if err := s.store.DeleteDataset(id); err != nil {
+		log.Printf("handleDeleteDataset: delete from store: %v", err)
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -223,9 +229,9 @@ func (s *Server) handleGetRows(w http.ResponseWriter, r *http.Request) {
 		limit = 100
 	}
 
-	rows, total, ok := s.getDatasetPage(id, offset, limit)
-	if !ok {
-		writeError(w, http.StatusNotFound, fmt.Sprintf("dataset %q not found", id))
+	rows, total, err := s.getDatasetPage(r.Context(), id, offset, limit)
+	if err != nil {
+		s.datasetError(w, err)
 		return
 	}
 
@@ -306,13 +312,11 @@ func (s *Server) handleUpdateRow(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	ds, ok := s.getDataset(id)
-	if !ok {
-		writeError(w, http.StatusNotFound, fmt.Sprintf("dataset %q not found", id))
+	p, err := s.profileDataset(r.Context(), id)
+	if err != nil {
+		s.datasetError(w, err)
 		return
 	}
-
-	p := profiler.Profile(ds)
 	if err := s.store.SaveProfile(p); err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to save profile")
 		return
@@ -389,14 +393,44 @@ func (s *Server) getDatasetSummary(id string) (domain.Dataset, bool) {
 	return datasetSummary(ds), true
 }
 
-func (s *Server) getDatasetPage(id string, offset, limit int) ([]domain.Row, int64, bool) {
+func (s *Server) getDatasetPage(ctx context.Context, id string, offset, limit int) ([]domain.Row, int64, error) {
+	meta, err := s.bindingDataset(ctx, id)
+	if err != nil {
+		return nil, 0, err
+	}
+	// Read immutable files directly: eviction of a shared view cannot invalidate
+	// an in-flight query or make undo return a metadata-only empty table.
+	if meta.SnapshotPath != "" && s.duckDB != nil {
+		if err := materializationShape(meta, limit); err != nil {
+			return nil, 0, err
+		}
+		size, err := s.duckDB.SnapshotPageValueBytes(ctx, meta.SnapshotPath, meta.Columns, offset, limit)
+		if err != nil {
+			return nil, 0, err
+		}
+		if size > maxGoValueBytes {
+			return nil, 0, fmt.Errorf("%w: page exceeds 16 MiB; request fewer rows", errMaterializationLimit)
+		}
+		rows, err := s.duckDB.PageSnapshotRows(ctx, meta.SnapshotPath, offset, limit)
+		if err != nil {
+			return nil, 0, err
+		}
+		if err := materializedBytes(rows); err != nil {
+			return nil, 0, err
+		}
+		return rows, meta.RowCount, nil
+	}
 	s.datasetMu.RLock()
 	defer s.datasetMu.RUnlock()
 	ds, ok := s.datasets[id]
 	if !ok {
-		return nil, 0, false
+		return nil, 0, store.ErrDatasetNotFound
 	}
-	return copyRows(ds.Page(offset, limit)), ds.RowCount, true
+	rows := ds.Page(offset, limit)
+	if err := materializedBytes(rows); err != nil {
+		return nil, 0, err
+	}
+	return copyRows(rows), ds.RowCount, nil
 }
 
 func datasetSummary(ds *domain.Dataset) domain.Dataset {
@@ -811,14 +845,14 @@ func (s *Server) handleTransformPreview(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
-	ds, ok := s.getDataset(req.DatasetID)
-	if !ok {
-		writeError(w, http.StatusNotFound, "dataset not found")
-		return
-	}
 	rows := req.PreviewRows
-	if rows <= 0 {
+	if rows <= 0 || rows > 1000 {
 		rows = 100
+	}
+	ds, err := s.loadDataset(r.Context(), req.DatasetID, rows)
+	if err != nil {
+		s.datasetError(w, err)
+		return
 	}
 	diff, err := transform.Preview(ds, req.Spec, rows)
 	if err != nil {
@@ -838,23 +872,37 @@ func (s *Server) handleTransformCommit(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
-	ds, ok := s.getDataset(req.DatasetID)
-	if !ok {
-		writeError(w, http.StatusNotFound, "dataset not found")
-		return
-	}
-	// Snapshot the pre-commit state so the client can revert within the TTL.
-	s.storeSnapshot(req.DatasetID, req.StepID, ds)
-	newDS, err := transform.Apply(ds, req.Spec)
+	ds, err := s.bindingDataset(r.Context(), req.DatasetID)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		s.datasetError(w, err)
 		return
 	}
+	newDS, err := s.applyDatasetTransform(r.Context(), ds, req.Spec)
+	if err != nil {
+		if errors.Is(err, errDatasetExecution) || errors.Is(err, errMaterializationLimit) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			s.datasetError(w, err)
+		} else {
+			writeError(w, http.StatusBadRequest, err.Error())
+		}
+		return
+	}
+	newDS.ProjectID = ds.ProjectID
+	if err := s.persistDataset(newDS); err != nil {
+		s.internalError(w, err)
+		return
+	}
+	// Disk-backed undo needs only metadata; the immutable snapshot is durable.
+	// In-memory datasets still need their bounded private row copy.
+	if ds.SnapshotPath == "" {
+		ds, err = s.loadDataset(r.Context(), ds.ID, 0)
+		if err != nil {
+			s.datasetError(w, err)
+			return
+		}
+	}
+	s.storeSnapshot(req.DatasetID, req.StepID, ds)
 	s.cacheDataset(newDS)
-	// Return metadata only — rows are cached server-side and fetched on demand.
-	meta := *newDS
-	meta.Rows = nil
-	writeJSON(w, http.StatusOK, &meta)
+	writeJSON(w, http.StatusOK, datasetSummary(newDS))
 }
 
 func (s *Server) handleTransformRevert(w http.ResponseWriter, r *http.Request) {
@@ -879,10 +927,13 @@ func (s *Server) handleTransformRevert(w http.ResponseWriter, r *http.Request) {
 
 // ── Binding ───────────────────────────────────────────────────────────────────
 
+// handleBind captures the initial contract once and revalidates manual edits.
+// Calling it for a later input never replaces an existing baseline schema.
 func (s *Server) handleBind(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		WorkflowID string `json:"workflowId"`
-		DatasetID  string `json:"datasetId"`
+		WorkflowID     string                  `json:"workflowId"`
+		DatasetID      string                  `json:"datasetId"`
+		ColumnMappings *[]domain.ColumnMapping `json:"columnMappings,omitempty"`
 	}
 	if err := readBody(w, r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid body")
@@ -893,16 +944,20 @@ func (s *Server) handleBind(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, err.Error())
 		return
 	}
-	ds, ok := s.getDataset(req.DatasetID)
-	if !ok {
-		writeError(w, http.StatusNotFound, "dataset not found")
+	ds, err := s.bindingDataset(r.Context(), req.DatasetID)
+	if err != nil {
+		s.datasetError(w, err)
 		return
 	}
-	if len(wf.InputContracts) == 0 {
-		writeError(w, http.StatusBadRequest, "workflow has no input contracts")
+	contract, err := s.ensureInputContract(wf, ds, "main")
+	if err != nil {
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
-	b := binding.Match(wf.InputContracts[0], ds)
+	b := binding.Match(*contract, ds)
+	if req.ColumnMappings != nil {
+		b = binding.Review(*contract, ds, *req.ColumnMappings)
+	}
 	writeJSON(w, http.StatusOK, b)
 }
 
@@ -918,11 +973,6 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
-	ds, ok := s.getDataset(req.DatasetID)
-	if !ok {
-		writeError(w, http.StatusNotFound, "dataset not found")
-		return
-	}
 	target := req.Target
 	if target.Type == "" {
 		target.Type = domain.DatasetSourceFile
@@ -934,8 +984,8 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "outputPath is required")
 		return
 	}
-	if err := exporter.ExportSource(r.Context(), ds, target); err != nil {
-		s.internalError(w, err)
+	if err := s.exportDataset(r.Context(), req.DatasetID, target); err != nil {
+		s.datasetError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{"outputPath": target.FilePath, "target": target})
@@ -952,7 +1002,8 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
-		InputFiles map[string]string `json:"inputFiles"` // contractID → file path
+		InputFiles map[string]string    `json:"inputFiles"` // contractID → file path or dataset ID
+		Binding    *domain.InputBinding `json:"binding,omitempty"`
 	}
 	if err := readBody(w, r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid body")
@@ -965,6 +1016,7 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 		Status:     domain.RunStatusRunning,
 		Phase:      domain.RunPhaseParse,
 		InputFiles: req.InputFiles,
+		Binding:    req.Binding,
 		StartedAt:  time.Now(),
 	}
 	if err := s.store.SaveRun(run); err != nil {
@@ -972,6 +1024,8 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Snapshot the response before the worker can mutate the run.
+	accepted := *run
 	// Execute asynchronously via scheduler.
 	if _, err := s.sched.Submit(
 		scheduler.QueueLocalTransform,
@@ -983,7 +1037,7 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusAccepted, run)
+	writeJSON(w, http.StatusAccepted, &accepted)
 }
 
 func (s *Server) handleGetRun(w http.ResponseWriter, r *http.Request) {
@@ -997,61 +1051,78 @@ func (s *Server) handleGetRun(w http.ResponseWriter, r *http.Request) {
 
 // executeRun runs the workflow steps sequentially and updates the run record.
 func (s *Server) executeRun(ctx context.Context, run *domain.Run, wf *domain.Workflow) error {
+	ctx, cancel := context.WithTimeout(ctx, operationTimeout)
+	defer cancel()
 	now := time.Now()
 
-	// Import input files
-	inputDatasets := make(map[string]*domain.Dataset)
-	var rowsIn int64
-	for contractID, filePath := range run.InputFiles {
-		ds, err := s.resolveRunInput(filePath)
-		if err != nil {
+	// Multi-input execution needs an explicit merge model. Never silently choose
+	// an arbitrary input from Go map iteration order.
+	if len(run.InputFiles) != 1 {
+		err := errors.New("workflow runs currently require exactly one input")
+		s.failRun(run, err.Error())
+		return err
+	}
+
+	if _, err := s.compileRun(wf); err != nil {
+		s.failRun(run, err.Error())
+		return err
+	}
+	run.Phase = domain.RunPhaseValidate
+	current, err := s.prepareRunInput(ctx, run, wf)
+	if err != nil {
+		if ctx.Err() != nil {
+			s.cancelRun(run, "cancelled")
+		} else {
 			s.failRun(run, err.Error())
-			return err
 		}
-		inputDatasets[contractID] = ds
-		rowsIn += ds.RowCount
+		return err
 	}
-
-	// Use first available dataset as working dataset
-	var current *domain.Dataset
-	for _, ds := range inputDatasets {
-		current = ds
-		break
+	// Establishing a first contract can refresh the workflow from storage.
+	// Compile the whole refreshed plan before publishing any derived dataset.
+	plan, err := s.compileRun(wf)
+	if err != nil {
+		s.failRun(run, err.Error())
+		return err
 	}
-	if current == nil {
-		s.failRun(run, "no input datasets")
-		return errors.New("no input datasets")
+	rowsIn := current.RowCount
+	if err := s.persistDataset(current); err != nil {
+		s.failRun(run, err.Error())
+		return err
 	}
-
+	s.cacheDataset(current)
 	run.Phase = domain.RunPhaseExecute
-
-	// Apply enabled transform steps
-	for _, step := range wf.Steps {
+	for _, planned := range plan {
 		if ctx.Err() != nil {
 			s.cancelRun(run, "cancelled")
 			return ctx.Err()
 		}
-		if !step.Enabled || step.Type != domain.StepTypeTransform {
-			continue
-		}
-		spec := domain.TransformSpec{}
-		if col, ok := step.Config["column"].(string); ok {
-			spec.Column = col
-		}
-		if op, ok := step.Config["op"].(string); ok {
-			spec.Op = domain.TransformOp(op)
-		}
-		if params, ok := step.Config["params"].(map[string]interface{}); ok {
-			spec.Params = params
-		}
-		newDS, err := transform.Apply(current, spec)
+		newDS, err := s.applyDatasetTransform(ctx, current, planned.Spec)
 		if err != nil {
-			s.failRun(run, fmt.Sprintf("step %q: %s", step.Name, err))
-			return fmt.Errorf("step %q: %w", step.Name, err)
+			if ctx.Err() != nil {
+				s.cancelRun(run, "cancelled or time budget exceeded")
+			} else {
+				s.failRun(run, fmt.Sprintf("step %q: %s", planned.Step.Name, err))
+			}
+			return fmt.Errorf("step %q: %w", planned.Step.Name, err)
+		}
+		newDS.ProjectID = wf.ProjectID
+		if err := s.persistDataset(newDS); err != nil {
+			s.failRun(run, err.Error())
+			return err
 		}
 		s.cacheDataset(newDS)
 		current = newDS
 	}
+	current.ProjectID = wf.ProjectID
+	if err := ctx.Err(); err != nil {
+		s.cancelRun(run, "cancelled")
+		return err
+	}
+	if err := s.persistDataset(current); err != nil {
+		s.failRun(run, err.Error())
+		return err
+	}
+	s.cacheDataset(current)
 
 	// Record output
 	finish := time.Now()
@@ -1074,7 +1145,10 @@ func (s *Server) executeRun(ctx context.Context, run *domain.Run, wf *domain.Wor
 		Meta:      map[string]interface{}{"datasetId": current.ID},
 	})
 
-	_ = s.store.SaveRun(run)
+	if err := s.store.SaveRun(run); err != nil {
+		s.failRun(run, err.Error())
+		return err
+	}
 	return nil
 }
 
@@ -1095,15 +1169,25 @@ func (s *Server) cancelRun(run *domain.Run, msg string) {
 }
 
 func (s *Server) resolveRunInput(input string) (*domain.Dataset, error) {
-	if ds, ok := s.getDataset(input); ok {
-		return ds, nil
+	return s.resolveRunInputContext(context.Background(), input)
+}
+
+func (s *Server) resolveRunInputContext(ctx context.Context, input string) (*domain.Dataset, error) {
+	if _, ok := s.getDataset(input); ok {
+		return s.loadDataset(ctx, input, 0)
 	}
-	ds, err := importer.Import(input)
+	if s.store != nil {
+		if _, err := s.store.GetDataset(input); err == nil {
+			return s.loadDataset(ctx, input, 0)
+		} else if !errors.Is(err, store.ErrDatasetNotFound) {
+			return nil, err
+		}
+	}
+	ds, err := s.importDataset(ctx, domain.DatasetSource{Type: domain.DatasetSourceFile, FilePath: input}, "")
 	if err != nil {
 		return nil, fmt.Errorf("import %q: %w", input, err)
 	}
-	s.cacheDataset(ds)
-	return ds, nil
+	return s.loadDataset(ctx, ds.ID, 0)
 }
 
 // ── Workflow runs list ────────────────────────────────────────────────────────
@@ -1275,17 +1359,31 @@ func (s *Server) handleListProjectWorkflows(w http.ResponseWriter, r *http.Reque
 
 func (s *Server) handleListProjectDatasets(w http.ResponseWriter, r *http.Request) {
 	projectID := r.PathValue("id")
+	// Load persisted dataset metadata from the store.
+	stored, err := s.store.ListDatasetsByProject(projectID)
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	// Merge with any in-memory datasets for this project that may not be
+	// persisted yet (edge case during the same session).
+	seen := make(map[string]struct{}, len(stored))
+	for _, ds := range stored {
+		seen[ds.ID] = struct{}{}
+	}
 	s.datasetMu.RLock()
-	defer s.datasetMu.RUnlock()
-	result := make([]*domain.Dataset, 0)
 	for _, ds := range s.datasets {
 		if ds.ProjectID == projectID {
-			summary := *ds
-			summary.Rows = nil
-			result = append(result, &summary)
+			if _, ok := seen[ds.ID]; !ok {
+				summary := *ds
+				summary.Rows = nil
+				stored = append(stored, &summary)
+			}
 		}
 	}
-	writeJSON(w, http.StatusOK, result)
+	s.datasetMu.RUnlock()
+
+	writeJSON(w, http.StatusOK, stored)
 }
 
 // ── DSL expressions ───────────────────────────────────────────────────────────

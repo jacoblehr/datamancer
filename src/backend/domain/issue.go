@@ -44,9 +44,12 @@ type SuggestedFix struct {
 	Params     map[string]interface{} `json:"params,omitempty"`
 }
 
-// Profile is the full auto-profiling result for a Dataset.
+// Profile describes either a full dataset or an explicitly labeled row sample.
 type Profile struct {
 	DatasetID      string          `json:"datasetId"`
+	Sampled        bool            `json:"sampled"`
+	SampleRows     int64           `json:"sampleRows"`
+	TotalRows      int64           `json:"totalRows"`
 	ColumnProfiles []ColumnProfile `json:"columnProfiles"`
 	Issues         []Issue         `json:"issues"`
 	DuplicateRows  int64           `json:"duplicateRows"`

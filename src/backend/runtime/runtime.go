@@ -25,7 +25,7 @@ type ValidationResult struct {
 
 // PlanRequest carries the node and upstream artifact IDs for cache-key planning.
 type PlanRequest struct {
-	Node            *domain.Node
+	Node              *domain.Node
 	UpstreamCacheKeys []string
 }
 
@@ -56,9 +56,9 @@ type ExecutionRequest struct {
 
 // ExecutionResult is the outcome of a full node execution.
 type ExecutionResult struct {
-	Success    bool           `json:"success"`
-	ArtifactID string         `json:"artifactId,omitempty"`
-	Logs       []string       `json:"logs,omitempty"`
+	Success    bool                   `json:"success"`
+	ArtifactID string                 `json:"artifactId,omitempty"`
+	Logs       []string               `json:"logs,omitempty"`
 	Error      *domain.ExecutionError `json:"error,omitempty"`
 }
 

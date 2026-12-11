@@ -17,14 +17,14 @@ import (
 )
 
 var (
-	reEmail    = regexp.MustCompile(`^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$`)
-	reURL      = regexp.MustCompile(`^https?://[^\s]+$`)
-	reDate1    = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
-	reDate2    = regexp.MustCompile(`^\d{2}/\d{2}/\d{4}$`)
-	reDate3    = regexp.MustCompile(`^\d{2}-\d{2}-\d{4}$`)
-	reDate4    = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}`)   // ISO datetime
-	reDate5    = regexp.MustCompile(`^\d{4}/\d{2}/\d{2}$`)
-	reDate6    = regexp.MustCompile(`^\d{1,2}/\d{1,2}/\d{2,4}$`)
+	reEmail = regexp.MustCompile(`^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$`)
+	reURL   = regexp.MustCompile(`^https?://[^\s]+$`)
+	reDate1 = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
+	reDate2 = regexp.MustCompile(`^\d{2}/\d{2}/\d{4}$`)
+	reDate3 = regexp.MustCompile(`^\d{2}-\d{2}-\d{4}$`)
+	reDate4 = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}`) // ISO datetime
+	reDate5 = regexp.MustCompile(`^\d{4}/\d{2}/\d{2}$`)
+	reDate6 = regexp.MustCompile(`^\d{1,2}/\d{1,2}/\d{2,4}$`)
 )
 
 // Profile analyses ds and returns a full Profile with per-column statistics and issues.

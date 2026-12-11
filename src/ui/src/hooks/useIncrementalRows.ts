@@ -4,9 +4,11 @@
  * The UI is never blocked: the component renders with loading=true immediately,
  * and re-renders with rows as soon as the response arrives.
  *
- * Resets whenever datasetId or offset changes.
+ * Resets to empty only when datasetId changes.  When offset or pageSize change
+ * (page navigation) the previous rows stay visible while the new page loads,
+ * preventing a blank-table flash between pages.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { importApi } from '../api/import'
 import type { Row } from '../types'
 
@@ -25,9 +27,16 @@ export function useIncrementalRows(
   pageSize: number,
 ): State {
   const [state, setState] = useState<State>({ rows: [], total: 0, loading: false, error: null })
+  const prevDatasetId = useRef(datasetId)
 
   useEffect(() => {
-    setState({ rows: [], total: 0, loading: true, error: null })
+    // Full reset when the dataset itself changes; keep rows during page navigation.
+    if (prevDatasetId.current !== datasetId) {
+      prevDatasetId.current = datasetId
+      setState({ rows: [], total: 0, loading: true, error: null })
+    } else {
+      setState((prev) => ({ ...prev, loading: true, error: null }))
+    }
 
     let cancelled = false
 

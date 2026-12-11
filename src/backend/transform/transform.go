@@ -148,9 +148,27 @@ func effectiveColumns(spec domain.TransformSpec) []string {
 	return nil
 }
 
-func validateSpec(ds *domain.Dataset, spec domain.TransformSpec) error {
-	if spec.Op == "" {
+// ValidateOperation rejects unknown operations even for empty datasets, where
+// the per-row execution loop would otherwise never discover the error.
+func ValidateOperation(op domain.TransformOp) error {
+	switch op {
+	case domain.OpTrim, domain.OpLowerCase, domain.OpUpperCase, domain.OpTitleCase,
+		domain.OpParseDate, domain.OpParseNumber, domain.OpParseCurrency, domain.OpParseJSON, domain.OpParseBoolean,
+		domain.OpExtractDomain, domain.OpExtractRegex, domain.OpSplit,
+		domain.OpReplace, domain.OpMapEnum, domain.OpFill,
+		domain.OpValidateEmail, domain.OpValidateURL, domain.OpValidateRegex,
+		domain.OpDerived, domain.OpFilterRows, domain.OpDedupRows, domain.OpSortRows, domain.OpSliceRows:
+		return nil
+	case "":
 		return fmt.Errorf("transform: op is required")
+	default:
+		return fmt.Errorf("transform: unsupported operation %q", op)
+	}
+}
+
+func validateSpec(ds *domain.Dataset, spec domain.TransformSpec) error {
+	if err := ValidateOperation(spec.Op); err != nil {
+		return err
 	}
 	// Row-level ops don't require a source column.
 	if isRowOp(spec.Op) {
@@ -496,7 +514,7 @@ func copyRows(rows []domain.Row) []domain.Row {
 	return out
 }
 
-func buildColumns(rows []domain.Row, existing []domain.Column, outputCol, targetCol string) []domain.Column {
+func buildColumns(rows []domain.Row, existing []domain.Column, outputCol, _ string) []domain.Column {
 	names := make([]string, 0, len(existing)+1)
 	seen := make(map[string]struct{}, len(existing)+1)
 	for _, col := range existing {
@@ -721,10 +739,18 @@ func applyDedupRows(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Data
 			keyColumns = append(keyColumns, col.Name)
 		}
 	}
+	for _, column := range keyColumns {
+		if !hasColumn(ds.Columns, column) {
+			return nil, fmt.Errorf("dedup_rows: column %q not found", column)
+		}
+	}
 	seen := make(map[string]int) // key → index in result
 	result := make([]domain.Row, 0, len(ds.Rows))
 	for _, row := range ds.Rows {
-		key := dedupRowKey(row, keyColumns)
+		key, err := dedupRowKey(row, keyColumns)
+		if err != nil {
+			return nil, fmt.Errorf("dedup_rows: invalid row key: %w", err)
+		}
 		if idx, exists := seen[key]; exists {
 			if keepLast {
 				newRow := make(domain.Row, len(row))
@@ -892,12 +918,13 @@ func compareValues(a, b interface{}) int {
 	}
 }
 
-// dedupRowKey builds a string key from the specified columns of a row.
-func dedupRowKey(row domain.Row, columns []string) string {
-	var sb strings.Builder
-	for _, col := range columns {
-		sb.WriteString(fmt.Sprint(row[col]))
-		sb.WriteByte('|')
+// dedupRowKey uses a structured key so delimiter-containing values and literal
+// "<nil>" strings cannot collide with other tuples or missing values.
+func dedupRowKey(row domain.Row, columns []string) (string, error) {
+	values := make([]any, len(columns))
+	for i, column := range columns {
+		values[i] = row[column]
 	}
-	return sb.String()
+	encoded, err := json.Marshal(values)
+	return string(encoded), err
 }

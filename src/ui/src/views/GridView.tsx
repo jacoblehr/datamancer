@@ -1,4 +1,5 @@
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { useVirtualizer } from '@tanstack/react-virtual'
 import {
   useReactTable,
   getCoreRowModel,
@@ -83,6 +84,79 @@ type GridRow = Row & {
   __rowIndex: number
 }
 
+// ── MemoVirtualRow ────────────────────────────────────────────────────────────
+// A memoised table row that only re-renders when its own data or active-cell
+// state changes.  During scroll the vast majority of rows have no active state,
+// so they bail out immediately without calling flexRender on every cell.
+
+interface VirtualRowProps {
+  row: import('@tanstack/react-table').Row<GridRow>
+  evenIndex: boolean
+  isRowSelected: boolean
+  isRowActive: boolean
+  activeColumnName: string | null
+  ROW_HEADER_WIDTH: number
+  DATA_COLUMN_WIDTH: number
+  // Column virtualizer slice — only the columns currently in the horizontal viewport.
+  virtualColumnItems: { index: number; start: number; end: number; size: number }[]
+  colPaddingLeft: number
+  colPaddingRight: number
+}
+
+function VirtualRowInner({ row, evenIndex, isRowSelected, activeColumnName, ROW_HEADER_WIDTH, DATA_COLUMN_WIDTH, virtualColumnItems, colPaddingLeft, colPaddingRight }: VirtualRowProps) {
+  const allCells = row.getVisibleCells()
+  // allCells[0] is always __rownum (sticky); allCells[1..] are data columns.
+  const rowHeaderCell = allCells[0]
+  const dataCells = allCells.slice(1)
+  return (
+    <tr className={`border-b border-surface-border/20 hover:bg-surface-raised/40 ${
+      isRowSelected ? 'bg-brand/[0.07]' : evenIndex ? '' : 'bg-surface-raised/25'
+    }`}>
+      <td
+        className="sticky left-0 z-10 bg-surface-raised/95 border-r border-surface-border/20 align-top"
+        style={{ width: ROW_HEADER_WIDTH, minWidth: ROW_HEADER_WIDTH }}
+      >
+        {flexRender(rowHeaderCell.column.columnDef.cell, rowHeaderCell.getContext())}
+      </td>
+      {colPaddingLeft > 0 && (
+        <td aria-hidden style={{ width: colPaddingLeft, minWidth: colPaddingLeft, padding: 0, border: 'none' }} />
+      )}
+      {virtualColumnItems.map((vc) => {
+        const cell = dataCells[vc.index]
+        if (!cell) return null
+        return (
+          <td
+            key={cell.id}
+            className={`border-r border-surface-border/20 align-top ${
+              cell.column.id === activeColumnName ? 'col-active-td' : ''
+            }`}
+            style={{ width: DATA_COLUMN_WIDTH, minWidth: DATA_COLUMN_WIDTH }}
+          >
+            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+          </td>
+        )
+      })}
+      {colPaddingRight > 0 && (
+        <td aria-hidden style={{ width: colPaddingRight, minWidth: colPaddingRight, padding: 0, border: 'none' }} />
+      )}
+    </tr>
+  )
+}
+
+// Memo comparator: bail out when the row data and column viewport are unchanged.
+// colPaddingLeft + virtualColumnItems.length + colPaddingRight uniquely identifies
+// the horizontal slice, so we avoid an O(n) deep-compare of virtualColumnItems.
+const MemoVirtualRow = memo(VirtualRowInner, (prev, next) => (
+  prev.row === next.row &&
+  prev.isRowSelected === next.isRowSelected &&
+  prev.isRowActive === next.isRowActive &&
+  prev.activeColumnName === next.activeColumnName &&
+  prev.evenIndex === next.evenIndex &&
+  prev.colPaddingLeft === next.colPaddingLeft &&
+  prev.colPaddingRight === next.colPaddingRight &&
+  prev.virtualColumnItems.length === next.virtualColumnItems.length
+))
+
 export function GridView({ datasetId, onExport }: Props) {
   const {
     datasets,
@@ -118,6 +192,19 @@ export function GridView({ datasetId, onExport }: Props) {
   const [editError, setEditError] = useState<string | null>(null)
   const tableContainerRef = useRef<HTMLDivElement>(null)
   const filterInputRef = useRef<HTMLInputElement>(null)
+
+  // Stable refs for cell-state values used inside dataColumns cell renderers.
+  // Using refs prevents dataColumns from being re-created whenever a cell is
+  // selected/copied/edited — keeping TanStack Table's row model stable during
+  // scroll and avoiding unnecessary re-renders of off-screen rows.
+  const selectedCellIdRef = useRef(selectedCellId)
+  selectedCellIdRef.current = selectedCellId
+  const copiedCellIdRef = useRef(copiedCellId)
+  copiedCellIdRef.current = copiedCellId
+  const editingCellRef = useRef(editingCell)
+  editingCellRef.current = editingCell
+  const savingCellsRef = useRef(savingCells)
+  savingCellsRef.current = savingCells
 
   const dataset = datasets[datasetId]
   const profile = profiles[datasetId]
@@ -500,16 +587,17 @@ export function GridView({ datasetId, onExport }: Props) {
       cell: ({ getValue, row, column }) => {
         const rowIndex = row.original.__rowIndex
         const cellId = `${rowIndex}::${column.id}`
+        const ec = editingCellRef.current
         return (
           <MemoEditableGridCell
             value={getValue()}
             cellId={cellId}
             rowIndex={rowIndex}
             columnId={column.id}
-            copied={copiedCellId === cellId}
-            selected={selectedCellId === cellId}
-            editing={editingCell?.rowIndex === rowIndex && editingCell.column === column.id ? editingCell.value : null}
-            saving={savingCells.has(cellId)}
+            copied={copiedCellIdRef.current === cellId}
+            selected={selectedCellIdRef.current === cellId}
+            editing={ec?.rowIndex === rowIndex && ec.column === column.id ? ec.value : null}
+            saving={savingCellsRef.current.has(cellId)}
             onSelect={() => { setSelectedCellId(cellId); tableContainerRef.current?.focus() }}
             onCopy={() => copyCell(getValue(), cellId)}
             onEdit={() => beginEdit(rowIndex, column.id, getValue())}
@@ -526,13 +614,9 @@ export function GridView({ datasetId, onExport }: Props) {
     cancelEdit,
     columnFilters,
     commitEdit,
-    copiedCellId,
     copyCell,
     dataset?.columns,
-    editingCell,
     openColumnFilter,
-    savingCells,
-    selectedCellId,
     setActiveColumn,
     sortCol,
     sortDir,
@@ -574,6 +658,51 @@ export function GridView({ datasetId, onExport }: Props) {
     getCoreRowModel: getCoreRowModel(),
     getRowId: (row) => String(row.__rowIndex),
   })
+
+  const tableRows = table.getRowModel().rows
+
+  const activeRowIndices = useMemo(() => {
+    const indices = new Set<number>()
+    const addFromCellId = (cellId: string | null) => {
+      if (!cellId) return
+      const ri = Number(cellId.split('::')[0])
+      if (!Number.isNaN(ri)) indices.add(ri)
+    }
+    addFromCellId(selectedCellId)
+    addFromCellId(copiedCellId)
+    if (editingCell) indices.add(editingCell.rowIndex)
+    for (const cellId of savingCells) addFromCellId(cellId)
+    return indices
+  }, [selectedCellId, copiedCellId, editingCell, savingCells])
+
+  const rowVirtualizer = useVirtualizer({
+    count: tableRows.length,
+    getScrollElement: () => tableContainerRef.current,
+    estimateSize: () => 28,
+    overscan: 5,
+  })
+
+  const virtualItems = rowVirtualizer.getVirtualItems()
+  const totalVirtualHeight = rowVirtualizer.getTotalSize()
+  const paddingTop = virtualItems.length > 0 ? virtualItems[0].start : 0
+  const paddingBottom = virtualItems.length > 0 ? totalVirtualHeight - virtualItems[virtualItems.length - 1].end : 0
+
+  // Column virtualizer — only render horizontally-visible data columns.
+  // This is the primary performance fix for wide datasets: instead of rendering
+  // 50+ cells per row we only render the ~7-8 that fit in the viewport.
+  const columnVirtualizer = useVirtualizer({
+    horizontal: true,
+    count: dataColumns.length,
+    getScrollElement: () => tableContainerRef.current,
+    estimateSize: () => DATA_COLUMN_WIDTH,
+    overscan: 3,
+  })
+  const virtualColumnItems = columnVirtualizer.getVirtualItems()
+  const totalColumnWidth = columnVirtualizer.getTotalSize()
+  const colPaddingLeft = virtualColumnItems.length > 0 ? virtualColumnItems[0].start : 0
+  const colPaddingRight = virtualColumnItems.length > 0
+    ? totalColumnWidth - virtualColumnItems[virtualColumnItems.length - 1].end
+    : totalColumnWidth
 
   const total = streamTotal || (dataset?.rowCount ?? 0)
   const maxOffset = Math.max(0, total - pageSize)
@@ -821,61 +950,73 @@ export function GridView({ datasetId, onExport }: Props) {
               setSelectedCellId(`${rowIds[nextRow]}::${colIds[nextCol]}`)
             }}
           >
-            <table className="w-max min-w-full table-fixed border-collapse">
+            <table
+              className="table-fixed border-collapse"
+              style={{ width: ROW_HEADER_WIDTH + totalColumnWidth, minWidth: '100%' }}
+            >
               <thead className="sticky top-0 z-10 bg-surface-raised shadow-sm shadow-black/20">
-                {table.getHeaderGroups().map((headerGroup) => (
-                  <tr key={headerGroup.id} className="border-b border-surface-border">
-                    {headerGroup.headers.map((header) => (
-                      <th
-                        key={header.id}
-                        className={`border-r border-surface-border/40 align-top transition-colors ${
-                          header.id === '__rownum'
-                            ? 'sticky left-0 z-30 bg-surface-raised'
-                            : header.id !== '__rownum' && activeColumnName === header.id
-                            ? 'col-active-th'
-                            : 'bg-surface-raised'
-                        }`}
-                        style={header.id === '__rownum'
-                          ? { width: ROW_HEADER_WIDTH, minWidth: ROW_HEADER_WIDTH }
-                          : { width: DATA_COLUMN_WIDTH, minWidth: DATA_COLUMN_WIDTH }}
-                      >
-                        {flexRender(header.column.columnDef.header, header.getContext())}
-                      </th>
-                    ))}
-                  </tr>
-                ))}
-              </thead>
-              <tbody>
-                {table.getRowModel().rows.map((row, index) => {
-                  const rowIndex = row.original.__rowIndex
-                  const rowSelected = selectedRows.has(rowIndex)
+                {table.getHeaderGroups().map((headerGroup) => {
+                  const rowHdr = headerGroup.headers[0]
+                  const dataHdrs = headerGroup.headers.slice(1)
                   return (
-                    <tr
-                      key={row.id}
-                      className={`border-b border-surface-border/20 transition-colors hover:bg-surface-raised/40 ${
-                        rowSelected ? 'bg-brand/[0.07]' : index % 2 === 0 ? '' : 'bg-surface-raised/25'
-                      }`}
-                    >
-                      {row.getVisibleCells().map((cell) => (
-                        <td
-                          key={cell.id}
-                          className={`border-r border-surface-border/20 align-top ${
-                            cell.column.id === '__rownum'
-                              ? 'sticky left-0 z-10 bg-surface-raised/95'
-                              : cell.column.id === activeColumnName
-                              ? 'col-active-td'
-                              : ''
-                          }`}
-                          style={cell.column.id === '__rownum'
-                            ? { width: ROW_HEADER_WIDTH, minWidth: ROW_HEADER_WIDTH }
-                            : { width: DATA_COLUMN_WIDTH, minWidth: DATA_COLUMN_WIDTH }}
-                        >
-                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                        </td>
-                      ))}
+                    <tr key={headerGroup.id} className="border-b border-surface-border">
+                      <th
+                        className="sticky left-0 z-30 bg-surface-raised border-r border-surface-border/40 align-top transition-colors"
+                        style={{ width: ROW_HEADER_WIDTH, minWidth: ROW_HEADER_WIDTH }}
+                      >
+                        {flexRender(rowHdr.column.columnDef.header, rowHdr.getContext())}
+                      </th>
+                      {colPaddingLeft > 0 && (
+                        <th aria-hidden style={{ width: colPaddingLeft, minWidth: colPaddingLeft, padding: 0, border: 'none' }} />
+                      )}
+                      {virtualColumnItems.map((vc) => {
+                        const header = dataHdrs[vc.index]
+                        if (!header) return null
+                        return (
+                          <th
+                            key={header.id}
+                            className={`border-r border-surface-border/40 align-top transition-colors ${
+                              activeColumnName === header.id ? 'col-active-th' : 'bg-surface-raised'
+                            }`}
+                            style={{ width: DATA_COLUMN_WIDTH, minWidth: DATA_COLUMN_WIDTH }}
+                          >
+                            {flexRender(header.column.columnDef.header, header.getContext())}
+                          </th>
+                        )
+                      })}
+                      {colPaddingRight > 0 && (
+                        <th aria-hidden style={{ width: colPaddingRight, minWidth: colPaddingRight, padding: 0, border: 'none' }} />
+                      )}
                     </tr>
                   )
                 })}
+              </thead>
+              <tbody>
+                {paddingTop > 0 && (
+                  <tr aria-hidden><td colSpan={9999} style={{ height: paddingTop }} /></tr>
+                )}
+                {virtualItems.map((virtualRow) => {
+                  const row = tableRows[virtualRow.index]
+                  const rowIndex = row.original.__rowIndex
+                  return (
+                    <MemoVirtualRow
+                      key={row.id}
+                      row={row}
+                      evenIndex={virtualRow.index % 2 === 0}
+                      isRowSelected={selectedRows.has(rowIndex)}
+                      isRowActive={activeRowIndices.has(rowIndex)}
+                      activeColumnName={activeColumnName}
+                      ROW_HEADER_WIDTH={ROW_HEADER_WIDTH}
+                      DATA_COLUMN_WIDTH={DATA_COLUMN_WIDTH}
+                      virtualColumnItems={virtualColumnItems}
+                      colPaddingLeft={colPaddingLeft}
+                      colPaddingRight={colPaddingRight}
+                    />
+                  )
+                })}
+                {paddingBottom > 0 && (
+                  <tr aria-hidden><td colSpan={9999} style={{ height: paddingBottom }} /></tr>
+                )}
                 {loading && Array.from({ length: 4 }).map((_, index) => (
                   <tr key={`buf-${index}`} className={`border-b border-surface-border/20 ${(visibleRows.length + index) % 2 === 0 ? '' : 'bg-surface-raised/25'}`}>
                     <td className="sticky left-0 z-10 border-r border-surface-border/20 bg-surface-raised/95 px-2 py-2" style={{ width: ROW_HEADER_WIDTH, minWidth: ROW_HEADER_WIDTH }}>

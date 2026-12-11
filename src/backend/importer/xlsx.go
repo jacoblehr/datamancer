@@ -4,53 +4,61 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"refinery/src/backend/domain"
-
 	"github.com/xuri/excelize/v2"
+	"refinery/src/backend/domain"
 )
 
 func importXLSX(filePath string) (*domain.Dataset, error) {
-	f, err := excelize.OpenFile(filePath)
+	// Bound ZIP expansion and iterate worksheet rows rather than GetRows,
+	// which retains an entire expanded worksheet in memory before validation.
+	file, err := excelize.OpenFile(filePath, excelize.Options{UnzipSizeLimit: 64 << 20, UnzipXMLSizeLimit: 8 << 20})
 	if err != nil {
-		return nil, fmt.Errorf("importer/xlsx: open %q: %w", filePath, err)
+		return nil, fmt.Errorf("importer/xlsx: open: %w", err)
 	}
-	defer f.Close()
-
-	// Use the first sheet by default.
-	sheets := f.GetSheetList()
+	defer file.Close()
+	sheets := file.GetSheetList()
 	if len(sheets) == 0 {
-		return nil, fmt.Errorf("importer/xlsx: %q has no sheets", filePath)
+		return nil, fmt.Errorf("importer/xlsx: no sheets")
 	}
-	sheetName := sheets[0]
-
-	rawRows, err := f.GetRows(sheetName)
+	iterator, err := file.Rows(sheets[0])
 	if err != nil {
-		return nil, fmt.Errorf("importer/xlsx: read sheet %q: %w", sheetName, err)
+		return nil, err
 	}
-	if len(rawRows) == 0 {
-		name := filepath.Base(filePath)
-		return buildDataset(name, nil), nil
+	defer iterator.Close()
+	if !iterator.Next() {
+		if err := iterator.Error(); err != nil {
+			return nil, err
+		}
+		return buildDataset(filepath.Base(filePath), nil), nil
 	}
-
-	headers := rawRows[0]
-	rows := make([]domain.Row, 0, len(rawRows)-1)
-	for _, record := range rawRows[1:] {
+	headers, err := iterator.Columns()
+	if err != nil {
+		return nil, err
+	}
+	if len(headers) > ColumnLimit {
+		return nil, fmt.Errorf("%w: more than 1024 columns", ErrResourceLimit)
+	}
+	var rows []domain.Row
+	budget := rowBudget{}
+	for iterator.Next() {
+		record, err := iterator.Columns()
+		if err != nil {
+			return nil, err
+		}
 		row := make(domain.Row, len(headers))
-		for i, h := range headers {
-			if i < len(record) {
-				v := record[i]
-				if v == "" {
-					row[h] = nil
-				} else {
-					row[h] = v
-				}
-			} else {
-				row[h] = nil
+		for i, header := range headers {
+			row[header] = nil
+			if i < len(record) && record[i] != "" {
+				row[header] = record[i]
 			}
+		}
+		if err := budget.add(row); err != nil {
+			return nil, err
 		}
 		rows = append(rows, row)
 	}
-
-	name := filepath.Base(filePath)
-	return buildDatasetWithColumns(name, headers, rows), nil
+	if err := iterator.Error(); err != nil {
+		return nil, err
+	}
+	return buildDatasetWithColumns(filepath.Base(filePath), headers, rows), nil
 }

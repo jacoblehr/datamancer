@@ -161,7 +161,7 @@ export function ChartView({ datasetId }: Props) {
       <div className="flex h-full flex-col items-center justify-center text-gray-500 text-sm">
         <BarChart3 size={30} className="mb-3 text-gray-600" aria-hidden />
         <p className="font-medium text-gray-400">No distribution data available</p>
-        <p className="mt-1 text-xs text-gray-600">Profile data did not include chartable columns.</p>
+        <p className="mt-1 text-xs text-gray-600">Open the <span className="text-gray-400 font-medium">Profile</span> tab and run profiling to generate charts.</p>
       </div>
     )
   }

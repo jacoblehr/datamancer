@@ -3,6 +3,8 @@ import type { ColumnMapping, InputBinding } from '../types'
 
 interface Props {
   binding: InputBinding
+  availableColumns?: string[]
+  busy?: boolean
   onUpdateMapping: (expectedName: string, actualName: string) => void
   onConfirm: () => void
   onCancel?: () => void
@@ -12,8 +14,8 @@ interface Props {
  * Binding review table — shown before re-running a workflow on new data.
  * Displays each expected column, its matched actual column, confidence, and any mismatch.
  */
-export function BindingReview({ binding, onUpdateMapping, onConfirm, onCancel }: Props) {
-  const canConfirm = binding.status !== 'blocked'
+export function BindingReview({ binding, availableColumns = [], busy = false, onUpdateMapping, onConfirm, onCancel }: Props) {
+  const canConfirm = binding.status !== 'blocked' && !busy
 
   return (
     <div className="p-4 flex flex-col gap-4">
@@ -36,6 +38,12 @@ export function BindingReview({ binding, onUpdateMapping, onConfirm, onCancel }:
         </div>
       )}
 
+      {binding.problems && binding.problems.length > 0 && (
+        <div role="alert" className="bg-danger/10 border border-danger/30 rounded-md px-3 py-2 text-xs text-danger space-y-1">
+          {binding.problems.map((problem, index) => <p key={index}>{problem}</p>)}
+        </div>
+      )}
+
       <table className="w-full text-sm">
         <thead>
           <tr className="text-xs text-gray-500 border-b border-surface-border">
@@ -47,14 +55,14 @@ export function BindingReview({ binding, onUpdateMapping, onConfirm, onCancel }:
         </thead>
         <tbody>
           {binding.columnMappings.map((m) => (
-            <MappingRow key={m.expectedName} mapping={m} onUpdate={onUpdateMapping} />
+            <MappingRow key={m.expectedName} mapping={m} availableColumns={availableColumns} disabled={busy} onUpdate={onUpdateMapping} />
           ))}
         </tbody>
       </table>
 
       <div className="flex justify-end gap-2 pt-2">
         {onCancel && (
-          <button className="btn-secondary" onClick={onCancel}>
+          <button className="btn-secondary" onClick={onCancel} disabled={busy}>
             Cancel
           </button>
         )}
@@ -63,7 +71,7 @@ export function BindingReview({ binding, onUpdateMapping, onConfirm, onCancel }:
           disabled={!canConfirm}
           onClick={onConfirm}
         >
-          {canConfirm ? 'Confirm & Run' : 'Fix required columns first'}
+          {busy ? 'Validating…' : canConfirm ? 'Validate & Run' : 'Resolve schema problems first'}
         </button>
       </div>
     </div>
@@ -72,21 +80,29 @@ export function BindingReview({ binding, onUpdateMapping, onConfirm, onCancel }:
 
 function MappingRow({
   mapping,
+  availableColumns,
+  disabled,
   onUpdate,
 }: {
   mapping: ColumnMapping
+  availableColumns: string[]
+  disabled: boolean
   onUpdate: (exp: string, act: string) => void
 }) {
   return (
     <tr className="border-b border-surface-border/40">
       <td className="py-2 pr-4 font-mono text-xs text-gray-200">{mapping.expectedName}</td>
       <td className="py-2 pr-4">
-        <input
+        <select
           className="field-input-mono"
+          aria-label={`Source for ${mapping.expectedName}`}
           value={mapping.actualName}
+          disabled={disabled}
           onChange={(e) => onUpdate(mapping.expectedName, e.target.value)}
-          placeholder="(not mapped)"
-        />
+        >
+          <option value="">(not mapped)</option>
+          {availableColumns.map((name) => <option key={name} value={name}>{name}</option>)}
+        </select>
       </td>
       <td className="py-2 pr-4">
         <ConfidenceBar value={mapping.confidence} />

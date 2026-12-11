@@ -16,6 +16,12 @@ type Dataset struct {
 	CreatedAt time.Time `json:"createdAt"`
 	// SourceID is the ID of the dataset this was derived from (if any).
 	SourceID string `json:"sourceId,omitempty"`
+	// Source describes where this dataset was imported from. Used to re-load
+	// data after an app restart.
+	Source DatasetSource `json:"source,omitempty"`
+	// SnapshotPath is the private immutable Parquet copy for DuckDB-backed imports.
+	// Source remains provenance only once a snapshot has been captured.
+	SnapshotPath string `json:"snapshotPath,omitempty"`
 	// ProjectID optionally associates this dataset with a project.
 	ProjectID string            `json:"projectId,omitempty"`
 	Meta      map[string]string `json:"meta,omitempty"`

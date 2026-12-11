@@ -8,7 +8,8 @@ type Run struct {
 	WorkflowID string            `json:"workflowId"`
 	Status     RunStatus         `json:"status"`
 	Phase      RunPhase          `json:"phase"`
-	InputFiles map[string]string `json:"inputFiles"` // contractID → file path
+	InputFiles map[string]string `json:"inputFiles"`        // contractID → file path or captured dataset ID
+	Binding    *InputBinding     `json:"binding,omitempty"` // Revalidated against the captured input before execution.
 	Artifacts  []Artifact        `json:"artifacts,omitempty"`
 	Metrics    RunMetrics        `json:"metrics"`
 	Error      string            `json:"error,omitempty"`

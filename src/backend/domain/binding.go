@@ -2,6 +2,8 @@ package domain
 
 // InputBinding maps an actual input file's schema to a Workflow's InputContract.
 type InputBinding struct {
+	DatasetID      string          `json:"datasetId"`
+	Problems       []string        `json:"problems,omitempty"`
 	ContractID     string          `json:"contractId"`
 	ColumnMappings []ColumnMapping `json:"columnMappings"`
 	Confidence     float64         `json:"confidence"` // 0–1

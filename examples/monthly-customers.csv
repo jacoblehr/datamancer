@@ -1,0 +1,5 @@
+name,email,region
+ Alice Smith ,alice@example.com,North
+ Bob Jones ,not-an-email,South
+ Carol Lee ,carol@example.com,North
+ Dana Patel ,dana@example.com,West

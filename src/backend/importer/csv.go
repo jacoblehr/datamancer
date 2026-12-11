@@ -3,6 +3,7 @@ package importer
 import (
 	"encoding/csv"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 
@@ -25,13 +26,19 @@ func importCSV(filePath string) (*domain.Dataset, error) {
 		return nil, fmt.Errorf("importer/csv: read headers: %w", err)
 	}
 
-	records, err := r.ReadAll()
-	if err != nil {
-		return nil, fmt.Errorf("importer/csv: read records: %w", err)
+	if len(headers) > ColumnLimit {
+		return nil, fmt.Errorf("%w: more than 1024 columns", ErrResourceLimit)
 	}
-
-	rows := make([]domain.Row, 0, len(records))
-	for _, record := range records {
+	var rows []domain.Row
+	budget := rowBudget{}
+	for {
+		record, err := r.Read()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, fmt.Errorf("importer/csv: read record: %w", err)
+		}
 		row := make(domain.Row, len(headers))
 		for i, h := range headers {
 			if i < len(record) {
@@ -44,6 +51,9 @@ func importCSV(filePath string) (*domain.Dataset, error) {
 			} else {
 				row[h] = nil
 			}
+		}
+		if err := budget.add(row); err != nil {
+			return nil, err
 		}
 		rows = append(rows, row)
 	}

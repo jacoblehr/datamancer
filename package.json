@@ -2,7 +2,9 @@
   "name": "refinery",
   "private": true,
   "scripts": {
+    "predev": "node scripts/build-sidecar.mjs",
     "dev": "tauri dev",
+    "prebuild": "node scripts/build-sidecar.mjs",
     "build": "tauri build",
     "test": "npm run test --workspace=src/ui",
     "lint": "npm run lint --workspace=src/ui"

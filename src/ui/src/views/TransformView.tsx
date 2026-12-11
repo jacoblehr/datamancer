@@ -793,6 +793,12 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
             <Loader2 size={20} className="animate-spin" aria-hidden />
             <span className="text-sm">Generating preview…</span>
           </div>
+        ) : error ? (
+          <div className="flex flex-col items-center justify-center h-full gap-3 px-6 text-center">
+            <AlertTriangle size={28} className="text-danger" aria-hidden />
+            <p className="text-sm font-medium text-danger">Preview failed</p>
+            <p className="text-xs text-gray-500 break-words max-w-sm">{error}</p>
+          </div>
         ) : (
           <div className="flex flex-col items-center justify-center h-full gap-2 text-gray-600">
             <Sparkles size={30} aria-hidden />

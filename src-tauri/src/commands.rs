@@ -44,7 +44,22 @@ pub async fn invoke_backend(
                 b
             }
         }
-        "DELETE" => client.delete(&url),
+        "PATCH" => {
+            let b = client.patch(&url);
+            if let Some(json) = body {
+                b.json(&json)
+            } else {
+                b
+            }
+        }
+        "DELETE" => {
+            let b = client.delete(&url);
+            if let Some(json) = body {
+                b.json(&json)
+            } else {
+                b
+            }
+        }
         other => return Err(format!("unsupported method: {other}")),
     };
 

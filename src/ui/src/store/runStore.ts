@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { workflowApi } from '../api/workflow'
-import type { Run } from '../types'
+import type { InputBinding, Run } from '../types'
 
 interface RunState {
   runs: Record<string, Run>
@@ -8,7 +8,7 @@ interface RunState {
   isPolling: boolean
 
   setRun: (run: Run) => void
-  startRun: (workflowId: string, inputFiles: Record<string, string>) => Promise<Run>
+  startRun: (workflowId: string, inputFiles: Record<string, string>, binding?: InputBinding) => Promise<Run>
   /** Poll run status until terminal state or timeout. */
   pollUntilDone: (
     runId: string,
@@ -29,8 +29,12 @@ export const useRunStore = create<RunState>((set, get) => ({
   setRun: (run) =>
     set((s) => ({ runs: { ...s.runs, [run.id]: run } })),
 
-  startRun: async (workflowId, inputFiles) => {
-    const run = await workflowApi.run(workflowId, inputFiles)
+  startRun: async (workflowId, inputFiles, binding) => {
+    if (binding && (binding.status !== 'ready' || binding.problems?.length ||
+      Object.keys(inputFiles).length !== 1 || inputFiles[binding.contractId] !== binding.datasetId)) {
+      throw new Error('Review the schema mapping for the selected input before running.')
+    }
+    const run = await workflowApi.run(workflowId, inputFiles, binding)
     set((s) => ({
       runs: { ...s.runs, [run.id]: run },
       activeRunId: run.id,

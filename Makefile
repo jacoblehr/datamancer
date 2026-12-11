@@ -1,15 +1,15 @@
-.PHONY: dev build test lint go-build go-test ui-dev ui-build
+.PHONY: dev build test lint go-build go-test ui-test install
 
 # ── Dev ──────────────────────────────────────────────────────────────────────
 dev:
 	npm run dev
 
 # ── Build ────────────────────────────────────────────────────────────────────
-build: go-build
+build:
 	npm run build
 
 go-build:
-	go build -o src-tauri/binaries/refinery-backend-x86_64-unknown-linux-gnu ./src/backend
+	node scripts/build-sidecar.mjs
 
 # ── Test ─────────────────────────────────────────────────────────────────────
 test: go-test ui-test

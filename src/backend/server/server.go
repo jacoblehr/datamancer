@@ -4,6 +4,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -14,15 +15,19 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"refinery/src/backend/dag"
 	"refinery/src/backend/domain"
+	"refinery/src/backend/duckdb"
 	"refinery/src/backend/events"
+	"refinery/src/backend/importer"
 	runtimepkg "refinery/src/backend/runtime"
 	"refinery/src/backend/scheduler"
 	"refinery/src/backend/store"
 )
 
 const maxDatasetCacheSize = 20
+const maxDatasetCacheWeight = 128 << 20 // Conservative estimate, not a process RSS ceiling.
 
 // revertSnapshotTTL is the window during which an undo revert is available.
 const revertSnapshotTTL = 5 * time.Minute
@@ -30,6 +35,7 @@ const revertSnapshotTTL = 5 * time.Minute
 type snapshotEntry struct {
 	dataset   *domain.Dataset
 	expiresAt time.Time
+	weight    int64
 }
 
 // Server holds the HTTP mux and shared application dependencies.
@@ -42,17 +48,33 @@ type Server struct {
 	mux        *http.ServeMux
 	datasetMu  sync.RWMutex
 	// datasets is an in-memory cache of loaded datasets, keyed by dataset ID.
-	datasets    map[string]*domain.Dataset
-	datasetKeys []string // insertion order for FIFO eviction
+	datasets     map[string]*domain.Dataset
+	datasetKeys  []string // insertion order for FIFO eviction
+	cacheWeights map[string]int64
+	cacheWeight  int64
 	// snapshots holds pre-commit dataset snapshots keyed by "datasetId:stepId".
 	snapshotMu sync.Mutex
 	snapshots  map[string]snapshotEntry
+	// duckDB runs disk-backed CSV/Parquet work with a shared memory/spill budget.
+	duckDB *duckdb.Store
+	// csvTables maps dataset ID → DuckDB table name for lazily-paged datasets.
+	csvTables  map[string]string
+	csvTableMu sync.RWMutex
 }
 
 // New creates a Server wired to the given store, event hub, and scheduler.
 func New(st *store.Store, hub *events.Hub, sched *scheduler.Scheduler) *Server {
 	reg := runtimepkg.NewRegistry()
 	reg.Register(string(domain.RuntimeDeno), runtimepkg.NewDenoAdapter())
+
+	dk, dkErr := duckdb.Open("")
+	if dkErr != nil {
+		log.Printf("server: open duckdb (large-file support disabled): %v", dkErr)
+	}
+
+	if dk != nil {
+		reg.Register(string(domain.RuntimeDuckDB), runtimepkg.NewDuckDBAdapter(dk))
+	}
 
 	s := &Server{
 		store:      st,
@@ -63,6 +85,8 @@ func New(st *store.Store, hub *events.Hub, sched *scheduler.Scheduler) *Server {
 		mux:        http.NewServeMux(),
 		datasets:   make(map[string]*domain.Dataset),
 		snapshots:  make(map[string]snapshotEntry),
+		duckDB:     dk,
+		csvTables:  make(map[string]string),
 	}
 	s.registerSchedulerEvents()
 	s.registerRoutes()
@@ -133,18 +157,52 @@ func (s *Server) publishRunEvent(runID, eventType string, payload interface{}) {
 	}
 }
 
+func datasetWeight(ds *domain.Dataset) int64 {
+	var weight int64
+	for _, row := range ds.Rows {
+		encoded, _ := json.Marshal(row)
+		weight += int64(len(encoded) + 128 + len(row)*64)
+	}
+	return weight
+}
+
 func (s *Server) cacheDataset(ds *domain.Dataset) {
+	weight := datasetWeight(ds)
+	var evicted []string
 	s.datasetMu.Lock()
-	defer s.datasetMu.Unlock()
+	if s.cacheWeights == nil {
+		s.cacheWeights = make(map[string]int64)
+	}
 	if _, exists := s.datasets[ds.ID]; !exists {
 		s.datasetKeys = append(s.datasetKeys, ds.ID)
-		if len(s.datasetKeys) > maxDatasetCacheSize {
-			oldest := s.datasetKeys[0]
-			s.datasetKeys = s.datasetKeys[1:]
-			delete(s.datasets, oldest)
-		}
 	}
+	s.cacheWeight += weight - s.cacheWeights[ds.ID]
+	s.cacheWeights[ds.ID] = weight
 	s.datasets[ds.ID] = ds
+	for len(s.datasetKeys) > 1 && (len(s.datasetKeys) > maxDatasetCacheSize || s.cacheWeight > maxDatasetCacheWeight) {
+		id := s.datasetKeys[0]
+		s.datasetKeys = s.datasetKeys[1:]
+		s.cacheWeight -= s.cacheWeights[id]
+		delete(s.cacheWeights, id)
+		delete(s.datasets, id)
+		evicted = append(evicted, id)
+	}
+	s.datasetMu.Unlock()
+	for _, id := range evicted {
+		s.dropCSVTable(id)
+	}
+}
+
+// dropCSVTable removes the DuckDB view associated with a dataset, if any.
+func (s *Server) dropCSVTable(id string) {
+	s.csvTableMu.Lock()
+	defer s.csvTableMu.Unlock()
+	if viewName, ok := s.csvTables[id]; ok {
+		if s.duckDB != nil {
+			_ = s.duckDB.DropView(context.Background(), viewName)
+		}
+		delete(s.csvTables, id)
+	}
 }
 
 func (s *Server) getDataset(id string) (*domain.Dataset, bool) {
@@ -156,14 +214,17 @@ func (s *Server) getDataset(id string) (*domain.Dataset, bool) {
 
 func (s *Server) removeDataset(id string) {
 	s.datasetMu.Lock()
-	defer s.datasetMu.Unlock()
 	delete(s.datasets, id)
+	s.cacheWeight -= s.cacheWeights[id]
+	delete(s.cacheWeights, id)
 	for i, k := range s.datasetKeys {
 		if k == id {
 			s.datasetKeys = append(s.datasetKeys[:i], s.datasetKeys[i+1:]...)
 			break
 		}
 	}
+	s.datasetMu.Unlock()
+	s.dropCSVTable(id)
 }
 
 // storeSnapshot saves a pre-commit snapshot for a (datasetId, stepId) pair.
@@ -181,18 +242,109 @@ func (s *Server) storeSnapshot(datasetID, stepID string, ds *domain.Dataset) {
 	copy.Rows = rows
 	s.snapshotMu.Lock()
 	defer s.snapshotMu.Unlock()
-	s.snapshots[datasetID+":"+stepID] = snapshotEntry{dataset: &copy, expiresAt: time.Now().Add(revertSnapshotTTL)}
+	if s.snapshots == nil {
+		s.snapshots = make(map[string]snapshotEntry)
+	}
+	now := time.Now()
+	for key, entry := range s.snapshots {
+		if now.After(entry.expiresAt) {
+			delete(s.snapshots, key)
+		}
+	}
+	s.snapshots[datasetID+":"+stepID] = snapshotEntry{dataset: &copy, expiresAt: now.Add(revertSnapshotTTL), weight: datasetWeight(&copy)}
+	for {
+		var total int64
+		oldest := ""
+		var expiry time.Time
+		for key, entry := range s.snapshots {
+			total += entry.weight
+			if oldest == "" || entry.expiresAt.Before(expiry) {
+				oldest, expiry = key, entry.expiresAt
+			}
+		}
+		if len(s.snapshots) <= maxDatasetCacheSize && total <= maxDatasetCacheWeight {
+			break
+		}
+		delete(s.snapshots, oldest)
+	}
 }
 
 // getSnapshot retrieves a valid snapshot for a (datasetId, stepId) pair.
 func (s *Server) getSnapshot(datasetID, stepID string) (*domain.Dataset, bool) {
 	s.snapshotMu.Lock()
 	defer s.snapshotMu.Unlock()
-	entry, ok := s.snapshots[datasetID+":"+stepID]
-	if !ok || time.Now().After(entry.expiresAt) {
+	key := datasetID + ":" + stepID
+	entry, ok := s.snapshots[key]
+	if !ok {
 		return nil, false
 	}
-	return entry.dataset, true
+	if time.Now().After(entry.expiresAt) {
+		delete(s.snapshots, key)
+		return nil, false
+	}
+	copy := *entry.dataset
+	copy.Rows = copyRows(entry.dataset.Rows)
+	copy.Columns = copyColumns(entry.dataset.Columns)
+	return &copy, true
+}
+
+// restoreDataset restores captured data, never silently replacing a snapshot
+// with a newer source file. Legacy metadata-only imports are upgraded on first
+// successful access; a missing/corrupt snapshot is an error, not an empty table.
+func (s *Server) restoreDataset(ctx context.Context, id string) error {
+	if s.store == nil {
+		return fmt.Errorf("%w: %q", store.ErrDatasetNotFound, id)
+	}
+	meta, storedBytes, err := s.store.DatasetMetadata(id)
+	if err != nil {
+		return err
+	}
+	if meta.SnapshotPath != "" {
+		if s.duckDB == nil {
+			return fmt.Errorf("dataset %q requires DuckDB to restore its snapshot", id)
+		}
+		view := "import_" + strings.ReplaceAll(uuid.New().String(), "-", "_")
+		if err := s.duckDB.OpenParquetView(ctx, meta.SnapshotPath, view); err != nil {
+			return err
+		}
+		s.cacheDataset(meta)
+		s.csvTableMu.Lock()
+		s.csvTables[id] = view
+		s.csvTableMu.Unlock()
+		return nil
+	}
+	if err := materializationShape(meta, 0); err != nil {
+		return err
+	}
+	if storedBytes > maxGoValueBytes {
+		return fmt.Errorf("%w: persisted row data exceeds 16 MiB", errMaterializationLimit)
+	}
+	meta, err = s.store.GetDataset(id)
+	if err != nil {
+		return err
+	}
+	if int64(len(meta.Rows)) == meta.RowCount {
+		s.cacheDataset(meta)
+		return nil
+	}
+	if meta.Source.Type == "" {
+		return fmt.Errorf("dataset %q has no persisted rows or source", id)
+	}
+	ds, err := importer.ImportSource(ctx, meta.Source)
+	if err != nil {
+		return fmt.Errorf("restore legacy dataset %q: %w", id, err)
+	}
+	ds.ID = meta.ID
+	ds.ProjectID = meta.ProjectID
+	ds.Source = meta.Source
+	ds.CreatedAt = meta.CreatedAt
+	ds.SourceID = meta.SourceID
+	ds.Meta = meta.Meta
+	if err := s.persistDataset(ds); err != nil {
+		return err
+	}
+	s.cacheDataset(ds)
+	return nil
 }
 
 // Start binds to a random available port, prints the port to stdout, and serves.
@@ -205,7 +357,7 @@ func (s *Server) Start() error {
 	// Signal port to Tauri sidecar driver.
 	fmt.Fprintf(os.Stdout, "PORT=%d\n", port)
 
-	return http.Serve(ln, corsMiddleware(s.mux))
+	return http.Serve(ln, corsMiddleware(withOperationBudget(s.mux)))
 }
 
 // isTrustedOrigin reports whether origin is an allowed CORS origin.

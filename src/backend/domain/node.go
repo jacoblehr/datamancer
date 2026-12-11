@@ -137,6 +137,15 @@ type PermissionSpec struct {
 	MemoryMB     int      `json:"memoryMb,omitempty"`
 }
 
+// SQLTransformSpec is the spec JSON for duckdb runtime nodes.
+// SQL must be a SELECT statement; the result becomes the output artifact.
+type SQLTransformSpec struct {
+	SQL              string   `json:"sql"`
+	InputArtifactIDs []string `json:"input_artifact_ids,omitempty"`
+	OutputName       string   `json:"output_name"`
+	TimeoutMs        int      `json:"timeout_ms,omitempty"`
+}
+
 // TypeScriptScriptSpec is the spec JSON for script_typescript nodes.
 type TypeScriptScriptSpec struct {
 	Code             string         `json:"code"`

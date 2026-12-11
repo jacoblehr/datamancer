@@ -1,0 +1,251 @@
+package duckdb
+
+import (
+	"errors"
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+
+	"refinery/src/backend/domain"
+)
+
+// ErrUnsupportedTransform means the caller may use the bounded Go fallback.
+// Execution errors must not be treated as a reason to retry with unbounded rows.
+var ErrUnsupportedTransform = errors.New("transform requires the Go execution path")
+
+func SnapshotSource(path string) string { return "read_parquet(" + quoteLiteral(path) + ")" }
+
+// BindingSQL projects a previously validated one-to-one mapping. The server
+// remains responsible for validating approval IDs, types and rename collisions.
+func BindingSQL(path string, columns []domain.Column, contract domain.InputContract, resolved domain.InputBinding) string {
+	renames := map[string]string{}
+	var missing []string
+	for _, mapping := range resolved.ColumnMappings {
+		if mapping.Missing {
+			missing = append(missing, mapping.ExpectedName)
+		} else {
+			renames[mapping.ActualName] = mapping.ExpectedName
+		}
+	}
+	var expressions []string
+	for _, column := range columns {
+		name := column.Name
+		if target, ok := renames[name]; ok {
+			name = target
+		}
+		expressions = append(expressions, quoteIdent(column.Name)+" AS "+quoteIdent(name))
+	}
+	for _, name := range missing {
+		typ := "VARCHAR"
+		for _, column := range contract.Schema {
+			if column.Name != name {
+				continue
+			}
+			switch column.Type {
+			case domain.ColumnTypeInteger:
+				typ = "BIGINT"
+			case domain.ColumnTypeFloat:
+				typ = "DOUBLE"
+			case domain.ColumnTypeBoolean:
+				typ = "BOOLEAN"
+			}
+		}
+		expressions = append(expressions, "CAST(NULL AS "+typ+") AS "+quoteIdent(name))
+	}
+	return "SELECT " + strings.Join(expressions, ", ") + " FROM " + SnapshotSource(path)
+}
+
+// TransformSQL deliberately supports only operations with matching Go semantics.
+// Paths, names and values are quoted, never interpreted as user SQL.
+func TransformSQL(path string, columns []domain.Column, spec domain.TransformSpec, total int64) (string, error) {
+	source := SnapshotSource(path)
+	byName := map[string]domain.Column{}
+	for _, column := range columns {
+		byName[column.Name] = column
+	}
+	if spec.Op == domain.OpSliceRows {
+		start, end := intParam(spec.Params, "start", 0), intParam(spec.Params, "end", -1)
+		count := intParam(spec.Params, "count", -1)
+		if start < 0 {
+			start = 0
+		}
+		if start > total {
+			start = total
+		}
+		if count > 0 {
+			if count > total-start {
+				end = total
+			} else {
+				end = start + count
+			}
+		}
+		if end < 0 || end > total {
+			end = total
+		}
+		if end < start {
+			end = start
+		}
+		return fmt.Sprintf("SELECT * FROM %s LIMIT %d OFFSET %d", source, end-start, start), nil
+	}
+	if spec.Op == domain.OpDedupRows {
+		keys := []string{}
+		if configured, ok := spec.Params["columns"].([]any); ok {
+			for _, value := range configured {
+				if name, ok := value.(string); ok && name != "" {
+					keys = append(keys, name)
+				}
+			}
+		}
+		if len(keys) == 0 {
+			for _, column := range columns {
+				keys = append(keys, column.Name)
+			}
+		}
+		for i, name := range keys {
+			if _, ok := byName[name]; !ok {
+				return "", fmt.Errorf("dedup column %q not found", name)
+			}
+			keys[i] = quoteIdent(name)
+		}
+		// Keep original group order even when retaining each group's last row.
+		index, first, rank := "__refinery_index", "__refinery_first", "__refinery_rank"
+		for _, column := range columns {
+			if strings.EqualFold(column.Name, index) || strings.EqualFold(column.Name, first) || strings.EqualFold(column.Name, rank) {
+				return "", ErrUnsupportedTransform
+			}
+		}
+		direction := "ASC"
+		if spec.Params["keep"] == "last" {
+			direction = "DESC"
+		}
+		selected := []string{}
+		for _, column := range columns {
+			selected = append(selected, quoteIdent(column.Name))
+		}
+		partition := strings.Join(keys, ", ")
+		return fmt.Sprintf(`WITH indexed AS (SELECT *, row_number() OVER () AS %s FROM %s), ranked AS (
+SELECT *, min(%s) OVER (PARTITION BY %s) AS %s,
+row_number() OVER (PARTITION BY %s ORDER BY %s %s) AS %s FROM indexed)
+SELECT %s FROM ranked WHERE %s = 1 ORDER BY %s`, index, source, index, partition, first, partition, index, direction, rank,
+			strings.Join(selected, ", "), rank, first), nil
+	}
+	targets := spec.Columns
+	if len(targets) == 0 && spec.Column != "" {
+		targets = []string{spec.Column}
+	}
+	if len(targets) == 0 {
+		return "", ErrUnsupportedTransform
+	}
+	replacements := map[string]string{}
+	var extraName, extraExpression string
+	for _, name := range targets {
+		column, ok := byName[name]
+		if !ok {
+			return "", fmt.Errorf("column %q not found", name)
+		}
+		// Go formats typed numeric values differently from DuckDB's VARCHAR
+		// cast. Retain the Go path rather than silently changing string values.
+		if column.Type != domain.ColumnTypeString && column.Type != domain.ColumnTypeUnknown {
+			return "", ErrUnsupportedTransform
+		}
+		value := "coalesce(CAST(" + quoteIdent(name) + " AS VARCHAR), '')"
+		expression, err := cellSQL(value, spec)
+		if err != nil {
+			return "", err
+		}
+		output := name
+		if len(targets) == 1 && spec.OutputColumn != "" {
+			output = spec.OutputColumn
+		}
+		for _, existing := range columns {
+			if strings.EqualFold(existing.Name, output) && existing.Name != output {
+				return "", ErrUnsupportedTransform
+			}
+		}
+		if _, exists := byName[output]; exists {
+			replacements[output] = expression
+		} else {
+			extraName, extraExpression = output, expression
+		}
+	}
+	selected := []string{}
+	for _, column := range columns {
+		expression, replaced := replacements[column.Name]
+		if !replaced {
+			expression = quoteIdent(column.Name)
+		}
+		selected = append(selected, expression+" AS "+quoteIdent(column.Name))
+	}
+	if extraName != "" {
+		selected = append(selected, extraExpression+" AS "+quoteIdent(extraName))
+	}
+	return "SELECT " + strings.Join(selected, ", ") + " FROM " + source, nil
+}
+
+// unicodeTrim matches strings.TrimSpace, not DuckDB's ASCII-space-only trim.
+func unicodeTrim(value string) string {
+	return "regexp_replace(" + value + ", " + quoteLiteral(`^[\t\n\v\f\r\x{0085}\p{Z}]+|[\t\n\v\f\r\x{0085}\p{Z}]+$`) + ", '', 'g')"
+}
+
+func cellSQL(value string, spec domain.TransformSpec) (string, error) {
+	text := func(key string) string { result, _ := spec.Params[key].(string); return result }
+	switch spec.Op {
+	case domain.OpTrim:
+		return unicodeTrim(value), nil
+	case domain.OpLowerCase:
+		return "lower(" + value + ")", nil
+	case domain.OpUpperCase:
+		return "upper(" + value + ")", nil
+	case domain.OpReplace:
+		if text("from") == "" {
+			return value, nil
+		}
+		return "replace(" + value + ", " + quoteLiteral(text("from")) + ", " + quoteLiteral(text("to")) + ")", nil
+	case domain.OpFill:
+		return "CASE WHEN " + value + " = '' THEN " + quoteLiteral(text("value")) + " ELSE " + value + " END", nil
+	case domain.OpMapEnum:
+		mapping, ok := spec.Params["mapping"].(map[string]any)
+		if !ok || len(mapping) == 0 {
+			return value, nil
+		}
+		keys := []string{}
+		for key := range mapping {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		expression := "CASE " + value
+		for _, key := range keys {
+			expression += " WHEN " + quoteLiteral(key) + " THEN " + quoteLiteral(fmt.Sprint(mapping[key]))
+		}
+		return expression + " ELSE " + value + " END", nil
+	case domain.OpValidateEmail:
+		pattern := `^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$`
+		return "CASE WHEN regexp_full_match(" + value + ", " + quoteLiteral(pattern) + ") THEN " + value + " ELSE NULL END", nil
+	case domain.OpExtractDomain:
+		return "CASE WHEN strpos(" + value + ", '@') > 0 THEN substr(" + value + ", strpos(" + value + ", '@') + 1) ELSE NULL END", nil
+	case domain.OpParseBoolean:
+		normalized := "lower(" + unicodeTrim(value) + ")"
+		return "CASE WHEN " + normalized + " IN ('true','yes','1','on') THEN TRUE WHEN " + normalized + " IN ('false','no','0','off') THEN FALSE ELSE NULL END", nil
+	default:
+		return "", ErrUnsupportedTransform
+	}
+}
+
+func intParam(params map[string]any, key string, fallback int64) int64 {
+	switch value := params[key].(type) {
+	case int:
+		return int64(value)
+	case int64:
+		return value
+	case float64:
+		if value >= -float64(1<<63) && value < float64(1<<63) {
+			return int64(value)
+		}
+	case string:
+		if parsed, err := strconv.ParseInt(value, 10, 64); err == nil {
+			return parsed
+		}
+	}
+	return fallback
+}

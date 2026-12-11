@@ -1,5 +1,5 @@
 import { api } from './index'
-import type { DatasetSource, InputBinding, Run, Workflow, WorkflowStep } from '../types'
+import type { ColumnMapping, DatasetSource, InputBinding, Run, Workflow, WorkflowStep } from '../types'
 
 export const workflowApi = {
   list(): Promise<Workflow[]> {
@@ -43,13 +43,13 @@ export const workflowApi = {
   },
 
   /** Compute schema binding for a workflow + incoming dataset. */
-  bind(workflowId: string, datasetId: string): Promise<InputBinding> {
-    return api('POST', '/bind', { workflowId, datasetId })
+  bind(workflowId: string, datasetId: string, columnMappings?: ColumnMapping[]): Promise<InputBinding> {
+    return api('POST', '/bind', { workflowId, datasetId, ...(columnMappings ? { columnMappings } : {}) })
   },
 
   /** Kick off an async run. Returns immediately with a pending Run. */
-  run(workflowId: string, inputFiles: Record<string, string>): Promise<Run> {
-    return api('POST', `/workflows/${workflowId}/run`, { inputFiles })
+  run(workflowId: string, inputFiles: Record<string, string>, binding?: InputBinding): Promise<Run> {
+    return api('POST', `/workflows/${workflowId}/run`, { inputFiles, ...(binding ? { binding } : {}) })
   },
 
   getRun(runId: string): Promise<Run> {

@@ -13,7 +13,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
+	"sync"
 
 	"refinery/src/backend/domain"
 
@@ -22,7 +24,9 @@ import (
 
 // Store wraps a DuckDB connection pool for tabular operations.
 type Store struct {
-	db *sql.DB
+	db         *sql.DB
+	tempDir    string
+	countCache sync.Map // tableName (string) → int64; invalidated on writes
 }
 
 // Open opens (or creates) the DuckDB database at path.
@@ -35,11 +39,40 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("duckdb: ping: %w", err)
 	}
-	return &Store{db: db}, nil
+	// One active query per sidecar prevents concurrent work from multiplying
+	// the shared engine budget. DuckDB can spill blocking operators to disk.
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
+	tempDir, err := os.MkdirTemp("", "refinery-duckdb-")
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	settings := []string{
+		"SET memory_limit = '256MB'",
+		"SET threads = 2",
+		"SET preserve_insertion_order = true",
+		"SET temp_directory = " + quoteLiteral(tempDir),
+		"SET max_temp_directory_size = '1GB'",
+	}
+	for _, setting := range settings {
+		if _, err := db.Exec(setting); err != nil {
+			db.Close()
+			os.RemoveAll(tempDir)
+			return nil, fmt.Errorf("duckdb: configure bounded execution: %w", err)
+		}
+	}
+	return &Store{db: db, tempDir: tempDir}, nil
 }
 
-// Close shuts down the DuckDB connection.
-func (s *Store) Close() error { return s.db.Close() }
+// Close shuts down DuckDB and removes its private spill directory.
+func (s *Store) Close() error {
+	err := s.db.Close()
+	if s.tempDir != "" {
+		_ = os.RemoveAll(s.tempDir)
+	}
+	return err
+}
 
 // DB exposes the underlying *sql.DB for advanced use.
 func (s *Store) DB() *sql.DB { return s.db }
@@ -68,16 +101,47 @@ func sanitizeID(id string) string {
 
 // ── Import ───────────────────────────────────────────────────────────────────
 
-// ImportCSV loads a CSV file into a DuckDB table using DuckDB's native CSV reader.
-// This is faster and more robust than the Go CSV parser for large files.
+// ImportCSV registers a CSV file as a DuckDB view so that rows are read
+// lazily on demand.  Creating a VIEW (rather than a materialised TABLE) means
+// the import completes instantly regardless of file size: DuckDB reads only
+// the rows actually requested when PageRows is called later.
 func (s *Store) ImportCSV(ctx context.Context, csvPath, tableName string) error {
-	q := fmt.Sprintf(`CREATE OR REPLACE TABLE %q AS SELECT * FROM read_csv_auto(%s, header=true)`,
+	q := fmt.Sprintf(`CREATE OR REPLACE VIEW %q AS SELECT * FROM read_csv_auto(%s, header=true)`,
 		tableName, quoteLiteral(csvPath))
 	_, err := s.db.ExecContext(ctx, q)
 	if err != nil {
 		return fmt.Errorf("duckdb: import csv: %w", err)
 	}
+	s.countCache.Delete(tableName)
 	return nil
+}
+
+// SnapshotParquet writes the current relation to a self-contained Parquet file.
+func (s *Store) SnapshotParquet(ctx context.Context, tableName, path string) error {
+	q := fmt.Sprintf(`COPY (SELECT * FROM %s) TO %s (FORMAT PARQUET)`, quoteIdent(tableName), quoteLiteral(path))
+	if _, err := s.db.ExecContext(ctx, q); err != nil {
+		return fmt.Errorf("duckdb: snapshot parquet: %w", err)
+	}
+	return nil
+}
+
+// OpenParquetView pages an immutable snapshot without loading it into Go memory.
+func (s *Store) OpenParquetView(ctx context.Context, path, viewName string) error {
+	q := fmt.Sprintf(`CREATE OR REPLACE VIEW %s AS SELECT * FROM read_parquet(%s)`, quoteIdent(viewName), quoteLiteral(path))
+	if _, err := s.db.ExecContext(ctx, q); err != nil {
+		return fmt.Errorf("duckdb: open parquet snapshot: %w", err)
+	}
+	s.countCache.Delete(viewName)
+	return nil
+}
+
+// DropView removes a DuckDB view if it exists.
+func (s *Store) DropView(ctx context.Context, viewName string) error {
+	_, err := s.db.ExecContext(ctx, "DROP VIEW IF EXISTS "+quoteIdent(viewName))
+	if err == nil {
+		s.countCache.Delete(viewName)
+	}
+	return err
 }
 
 // ImportParquet loads a Parquet file into a DuckDB table.
@@ -85,6 +149,9 @@ func (s *Store) ImportParquet(ctx context.Context, parquetPath, tableName string
 	q := fmt.Sprintf(`CREATE OR REPLACE TABLE %q AS SELECT * FROM read_parquet(%s)`,
 		tableName, quoteLiteral(parquetPath))
 	_, err := s.db.ExecContext(ctx, q)
+	if err == nil {
+		s.countCache.Delete(tableName)
+	}
 	return err
 }
 
@@ -106,11 +173,16 @@ func (s *Store) LoadRows(ctx context.Context, tableName string, previewRows int)
 
 // PageRows returns a page of rows from a table.
 func (s *Store) PageRows(ctx context.Context, tableName string, offset, limit int) ([]domain.Row, int64, error) {
-	// Total count
+	// Total count — cached per table to avoid a full scan on every page flip.
 	var total int64
-	countRow := s.db.QueryRowContext(ctx, fmt.Sprintf(`SELECT count(*) FROM %q`, tableName))
-	if err := countRow.Scan(&total); err != nil {
-		return nil, 0, fmt.Errorf("duckdb: count %q: %w", tableName, err)
+	if cached, ok := s.countCache.Load(tableName); ok {
+		total = cached.(int64)
+	} else {
+		countRow := s.db.QueryRowContext(ctx, "SELECT count(*) FROM "+quoteIdent(tableName))
+		if err := countRow.Scan(&total); err != nil {
+			return nil, 0, fmt.Errorf("duckdb: count %q: %w", tableName, err)
+		}
+		s.countCache.Store(tableName, total)
 	}
 
 	q := fmt.Sprintf(`SELECT * FROM %q LIMIT %d OFFSET %d`, tableName, limit, offset)
@@ -162,6 +234,7 @@ func (s *Store) CreateTableAs(ctx context.Context, newTable, selectSQL string) e
 	if err != nil {
 		return fmt.Errorf("duckdb: create table %q: %w", newTable, err)
 	}
+	s.countCache.Delete(newTable)
 	return nil
 }
 
@@ -183,7 +256,7 @@ func ColumnTransformSQL(sourceTable, destTable, column, sqlExpr string, outputMo
 
 // DescribeTable returns column names and types of a DuckDB table.
 func (s *Store) DescribeTable(ctx context.Context, tableName string) ([]domain.Column, error) {
-	rows, err := s.db.QueryContext(ctx, fmt.Sprintf(`DESCRIBE %q`, tableName))
+	rows, err := s.db.QueryContext(ctx, "DESCRIBE "+quoteIdent(tableName))
 	if err != nil {
 		return nil, fmt.Errorf("duckdb: describe %q: %w", tableName, err)
 	}
@@ -207,7 +280,7 @@ func (s *Store) DescribeTable(ctx context.Context, tableName string) ([]domain.C
 // RowCount returns the number of rows in a table.
 func (s *Store) RowCount(ctx context.Context, tableName string) (int64, error) {
 	var n int64
-	row := s.db.QueryRowContext(ctx, fmt.Sprintf(`SELECT count(*) FROM %q`, tableName))
+	row := s.db.QueryRowContext(ctx, "SELECT count(*) FROM "+quoteIdent(tableName))
 	if err := row.Scan(&n); err != nil {
 		return 0, err
 	}
@@ -227,7 +300,10 @@ func (s *Store) TableExists(ctx context.Context, tableName string) (bool, error)
 
 // DropTable removes a table if it exists.
 func (s *Store) DropTable(ctx context.Context, tableName string) error {
-	_, err := s.db.ExecContext(ctx, fmt.Sprintf(`DROP TABLE IF EXISTS %q`, tableName))
+	_, err := s.db.ExecContext(ctx, "DROP TABLE IF EXISTS "+quoteIdent(tableName))
+	if err == nil {
+		s.countCache.Delete(tableName)
+	}
 	return err
 }
 

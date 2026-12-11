@@ -48,6 +48,9 @@ func ImportSource(ctx context.Context, source domain.DatasetSource) (*domain.Dat
 }
 
 func importFile(ctx context.Context, filePath string) (*domain.Dataset, error) {
+	if err := checkFileBudget(filePath); err != nil {
+		return nil, err
+	}
 	ext := strings.ToLower(filepath.Ext(filePath))
 	switch ext {
 	case ".csv":
@@ -180,8 +183,7 @@ func importParquet(ctx context.Context, source domain.DatasetSource) (*domain.Da
 	}
 	defer db.Close()
 
-	rows, err := db.QueryContext(ctx,
-		fmt.Sprintf(`SELECT * FROM read_parquet(%s)`, quoteLiteral(source.FilePath)))
+	rows, err := db.QueryContext(ctx, `SELECT * FROM read_parquet(?)`, source.FilePath)
 	if err != nil {
 		return nil, fmt.Errorf("importer/parquet: read %q: %w", source.FilePath, err)
 	}
@@ -242,7 +244,11 @@ func datasetFromSQLRows(rows *sql.Rows, name string) (*domain.Dataset, error) {
 		return nil, err
 	}
 
+	if len(cols) > ColumnLimit {
+		return nil, fmt.Errorf("%w: more than 1024 columns", ErrResourceLimit)
+	}
 	result := make([]domain.Row, 0)
+	budget := rowBudget{}
 	for rows.Next() {
 		vals := make([]interface{}, len(cols))
 		ptrs := make([]interface{}, len(cols))
@@ -255,6 +261,9 @@ func datasetFromSQLRows(rows *sql.Rows, name string) (*domain.Dataset, error) {
 		row := make(domain.Row, len(cols))
 		for i, col := range cols {
 			row[col] = normalizeSQLValue(vals[i])
+		}
+		if err := budget.add(row); err != nil {
+			return nil, err
 		}
 		result = append(result, row)
 	}

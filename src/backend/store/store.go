@@ -2,9 +2,14 @@
 package store
 
 import (
+	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"path/filepath"
+	"strconv"
+	"strings"
 	"time"
 
 	"refinery/src/backend/domain"
@@ -13,9 +18,12 @@ import (
 	_ "modernc.org/sqlite"
 )
 
+var ErrDatasetNotFound = errors.New("dataset not found")
+
 // Store is a SQLite-backed metadata store.
 type Store struct {
-	db *sql.DB
+	db     *sql.DB
+	dbPath string
 }
 
 // Open opens (or creates) the SQLite database at dbPath.
@@ -24,7 +32,19 @@ func Open(dbPath string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("store: open %q: %w", dbPath, err)
 	}
-	s := &Store{db: db}
+	// SQLite permits one writer at a time. Serialize this process's metadata
+	// operations instead of racing scheduler/event writes across connections.
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
+	if _, err := db.Exec(`PRAGMA busy_timeout = 5000`); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("store: configure busy timeout: %w", err)
+	}
+	if _, err := db.Exec(`PRAGMA journal_mode = WAL`); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("store: configure WAL: %w", err)
+	}
+	s := &Store{db: db, dbPath: dbPath}
 	if err := s.migrate(); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("store: migrate: %w", err)
@@ -34,6 +54,12 @@ func Open(dbPath string) (*Store, error) {
 
 // Close shuts down the database connection.
 func (s *Store) Close() error { return s.db.Close() }
+
+// DatasetSnapshotPath returns a private snapshot location beside the metadata DB.
+// Hashing IDs keeps caller-supplied dataset IDs out of filesystem paths.
+func (s *Store) DatasetSnapshotPath(id string) string {
+	return filepath.Join(filepath.Dir(s.dbPath), "datasets", fmt.Sprintf("%x.parquet", sha256.Sum256([]byte(id))))
+}
 
 // migrate creates tables if they don't exist.
 func (s *Store) migrate() error {
@@ -152,6 +178,16 @@ func (s *Store) migrate() error {
 			created_at TEXT NOT NULL
 		)`,
 		// Indexes
+		// Dataset metadata (persists imported datasets across restarts)
+		`CREATE TABLE IF NOT EXISTS datasets (
+			id         TEXT PRIMARY KEY,
+			project_id TEXT,
+			name       TEXT NOT NULL,
+			data       TEXT NOT NULL,
+			created_at TEXT NOT NULL,
+			updated_at TEXT NOT NULL
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_datasets_project ON datasets(project_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_workflows_project ON workflows(project_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_runs_workflow ON runs(workflow_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_runs_node ON runs(node_id)`,
@@ -397,6 +433,116 @@ func (s *Store) GetProfile(datasetID string) (*domain.Profile, error) {
 	}
 	var p domain.Profile
 	return &p, json.Unmarshal([]byte(data), &p)
+}
+
+// ── Datasets ──────────────────────────────────────────────────────────────────
+
+// SaveDataset persists metadata and materialized rows. Disk-backed CSV imports
+// store a private snapshot path instead of embedding their rows in SQLite.
+func (s *Store) SaveDataset(ds *domain.Dataset) error {
+	now := time.Now()
+	if ds.CreatedAt.IsZero() {
+		ds.CreatedAt = now
+	}
+	data, err := json.Marshal(ds)
+	if err != nil {
+		return err
+	}
+	projectID := sql.NullString{String: ds.ProjectID, Valid: ds.ProjectID != ""}
+	_, err = s.db.Exec(`
+		INSERT INTO datasets (id, project_id, name, data, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT(id) DO UPDATE SET
+			project_id=excluded.project_id,
+			name=excluded.name,
+			data=excluded.data,
+			updated_at=excluded.updated_at`,
+		ds.ID, projectID, ds.Name, string(data),
+		ds.CreatedAt.Format(time.RFC3339), now.Format(time.RFC3339),
+	)
+	return err
+}
+
+// GetDataset returns a dataset by ID. Materialized datasets include their rows;
+// DuckDB-backed imports contain metadata and a snapshot path instead.
+func (s *Store) GetDataset(id string) (*domain.Dataset, error) {
+	row := s.db.QueryRow(`SELECT data FROM datasets WHERE id = ?`, id)
+	var data string
+	if err := row.Scan(&data); err != nil {
+		if err == sql.ErrNoRows {
+			return nil, fmt.Errorf("%w: %q", ErrDatasetNotFound, id)
+		}
+		return nil, err
+	}
+	var ds domain.Dataset
+	decoder := json.NewDecoder(strings.NewReader(data))
+	decoder.UseNumber()
+	if err := decoder.Decode(&ds); err != nil {
+		return nil, err
+	}
+	for _, row := range ds.Rows {
+		for name, value := range row {
+			row[name] = restoreJSONNumbers(value)
+		}
+	}
+	return &ds, nil
+}
+
+// restoreJSONNumbers avoids rounding integer identifiers through float64 when
+// materialized rows are read back from SQLite's JSON storage.
+func restoreJSONNumbers(value any) any {
+	switch v := value.(type) {
+	case json.Number:
+		if n, err := v.Int64(); err == nil {
+			return n
+		}
+		if n, err := strconv.ParseUint(v.String(), 10, 64); err == nil {
+			return n
+		}
+		if n, err := v.Float64(); err == nil {
+			return n
+		}
+	case map[string]any:
+		for key, item := range v {
+			v[key] = restoreJSONNumbers(item)
+		}
+	case []any:
+		for i, item := range v {
+			v[i] = restoreJSONNumbers(item)
+		}
+	}
+	return value
+}
+
+// ListDatasetsByProject returns all dataset metadata for a project, newest first.
+func (s *Store) ListDatasetsByProject(projectID string) ([]*domain.Dataset, error) {
+	rows, err := s.db.Query(
+		`SELECT json_remove(data, '$.rows') FROM datasets WHERE project_id = ? ORDER BY created_at DESC`,
+		projectID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := make([]*domain.Dataset, 0)
+	for rows.Next() {
+		var data string
+		if err := rows.Scan(&data); err != nil {
+			return nil, err
+		}
+		var ds domain.Dataset
+		if err := json.Unmarshal([]byte(data), &ds); err != nil {
+			return nil, err
+		}
+		result = append(result, &ds)
+	}
+	return result, rows.Err()
+}
+
+// DeleteDataset removes dataset metadata by ID.
+func (s *Store) DeleteDataset(id string) error {
+	_, err := s.db.Exec(`DELETE FROM datasets WHERE id = ?`, id)
+	return err
 }
 
 // ── Projects ──────────────────────────────────────────────────────────────────

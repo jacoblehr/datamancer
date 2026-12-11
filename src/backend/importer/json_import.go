@@ -38,11 +38,18 @@ func importJSON(filePath string) (*domain.Dataset, error) {
 		}
 	}
 
+	if len(records) > RowLimit {
+		return nil, fmt.Errorf("%w: more than 50000 records", ErrResourceLimit)
+	}
 	rows := make([]domain.Row, 0, len(records))
+	budget := rowBudget{}
 	for _, rec := range records {
 		row := make(domain.Row, len(rec))
 		for k, v := range rec {
 			row[k] = jsonValueToString(v)
+		}
+		if err := budget.add(row); err != nil {
+			return nil, err
 		}
 		rows = append(rows, row)
 	}
