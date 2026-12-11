@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, Download, ExternalLink, GitCompare } from 'lucide-react'
+import { AlertTriangle, Download, ExternalLink, FileText, GitCompare } from 'lucide-react'
+import { save as saveDialog } from '@tauri-apps/plugin-dialog'
+import { useToast } from './ToastProvider'
 import { RunComparisonDialog } from '../views/workflow/RunComparisonDialog'
 import { workflowApi } from '../api/workflow'
 import type { Run } from '../types'
@@ -34,6 +36,19 @@ export function RunHistory({ workflowId, refreshKey, onOpenDataset, onExportData
   const [runs, setRuns] = useState<Run[]>([])
   const [error, setError] = useState<string | null>(null)
   const [comparing, setComparing] = useState<[Run, Run] | null>(null)
+  const toast = useToast()
+
+  async function saveReport(run: Run) {
+    const day = new Date(run.startedAt).toISOString().slice(0, 10)
+    const path = await saveDialog({ defaultPath: `run-report-${day}.html`, filters: [{ name: 'HTML report', extensions: ['html'] }] })
+    if (!path) return
+    try {
+      await workflowApi.runReport(run.id, path)
+      toast.success(`Report saved to ${path.split(/[\\/]/).pop() ?? path}`)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err))
+    }
+  }
   useEffect(() => {
     let current = true
     workflowApi.listRuns(workflowId)
@@ -94,6 +109,9 @@ export function RunHistory({ workflowId, refreshKey, onOpenDataset, onExportData
                   <ExternalLink size={11} aria-hidden /> {key}
                 </button>
               ))}
+              <button type="button" className="btn-ghost border border-surface-border px-2 py-0.5 text-xs" onClick={() => void saveReport(run)} title="Save a self-contained HTML report of this run">
+                <FileText size={11} aria-hidden /> Report
+              </button>
               {previous && (
                 <button type="button" className="btn-ghost border border-surface-border px-2 py-0.5 text-xs" onClick={() => setComparing([previous, run])}>
                   <GitCompare size={11} aria-hidden /> Compare with previous

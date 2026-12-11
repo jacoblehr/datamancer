@@ -32,8 +32,9 @@ export function RecipePanel({ workflow, primary, references, onCopied }: Props) 
   const [recipePath, setRecipePath] = useState(() => {
     try { return localStorage.getItem(recipeKey(workflow.id)) ?? '' } catch { return '' }
   })
-  const [outPath, setOutPath] = useState('clean.csv')
+  const [outPath, setOutPath] = useState('clean-{yyyy-mm}.csv')
   const [failOnDrift, setFailOnDrift] = useState(true)
+  const [withReport, setWithReport] = useState(true)
   const [copied, setCopied] = useState(false)
 
   async function exportRecipe() {
@@ -63,6 +64,7 @@ export function RecipePanel({ workflow, primary, references, onCopied }: Props) 
     references: references.map(([name, d]) => [name, sourcePath(d, `${name}.csv`)] as const),
     outPath,
     failOnDrift,
+    reportPath: withReport ? 'run-{yyyy-mm-dd}.html' : undefined,
   })
 
   async function copy() {
@@ -99,6 +101,11 @@ export function RecipePanel({ workflow, primary, references, onCopied }: Props) 
         <label className="block space-y-1">
           <span className="text-gray-300">Output file</span>
           <input className="field-input-mono" value={outPath} onChange={(e) => setOutPath(e.target.value)} />
+          <span className="block text-gray-400">Placeholders: {'{yyyy-mm}'}, {'{yyyy-mm-dd}'}, {'{yyyy}'}, {'{mm}'}, {'{dd}'}, {'{input}'}</span>
+        </label>
+        <label className="flex items-start gap-2 text-gray-300">
+          <input type="checkbox" className="mt-0.5" checked={withReport} onChange={(e) => setWithReport(e.target.checked)} />
+          <span>Write an HTML run report (<code className="font-mono">--report</code>), also for failed runs</span>
         </label>
         <label className="flex items-start gap-2 text-gray-300">
           <input type="checkbox" className="mt-0.5" checked={failOnDrift} onChange={(e) => setFailOnDrift(e.target.checked)} />

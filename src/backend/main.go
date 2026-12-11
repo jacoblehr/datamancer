@@ -20,6 +20,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"refinery/src/backend/backup"
 	"refinery/src/backend/events"
@@ -126,7 +127,10 @@ func open(dataDir string) (*server.Server, func(), error) {
 // runCommand implements:
 //
 //	refinery-backend run --recipe r.yaml --input march.csv [--input prices=p.csv]
-//	                     --out clean.csv [--data-dir DIR] [--fail-on-drift]
+//	                     --out clean.csv [--data-dir DIR] [--fail-on-drift] [--report run.html]
+//
+// --out may contain {yyyy}, {mm}, {dd}, {yyyy-mm}, {yyyy-mm-dd} (today) and
+// {input} (the primary input's file name without extension).
 //
 // It keeps its own data directory (default ~/.refinery-cli, never the desktop
 // app's) so the contract captured by the first run, the drift baseline and
@@ -139,8 +143,9 @@ func runCommand(args []string) int {
 	output := flags.String("out", "", "output file (.csv, .xlsx or .parquet)")
 	dataDir := flags.String("data-dir", "", "data directory (default ~/.refinery-cli)")
 	failOnDrift := flags.Bool("fail-on-drift", false, "reject input drift before export and exit 3")
+	reportPath := flags.String("report", "", "also write an HTML run report (written for failed runs too)")
 	if err := flags.Parse(args); err != nil || *recipePath == "" || len(inputs) == 0 || *output == "" {
-		fmt.Fprintln(os.Stderr, "usage: refinery-backend run --recipe FILE --input FILE [--input NAME=FILE ...] --out FILE [--data-dir DIR] [--fail-on-drift]")
+		fmt.Fprintln(os.Stderr, "usage: refinery-backend run --recipe FILE --input FILE [--input NAME=FILE ...] --out FILE [--data-dir DIR] [--fail-on-drift] [--report FILE]")
 		return exitUsage
 	}
 	if *dataDir == "" {
@@ -164,7 +169,19 @@ func runCommand(args []string) int {
 		return exitFailed
 	}
 	defer closeAll()
-	result, err := srv.RunHeadlessInputs(ctx, string(text), inputs, *output, server.HeadlessOptions{FailOnDrift: *failOnDrift})
+	outPath := expandOutputTemplate(*output, inputs[""], time.Now())
+	result, err := srv.RunHeadlessInputs(ctx, string(text), inputs, outPath, server.HeadlessOptions{FailOnDrift: *failOnDrift})
+	if *reportPath != "" && result != nil && result.Run != nil {
+		written := ""
+		if err == nil {
+			written = outPath
+		}
+		if html, rerr := srv.RunReport(result.Run, written); rerr != nil {
+			fmt.Fprintln(os.Stderr, "refinery: report:", rerr)
+		} else if werr := os.WriteFile(expandOutputTemplate(*reportPath, inputs[""], time.Now()), html, 0o644); werr != nil {
+			fmt.Fprintln(os.Stderr, "refinery: report:", werr)
+		}
+	}
 	if result != nil && result.Run != nil {
 		for _, w := range result.Run.Drift {
 			column := w.Column
@@ -197,6 +214,20 @@ func runCommand(args []string) int {
 	}
 	fmt.Fprintf(os.Stderr, "refinery: %d rows in → %d rows out → %s\n", run.Metrics.RowsIn, run.Metrics.RowsOut, result.Output)
 	return exitOK
+}
+
+// expandOutputTemplate fills date and input placeholders in an output path,
+// so a scheduled run can write orders-{yyyy-mm}.csv without a wrapper script.
+func expandOutputTemplate(path, input string, now time.Time) string {
+	base := strings.TrimSuffix(filepath.Base(input), filepath.Ext(input))
+	return strings.NewReplacer(
+		"{yyyy-mm-dd}", now.Format("2006-01-02"),
+		"{yyyy-mm}", now.Format("2006-01"),
+		"{yyyy}", now.Format("2006"),
+		"{mm}", now.Format("01"),
+		"{dd}", now.Format("02"),
+		"{input}", base,
+	).Replace(path)
 }
 
 // inputFlags collects --input FILE (the primary input) and --input NAME=FILE.

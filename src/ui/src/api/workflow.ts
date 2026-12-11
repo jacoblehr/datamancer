@@ -77,6 +77,11 @@ export const workflowApi = {
     return api('POST', `/workflows/${workflowId}/run`, { inputFiles, ...(binding ? { binding } : {}), ...(referenceBindings ? { referenceBindings } : {}) })
   },
 
+  /** Write a run's self-contained HTML report to outputPath. */
+  runReport(runId: string, outputPath: string): Promise<{ outputPath: string }> {
+    return api('POST', `/runs/${runId}/report`, { outputPath })
+  },
+
   getRun(runId: string): Promise<Run> {
     return api('GET', `/runs/${runId}`)
   },

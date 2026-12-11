@@ -4,6 +4,8 @@ export interface HeadlessCommandOptions {
   references: ReadonlyArray<readonly [string, string]>
   outPath: string
   failOnDrift: boolean
+  /** Also write an HTML run report here. */
+  reportPath?: string
 }
 
 /** Quotes a shell argument only when it needs it. */
@@ -13,12 +15,13 @@ export function shellQuote(value: string): string {
 }
 
 /** The refinery-backend command that runs a recipe without the desktop app. */
-export function headlessCommand({ recipePath, primaryPath, references, outPath, failOnDrift }: HeadlessCommandOptions): string {
+export function headlessCommand({ recipePath, primaryPath, references, outPath, failOnDrift, reportPath }: HeadlessCommandOptions): string {
   const lines = [
     `refinery-backend run --recipe ${shellQuote(recipePath)}`,
     `--input ${shellQuote(primaryPath)}`,
     ...references.map(([name, path]) => `--input ${shellQuote(`${name}=${path}`)}`),
     `--out ${shellQuote(outPath)}${failOnDrift ? ' --fail-on-drift' : ''}`,
+    ...(reportPath ? [`--report ${shellQuote(reportPath)}`] : []),
   ]
   return lines.join(' \\\n  ')
 }

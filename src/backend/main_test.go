@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"refinery/src/backend/domain"
 	"refinery/src/backend/server"
@@ -149,5 +151,60 @@ steps:
 	}
 	if got, err := os.ReadFile(out); err != nil || string(got) != "id\n1\n2\n" {
 		t.Fatalf("failed check replaced the export: %q %v", got, err)
+	}
+}
+
+func TestExpandOutputTemplate(t *testing.T) {
+	now := time.Date(2025, 2, 7, 9, 0, 0, 0, time.UTC)
+	got := expandOutputTemplate("out/{input}-{yyyy-mm}.csv", "/data/orders-feb.csv", now)
+	if got != "out/orders-feb-2025-02.csv" {
+		t.Fatalf("got %q", got)
+	}
+	if got := expandOutputTemplate("{yyyy}/{mm}/{dd}/{yyyy-mm-dd}.parquet", "x.csv", now); got != "2025/02/07/2025-02-07.parquet" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+// --report writes an HTML report for successful and failed runs alike.
+func TestRunCommandWritesReport(t *testing.T) {
+	dir := t.TempDir()
+	recipe := filepath.Join(dir, "recipe.yaml")
+	if err := os.WriteFile(recipe, []byte(`version: workflow.v2
+name: Reported <orders>
+steps:
+  - {id: emails, type: transform, name: Blank bad emails, op: validate_email, column: email}
+  - {id: unique, type: transform, op: assert, params: {check: unique, columns: [id]}}
+`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	input := filepath.Join(dir, "in.csv")
+	if err := os.WriteFile(input, []byte("id,email\n1,a@x.io\n2,nope\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	report := filepath.Join(dir, "run.html")
+	args := []string{"--recipe", recipe, "--input", input, "--out", filepath.Join(dir, "{input}-clean.csv"), "--data-dir", filepath.Join(dir, "data"), "--report", report}
+	if code := runCommand(args); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "in-clean.csv")); err != nil {
+		t.Fatalf("templated output not written: %v", err)
+	}
+	html, err := os.ReadFile(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Reported &lt;orders&gt;", "Succeeded", "Blank bad emails", "1 in <code>email</code>", "First run", "in-clean.csv"} {
+		if !strings.Contains(string(html), want) {
+			t.Errorf("report lacks %q", want)
+		}
+	}
+	if err := os.WriteFile(input, []byte("id,email\n1,a@x.io\n1,b@x.io\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := runCommand(args); code != 3 {
+		t.Fatalf("failed check: exit %d", code)
+	}
+	if html, _ := os.ReadFile(report); !strings.Contains(string(html), "check failed: 1 duplicate value(s) of id") {
+		t.Errorf("failed-run report lacks the check message")
 	}
 }
