@@ -24,7 +24,7 @@ most later work.
       (only `.gitkeep` is kept). History not rewritten; old blobs remain in past commits.
 - [x] CI (`.github/workflows/ci.yml`): gofmt, `go vet`, `go test -race`, UI lint/test/build,
       and `cargo check` after building the sidecar.
-  - [ ] Follow-up: pin actions to commit SHAs.
+  - [x] Follow-up: pin actions to commit SHAs.
 - [x] LICENSE: MIT.
 - [x] Fix the nested `<button>` in `ProjectSidebar.tsx` (`SectionHeader`).
 - [x] Experimental features are already unreachable from the UI: the graph editor components
