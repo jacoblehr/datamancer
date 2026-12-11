@@ -76,8 +76,18 @@ browser cannot drive the backend. SQL nodes cannot read arbitrary local files.
   - Cell operations on integer and boolean columns.
   - Fixed on the way: DECIMAL values printed as driver structs (`{4 2 1234}`) in Go rows
     and CSV exports.
-- [ ] Remaining Go-only operations: titlecase, split, parse_date/number/currency/json,
-      extract_regex, validate_url/regex, and cell operations on float/DECIMAL/date columns.
+- [x] Remaining operations, now all disk-backed:
+  - titlecase, split, extract_regex, validate_regex: native SQL matching Go.
+  - parse_number, parse_currency, validate_url: redefined explicitly (no data to stay compatible
+    with) as `transform.NumberPattern` / `transform.URLPattern`, shared by both engines.
+  - parse_date, parse_json, and every cell op on float/DECIMAL/date/JSON columns: DuckDB scalar
+    UDFs call `transform.Cell` on the scanned Go values, so they match Go by construction.
+  - Sorting date/JSON columns via sort-key UDFs; filters with uncompilable expressions via a
+    filter UDF that runs `transform.FilterMatches`.
+  - Still Go-only (bounded): derived steps whose expression the DSL compiler rejects, because
+    their result type is only known per row.
+- [x] Dropped legacy data support (data deleted): schema stamped `PRAGMA user_version = 1`
+      with no migrations, unused tables/methods removed, no re-import from original sources.
 - [ ] HUGEINT columns lose precision in snapshots: Parquet has no 128-bit integer, so DuckDB
       writes them as DOUBLE. Store them as DECIMAL(38,0) or VARCHAR at capture time.
 - [ ] Exact full-dataset profiling in SQL, replacing the first-N sample for supported types.

@@ -110,8 +110,8 @@ Contracts (required/optional fields, types, aliases) are currently editable thro
 
 - CSV and Parquet imports are captured as private snapshots, without materializing their rows in Go.
 - Approved schema mappings project canonical column names inside DuckDB, including optional-null columns.
-- `trim`, `lowercase`, `uppercase`, `replace`, `fill_null`, `map_enum`, `validate_email`, `extract_domain`, `parse_boolean`, `slice_rows`, `dedup_rows`, `sort_rows`, `filter_rows` and `derived` have a DuckDB path (see ROADMAP.md phase 3 for the DSL subset). Each committed result is a durable Parquet snapshot with no cached Go row array.
-- Cell operations run in SQL on text, integer and boolean columns (whose text matches Go's `fmt.Sprint`); float, DECIMAL and date columns stay on the Go path. Unicode case conversion runs in SQL for all values (a test pins DuckDB's case tables to Go's for every code point). Unsupported cases use the bounded fallback or fail explicitly—never an unbounded automatic retry.
+- `trim`, `lowercase`, `uppercase`, `replace`, `fill_null`, `map_enum`, `validate_email`, `extract_domain`, `parse_boolean`, `slice_rows`, `dedup_rows`, `sort_rows`, `filter_rows` and `derived` have a DuckDB path. Since phase 3 every transform operation is disk-backed except derived steps with expressions the DSL compiler rejects (see ROADMAP.md). Each committed result is a durable Parquet snapshot with no cached Go row array.
+- Cell operations run as native SQL on text, integer and boolean columns (whose text matches Go's `fmt.Sprint`); float, DECIMAL, date and JSON columns, `parse_date` and `parse_json` run Go's own cell function inside DuckDB through scalar UDFs. Unicode case conversion runs in SQL for all values (a test pins DuckDB's case tables to Go's for every code point). Unsupported cases use the bounded fallback or fail explicitly—never an unbounded automatic retry.
 - Null handling, Unicode whitespace trimming, simultaneous column replacements, ordering, and dedup first/last behavior have SQL/Go parity fixtures. Dedup keys were also corrected so delimiter-containing tuples and literal `<nil>` strings cannot cause unrelated rows to disappear.
 - CSV export scans one SQL row at a time and retains the existing Go value formatting. XLSX uses Excelize's streaming worksheet writer. Parquet export stays inside DuckDB. Disk-backed exports publish atomically, preserving an existing destination on cancellation/error; managed snapshot destinations are refused.
 - Grid paging reads immutable files directly, so cache-view eviction cannot invalidate queries or make undo return an empty metadata-only table.
@@ -148,7 +148,7 @@ Integration tests process **50,001 rows**—above the Go fallback cap—through 
 - Preview samples are not global equivalence guarantees: sorting/filtering/deduplication across a larger full file may differ from a first-N-row preview. A workflow-level full-data preview/diff contract is still needed.
 - Statistical drift (null-rate/distribution/enum changes) is not yet compared across runs; this slice enforces schema names and types.
 - Define an explicit multi-input/merge model before re-enabling multiple inputs.
-- Extend SQL coverage to the remaining transforms (titlecase, split, parse_*, regex ops, validate_url, the unsupported DSL functions) and exact full-data profiling.
+- Derived steps with expressions the DSL compiler rejects still use the bounded Go path. Exact full-data profiling is outstanding.
 - Replace mutable inline cell edits with persistent, replayable steps.
 
 ## Milestone 3: usable local release
