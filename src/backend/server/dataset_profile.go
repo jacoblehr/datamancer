@@ -2,46 +2,25 @@ package server
 
 import (
 	"context"
-	"errors"
 
 	"refinery/src/backend/domain"
 	"refinery/src/backend/profiler"
 )
 
-// Large profiles are explicitly labeled samples, never full-file statistics.
-// The first-N preview is intentionally not a statistical representative sample.
+// profileDataset profiles every row. Snapshot-backed datasets are profiled in
+// DuckDB without loading rows into Go; datasets held as rows are within the
+// Go materialization budget by construction.
 func (s *Server) profileDataset(ctx context.Context, id string) (*domain.Profile, error) {
 	meta, err := s.bindingDataset(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	limit := 0
-	if materializationShape(meta, 0) != nil {
-		limit = 1000
+	if meta.SnapshotPath != "" && s.duckDB != nil {
+		return s.duckDB.ProfileSnapshot(ctx, id, meta.SnapshotPath, meta.Columns)
 	}
-	if len(meta.Columns) > 0 && limit > maxGoCells/len(meta.Columns) {
-		limit = maxGoCells / len(meta.Columns)
-	}
-	if limit == 0 && materializationShape(meta, 0) != nil {
-		return nil, errMaterializationLimit
-	}
-	ds, err := s.loadDataset(ctx, id, limit)
-	if errors.Is(err, errMaterializationLimit) && limit == 0 {
-		limit = 1000
-		if len(meta.Columns) > 0 && limit > maxGoCells/len(meta.Columns) {
-			limit = maxGoCells / len(meta.Columns)
-		}
-		if limit == 0 {
-			return nil, errMaterializationLimit
-		}
-		ds, err = s.loadDataset(ctx, id, limit)
-	}
+	ds, err := s.loadDataset(ctx, id, 0)
 	if err != nil {
 		return nil, err
 	}
-	profile := profiler.Profile(ds)
-	profile.TotalRows = meta.RowCount
-	profile.SampleRows = ds.RowCount
-	profile.Sampled = ds.RowCount < meta.RowCount
-	return profile, nil
+	return profiler.Profile(ds), nil
 }

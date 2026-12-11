@@ -265,8 +265,6 @@ export interface ColumnProfile {
 
 export interface Profile {
   datasetId: string
-  sampled?: boolean
-  sampleRows?: number
   totalRows?: number
   columnProfiles: ColumnProfile[]
   issues: Issue[]

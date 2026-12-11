@@ -69,8 +69,20 @@ func TestLargeCleanupAndExportsNeverRequireGoMaterialization(t *testing.T) {
 
 	var profile domain.Profile
 	lifecycleRequest(t, s, http.MethodPost, "/profile/"+committed.ID, map[string]any{}, &profile)
-	if !profile.Sampled || profile.SampleRows != 1000 || profile.TotalRows != maxGoRows+1 {
-		t.Fatalf("profile must disclose sample scope: %+v", profile)
+	// Exact over every row, computed in DuckDB (the dataset exceeds the Go cap).
+	if profile.TotalRows != maxGoRows+1 || len(profile.ColumnProfiles) != 3 {
+		t.Fatalf("profile must cover all rows: %+v", profile)
+	}
+	name, group := profile.ColumnProfiles[0], profile.ColumnProfiles[2]
+	if len(name.TopValues) != 1 || name.TopValues[0].Count != maxGoRows+1 {
+		t.Fatalf("name top values: %+v", name.TopValues)
+	}
+	// group cycles 0..99, so "0" appears ceil(50001/100) = 501 times.
+	if group.InferredType != domain.ColumnTypeInteger || group.TopValues[0].Value != "0" || group.TopValues[0].Count != 501 {
+		t.Fatalf("group profile: %+v", group)
+	}
+	if profile.DuplicateRows != maxGoRows+1-100 {
+		t.Fatalf("duplicates = %d, want %d", profile.DuplicateRows, maxGoRows+1-100)
 	}
 
 	for _, format := range []string{"csv", "parquet", "xlsx"} {

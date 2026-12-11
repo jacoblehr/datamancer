@@ -120,6 +120,10 @@ const (
 	sortTextUDF   = "refinery_sort_text"
 )
 
+// textUDF returns a value's Go text (fmt.Sprint after coerceValue; NULL for
+// nil), for typed columns whose DuckDB VARCHAR cast prints differently.
+const textUDF = "refinery_text"
+
 // filterUDF evaluates a DSL filter expression in Go:
 // refinery_filter(expression, column_names_json, values...), with one value
 // per referenced column, in the order of column_names_json.
@@ -220,6 +224,13 @@ func registerUDFs(db *sql.DB) error {
 			return text
 		}),
 		filterUDF: newFilterUDF(),
+		textUDF: &rowUDF{inputs: []duckdbdriver.Type{duckdbdriver.TYPE_ANY}, result: duckdbdriver.TYPE_VARCHAR,
+			fn: func(v []driver.Value) (any, error) {
+				if value := coerceValue(v[0]); value != nil {
+					return fmt.Sprint(value), nil
+				}
+				return nil, nil
+			}},
 	}
 	for name, udf := range udfs {
 		if err := duckdbdriver.RegisterScalarUDF(conn, name, udf); err != nil {

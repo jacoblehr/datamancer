@@ -3,7 +3,6 @@ import clsx from 'clsx'
 import { AlertTriangle, ArrowUpDown, Calendar, CheckCircle2, ChevronDown, ChevronRight, Columns3, Hash, HelpCircle, Search, ToggleLeft, Type, X } from 'lucide-react'
 import { IssueList } from '../components/IssueList'
 import { ColumnInspector } from '../components/ColumnInspector'
-import { ProfileScopeNotice } from '../components/ProfileScopeNotice'
 import { useDatasetStore } from '../store/datasetStore'
 import type { ColumnProfile, TransformSpec } from '../types'
 
@@ -204,7 +203,6 @@ export function ProfileView({ datasetId, onNavigateToTransform }: Props) {
     <div className="flex h-full overflow-hidden">
       {/* Left: stats + columns + issues */}
       <div className="flex-1 overflow-y-auto p-4 space-y-3">
-        <ProfileScopeNotice sampled={profile.sampled} sampleRows={profile.sampleRows} totalRows={profile.totalRows} />
 
         {/* ── Summary stats ─────────────────────────────────── */}
         <ProfileSection
@@ -214,7 +212,7 @@ export function ProfileView({ datasetId, onNavigateToTransform }: Props) {
           onToggle={() => toggleSection('stats')}
         >
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <StatCard label={profile.sampled ? 'Rows profiled' : 'Rows'} value={(profile.sampled ? profile.sampleRows : dataset?.rowCount)?.toLocaleString() ?? '—'} delay={0} />
+            <StatCard label="Rows" value={(profile.totalRows ?? dataset?.rowCount)?.toLocaleString() ?? '—'} delay={0} />
             <StatCard label="Columns" value={profile.columnProfiles.length.toString()} delay={1} />
             <StatCard
               label="Avg null rate"
