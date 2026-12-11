@@ -205,49 +205,56 @@ this phase makes the recurring loop visible and learnable.
 understand the drift report, and copy a working headless command, all without reading docs. Verified end to end in a
 browser against the real backend.
 
-## Phase 8 — Design upgrades (~2 weeks)
+## Phase 8 — Design upgrades
 
-- [ ] **Step list 2.0:** drag-and-drop reorder, insert between steps, plain-language summaries ("Map 9 region
-      codes → 4 values"), a per-step row-count sparkline from the last run, and toggling a step previews the
-      resulting diff.
-- [ ] **Run comparison:** pick any two runs and compare per-column stats (null %, distinct, top values), row-count
-      deltas and the output schema diff. Opens directly from a drift chip.
-- [ ] **Project home:** cards show workflow count, last run status and time, and a drift badge. A project landing
-      page lists workflow · last input · last run · drift · next expected file.
-- [ ] **Grid upgrades:** "Make this a step" from the current grid filter/sort, column pinning, a cell detail popover
-      for long and JSON values, and keyboard cell navigation.
-- [ ] **Light theme and density toggle** (comfortable/compact), both driven by tokens.
-- [ ] **Consistent empty and loading states:** skeletons everywhere. Every empty state offers a primary action and a
-      link to the matching sample.
-
-**Done when:** steps can be rearranged and understood without opening them, and any two runs can be compared in two
-clicks.
+- [x] **Step list 2.0:** drag-and-drop reorder, "Insert after" on the selected step, plain-language summaries
+      ("Map 9 values in region"), and per-step chips from the last run (rows removed, values emptied). Step actions
+      appear only on the selected step, so they never cover a title.
+  - Not done: a row-count sparkline across runs, and previewing the diff of toggling a step on or off.
+- [x] **Run comparison:** "Compare with previous" on each run opens a side-by-side view. It shows input schema and value
+      changes (new or removed columns and categories, null-rate moves, distinct counts) for the primary and reference
+      inputs, rows out and emptied values per step, and the output size.
+- [x] **Project home:** `GET /projects/overview` powers home cards (workflow and dataset counts, latest run with drift
+      and emptied badges). The workspace landing page lists each workflow's last input, last run and rows out.
+- [x] **Grid → steps:** "Make this a step" turns the workflow grid's filters (values, blanks, conditions) into a SQL
+      step and its sort into a sort step, inserted right after the point the grid shows.
+  - Not done: column pinning, a cell detail popover for long/JSON values, keyboard cell navigation.
+- [x] **Optional light theme.** Dark stays the default. Theme (Dark / Light / Match system) is set on the home screen
+      or in the command palette. Colours are CSS variables, so the dark palette is unchanged.
+  - Not done: a density toggle.
+- [~] **Empty and loading states:** every workflow-screen state now says what to do next (no input, preparing data,
+      a failing step, never run). The remaining views still use their older empty states.
 
 ## Phase 9 — High-value features
 
-Rough priority order. Each feature ships with a sample pack or an extension of `examples/sample-orders`.
-
-- [ ] **F-1 Column operations:** rename, drop/select/reorder, cast type. These are the most common cleanups and
-      currently need a SQL step.
-- [ ] **F-2 Aggregate and pivot steps:** group by + sum/count/avg/min/max, and pivot. The regional summary sample
-      needs SQL today.
-- [ ] **F-5 Data-quality assertions as steps:** "unique order_id", "amount not null ≥ 99%", "row count within ±20% of
-      last run". A failure blocks export (exit 3 headless).
-- [ ] **F-6 Per-column drift policies and baseline management**, building on Phase 7's trust work.
-- [ ] **F-8 Value clustering for `map_enum`:** suggest groupings (`N`, `north`, `NORTH ` → `North`) from profile top
-      values, or fuzzy-match duplicates.
-- [ ] **F-3 Watched folder / inbox:** a new file matching a pattern queues a run, with a desktop notification on drift
-      or when review is needed.
-- [ ] **F-4 Schedules:** cron-style schedules around the headless runner, with last/next run and logs.
-      `scheduler/` is only an in-process job queue today.
-- [ ] **F-9 Output destinations:** a SQLite/Postgres table, or a folder with a dated filename template
-      (`orders-{yyyy-mm}.csv`).
-- [ ] **F-7 Recipe versioning:** workflow version history with a YAML diff, and restoring a version.
-- [ ] **F-10 Shareable run report:** a self-contained HTML/PDF of inputs, mapping, drift, step counts and output
-      schema.
-- [ ] **F-11 Sample gallery:** contacts dedupe, bank-statement normalising, inventory + supplier join. Each has a
-      guided checklist and doubles as a regression fixture.
-- [ ] **F-12 Distribution:** signing, auto-update, macOS and Windows builds (carried over from Phase 6).
+- [x] **F-1 Column operations:** `select_columns` (keep in order, or drop), `rename_columns`, `cast` (blank if
+      unconvertible, reported by run metrics).
+- [x] **F-2 Aggregate:** group by + count, count distinct, sum, avg, min, max (deterministic order). The
+      regional-summary sample uses it instead of SQL. Pivot is not done.
+- [x] **F-5 Check steps:** `assert` with `unique`, `not_null` (minimum % filled) or `row_count` (min/max). The data
+      passes through unchanged; a failure stops the run with "check failed: …" (exit 3 headless, output untouched),
+      and previews show the message. The sample checks that order IDs are unique.
+- [x] **F-6 Per-column drift policies** (Phase 7): `stats` / `ignore` in the contract editor and recipes.
+- [x] **F-8 Value clustering:** "Suggest from the data" on Map values groups case/spacing variants and unambiguous
+      short codes (`N`, `north`, `NORTH ` → `North`) from the profile of the data at that step.
+- [x] **F-9 Output destinations (files):** `--out` and `--report` accept `{yyyy-mm}`, `{yyyy-mm-dd}`, `{yyyy}`,
+      `{mm}`, `{dd}`, `{input}`. Database targets are not in the CLI yet (the app can export to SQL already).
+- [x] **F-10 Run report:** a self-contained HTML report per run (inputs and matching, drift, steps, output columns):
+      "Report" in the app, `--report FILE` on the CLI (also for failed runs).
+- [ ] **F-3 Watched folder / inbox:** a folder per workflow; new files matching a pattern queue a run, with a desktop
+      notification on drift or review. Needs a background watcher that outlives the window (the Tauri shell
+      supervises the backend, so the watcher fits there) and a per-workflow inbox setting.
+- [ ] **F-4 Schedules:** cron-style schedules around the headless runner. Today the Recipe panel builds the exact
+      command (dated output, report, `--fail-on-drift`) for the OS scheduler. An in-app scheduler needs the same
+      long-lived process as F-3.
+- [ ] **F-7 Recipe versioning:** workflows already carry a `version`. Keeping each version's recipe (a
+      `workflow_versions` table), a YAML diff view and restore remain.
+- [ ] **F-11 Sample gallery:** one pack so far (monthly orders: cleanup, join, drift, aliases, check, aggregate). Next
+      candidates: contacts dedupe, bank statements, inventory + supplier join. Each pack is embedded like `orders`
+      (`src/backend/samples`, kept identical to `examples/` by a test).
+- [ ] **F-12 Distribution:** signing, auto-update, macOS and Windows builds (needs release keys and an update server).
+- [ ] **Follow-up from Phase 7:** a per-column threshold ("fail if more than N values are emptied") for unattended
+      runs. A `not_null` check step covers the common case today.
 
 ## Later / unscheduled
 
