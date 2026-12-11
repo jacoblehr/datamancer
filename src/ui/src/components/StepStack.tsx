@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 import type { StepMetrics, WorkflowStep } from '../types'
 import type { StepActivity } from '../hooks/useRunStream'
-import { describeStep } from '../views/workflow/stepText'
+import { describeStep, opLabel } from '../views/workflow/stepText'
 
 interface Props {
   steps: WorkflowStep[]
@@ -172,7 +172,9 @@ function StepRow({
   onRenameValueChange: (value: string) => void
 }) {
   const Icon = Settings2
-  const description = describeStep(step)
+  const summary = describeStep(step)
+  // A step named after its own summary shows the operation instead of repeating itself.
+  const description = summary === step.name ? opLabel(String(step.config?.op ?? '')) : summary
   const removed = metrics ? metrics.rowsIn - metrics.rowsOut : 0
   const emptied = Object.entries(metrics?.newNulls ?? {})
   const emptiedTotal = emptied.reduce((sum, [, n]) => sum + n, 0)

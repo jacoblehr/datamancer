@@ -25,7 +25,9 @@ const OP_GROUPS: OpGroup[] = [
   { label: 'Parse',    ops: ['parse_date', 'parse_number', 'parse_currency', 'parse_boolean', 'parse_json'] },
   { label: 'Extract',  ops: ['extract_domain', 'extract_regex'] },
   { label: 'Validate', ops: ['validate_email', 'validate_url', 'validate_regex'] },
-  { label: 'Row',      ops: ['filter_rows', 'dedup_rows', 'sort_rows', 'slice_rows'] },
+  { label: 'Rows',     ops: ['filter_rows', 'dedup_rows', 'sort_rows', 'slice_rows'] },
+  { label: 'Columns',  ops: ['select_columns', 'rename_columns', 'cast'] },
+  { label: 'Summarise', ops: ['aggregate'] },
   { label: 'Combine', ops: ['join', 'union'] },
   { label: 'Advanced', ops: ['map_enum', 'derived', 'sql'] },
 ]
@@ -36,7 +38,42 @@ function groupForOp(op: TransformOp): string {
 
 function isRowOp(op: TransformOp): boolean {
   // Whole-table operations: no column picker or output column.
-  return ['filter_rows', 'dedup_rows', 'sort_rows', 'slice_rows', 'sql', 'join', 'union'].includes(op)
+  return ['filter_rows', 'dedup_rows', 'sort_rows', 'slice_rows', 'sql', 'join', 'union', 'select_columns', 'rename_columns', 'aggregate'].includes(op)
+}
+
+/** Whole-table operations that still use the column picker (for keys, the kept columns, or groups). */
+function picksColumns(op: TransformOp): boolean {
+  return !isRowOp(op) || op === 'dedup_rows' || op === 'select_columns' || op === 'aggregate'
+}
+
+interface Aggregation { fn: string; column: string; as: string }
+
+const AGGREGATE_FUNCTIONS: ReadonlyArray<readonly [string, string]> = [
+  ['count', 'Count rows'],
+  ['count_distinct', 'Count distinct'],
+  ['sum', 'Sum'],
+  ['avg', 'Average'],
+  ['min', 'Minimum'],
+  ['max', 'Maximum'],
+]
+
+function aggregationsFromParams(params: unknown): Aggregation[] {
+  const list = params && typeof params === 'object' ? (params as Record<string, unknown>).aggregations : undefined
+  if (!Array.isArray(list) || list.length === 0) return [{ fn: 'count', column: '', as: '' }]
+  return list.map((item) => {
+    const a = (item ?? {}) as Record<string, unknown>
+    return { fn: String(a.fn ?? 'count'), column: String(a.column ?? ''), as: String(a.as ?? '') }
+  })
+}
+
+/** Columns a saved step picked: dedup keys, kept columns, group keys or target columns. */
+function savedColumns(config: Record<string, unknown> | undefined): string[] {
+  const params = (config?.params ?? {}) as Record<string, unknown>
+  const pick = (value: unknown) => Array.isArray(value) ? value.map(String).filter(Boolean) : []
+  if (config?.op === 'select_columns') return pick(params.columns)
+  if (config?.op === 'aggregate') return pick(params.groupBy)
+  if (Array.isArray(config?.columns) && (config.columns as string[]).length > 0) return config.columns as string[]
+  return config?.column ? [String(config.column)] : []
 }
 
 // ─── Enum pair type ───────────────────────────────────────────────────────────
@@ -62,12 +99,8 @@ function pairsFromParams(params: unknown): EnumPair[] {
 export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onDirtyChange }: Props) {
   const { datasets } = useDatasetStore()
 
-  const [columns, setColumns] = useState<string[]>(() => {
-    if (Array.isArray(step.config?.columns) && (step.config.columns as string[]).length > 0) {
-      return step.config.columns as string[]
-    }
-    return step.config?.column ? [step.config.column as string] : []
-  })
+  const [columns, setColumns] = useState<string[]>(() => savedColumns(step.config))
+  const [aggregations, setAggregations] = useState<Aggregation[]>(() => aggregationsFromParams(step.config?.params))
   const [op, setOp] = useState<TransformOp>((step.config?.op as TransformOp) ?? 'trim')
   const [activeGroup, setActiveGroup] = useState<string>(() => groupForOp((step.config?.op as TransformOp) ?? 'trim'))
   const [params, setParams] = useState<Record<string, string>>(() => stringifyParams(step.config?.params))
@@ -109,6 +142,19 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
     if (op === 'derived') {
       return { column: '', op, params: buildParams(op, params, enumPairs), outputColumn: outputColumn || undefined }
     }
+    if (op === 'select_columns') {
+      return { column: '', op, params: { ...buildParams(op, params, enumPairs), columns } }
+    }
+    if (op === 'aggregate') {
+      return {
+        column: '',
+        op,
+        params: {
+          groupBy: columns,
+          aggregations: aggregations.map((a) => ({ fn: a.fn, ...(a.column ? { column: a.column } : {}), ...(a.as.trim() ? { as: a.as.trim() } : {}) })),
+        },
+      }
+    }
     if (isRowOp(op)) {
       if (op === 'dedup_rows' && columns.length > 0) {
         return { column: '', op, params: { ...buildParams(op, params, enumPairs), columns } }
@@ -124,7 +170,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
     }
   }
 
-  const spec = useMemo(makeSpec, [op, columns, params, enumPairs, outputColumn]) // eslint-disable-line react-hooks/exhaustive-deps
+  const spec = useMemo(makeSpec, [op, columns, params, enumPairs, outputColumn, aggregations]) // eslint-disable-line react-hooks/exhaustive-deps
   const specSnapshot = JSON.stringify(spec)
 
   useEffect(() => {
@@ -141,6 +187,14 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
     ? Boolean(params.dataset)
     : op === 'derived'
     ? Boolean(params.expression?.trim() && outputColumn.trim())
+    : op === 'select_columns'
+    ? columns.length > 0
+    : op === 'rename_columns'
+    ? enumPairs.some((p) => p.from && p.to.trim())
+    : op === 'aggregate'
+    ? aggregations.length > 0 && aggregations.every((a) => a.fn === 'count' || a.column)
+    : op === 'cast'
+    ? columns.length > 0 && Boolean(params.type)
     : isRowOp(op)
     ? true  // row ops are always previewable (expression is optional for filter_rows)
     : columns.length > 0
@@ -164,11 +218,9 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
 
   // Sync form fields when step config changes.
   useEffect(() => {
-    const savedCols = Array.isArray(step.config?.columns) && (step.config.columns as string[]).length > 0
-      ? step.config.columns as string[]
-      : step.config?.column ? [step.config.column as string] : []
     const savedOp = (step.config?.op as TransformOp) ?? 'trim'
-    setColumns(savedCols)
+    setColumns(savedColumns(step.config))
+    setAggregations(aggregationsFromParams(step.config?.params))
     setOp(savedOp)
     setActiveGroup(groupForOp(savedOp))
     setParams(stringifyParams(step.config?.params))
@@ -208,6 +260,12 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
 
   function updateEnumPair(index: number, field: 'from' | 'to', value: string) {
     setEnumPairs((prev) => prev.map((p, i) => i === index ? { ...p, [field]: value } : p))
+    setPreview(null)
+    markEdited()
+  }
+
+  function updateAggregation(index: number, patch: Partial<Aggregation>) {
+    setAggregations((prev) => prev.map((a, i) => i === index ? { ...a, ...patch } : a))
     setPreview(null)
     markEdited()
   }
@@ -349,8 +407,8 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
         </div>
 
         {/* ── Column selector ───────────────────────────────────── */}
-        {op !== 'derived' && (!isRowOp(op) || op === 'dedup_rows') && (
-          <Field label={columns.length > 0 ? `Columns (${columns.length} selected)` : 'Columns'}>
+        {op !== 'derived' && picksColumns(op) && (
+          <Field label={`${op === 'aggregate' ? 'Group by' : op === 'select_columns' ? (params.mode === 'drop' ? 'Columns to drop' : 'Columns to keep, in order') : 'Columns'}${columns.length > 0 ? ` (${columns.length} selected)` : ''}`}>
             {/* Search box — visible when ≥ 6 columns */}
             {allCols.length >= 6 && (
               <div className="relative mb-1.5">
@@ -715,6 +773,84 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
           </>
         )}
 
+        {op === 'select_columns' && (
+          <Field label="Mode">
+            <select className="field-input text-xs" value={params.mode ?? 'keep'} onChange={(e) => updateParam('mode', e.target.value)}>
+              <option value="keep">Keep only the selected columns</option>
+              <option value="drop">Drop the selected columns</option>
+            </select>
+          </Field>
+        )}
+
+        {op === 'cast' && (
+          <Field label="New type">
+            <select className="field-input text-xs" value={params.type ?? ''} onChange={(e) => updateParam('type', e.target.value)}>
+              <option value="">Select a type…</option>
+              <option value="integer">Integer (whole numbers)</option>
+              <option value="float">Decimal number</option>
+              <option value="boolean">True / false</option>
+              <option value="date">Date (YYYY-MM-DD)</option>
+              <option value="string">Text</option>
+            </select>
+            <p className="mt-1 text-xs text-gray-400">Values that can't be converted become empty, and runs report how many. Use Parse dates for other date formats.</p>
+          </Field>
+        )}
+
+        {op === 'rename_columns' && (
+          <Field label="Renames">
+            <div className="space-y-1.5">
+              {enumPairs.map((pair, i) => (
+                <div key={i} className="grid grid-cols-[1fr_auto_1fr_auto] items-center gap-1">
+                  <select className="field-input py-1 text-xs" value={pair.from} aria-label={`Column to rename ${i + 1}`} onChange={(e) => updateEnumPair(i, 'from', e.target.value)}>
+                    <option value="">Column…</option>
+                    {allCols.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
+                  </select>
+                  <span className="text-gray-500" aria-hidden>→</span>
+                  <input className="field-input-mono py-1 text-xs" placeholder="new name" aria-label={`New name ${i + 1}`} value={pair.to} onChange={(e) => updateEnumPair(i, 'to', e.target.value)} />
+                  <button className="icon-btn h-6 w-6 text-gray-500 hover:text-danger" onClick={() => removeEnumPair(i)} aria-label="Remove rename">
+                    <Minus size={12} />
+                  </button>
+                </div>
+              ))}
+              <button className="flex items-center gap-1 text-xs text-brand/80 hover:text-brand" onClick={addEnumPair}>
+                <Plus size={11} aria-hidden /> Add rename
+              </button>
+            </div>
+          </Field>
+        )}
+
+        {op === 'aggregate' && (
+          <Field label="Values">
+            <div className="space-y-1.5">
+              {aggregations.map((agg, i) => (
+                <div key={i} className="space-y-1 rounded border border-surface-border p-1.5">
+                  <div className="grid grid-cols-[1fr_1fr_auto] gap-1">
+                    <select className="field-input py-1 text-xs" value={agg.fn} aria-label={`Function ${i + 1}`} onChange={(e) => updateAggregation(i, { fn: e.target.value })}>
+                      {AGGREGATE_FUNCTIONS.map(([fn, label]) => <option key={fn} value={fn}>{label}</option>)}
+                    </select>
+                    <select className="field-input py-1 text-xs" value={agg.column} aria-label={`Column ${i + 1}`} onChange={(e) => updateAggregation(i, { column: e.target.value })}>
+                      <option value="">{agg.fn === 'count' ? 'All rows' : 'Column…'}</option>
+                      {allCols.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
+                    </select>
+                    <button
+                      className="icon-btn h-6 w-6 text-gray-500 hover:text-danger"
+                      onClick={() => { setAggregations((prev) => prev.length > 1 ? prev.filter((_, j) => j !== i) : prev); setPreview(null); markEdited() }}
+                      aria-label="Remove value"
+                    >
+                      <Minus size={12} />
+                    </button>
+                  </div>
+                  <input className="field-input-mono py-1 text-xs" placeholder={`name (default ${agg.column ? `${agg.fn}_${agg.column}` : agg.fn})`} aria-label={`Output name ${i + 1}`} value={agg.as} onChange={(e) => updateAggregation(i, { as: e.target.value })} />
+                </div>
+              ))}
+              <button className="flex items-center gap-1 text-xs text-brand/80 hover:text-brand" onClick={() => { setAggregations((prev) => [...prev, { fn: 'sum', column: '', as: '' }]); markEdited() }}>
+                <Plus size={11} aria-hidden /> Add value
+              </button>
+              <p className="text-xs text-gray-400">One row per group, ordered by the group columns. With no group columns, one row for the whole table.</p>
+            </div>
+          </Field>
+        )}
+
         {/* map_enum — key→value table */}
         {op === 'map_enum' && (
           <Field label="Value mapping">
@@ -1037,7 +1173,7 @@ function buildParams(op: TransformOp, params: Record<string, string>, enumPairs:
       }
     }
   }
-  if (op === 'map_enum') {
+  if (op === 'map_enum' || op === 'rename_columns') {
     const mapping: Record<string, string> = {}
     for (const { from, to } of enumPairs) {
       if (from.trim() !== '') mapping[from] = to
@@ -1102,6 +1238,10 @@ function operationHint(op: TransformOp) {
     sql: 'Run a SQL SELECT over the current table (named input).',
     join: 'Add columns from another dataset by matching a key column.',
     union: 'Append the rows of another dataset.',
+    select_columns: 'Keep only some columns (in the order you pick them), or drop some.',
+    rename_columns: 'Give columns new names; the column order stays the same.',
+    cast: 'Convert columns to another type.',
+    aggregate: 'Group rows and compute counts, sums, averages, minimums or maximums.',
   }
   return hints[op]
 }

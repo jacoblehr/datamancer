@@ -69,6 +69,12 @@ const (
 	// OpSQL runs a user-written SELECT over the table "input" in an isolated
 	// DuckDB sandbox (params.query).
 	OpSQL TransformOp = "sql"
+
+	// Shape: change which columns exist or summarise rows (SQL only).
+	OpSelectColumns TransformOp = "select_columns" // params.columns, params.mode keep|drop
+	OpRenameColumns TransformOp = "rename_columns" // params.mapping {old: new}
+	OpCast          TransformOp = "cast"           // column(s), params.type
+	OpAggregate     TransformOp = "aggregate"      // params.groupBy, params.aggregations [{column, fn, as}]
 )
 
 // DerivedColumnSpec describes a computed column built from an expression.

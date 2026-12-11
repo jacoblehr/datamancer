@@ -1,0 +1,216 @@
+package duckdb
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+
+	"refinery/src/backend/domain"
+)
+
+// Shape operations change the set of columns (select, rename, cast) or
+// summarise rows (aggregate). They exist only as SQL.
+
+// stringList reads a string slice parameter given as []any or []string.
+func stringList(value any) []string {
+	var out []string
+	switch v := value.(type) {
+	case []string:
+		out = append(out, v...)
+	case []any:
+		for _, item := range v {
+			if s, ok := item.(string); ok {
+				out = append(out, s)
+			}
+		}
+	case string:
+		if v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// selectColumnsSQL keeps the listed columns in the listed order (mode
+// "keep", the default) or drops them (mode "drop").
+func selectColumnsSQL(source string, columns []domain.Column, byName map[string]domain.Column, spec domain.TransformSpec) (string, error) {
+	listed := stringList(spec.Params["columns"])
+	if len(listed) == 0 {
+		return "", fmt.Errorf("select_columns: list at least one column")
+	}
+	seen := map[string]bool{}
+	for _, name := range listed {
+		if _, ok := byName[name]; !ok {
+			return "", fmt.Errorf("select_columns: column %q not found", name)
+		}
+		if seen[name] {
+			return "", fmt.Errorf("select_columns: column %q is listed twice", name)
+		}
+		seen[name] = true
+	}
+	var kept []string
+	if spec.Params["mode"] == "drop" {
+		for _, column := range columns {
+			if !seen[column.Name] {
+				kept = append(kept, quoteIdent(column.Name))
+			}
+		}
+		if len(kept) == 0 {
+			return "", fmt.Errorf("select_columns: dropping every column leaves nothing")
+		}
+	} else {
+		for _, name := range listed {
+			kept = append(kept, quoteIdent(name))
+		}
+	}
+	return "SELECT " + strings.Join(kept, ", ") + " FROM " + source, nil
+}
+
+// renameColumnsSQL renames columns with params.mapping {old: new}, keeping
+// column order. The resulting names must be unique and non-empty.
+func renameColumnsSQL(source string, columns []domain.Column, byName map[string]domain.Column, spec domain.TransformSpec) (string, error) {
+	mapping, _ := spec.Params["mapping"].(map[string]any)
+	if len(mapping) == 0 {
+		return "", fmt.Errorf("rename_columns: give at least one old → new name")
+	}
+	renamed := map[string]string{}
+	for old, value := range mapping {
+		name, _ := value.(string)
+		name = strings.TrimSpace(name)
+		if _, ok := byName[old]; !ok {
+			return "", fmt.Errorf("rename_columns: column %q not found", old)
+		}
+		if name == "" {
+			return "", fmt.Errorf("rename_columns: new name for %q is empty", old)
+		}
+		renamed[old] = name
+	}
+	final := map[string]string{}
+	selected := make([]string, 0, len(columns))
+	for _, column := range columns {
+		name := column.Name
+		if next, ok := renamed[name]; ok {
+			name = next
+		}
+		if prior, clash := final[strings.ToLower(name)]; clash {
+			return "", fmt.Errorf("rename_columns: %q would be both %q and %q", name, prior, column.Name)
+		}
+		final[strings.ToLower(name)] = column.Name
+		selected = append(selected, quoteIdent(column.Name)+" AS "+quoteIdent(name))
+	}
+	return "SELECT " + strings.Join(selected, ", ") + " FROM " + source, nil
+}
+
+var castTypes = map[string]string{
+	"string":  "VARCHAR",
+	"integer": "BIGINT",
+	"float":   "DOUBLE",
+	"boolean": "BOOLEAN",
+	"date":    "DATE",
+}
+
+// castExpression converts a column with TRY_CAST: values that cannot be
+// converted become null (and are reported as emptied by run metrics).
+// Text is trimmed first so " 42 " becomes 42.
+func castExpression(name string, column domain.Column, spec domain.TransformSpec) (string, error) {
+	target, _ := spec.Params["type"].(string)
+	sqlType, ok := castTypes[target]
+	if !ok {
+		return "", fmt.Errorf("cast: type must be one of string, integer, float, boolean, date (got %q)", target)
+	}
+	value := quoteIdent(name)
+	if column.Type == domain.ColumnTypeString && sqlType != "VARCHAR" {
+		value = "trim(" + value + ")"
+	}
+	if sqlType == "BIGINT" {
+		// "3.0" is a valid integer; "3.5" is not.
+		return fmt.Sprintf("CASE WHEN TRY_CAST(%s AS DOUBLE) = floor(TRY_CAST(%s AS DOUBLE)) THEN TRY_CAST(TRY_CAST(%s AS DOUBLE) AS BIGINT) END", value, value, value), nil
+	}
+	return fmt.Sprintf("TRY_CAST(%s AS %s)", value, sqlType), nil
+}
+
+var aggregateFunctions = map[string]string{
+	"count":          "count(%s)",
+	"count_distinct": "count(DISTINCT %s)",
+	"sum":            "sum(%s)",
+	"avg":            "avg(%s)",
+	"min":            "min(%s)",
+	"max":            "max(%s)",
+}
+
+// aggregateSQL groups rows by params.groupBy and computes
+// params.aggregations [{column, fn, as}]. count without a column counts rows.
+// Groups are ordered by their keys so results are deterministic.
+func aggregateSQL(source string, byName map[string]domain.Column, spec domain.TransformSpec) (string, error) {
+	groupBy := stringList(spec.Params["groupBy"])
+	items, _ := spec.Params["aggregations"].([]any)
+	if len(items) == 0 {
+		return "", fmt.Errorf("aggregate: add at least one aggregation")
+	}
+	var selected, keys []string
+	names := map[string]bool{}
+	claim := func(name string) error {
+		if names[strings.ToLower(name)] {
+			return fmt.Errorf("aggregate: output column %q appears twice", name)
+		}
+		names[strings.ToLower(name)] = true
+		return nil
+	}
+	for _, name := range groupBy {
+		if _, ok := byName[name]; !ok {
+			return "", fmt.Errorf("aggregate: group column %q not found", name)
+		}
+		if err := claim(name); err != nil {
+			return "", err
+		}
+		keys = append(keys, quoteIdent(name))
+		selected = append(selected, quoteIdent(name))
+	}
+	for i, item := range items {
+		agg, _ := item.(map[string]any)
+		fn, _ := agg["fn"].(string)
+		column, _ := agg["column"].(string)
+		as, _ := agg["as"].(string)
+		pattern, ok := aggregateFunctions[fn]
+		if !ok {
+			return "", fmt.Errorf("aggregate %d: function must be one of %s", i+1, strings.Join(sortedKeys(aggregateFunctions), ", "))
+		}
+		argument := "*"
+		if column != "" {
+			if _, ok := byName[column]; !ok {
+				return "", fmt.Errorf("aggregate %d: column %q not found", i+1, column)
+			}
+			argument = quoteIdent(column)
+		} else if fn != "count" {
+			return "", fmt.Errorf("aggregate %d: %s needs a column", i+1, fn)
+		}
+		if strings.TrimSpace(as) == "" {
+			as = fn
+			if column != "" {
+				as = fn + "_" + column
+			}
+		}
+		if err := claim(as); err != nil {
+			return "", err
+		}
+		if fn == "count_distinct" && argument == "*" {
+			return "", fmt.Errorf("aggregate %d: count_distinct needs a column", i+1)
+		}
+		selected = append(selected, fmt.Sprintf(pattern, argument)+" AS "+quoteIdent(as))
+	}
+	query := "SELECT " + strings.Join(selected, ", ") + " FROM " + source
+	if len(keys) > 0 {
+		order := strings.Join(keys, " NULLS LAST, ") + " NULLS LAST"
+		query += " GROUP BY " + strings.Join(keys, ", ") + " ORDER BY " + order
+	}
+	return query, nil
+}
+
+func sortedKeys(m map[string]string) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}

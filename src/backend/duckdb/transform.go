@@ -134,6 +134,12 @@ func transformSQL(path string, columns []domain.Column, spec domain.TransformSpe
 		return filterSQL(source, byName, spec)
 	case domain.OpDerived:
 		return derivedSQL(source, columns, byName, spec, resolve)
+	case domain.OpSelectColumns:
+		return selectColumnsSQL(source, columns, byName, spec)
+	case domain.OpRenameColumns:
+		return renameColumnsSQL(source, columns, byName, spec)
+	case domain.OpAggregate:
+		return aggregateSQL(source, byName, spec)
 	}
 	if spec.Op == domain.OpDedupRows {
 		keys := []string{}
@@ -283,6 +289,9 @@ func cellExpression(name string, column domain.Column, spec domain.TransformSpec
 	}
 	if err := transform.ValidateOperation(spec.Op); err != nil {
 		return "", err
+	}
+	if spec.Op == domain.OpCast {
+		return castExpression(name, column, spec)
 	}
 	native := spec.Op != domain.OpParseDate && spec.Op != domain.OpParseJSON
 	switch column.Type {

@@ -23,7 +23,7 @@ import (
 // If spec.Columns is non-empty, the same op is applied to each column in-place
 // (OutputColumn is ignored for multi-column transforms).
 func Apply(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, error) {
-	if spec.Op == domain.OpSQL || spec.Op == domain.OpJoin || spec.Op == domain.OpUnion {
+	if spec.Op == domain.OpSQL || spec.Op == domain.OpJoin || spec.Op == domain.OpUnion || ShapeOp(spec.Op) {
 		return nil, fmt.Errorf("transform: %s steps run only in DuckDB", spec.Op)
 	}
 	if err := validateSpec(ds, spec); err != nil {
@@ -126,7 +126,8 @@ func ValidateOperation(op domain.TransformOp) error {
 		domain.OpReplace, domain.OpMapEnum, domain.OpFill,
 		domain.OpValidateEmail, domain.OpValidateURL, domain.OpValidateRegex,
 		domain.OpDerived, domain.OpFilterRows, domain.OpDedupRows, domain.OpSortRows, domain.OpSliceRows,
-		domain.OpSQL, domain.OpJoin, domain.OpUnion:
+		domain.OpSQL, domain.OpJoin, domain.OpUnion,
+		domain.OpSelectColumns, domain.OpRenameColumns, domain.OpCast, domain.OpAggregate:
 		return nil
 	case "":
 		return fmt.Errorf("transform: op is required")
@@ -611,6 +612,16 @@ func appendIfMissing(slice []string, s string) []string {
 }
 
 // ── Row-level operations ──────────────────────────────────────────────────────
+
+// ShapeOp reports operations that change the set of columns or summarise
+// rows; they run only in DuckDB.
+func ShapeOp(op domain.TransformOp) bool {
+	switch op {
+	case domain.OpSelectColumns, domain.OpRenameColumns, domain.OpCast, domain.OpAggregate:
+		return true
+	}
+	return false
+}
 
 func isRowOp(op domain.TransformOp) bool {
 	switch op {

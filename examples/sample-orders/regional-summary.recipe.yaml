@@ -1,4 +1,4 @@
-# Sample workflow: roll a cleaned orders file up by region and category with a SQL step.
+# Sample workflow: roll a cleaned orders file up by region and category with an aggregate step.
 # Feed it the output of monthly-orders.recipe.yaml:
 #
 #   refinery-backend run --recipe examples/sample-orders/regional-summary.recipe.yaml \
@@ -20,16 +20,23 @@ steps:
     name: Keep paid orders
     op: filter_rows
     params: {expression: 'status == "paid"', mode: keep}
+  - id: unknown-category
+    type: transform
+    name: Label orders without a product
+    op: fill_null
+    column: category
+    params: {value: Unknown}
   - id: rollup
     type: transform
     name: Revenue by region and category
-    op: sql
+    op: aggregate
     params:
-      query: |
-        SELECT region,
-               coalesce(category, 'Unknown') AS category,
-               count(*) AS orders,
-               round(sum(amount), 2) AS revenue
-        FROM input
-        GROUP BY ALL
-        ORDER BY region, revenue DESC
+      groupBy: [region, category]
+      aggregations:
+        - {fn: count, as: orders}
+        - {fn: sum, column: amount, as: revenue}
+  - id: by-revenue
+    type: transform
+    name: Biggest first
+    op: sort_rows
+    params: {column: revenue, direction: desc}

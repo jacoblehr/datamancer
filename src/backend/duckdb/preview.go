@@ -22,7 +22,8 @@ type PreviewResult struct {
 // for cell operations and derived columns, false for row operations.
 func rowAligned(op domain.TransformOp) bool {
 	switch op {
-	case domain.OpFilterRows, domain.OpDedupRows, domain.OpSortRows, domain.OpSliceRows, domain.OpSQL:
+	case domain.OpFilterRows, domain.OpDedupRows, domain.OpSortRows, domain.OpSliceRows, domain.OpSQL,
+		domain.OpSelectColumns, domain.OpRenameColumns, domain.OpAggregate:
 		return false
 	}
 	return true

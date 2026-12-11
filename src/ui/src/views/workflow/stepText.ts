@@ -31,6 +31,10 @@ export const OP_LABELS: Record<TransformOp, string> = {
   sql: 'SQL query',
   join: 'Join another input',
   union: 'Append another input',
+  select_columns: 'Keep or drop columns',
+  rename_columns: 'Rename columns',
+  cast: 'Change type (blank if unconvertible)',
+  aggregate: 'Group and summarise',
 }
 
 export function opLabel(op: string): string {
@@ -116,6 +120,21 @@ export function describeConfig(config: Config | undefined): string {
       return `${params.how === 'inner' ? 'Inner' : 'Left'} join ${other} on ${names(on) || '…'}`
     }
     case 'union': return `Append rows from ${str(params.input) || 'a dataset'}`
+    case 'select_columns': {
+      const listed = list(params.columns)
+      return `${params.mode === 'drop' ? 'Drop' : 'Keep only'} ${names(listed) || '…'}`
+    }
+    case 'rename_columns': {
+      const pairs = Object.entries((params.mapping ?? {}) as Config)
+      if (pairs.length === 1) return `Rename ${pairs[0][0]} → ${str(pairs[0][1])}`
+      return `Rename ${pairs.length} columns`
+    }
+    case 'cast': return `Convert ${cols || '…'} to ${str(params.type) || '…'}${into}`
+    case 'aggregate': {
+      const by = list(params.groupBy)
+      const aggs = Array.isArray(params.aggregations) ? params.aggregations.length : 0
+      return `Summarise ${aggs} value${aggs === 1 ? '' : 's'}${by.length ? ` by ${names(by)}` : ''}`
+    }
     default: return opLabel(op)
   }
 }

@@ -183,6 +183,10 @@ export type TransformOp =
   | 'sql'
   | 'join'
   | 'union'
+  | 'select_columns'
+  | 'rename_columns'
+  | 'cast'
+  | 'aggregate'
 
 export interface TransformSpec {
   /** Source column name. Used for 'derived' op and single-column transforms. */

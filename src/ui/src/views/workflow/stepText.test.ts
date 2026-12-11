@@ -16,6 +16,11 @@ describe('describeConfig', () => {
     expect(describeConfig({ op: 'replace', column: 'amount', params: { from: ' USD', to: '' } }))
       .toBe('Replace " USD" with "" in amount')
     expect(describeConfig({ op: 'validate_email', column: 'email' })).toBe('Blank invalid emails in email')
+    expect(describeConfig({ op: 'aggregate', params: { groupBy: ['region'], aggregations: [{ fn: 'count' }, { fn: 'sum', column: 'amount' }] } }))
+      .toBe('Summarise 2 values by region')
+    expect(describeConfig({ op: 'rename_columns', params: { mapping: { qty: 'quantity' } } })).toBe('Rename qty → quantity')
+    expect(describeConfig({ op: 'select_columns', params: { columns: ['a', 'b', 'c'], mode: 'drop' } })).toBe('Drop a, b +1')
+    expect(describeConfig({ op: 'cast', column: 'qty', params: { type: 'integer' } })).toBe('Convert qty to integer')
   })
 
   it('handles unconfigured steps', () => {
