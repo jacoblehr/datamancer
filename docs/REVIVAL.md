@@ -124,13 +124,12 @@ Contracts (required/optional fields, types, aliases) are currently editable thro
 | DuckDB scratch/spill | 1 GB per engine instance in a private temporary directory |
 | HTTP work | Two admitted requests at a time; two-minute cooperative deadline including waiting |
 | Scheduled workflow | Two-minute cooperative deadline, respecting earlier cancellation |
-| Full Go fallback / materialized import | 50,000 rows, 1,024 columns, 1,000,000 cells, 16 MiB encoded row values |
-| Go file-parser preflight | 16 MiB file size; XLSX ZIP expansion capped at 64 MiB |
-| Dataset cache | At most 20 entries and approximately 128 MiB weighted materialized content |
-| Undo cache | Up to five minutes, 20 entries / approximately 128 MiB weighted content; evicts older/expired entries |
+| Imports | Every format streams into a DuckDB snapshot (no row limit); XLSX worksheet XML above 16 MiB is extracted to temporary files |
+| Dataset cache | At most 20 metadata entries (no rows) |
+| Undo cache | Up to five minutes and 20 metadata entries; evicts older/expired entries |
 | Preview / grid page | Up to 1,000 rows plus cell/value budgets; oversized pages fail rather than flooding the frontend |
 
-DuckDB's `memory_limit` is **not a process RSS ceiling**. Go objects, drivers, parsing, serialization, concurrent background work and library allocations add overhead. Limits are cooperative safeguards, not an OS-level memory/security sandbox. Stored SQLite row blobs are size-checked before restoration. Oversized or unsupported fallback work returns HTTP 413 / a failed run instead of loading all rows. CSV/XLSX/SQL fallback readers enforce row/cell/value budgets; CSV and XLSX iterate rows rather than collecting every record first.
+DuckDB's `memory_limit` is **not a process RSS ceiling**. Go objects, drivers, parsing, serialization, concurrent background work and library allocations add overhead. Limits are cooperative safeguards, not an OS-level memory/security sandbox. Every dataset is an immutable Parquet snapshot and every operation runs in DuckDB (natively, or through Go UDFs for Go-defined semantics); Go only loads bounded preview pages, which return HTTP 413 when oversized.
 
 The 1 GB spill limit does **not** cap durable snapshots, exports, or total application disk usage. Each persisted step can create another full snapshot. Graceful DuckDB close removes its spill directory; abrupt process termination can leave temporary directories. Snapshot quotas, cleanup and graceful sidecar lifecycle management remain release-hardening work.
 

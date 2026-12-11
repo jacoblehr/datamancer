@@ -93,8 +93,11 @@ browser cannot drive the backend. SQL nodes cannot read arbitrary local files.
 - [x] Exact full-dataset profiling: shared `profiler.ColumnSummary` definitions computed in SQL for
       snapshots and in Go for row datasets, finished by one shared step. Sampling removed. Also fixed
       nondeterministic ties, null handling, zero snapshot null/unique counts and candidate keys.
-- [ ] Retire the Go fallback (and its 50,000-row limit) for every supported operation. Keep
-      only explicit, labeled exceptions.
+- [x] Retired the Go fallback. Every import (CSV, Parquet, XLSX, JSON, SQL) becomes a snapshot,
+      streamed through DuckDB with full-data type inference. Every operation runs in DuckDB (Go UDFs
+      for derived expressions the compiler cannot translate). Binding, profiling and export are
+      snapshot-only, the store holds metadata only, and inline cell editing is removed (datasets are
+      immutable). Go only reads bounded preview pages.
 - [ ] Full-dataset preview summary for order-sensitive steps (sort, dedup, filter): row-count
       and diff statistics across the whole dataset, not just the first-N preview.
 - [ ] **Join/union step**: bring in a second named input contract (the multi-input model,
