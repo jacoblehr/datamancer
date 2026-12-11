@@ -20,16 +20,18 @@ most later work.
 
 ## Phase 1 — Housekeeping (~1–2 days)
 
-- [ ] Stop tracking generated sidecar binaries: untrack `src-tauri/binaries/*` and add the
-      folder to `.gitignore`. The stale `refinery-backend-linux-amd64` is included. Optionally
-      clean the history.
-- [ ] CI (GitHub Actions): `go test -race ./...`, `go vet ./...`, `gofmt -l`, `npm test`,
-      `npm run lint`, `npm run build --workspace=src/ui`, `cargo check --workspace`.
+- [x] Stop tracking generated sidecar binaries: `src-tauri/binaries/*` untracked and ignored
+      (only `.gitkeep` is kept). History not rewritten; old blobs remain in past commits.
+- [x] CI (`.github/workflows/ci.yml`): gofmt, `go vet`, `go test -race`, UI lint/test/build,
+      and `cargo check` after building the sidecar.
+  - [ ] Follow-up: pin actions to commit SHAs.
 - [ ] Choose and add a LICENSE.
-- [ ] Fix the nested `<button>` in `ProjectSidebar.tsx` (`SectionHeader`), which React reports
-      as invalid nesting.
-- [ ] Put unfinished features behind a single "experimental" toggle: script nodes, HTTP
-      enrichment, the graph editor and the raw SQL node.
+- [x] Fix the nested `<button>` in `ProjectSidebar.tsx` (`SectionHeader`).
+- [x] Experimental features are already unreachable from the UI: the graph editor components
+      (`AddNodeDialog`, `DependencyView`, `WorkflowTreeView`, `NodeDetailPanel`, `ScriptNodeEditor`)
+      are not imported anywhere, workflows only create `transform` steps, and the transform panel
+      offers only built-in operations. No toggle needed. Deleting the unused graph UI is decided in
+      phase 3. The backend graph/runtime endpoints remain reachable until phase 2 adds auth.
 
 **Done when:** CI is green on main, the repo has no generated binaries, and experimental
 features are hidden by default.
