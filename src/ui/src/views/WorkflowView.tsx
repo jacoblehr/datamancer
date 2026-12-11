@@ -27,6 +27,7 @@ import { ChartView } from './ChartView'
 import { BindingReview } from '../components/BindingReview'
 import { RunSummary } from '../components/RunSummary'
 import { RunHistory } from '../components/RunHistory'
+import { ContractEditor } from '../components/ContractEditor'
 import { useWorkflowStore } from '../store/workflowStore'
 import { useDatasetStore } from '../store/datasetStore'
 import { useProjectStore } from '../store/projectStore'
@@ -37,7 +38,7 @@ import { workflowApi } from '../api/workflow'
 import { useToast } from '../components/ToastProvider'
 import type { InputBinding, Run, TransformSpec, WorkflowStep } from '../types'
 
-type PanelMode = 'grid' | 'profile' | 'transform' | 'chart' | 'binding'
+type PanelMode = 'grid' | 'profile' | 'transform' | 'chart' | 'binding' | 'contract'
 
 interface Props {
   workflowId: string
@@ -61,7 +62,7 @@ function formatPhase(phase: Run['phase']): string {
  */
 export function WorkflowView({ workflowId, onBack }: Props) {
   const {
-    activeWorkflow, loadWorkflow, addStep, removeStep, reorderStep, updateStep,
+    activeWorkflow, loadWorkflow, addStep, removeStep, reorderStep, updateStep, setActiveWorkflow,
   } = useWorkflowStore()
   const { loadDataset, importFile, datasets } = useDatasetStore()
   const { addProjectDataset, projectDatasets } = useProjectStore()
@@ -372,6 +373,27 @@ export function WorkflowView({ workflowId, onBack }: Props) {
           onCancel={() => {
             setMode('grid')
             toast.info('Schema review cancelled — run not started.')
+          }}
+        />
+      )
+    }
+    if (mode === 'contract') {
+      const contract = activeWorkflow.inputContracts?.[0]
+      if (!contract) {
+        return (
+          <p className="p-4 text-xs text-gray-500">
+            No input contract yet. The first run or schema check captures it from the selected input.
+          </p>
+        )
+      }
+      return (
+        <ContractEditor
+          key={`${activeWorkflow.id}:${activeWorkflow.version}`}
+          contract={contract}
+          onSave={async (schema) => {
+            const updated = await workflowApi.updateContractSchema(activeWorkflow.id, contract.id, schema)
+            setActiveWorkflow(updated)
+            toast.success('Input contract saved')
           }}
         />
       )
@@ -823,6 +845,14 @@ export function WorkflowView({ workflowId, onBack }: Props) {
             >
               {running ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Play size={14} aria-hidden />}
               {running ? 'Running…' : 'Run'}
+            </button>
+            <button
+              className="btn-ghost text-xs px-2 py-1"
+              onClick={() => setMode((m) => (m === 'contract' ? 'grid' : 'contract'))}
+              aria-pressed={mode === 'contract'}
+              title="Columns, types and aliases expected from each input"
+            >
+              Contract
             </button>
             <button
               className="btn-ghost text-xs px-2 py-1"

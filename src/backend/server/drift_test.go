@@ -1,7 +1,11 @@
 package server
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -52,5 +56,39 @@ func TestSecondRunReportsDrift(t *testing.T) {
 	stored, err := s.store.GetRun(second.ID)
 	if err != nil || len(stored.Drift) != len(second.Drift) || stored.InputDatasetID == "" {
 		t.Fatalf("drift not persisted: %+v, %v", stored, err)
+	}
+}
+
+func TestContractSchemaEditsAreValidatedAndUsedByBinding(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
+	wf := &domain.Workflow{ID: "contract", Steps: []domain.WorkflowStep{{ID: "trim", Type: domain.StepTypeTransform, Enabled: true, Config: domain.StepConfig{"column": "status", "op": "trim"}}}}
+	if err := s.store.SaveWorkflow(wf); err != nil {
+		t.Fatal(err)
+	}
+	first := replayImport(t, s, dir, "m1.csv", "id,status\n1,a\n")
+	if run := replayRun(t, s, wf.ID, "main", first.ID, nil); run.Status != domain.RunStatusSucceeded {
+		t.Fatalf("baseline run: %+v", run)
+	}
+	schema := []domain.ColumnContract{
+		{Name: "id", Type: domain.ColumnTypeInteger, Required: true},
+		{Name: "status", Type: domain.ColumnTypeString, Required: true, Aliases: []string{"state"}},
+	}
+	var updated domain.Workflow
+	lifecycleRequest(t, s, http.MethodPut, "/workflows/"+wf.ID+"/contracts/main/schema", map[string]any{"schema": schema}, &updated)
+	if len(updated.InputContracts) != 1 || updated.InputContracts[0].Schema[1].Aliases[0] != "state" {
+		t.Fatalf("schema not saved: %+v", updated.InputContracts)
+	}
+	// The alias binds a renamed column automatically on the next run.
+	renamed := replayImport(t, s, dir, "m2.csv", "id,state\n2,b\n")
+	if run := replayRun(t, s, wf.ID, "main", renamed.ID, nil); run.Status != domain.RunStatusSucceeded {
+		t.Fatalf("alias-bound run: %+v", run)
+	}
+	bad := []domain.ColumnContract{{Name: "id"}, {Name: "ID"}}
+	body, _ := json.Marshal(map[string]any{"schema": bad})
+	rec := httptest.NewRecorder()
+	s.mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPut, "/workflows/"+wf.ID+"/contracts/main/schema", bytes.NewReader(body)))
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("invalid schema status %d: %s", rec.Code, rec.Body.String())
 	}
 }

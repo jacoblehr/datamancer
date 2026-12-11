@@ -1,5 +1,5 @@
 import { api } from './index'
-import type { ColumnMapping, DatasetSource, InputBinding, Run, Workflow, WorkflowStep } from '../types'
+import type { ColumnContract, ColumnMapping, DatasetSource, InputBinding, Run, Workflow, WorkflowStep } from '../types'
 
 export const workflowApi = {
   list(): Promise<Workflow[]> {
@@ -36,6 +36,11 @@ export const workflowApi = {
 
   updateStep(workflowId: string, stepId: string, patch: Partial<WorkflowStep>): Promise<Workflow> {
     return api('PUT', `/workflows/${workflowId}/steps/${stepId}`, patch)
+  },
+
+  /** Replace an input contract's columns (names, types, required, aliases). */
+  updateContractSchema(workflowId: string, contractId: string, schema: ColumnContract[]): Promise<Workflow> {
+    return api('PUT', `/workflows/${workflowId}/contracts/${contractId}/schema`, { schema })
   },
 
   listRuns(workflowId: string): Promise<Run[]> {

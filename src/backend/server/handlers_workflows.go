@@ -2,11 +2,14 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
+	"refinery/src/backend/binding"
 	"refinery/src/backend/domain"
 	"refinery/src/backend/recipe"
 
@@ -114,12 +117,60 @@ func (s *Server) handleUpdateWorkflow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	existing.ID = id
+	for _, contract := range existing.InputContracts {
+		if err := binding.ValidateContract(contract); err != nil {
+			writeError(w, http.StatusUnprocessableEntity, "input contract: "+err.Error())
+			return
+		}
+	}
 	existing.Version++
 	if err := s.store.SaveWorkflow(existing); err != nil {
 		s.internalError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, existing)
+}
+
+// handleUpdateContractSchema replaces one input contract's columns (names,
+// types, required flags, aliases). The contract's identity is kept, so
+// existing runs stay attributable; the next binding uses the new schema.
+func (s *Server) handleUpdateContractSchema(w http.ResponseWriter, r *http.Request) {
+	wf, err := s.store.GetWorkflow(r.PathValue("id"))
+	if err != nil {
+		writeError(w, http.StatusNotFound, err.Error())
+		return
+	}
+	var req struct {
+		Schema []domain.ColumnContract `json:"schema"`
+	}
+	if err := readBody(w, r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid body")
+		return
+	}
+	contractID := r.PathValue("contractId")
+	for i := range wf.InputContracts {
+		if wf.InputContracts[i].ID != contractID {
+			continue
+		}
+		updated := wf.InputContracts[i]
+		updated.Schema = req.Schema
+		for j := range updated.Schema {
+			updated.Schema[j].Name = strings.TrimSpace(updated.Schema[j].Name)
+		}
+		if err := binding.ValidateContract(updated); err != nil {
+			writeError(w, http.StatusUnprocessableEntity, err.Error())
+			return
+		}
+		wf.InputContracts[i] = updated
+		wf.Version++
+		if err := s.store.SaveWorkflow(wf); err != nil {
+			s.internalError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, wf)
+		return
+	}
+	writeError(w, http.StatusNotFound, fmt.Sprintf("input contract %q not found", contractID))
 }
 
 func (s *Server) handleDeleteWorkflow(w http.ResponseWriter, r *http.Request) {
