@@ -116,3 +116,22 @@ func TestDropView(t *testing.T) {
 		t.Fatal("PageRows after DropView: expected error, got nil")
 	}
 }
+
+func TestDecimalValuesLoadAsExactText(t *testing.T) {
+	s := openTestStore(t)
+	ctx := context.Background()
+	if err := s.ExecSQL(ctx, "CREATE TABLE dec AS SELECT * FROM (VALUES (12.34::DECIMAL(10,2)), (-0.50::DECIMAL(10,2)), (NULL)) v(x)"); err != nil {
+		t.Fatal(err)
+	}
+	ds, err := s.LoadRows(ctx, "dec", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []any
+	for _, row := range ds.Rows {
+		got = append(got, row["x"])
+	}
+	if len(got) != 3 || got[0] != "12.34" || got[1] != "-0.5" || got[2] != nil {
+		t.Fatalf("decimal values = %#v, want exact text", got)
+	}
+}

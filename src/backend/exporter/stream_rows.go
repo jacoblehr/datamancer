@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 
+	duckdbdriver "github.com/marcboeker/go-duckdb"
 	"github.com/xuri/excelize/v2"
 )
 
@@ -84,6 +85,16 @@ func StreamRows(ctx context.Context, rows *sql.Rows, format string, output io.Wr
 			return err
 		}
 		for i, value := range values {
+			// fmt.Sprint of a Decimal value prints its raw struct; CSV keeps the
+			// exact decimal text, XLSX gets a numeric cell.
+			if decimal, ok := value.(duckdbdriver.Decimal); ok {
+				if format == ".csv" {
+					values[i] = decimal.String()
+				} else {
+					values[i] = decimal.Float64()
+				}
+				continue
+			}
 			if bytes, ok := value.([]byte); ok {
 				var decoded any
 				if json.Unmarshal(bytes, &decoded) == nil {
