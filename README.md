@@ -26,7 +26,7 @@ refinery-backend run --recipe examples/monthly-customers.recipe.yaml \
   --input examples/monthly-customers-next.csv --out clean.csv [--fail-on-drift]
 ```
 
-It keeps its own data directory (`~/.refinery-cli`, or `--data-dir`) so the captured contract, drift baseline and step cache persist between scheduled runs. Exit codes: `0` success, `1` failure, `2` the input's columns need a mapping decision, `3` the input changed since the previous run (with `--fail-on-drift`).
+It keeps its own data directory (`~/.refinery-cli`, or `--data-dir`) so the captured contract, drift baseline and step cache persist between scheduled runs. Exit codes: `0` success, `1` failure, `2` the input's columns need a mapping decision, `3` `--fail-on-drift` detected primary-input drift. Exit `3` leaves the destination untouched and records the rejected attempt without advancing the drift baseline. Without the flag, detected drift is reported as a warning and does not block export.
 
 Back up and restore: the app's sidebar writes a backup archive; `refinery-backend restore <archive>` restores it into an empty data directory (`REFINERY_DATA_DIR`, default `~/.refinery`) while the app is closed.
 

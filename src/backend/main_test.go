@@ -1,0 +1,89 @@
+package main
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"refinery/src/backend/domain"
+	"refinery/src/backend/server"
+	"refinery/src/backend/store"
+)
+
+func TestRunCommandFailOnDriftPreservesExportAndBaseline(t *testing.T) {
+	dir := t.TempDir()
+	dataDir := filepath.Join(dir, "data")
+	out := filepath.Join(dir, "out.csv")
+	write := func(name, text string) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	recipe := write("recipe.yaml", `version: workflow.v2
+name: Monthly drift gate
+inputs:
+  - id: main
+    columns:
+      - {name: name, type: string, required: true}
+steps:
+  - {id: trim, type: transform, column: name, op: trim}
+`)
+	first := write("first.csv", "name\n Ada \n")
+	changed := write("changed.csv", "name\n Bob \n Carol \n Dave \n")
+	run := func(input string, strict bool, want int) {
+		t.Helper()
+		args := []string{"--recipe", recipe, "--input", input, "--out", out, "--data-dir", dataDir}
+		if strict {
+			args = append(args, "--fail-on-drift")
+		}
+		if got := runCommand(args); got != want {
+			t.Fatalf("exit code = %d, want %d", got, want)
+		}
+	}
+	readOutput := func() []byte {
+		t.Helper()
+		got, err := os.ReadFile(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+
+	run(first, true, 0)
+	baseline := readOutput()
+	for range 2 {
+		run(changed, true, 3)
+		if got := readOutput(); !bytes.Equal(got, baseline) {
+			t.Fatalf("drift replaced the export: got %q, want %q", got, baseline)
+		}
+	}
+
+	st, err := store.Open(filepath.Join(dataDir, "refinery.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs, err := st.ListRuns(server.RecipeWorkflowID("Monthly drift gate"))
+	_ = st.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runs) != 3 || runs[2].Status != domain.RunStatusSucceeded {
+		t.Fatalf("expected two rejected runs and a successful baseline, got %+v", runs)
+	}
+	for _, rejected := range runs[:2] {
+		if rejected.Status != domain.RunStatusFailed || rejected.PreviousRunID != runs[2].ID || len(rejected.Drift) == 0 || len(rejected.Artifacts) != 0 || len(rejected.StepDatasetIDs) != 0 {
+			t.Fatalf("rejection was not recorded before execution against the original baseline: %+v", rejected)
+		}
+	}
+
+	// Warning-only mode still publishes, and the newly accepted run becomes the baseline.
+	run(changed, false, 0)
+	if got := readOutput(); string(got) != "name\nBob\nCarol\nDave\n" {
+		t.Fatalf("warning-only run did not publish: %q", got)
+	}
+	run(changed, true, 0)
+}

@@ -145,7 +145,8 @@ the data directory works.
 - [x] Recipe file format (YAML, `workflow.v2`) as the single source of truth for steps + input contract (columns, types, required, aliases).
 - [x] Command-line runner (`refinery-backend run --recipe … --input … --out … [--data-dir] [--fail-on-drift]`; exit 2 = needs mapping review, 3 = drift): `refinery run recipe.yaml --input march.csv --out clean.csv`.
       It uses the same engine and column-matching rules, and exits with a non-zero code when
-      a match needs approval.
+      a match needs approval. With `--fail-on-drift`, primary-input drift rejects the run
+      before exporting; the attempt remains in history without advancing the drift baseline.
 - [x] Package for Linux: `npm run build` produces a `.deb` (app + backend, desktop entry, icons). Still open: signing and auto-update (need release keys and an update server), and other OSes.
 - [x] Graceful sidecar lifecycle: the backend stops gracefully when the app exits (stdin closes) or on SIGTERM; the shell restarts it after a crash (backoff, max 3 per 5 min) and the UI shows a banner.
 

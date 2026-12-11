@@ -33,7 +33,7 @@ const (
 	exitOK          = 0
 	exitFailed      = 1
 	exitNeedsReview = 2 // the input's columns need a mapping decision
-	exitDrift       = 3 // --fail-on-drift and the input changed since the last run
+	exitDrift       = 3 // --fail-on-drift rejected the input before export
 	exitUsage       = 64
 )
 
@@ -138,7 +138,7 @@ func runCommand(args []string) int {
 	flags.Var(&inputs, "input", "input file (CSV, Parquet, XLSX or JSON); repeat as NAME=FILE for inputs used by join/union steps")
 	output := flags.String("out", "", "output file (.csv, .xlsx or .parquet)")
 	dataDir := flags.String("data-dir", "", "data directory (default ~/.refinery-cli)")
-	failOnDrift := flags.Bool("fail-on-drift", false, "exit 3 if the input changed since the previous run")
+	failOnDrift := flags.Bool("fail-on-drift", false, "reject input drift before export and exit 3")
 	if err := flags.Parse(args); err != nil || *recipePath == "" || len(inputs) == 0 || *output == "" {
 		fmt.Fprintln(os.Stderr, "usage: refinery-backend run --recipe FILE --input FILE [--input NAME=FILE ...] --out FILE [--data-dir DIR] [--fail-on-drift]")
 		return exitUsage
@@ -164,7 +164,7 @@ func runCommand(args []string) int {
 		return exitFailed
 	}
 	defer closeAll()
-	result, err := srv.RunHeadlessInputs(ctx, string(text), inputs, *output)
+	result, err := srv.RunHeadlessInputs(ctx, string(text), inputs, *output, server.HeadlessOptions{FailOnDrift: *failOnDrift})
 	if result != nil && result.Run != nil {
 		for _, w := range result.Run.Drift {
 			column := w.Column
@@ -178,15 +178,15 @@ func runCommand(args []string) int {
 	case server.IsBindingNotReady(err):
 		fmt.Fprintln(os.Stderr, "refinery:", err)
 		return exitNeedsReview
+	case errors.Is(err, server.ErrInputDrift):
+		fmt.Fprintln(os.Stderr, "refinery:", err)
+		return exitDrift
 	case err != nil:
 		fmt.Fprintln(os.Stderr, "refinery:", err)
 		return exitFailed
 	}
 	run := result.Run
 	fmt.Fprintf(os.Stderr, "refinery: %d rows in → %d rows out → %s\n", run.Metrics.RowsIn, run.Metrics.RowsOut, result.Output)
-	if *failOnDrift && len(run.Drift) > 0 {
-		return exitDrift
-	}
 	return exitOK
 }
 

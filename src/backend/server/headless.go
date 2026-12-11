@@ -19,6 +19,15 @@ import (
 	"refinery/src/backend/workflow"
 )
 
+// HeadlessOptions controls how the runner handles input drift.
+type HeadlessOptions struct {
+	FailOnDrift bool
+}
+
+// ErrInputDrift means the run was rejected before execution because its input
+// drifted from the previous successful run.
+var ErrInputDrift = errors.New("input drift detected; output not written")
+
 // HeadlessResult is the outcome of RunHeadless.
 type HeadlessResult struct {
 	Run    *domain.Run
@@ -39,12 +48,13 @@ func RecipeWorkflowID(name string) string {
 // stored workflow's (runs and history are kept). Errors wrapping
 // ErrBindingNotReady mean the input needs a mapping decision.
 func (s *Server) RunHeadless(ctx context.Context, recipeYAML, inputPath, outputPath string) (*HeadlessResult, error) {
-	return s.RunHeadlessInputs(ctx, recipeYAML, map[string]string{"": inputPath}, outputPath)
+	return s.RunHeadlessInputs(ctx, recipeYAML, map[string]string{"": inputPath}, outputPath, HeadlessOptions{})
 }
 
 // RunHeadlessInputs is RunHeadless with several inputs, keyed by recipe input
-// ID; the key "" means the primary input.
-func (s *Server) RunHeadlessInputs(ctx context.Context, recipeYAML string, inputPaths map[string]string, outputPath string) (*HeadlessResult, error) {
+// ID; the key "" means the primary input. With FailOnDrift, ErrInputDrift is
+// returned alongside the recorded attempt, and outputPath is left untouched.
+func (s *Server) RunHeadlessInputs(ctx context.Context, recipeYAML string, inputPaths map[string]string, outputPath string, options HeadlessOptions) (*HeadlessResult, error) {
 	wf, err := recipe.Unmarshal(recipeYAML)
 	if err != nil {
 		return nil, err
@@ -115,7 +125,7 @@ func (s *Server) RunHeadlessInputs(ctx context.Context, recipeYAML string, input
 	if err := s.store.SaveRun(run); err != nil {
 		return nil, err
 	}
-	if err := s.executeRun(ctx, run, wf); err != nil {
+	if err := s.executeRunWithDriftPolicy(ctx, run, wf, options.FailOnDrift); err != nil {
 		return &HeadlessResult{Run: run}, err
 	}
 	if len(run.Artifacts) == 0 {

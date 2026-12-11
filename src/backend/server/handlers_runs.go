@@ -74,6 +74,10 @@ func (s *Server) handleGetRun(w http.ResponseWriter, r *http.Request) {
 
 // executeRun runs the workflow steps sequentially and updates the run record.
 func (s *Server) executeRun(ctx context.Context, run *domain.Run, wf *domain.Workflow) error {
+	return s.executeRunWithDriftPolicy(ctx, run, wf, false)
+}
+
+func (s *Server) executeRunWithDriftPolicy(ctx context.Context, run *domain.Run, wf *domain.Workflow, failOnDrift bool) error {
 	ctx, cancel := context.WithTimeout(ctx, operationTimeout)
 	defer cancel()
 	now := time.Now()
@@ -118,6 +122,12 @@ func (s *Server) executeRun(ctx context.Context, run *domain.Run, wf *domain.Wor
 			s.failRun(run, err.Error())
 		}
 		return err
+	}
+	if failOnDrift && len(run.Drift) > 0 {
+		if err := s.failRun(run, ErrInputDrift.Error()); err != nil {
+			return fmt.Errorf("record drift rejection: %w", err)
+		}
+		return ErrInputDrift
 	}
 	run.Phase = domain.RunPhaseExecute
 	for _, planned := range plan {
@@ -188,12 +198,12 @@ func (s *Server) executeRun(ctx context.Context, run *domain.Run, wf *domain.Wor
 	return nil
 }
 
-func (s *Server) failRun(run *domain.Run, msg string) {
+func (s *Server) failRun(run *domain.Run, msg string) error {
 	now := time.Now()
 	run.Status = domain.RunStatusFailed
 	run.Error = msg
 	run.FinishedAt = &now
-	_ = s.store.SaveRun(run)
+	return s.store.SaveRun(run)
 }
 
 func (s *Server) cancelRun(run *domain.Run, msg string) {
