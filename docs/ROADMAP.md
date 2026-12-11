@@ -48,15 +48,22 @@ features are hidden by default.
       server (`localhost:5173`), not any localhost port.
 - [x] SQL nodes run in a separate in-memory DuckDB (`duckdb.OpenSandbox`) with
       `enable_external_access=false` and `lock_configuration=true`: no file reads/writes,
-      ATTACH, or extension loading, and no visibility of app tables.
+      ATTACH, or extension loading, and no visibility of app tables. (SQL nodes were later
+      removed with the graph engine; the sandbox is kept for the planned SQL step.)
 
 **Done when:** a request to the backend port without the token fails. A webpage in a normal
 browser cannot drive the backend. SQL nodes cannot read arbitrary local files.
 
 ## Phase 3 — One execution engine (~1–2 weeks)
 
-- [ ] Decide between graph and saved steps: either convert graph workflows into the
-      saved-step runner, or remove the graph editor.
+- [x] **Decision: saved steps are the only execution model; the graph engine is removed.**
+      Your data had 1 graph node, 0 edges and 0 artifacts, against 15 step workflows and 11 runs.
+      Every safety feature (contracts, reviewed matching, snapshots, budgets, replay) existed only
+      for steps. The graph would have needed all of them rebuilt, a canvas UI, and the Deno
+      code-execution surface. Removed: `dag/`, `runtime/`, `graph_handlers.go` (11 routes),
+      graph domain types, store node/edge/artifact methods, and 7 unused UI files (~4.5k lines).
+      The `nodes`/`edges`/`artifacts` tables remain (inert legacy data, cleaned up on workflow
+      delete). The graph's useful ideas return as step features below.
 - [ ] Move the remaining operations to SQL: filter, sort, the DSL, typed casts, Unicode case
       conversion.
 - [ ] Exact full-dataset profiling in SQL, replacing the first-N sample for supported types.
@@ -64,6 +71,11 @@ browser cannot drive the backend. SQL nodes cannot read arbitrary local files.
       only explicit, labeled exceptions.
 - [ ] Full-dataset preview summary for order-sensitive steps (sort, dedup, filter): row-count
       and diff statistics across the whole dataset, not just the first-N preview.
+- [ ] **Join/union step**: bring in a second named input contract (the multi-input model,
+      without a general graph).
+- [ ] **SQL step**: user SQL against the current table, run in `duckdb.OpenSandbox`
+      (replaces Deno scripting as the escape hatch).
+- [ ] **Step caching**: cache key = input snapshot + step spec, for incremental re-runs.
 - [ ] Split `handlers.go` into per-feature files and `GridView.tsx` into a data hook,
       virtual table and toolbar.
 

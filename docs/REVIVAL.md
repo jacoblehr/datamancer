@@ -82,7 +82,7 @@ Automated tests exercise the backend endpoints. Desktop interaction and installe
 - Type changes block execution rather than silently casting data. Integer input may satisfy a float contract; otherwise concrete types must match. Unknown/unconstrained contract types accept any input type.
 - Manual mappings are revalidated server-side, including source existence, required fields, type compatibility, duplicate mappings, reused sources, and rename collisions. Input rows are renamed simultaneously, preserving unrelated columns without overwrites.
 - Approvals belong to a captured dataset ID and input-contract ID. A stale approval or an incorrect input key fails. The validated mapping is saved with the run for inspection.
-- The supported runner compiles every enabled saved step before execution and sorts by position (stable array order for ties). Only transformation steps are supported. Other enabled step types and any experimental graph nodes fail explicitly; disabled unsupported steps are ignored.
+- The supported runner compiles every enabled saved step before execution and sorts by position (stable array order for ties). Only transformation steps are supported. Other enabled step types fail explicitly; disabled unsupported steps are ignored. (The experimental graph engine was later removed; see ROADMAP.md phase 3.)
 - Frontend binding failures block Run. Mapping edits are validated again before submission. Review state belongs to the view's selected input, not a shared global approval.
 - The selected original input stays separate from the run output. Run again uses that original input; the result toolbar toggles between input/output views, and export follows the displayed dataset.
 - Monthly CSV fixtures cover changed headers, approvals, type/missing-column failures, unsupported plans, restart, and deterministic reference exports. Sequential preview/commit results agree with the full run for these small fixtures.
@@ -144,11 +144,11 @@ Integration tests process **50,001 rows**—above the Go fallback cap—through 
 
 ### Still outstanding
 
-- Graph execution is **not** unified with saved steps; it is explicitly excluded from the supported runner. Scripting, export, visual, analysis, and import-marker steps are not executed by that runner.
+- ~~Graph execution is not unified with saved steps.~~ Resolved: the graph engine was removed (ROADMAP.md phase 3). Scripting, export, visual, analysis, and import-marker steps are not executed by the runner.
 - Preview samples are not global equivalence guarantees: sorting/filtering/deduplication across a larger full file may differ from a first-N-row preview. A workflow-level full-data preview/diff contract is still needed.
 - Statistical drift (null-rate/distribution/enum changes) is not yet compared across runs; this slice enforces schema names and types.
 - Define an explicit multi-input/merge model before re-enabling multiple inputs.
-- Extend SQL coverage to remaining transforms (including DSL/filter/sort semantics) and exact full-data profiling. Experimental graph/runtime endpoints are not part of the verified bounded saved-step path.
+- Extend SQL coverage to remaining transforms (including DSL/filter/sort semantics) and exact full-data profiling.
 - Replace mutable inline cell edits with persistent, replayable steps.
 
 ## Milestone 3: usable local release

@@ -11,8 +11,8 @@ Import CSV/XLSX/JSON/Parquet or database tables, profile and clean them step-by-
 > and type checks on rerun. Common CSV/Parquet transforms now stay disk-backed,
 > exports stream, and large profiles are explicitly sample-based. Execution has
 > memory/spill settings, time budgets, and bounded Go fallbacks—not a hard RSS cap.
-> The broader feature list includes unfinished advanced graph execution and
-> scripting. See [revival status and next milestones](docs/REVIVAL.md)
+> Workflows are ordered lists of saved steps; the earlier experimental graph
+> engine (Deno scripting, HTTP nodes) has been removed. See [revival status and next milestones](docs/REVIVAL.md)
 > for verified behavior, limitations, and a sample-file walkthrough.
 
 ---
@@ -94,7 +94,6 @@ src/
     exporter/    File and database exporters
     store/       SQLite metadata store
     scheduler/   Concurrent job queue with priority classes
-    runtime/     Pluggable execution adapters (DuckDB, DSL, Deno, HTTP)
     dsl/         Expression language for derived columns
     recipe/      YAML workflow recipe serialisation
     server/      HTTP IPC server
@@ -173,27 +172,14 @@ Non-destructive preview → diff → commit model. All transforms produce a new 
 - **Derived columns:** DSL expression builder
 - **Undo:** revert the last commit within a 5-minute snapshot window
 
-### Workflow DAG
+### Workflows
 
-Workflows are stored as an async reactive DAG of compute nodes:
+A workflow is an ordered list of saved steps plus one input contract:
 
-- **Node types:** `import`, `excel_import`, `transform`, `derived_column`, `analysis`, `visual`, `diff`, `script_typescript`, `http`, `export`, `binding`
-- **Runtime adapters:** DuckDB (SQL transforms), DSL (expressions), Deno (TypeScript scripts), HTTP (API enrichment), chart (visualisations), export
-- **Lazy preview** (first N rows) and **eager full execution** are separate paths
-- **Execution plan** generated from graph topology; per-node validate / preview / execute
-- **Recipe:** export any Workflow to a portable YAML file and reimport it
-
-### TypeScript Scripting
-
-Script nodes execute via Deno with configurable timeout (default 30 s). Three modes:
-
-| Mode | Description |
-|------|-------------|
-| `row` | Called once per row; returns a transformed row |
-| `table` | Receives full dataset; returns new dataset |
-| `run` | Side-effect node (logging, HTTP calls, …) |
-
-Deno is optional — nodes fall back gracefully if the runtime is not installed.
+- **Steps:** built-in transformations, compiled and validated before a run starts
+- **Input contract:** the captured schema; later files are matched to it, and uncertain matches need review
+- **Lazy preview** (first N rows) and **full execution** are separate paths
+- **Recipe:** export any workflow to a portable YAML file and reimport it
 
 ### Projects
 
@@ -222,8 +208,6 @@ Execution progress streams to the frontend over WebSocket (`GET /events`). The s
 - [x] Rerun on new file with schema binding
 - [x] Basic visuals (histogram, bar, time series)
 - [x] Export CSV / XLSX / Parquet
-- [x] TypeScript (Deno) scripting nodes
-- [x] HTTP enrichment nodes
 - [x] Workflow recipe YAML export / import
 - [x] Projects for grouping workflows and datasets
 - [x] Async job scheduler with per-class concurrency limits
