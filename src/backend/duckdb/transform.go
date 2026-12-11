@@ -3,6 +3,7 @@ package duckdb
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -299,6 +300,36 @@ func cellSQL(value string, spec domain.TransformSpec) (string, error) {
 		return "CASE WHEN regexp_full_match(" + value + ", " + quoteLiteral(pattern) + ") THEN " + value + " ELSE NULL END", nil
 	case domain.OpExtractDomain:
 		return "CASE WHEN strpos(" + value + ", '@') > 0 THEN substr(" + value + ", strpos(" + value + ", '@') + 1) ELSE NULL END", nil
+	case domain.OpTitleCase:
+		// strings.Fields, then upper-case each word's first rune and lower-case
+		// the rest, joined by single spaces.
+		words := "regexp_split_to_array(" + unicodeTrim(value) + ", " + quoteLiteral(goSpaceClass+"+") + ")"
+		return "array_to_string(list_transform(" + words + ", word -> " + goUpper("substr(word, 1, 1)") + " || lower(substr(word, 2))), ' ')", nil
+	case domain.OpSplit:
+		sep := text("sep")
+		if sep == "" {
+			sep = ","
+		}
+		index := intParam(spec.Params, "index", 0)
+		if index < 0 {
+			return "CAST(NULL AS VARCHAR)", nil
+		}
+		return unicodeTrim(fmt.Sprintf("string_split(%s, %s)[%d]", value, quoteLiteral(sep), index+1)), nil
+	case domain.OpExtractRegex, domain.OpValidateRegex:
+		pattern := text("pattern")
+		if pattern == "" {
+			return value, nil
+		}
+		// Go reports invalid patterns itself.
+		if _, err := regexp.Compile(pattern); err != nil {
+			return "", ErrUnsupportedTransform
+		}
+		if spec.Op == domain.OpExtractRegex {
+			// Leftmost match; an empty match is null.
+			return "nullif(regexp_extract(" + value + ", " + quoteLiteral(pattern) + "), '')", nil
+		}
+		// Empty values pass through; otherwise null unless the pattern matches.
+		return "CASE WHEN " + value + " = '' OR regexp_matches(" + value + ", " + quoteLiteral(pattern) + ") THEN " + value + " END", nil
 	case domain.OpParseBoolean:
 		normalized := "lower(" + unicodeTrim(value) + ")"
 		return "CASE WHEN " + normalized + " IN ('true','yes','1','on') THEN TRUE WHEN " + normalized + " IN ('false','no','0','off') THEN FALSE ELSE NULL END", nil
