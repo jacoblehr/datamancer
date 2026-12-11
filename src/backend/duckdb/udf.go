@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"refinery/src/backend/domain"
+	"refinery/src/backend/dsl"
 	"refinery/src/backend/transform"
 
 	duckdbdriver "github.com/marcboeker/go-duckdb"
@@ -111,18 +112,117 @@ func (u *cellUDF) execute(values []driver.Value) (any, error) {
 	return nil, fmt.Errorf("refinery cell UDF: %s returned %T", spec.Op, result)
 }
 
-func registerCellUDFs(db *sql.DB) error {
+// Sort-key UDFs return transform.SortKey's parts for any value type, so
+// columns without a native SQL sort key (dates, JSON) sort exactly as in Go.
+const (
+	sortClassUDF  = "refinery_sort_class"
+	sortNumberUDF = "refinery_sort_number"
+	sortTextUDF   = "refinery_sort_text"
+)
+
+// filterUDF evaluates a DSL filter expression in Go:
+// refinery_filter(expression, column_names_json, values...), with one value
+// per referenced column, in the order of column_names_json.
+const filterUDF = "refinery_filter"
+
+// rowUDF is a scalar UDF with a fixed signature backed by a Go function.
+// NULLs are passed to fn (SpecialNullHandling), since Go treats nil itself.
+type rowUDF struct {
+	inputs   []duckdbdriver.Type
+	variadic bool // further arguments of any type
+	result   duckdbdriver.Type
+	fn       func([]driver.Value) (any, error)
+}
+
+func (u *rowUDF) Config() duckdbdriver.ScalarFuncConfig {
+	config := duckdbdriver.ScalarFuncConfig{SpecialNullHandling: true}
+	for _, t := range u.inputs {
+		info, _ := duckdbdriver.NewTypeInfo(t)
+		config.InputTypeInfos = append(config.InputTypeInfos, info)
+	}
+	config.ResultTypeInfo, _ = duckdbdriver.NewTypeInfo(u.result)
+	if u.variadic {
+		config.VariadicTypeInfo, _ = duckdbdriver.NewTypeInfo(duckdbdriver.TYPE_ANY)
+	}
+	return config
+}
+
+func (u *rowUDF) Executor() duckdbdriver.ScalarFuncExecutor {
+	return duckdbdriver.ScalarFuncExecutor{RowExecutor: u.fn}
+}
+
+func sortKeyUDF(result duckdbdriver.Type, part func(class int, number float64, text string) any) *rowUDF {
+	return &rowUDF{inputs: []duckdbdriver.Type{duckdbdriver.TYPE_ANY}, result: result, fn: func(v []driver.Value) (any, error) {
+		return part(transform.SortKey(coerceValue(v[0]))), nil
+	}}
+}
+
+// newFilterUDF caches parsed expressions and column-name lists by their text.
+func newFilterUDF() *rowUDF {
+	var cache sync.Map
+	type compiled struct {
+		expr  dsl.Expression
+		names []string
+	}
+	return &rowUDF{
+		inputs:   []duckdbdriver.Type{duckdbdriver.TYPE_VARCHAR, duckdbdriver.TYPE_VARCHAR},
+		variadic: true,
+		result:   duckdbdriver.TYPE_BOOLEAN,
+		fn: func(v []driver.Value) (any, error) {
+			expression, _ := v[0].(string)
+			names, _ := v[1].(string)
+			key := expression + "\x00" + names
+			cached, ok := cache.Load(key)
+			if !ok {
+				expr, err := dsl.Parse(expression)
+				if err != nil {
+					return nil, err
+				}
+				var columns []string
+				if err := json.Unmarshal([]byte(names), &columns); err != nil {
+					return nil, err
+				}
+				cached, _ = cache.LoadOrStore(key, compiled{expr: expr, names: columns})
+			}
+			c := cached.(compiled)
+			row := make(map[string]any, len(c.names))
+			for i, name := range c.names {
+				row[name] = coerceValue(v[2+i])
+			}
+			return transform.FilterMatches(c.expr, row), nil
+		},
+	}
+}
+
+func registerUDFs(db *sql.DB) error {
 	conn, err := db.Conn(context.Background())
 	if err != nil {
 		return err
 	}
 	defer conn.Close()
-	for name, result := range map[string]duckdbdriver.Type{
-		cellTextUDF:   duckdbdriver.TYPE_VARCHAR,
-		cellDoubleUDF: duckdbdriver.TYPE_DOUBLE,
-		cellBoolUDF:   duckdbdriver.TYPE_BOOLEAN,
-	} {
-		if err := duckdbdriver.RegisterScalarUDF(conn, name, &cellUDF{result: result}); err != nil {
+	udfs := map[string]duckdbdriver.ScalarFunc{
+		cellTextUDF:   &cellUDF{result: duckdbdriver.TYPE_VARCHAR},
+		cellDoubleUDF: &cellUDF{result: duckdbdriver.TYPE_DOUBLE},
+		cellBoolUDF:   &cellUDF{result: duckdbdriver.TYPE_BOOLEAN},
+		sortClassUDF: sortKeyUDF(duckdbdriver.TYPE_INTEGER, func(class int, _ float64, _ string) any {
+			return int32(class)
+		}),
+		sortNumberUDF: sortKeyUDF(duckdbdriver.TYPE_DOUBLE, func(class int, number float64, _ string) any {
+			if class != 1 {
+				return nil
+			}
+			return number
+		}),
+		sortTextUDF: sortKeyUDF(duckdbdriver.TYPE_VARCHAR, func(class int, _ float64, text string) any {
+			if class != 2 {
+				return nil
+			}
+			return text
+		}),
+		filterUDF: newFilterUDF(),
+	}
+	for name, udf := range udfs {
+		if err := duckdbdriver.RegisterScalarUDF(conn, name, udf); err != nil {
 			return fmt.Errorf("duckdb: register %s: %w", name, err)
 		}
 	}

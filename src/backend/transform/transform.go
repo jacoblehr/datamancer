@@ -687,6 +687,14 @@ func isRowOp(op domain.TransformOp) bool {
 // Params:
 //   - expression (string): DSL expression evaluated per row
 //   - mode (string): "keep" (default) or "remove"
+//
+// FilterMatches reports whether a filter_rows expression is truthy for a row;
+// evaluation errors count as false. The DuckDB filter UDF calls it directly.
+func FilterMatches(expr dsl.Expression, row map[string]interface{}) bool {
+	result, err := dsl.EvalRow(expr, row)
+	return err == nil && isTruthy(result)
+}
+
 func applyFilterRows(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, error) {
 	exprStr, _ := spec.Params["expression"].(string)
 	mode, _ := spec.Params["mode"].(string)
@@ -706,8 +714,7 @@ func applyFilterRows(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dat
 		for k, v := range row {
 			rowMap[k] = v
 		}
-		result, evalErr := dsl.EvalRow(expr, rowMap)
-		truthy := evalErr == nil && isTruthy(result)
+		truthy := FilterMatches(expr, rowMap)
 		if (mode == "keep" && truthy) || (mode == "remove" && !truthy) {
 			newRow := make(domain.Row, len(row))
 			for k, v := range row {
@@ -918,10 +925,10 @@ const (
 	sortText
 )
 
-// sortKey classifies a value by its fmt.Sprint text: null, number (if the
+// SortKey classifies a value by its fmt.Sprint text: null, number (if the
 // text matches NumberPattern; out-of-range values become ±Inf, as in DuckDB),
 // or text compared bytewise.
-func sortKey(v interface{}) (class int, number float64, text string) {
+func SortKey(v interface{}) (class int, number float64, text string) {
 	if v == nil {
 		return sortNull, 0, ""
 	}
@@ -938,8 +945,8 @@ func sortKey(v interface{}) (class int, number float64, text string) {
 // stable sort. (The previous comparator mixed numeric and text comparison per
 // pair, which is not transitive for mixed columns.)
 func CompareSortValues(a, b interface{}) int {
-	ac, an, as := sortKey(a)
-	bc, bn, bs := sortKey(b)
+	ac, an, as := SortKey(a)
+	bc, bn, bs := SortKey(b)
 	switch {
 	case ac != bc:
 		return cmpInt(ac, bc)

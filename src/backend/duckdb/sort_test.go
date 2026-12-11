@@ -1,7 +1,6 @@
 package duckdb
 
 import (
-	"errors"
 	"fmt"
 	"path/filepath"
 	"testing"
@@ -20,20 +19,23 @@ func TestSortAgreesWithGo(t *testing.T) {
 		"1e3", "1E+3", "1e400", "-1e400", "1e-400", " 5", "5 ", "NaN", "inf", "0x10", "1_000",
 		"true", "-", ".", "e5", "1e", "١٢", nil, "10", "z", "0.1", "1e-1",
 	}
-	if err := s.ExecSQL(ctx, `CREATE TABLE input (pos INTEGER, txt VARCHAR, n BIGINT, f DOUBLE, b BOOLEAN, d DECIMAL(10,2))`); err != nil {
+	if err := s.ExecSQL(ctx, `CREATE TABLE input (pos INTEGER, txt VARCHAR, n BIGINT, f DOUBLE, b BOOLEAN, d DECIMAL(10,2), dt DATE, j JSON)`); err != nil {
 		t.Fatal(err)
 	}
 	floats := []string{"0.5", "'nan'", "'inf'", "'-inf'", "-2", "NULL", "1e300", "0.5", "-0.0"}
 	ints := []string{"9007199254740993", "9007199254740992", "-5", "NULL", "0", "42"}
 	bools := []string{"true", "false", "NULL"}
 	decimals := []string{"12.30", "-0.50", "NULL", "12.3", "99999999.99", "0"}
+	dates := []string{"DATE '2024-01-02'", "NULL", "DATE '1999-12-31'", "DATE '2024-01-02'", "DATE '0001-01-01'"}
+	jsons := []string{`'{"a":1}'`, "'[2]'", "NULL", "'10'", "'9'", `'"x"'`, "'null'"}
 	for i, value := range texts {
 		txt := "NULL"
 		if value != nil {
 			txt = "'" + value.(string) + "'"
 		}
-		q := fmt.Sprintf("INSERT INTO input VALUES (%d, %s, %s, %s, %s, %s)", i, txt,
-			ints[i%len(ints)], floats[i%len(floats)], bools[i%len(bools)], decimals[i%len(decimals)])
+		q := fmt.Sprintf("INSERT INTO input VALUES (%d, %s, %s, %s, %s, %s, %s, %s::JSON)", i, txt,
+			ints[i%len(ints)], floats[i%len(floats)], bools[i%len(bools)], decimals[i%len(decimals)],
+			dates[i%len(dates)], jsons[i%len(jsons)])
 		if err := s.ExecSQL(ctx, q); err != nil {
 			t.Fatal(err)
 		}
@@ -51,7 +53,7 @@ func TestSortAgreesWithGo(t *testing.T) {
 	if ds.Columns, err = s.DescribeTable(ctx, "input"); err != nil {
 		t.Fatal(err)
 	}
-	for _, column := range []string{"txt", "n", "f", "b", "d"} {
+	for _, column := range []string{"txt", "n", "f", "b", "d", "dt", "j"} {
 		for _, direction := range []string{"asc", "desc"} {
 			t.Run(column+"/"+direction, func(t *testing.T) {
 				spec := domain.TransformSpec{Op: domain.OpSortRows, Params: map[string]any{"column": column, "direction": direction}}
@@ -89,9 +91,5 @@ func TestSortAgreesWithGo(t *testing.T) {
 	}
 	if _, err := transform.Apply(ds, missing); err == nil {
 		t.Fatal("missing sort column accepted by Go")
-	}
-	dates := []domain.Column{{Name: "d", Type: domain.ColumnTypeDate}}
-	if _, err := TransformSQL(path, dates, domain.TransformSpec{Op: domain.OpSortRows, Params: map[string]any{"column": "d"}}, 0); !errors.Is(err, ErrUnsupportedTransform) {
-		t.Fatalf("date sort should use the Go path: %v", err)
 	}
 }

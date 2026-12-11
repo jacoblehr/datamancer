@@ -1,6 +1,8 @@
 package duckdb
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"regexp"
@@ -342,11 +344,19 @@ func filterSQL(source string, byName map[string]domain.Column, spec domain.Trans
 	if strings.TrimSpace(expression) == "" {
 		return "SELECT * FROM " + source, nil
 	}
+	var condition string
 	value, err := compileDSL(expression, byName)
-	if err != nil {
+	switch {
+	case err == nil:
+		condition = truthyFilter(value)
+	case errors.Is(err, ErrUnsupportedTransform):
+		// Not compilable to SQL: evaluate the expression in Go per row.
+		if condition, err = filterUDFSQL(expression, byName); err != nil {
+			return "", err
+		}
+	default:
 		return "", err
 	}
-	condition := truthyFilter(value)
 	switch mode {
 	case "keep":
 	case "remove":
@@ -355,6 +365,48 @@ func filterSQL(source string, byName map[string]domain.Column, spec domain.Trans
 		condition = "FALSE" // Go keeps nothing for unknown modes.
 	}
 	return "SELECT * FROM " + source + " WHERE " + condition, nil
+}
+
+// filterUDFSQL calls the filter UDF with the expression's referenced columns
+// (raw, so the UDF sees the same Go values as the Go path). A parse error
+// stays ErrUnsupportedTransform so Go reports it.
+func filterUDFSQL(expression string, byName map[string]domain.Column) (string, error) {
+	expr, err := dsl.Parse(expression)
+	if err != nil {
+		return "", ErrUnsupportedTransform
+	}
+	seen := map[string]bool{}
+	var names, args []string
+	var visit func(dsl.Expression)
+	visit = func(e dsl.Expression) {
+		if e.Kind == dsl.ExprColumn {
+			name, _ := e.Value.(string)
+			if _, exists := byName[name]; exists && !seen[name] {
+				seen[name] = true
+				names = append(names, name)
+				args = append(args, quoteIdent(name))
+			}
+		}
+		for _, child := range e.Args {
+			visit(child)
+		}
+		if e.Left != nil {
+			visit(*e.Left)
+		}
+		if e.Right != nil {
+			visit(*e.Right)
+		}
+	}
+	visit(expr)
+	encoded, err := json.Marshal(append([]string{}, names...))
+	if err != nil {
+		return "", err
+	}
+	call := filterUDF + "(" + quoteLiteral(expression) + ", " + quoteLiteral(string(encoded))
+	for _, arg := range args {
+		call += ", " + arg
+	}
+	return call + ")", nil
 }
 
 // derivedSQL writes the expression's value to OutputColumn, replacing an

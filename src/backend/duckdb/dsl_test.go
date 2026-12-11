@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"refinery/src/backend/domain"
@@ -28,12 +29,16 @@ func dslFixture(t *testing.T) (*Store, string, *domain.Dataset) {
 	t.Helper()
 	s := openTestStore(t)
 	ctx := t.Context()
-	if err := s.ExecSQL(ctx, `CREATE TABLE input (a VARCHAR, b VARCHAR)`); err != nil {
+	if err := s.ExecSQL(ctx, `CREATE TABLE input (a VARCHAR, b VARCHAR, n BIGINT, d DATE)`); err != nil {
 		t.Fatal(err)
 	}
 	for i, a := range dslValues {
 		b := dslValues[(i*7+3)%len(dslValues)]
-		if _, err := s.DB().ExecContext(ctx, "INSERT INTO input VALUES (?, ?)", a, b); err != nil {
+		var day any
+		if i%5 != 0 {
+			day = fmt.Sprintf("2024-%02d-%02d", i%12+1, i%28+1)
+		}
+		if _, err := s.DB().ExecContext(ctx, "INSERT INTO input VALUES (?, ?, ?, ?::DATE)", a, b, i*37-900, day); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -102,19 +107,46 @@ func TestDSLAgreesWithGo(t *testing.T) {
 	}
 }
 
+// Derived steps whose expression has no SQL compilation use the Go path.
+// Filters use the filter UDF instead (TestDSLFilterUDFAgreesWithGo).
+var uncompilableExpressions = []string{
+	`split(a, ",")`, `parse_number(a)`, `parse_date(a)`, `map(a, b)`, `if(a, 1, "x")`, `if(a, 1, 2)`,
+	`coalesce(a, true)`, `replace(a, "", "x")`, `regex_extract(a, b)`, `regex_extract(a, "(")`,
+	`unknown(a)`, `n == 1`, `n > 100`, `d == "2024-02-03"`, `if(a, b)`, `contains(parse_date(a), "2024")`,
+	`trim(d)`, `parse_number(b) > 1`,
+}
+
 func TestDSLUnsupportedUsesGoPath(t *testing.T) {
 	_, path, ds := dslFixture(t)
-	typed := append([]domain.Column{{Name: "n", Type: domain.ColumnTypeInteger}}, ds.Columns...)
-	for _, expression := range []string{
-		`split(a, ",")`, `parse_number(a)`, `parse_date(a)`, `map(a, b)`, `if(a, 1, "x")`, `if(a, 1, 2)`,
-		`coalesce(a, true)`, `replace(a, "", "x")`, `regex_extract(a, b)`, `regex_extract(a, "(")`,
-		`unknown(a)`, `n == 1`, `trim(`, `if(a, b)`,
-	} {
-		for _, op := range []domain.TransformOp{domain.OpDerived, domain.OpFilterRows} {
-			spec := domain.TransformSpec{Op: op, OutputColumn: "out", Params: map[string]any{"expression": expression}}
-			if _, err := TransformSQL(path, typed, spec, ds.RowCount); !errors.Is(err, ErrUnsupportedTransform) {
-				t.Errorf("%s %q: err = %v, want ErrUnsupportedTransform", op, expression, err)
-			}
+	for _, expression := range uncompilableExpressions {
+		spec := domain.TransformSpec{Op: domain.OpDerived, OutputColumn: "out", Params: map[string]any{"expression": expression}}
+		if _, err := TransformSQL(path, ds.Columns, spec, ds.RowCount); !errors.Is(err, ErrUnsupportedTransform) {
+			t.Errorf("derived %q: err = %v, want ErrUnsupportedTransform", expression, err)
+		}
+	}
+	for _, op := range []domain.TransformOp{domain.OpDerived, domain.OpFilterRows} {
+		spec := domain.TransformSpec{Op: op, OutputColumn: "out", Params: map[string]any{"expression": "trim("}}
+		if _, err := TransformSQL(path, ds.Columns, spec, ds.RowCount); !errors.Is(err, ErrUnsupportedTransform) {
+			t.Errorf("%s parse error should let Go report it: %v", op, err)
+		}
+	}
+}
+
+func TestDSLFilterUDFAgreesWithGo(t *testing.T) {
+	s, path, ds := dslFixture(t)
+	for _, expression := range uncompilableExpressions {
+		for _, mode := range []string{"keep", "remove"} {
+			spec := domain.TransformSpec{Op: domain.OpFilterRows, Params: map[string]any{"expression": expression, "mode": mode}}
+			t.Run(expression+"/"+mode, func(t *testing.T) {
+				query, err := TransformSQL(path, ds.Columns, spec, ds.RowCount)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !strings.Contains(query, filterUDF) {
+					t.Fatalf("expected the filter UDF: %s", query)
+				}
+				assertSQLMatchesGo(t, s, path, ds, spec)
+			})
 		}
 	}
 }

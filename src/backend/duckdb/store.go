@@ -62,7 +62,7 @@ func Open(path string) (*Store, error) {
 			return nil, fmt.Errorf("duckdb: configure bounded execution: %w", err)
 		}
 	}
-	if err := registerCellUDFs(db); err != nil {
+	if err := registerUDFs(db); err != nil {
 		db.Close()
 		os.RemoveAll(tempDir)
 		return nil, err

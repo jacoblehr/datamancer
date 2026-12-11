@@ -224,8 +224,11 @@ func sortSQL(source string, columns []domain.Column, byName map[string]domain.Co
 		number = "CASE WHEN isfinite(" + d + ") THEN " + d + " END"
 		text = "CASE WHEN isnan(" + d + ") THEN 'NaN' WHEN " + d + " > 0 THEN '+Inf' WHEN " + d + " < 0 THEN '-Inf' END"
 	default:
-		// Dates, JSON and other types print differently in Go and DuckDB.
-		return "", ErrUnsupportedTransform
+		// Dates, JSON and other types print differently in Go and DuckDB;
+		// compute Go's own sort key through UDFs.
+		class = sortClassUDF + "(" + v + ")"
+		number = sortNumberUDF + "(" + v + ")"
+		text = sortTextUDF + "(" + v + ")"
 	}
 	direction := "ASC"
 	if spec.Params["direction"] == "desc" {
