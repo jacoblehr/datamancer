@@ -16,12 +16,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"refinery/src/backend/dag"
 	"refinery/src/backend/domain"
 	"refinery/src/backend/duckdb"
 	"refinery/src/backend/events"
 	"refinery/src/backend/importer"
-	runtimepkg "refinery/src/backend/runtime"
 	"refinery/src/backend/scheduler"
 	"refinery/src/backend/store"
 )
@@ -40,13 +38,11 @@ type snapshotEntry struct {
 
 // Server holds the HTTP mux and shared application dependencies.
 type Server struct {
-	store      *store.Store
-	hub        *events.Hub
-	sched      *scheduler.Scheduler
-	graphSvc   *dag.GraphService
-	runtimeReg *runtimepkg.Registry
-	mux        *http.ServeMux
-	datasetMu  sync.RWMutex
+	store     *store.Store
+	hub       *events.Hub
+	sched     *scheduler.Scheduler
+	mux       *http.ServeMux
+	datasetMu sync.RWMutex
 	// datasets is an in-memory cache of loaded datasets, keyed by dataset ID.
 	datasets     map[string]*domain.Dataset
 	datasetKeys  []string // insertion order for FIFO eviction
@@ -64,33 +60,20 @@ type Server struct {
 
 // New creates a Server wired to the given store, event hub, and scheduler.
 func New(st *store.Store, hub *events.Hub, sched *scheduler.Scheduler) *Server {
-	reg := runtimepkg.NewRegistry()
-	reg.Register(string(domain.RuntimeDeno), runtimepkg.NewDenoAdapter())
-
 	dk, dkErr := duckdb.Open("")
 	if dkErr != nil {
 		log.Printf("server: open duckdb (large-file support disabled): %v", dkErr)
 	}
 
-	// User-authored SQL nodes run in a separate sandboxed engine: no local file
-	// access and no visibility of the app's own dataset tables in dk.
-	if sandbox, err := duckdb.OpenSandbox(); err != nil {
-		log.Printf("server: open duckdb sandbox (SQL nodes disabled): %v", err)
-	} else {
-		reg.Register(string(domain.RuntimeDuckDB), runtimepkg.NewDuckDBAdapter(sandbox))
-	}
-
 	s := &Server{
-		store:      st,
-		hub:        hub,
-		sched:      sched,
-		graphSvc:   dag.NewGraphService(st),
-		runtimeReg: reg,
-		mux:        http.NewServeMux(),
-		datasets:   make(map[string]*domain.Dataset),
-		snapshots:  make(map[string]snapshotEntry),
-		duckDB:     dk,
-		csvTables:  make(map[string]string),
+		store:     st,
+		hub:       hub,
+		sched:     sched,
+		mux:       http.NewServeMux(),
+		datasets:  make(map[string]*domain.Dataset),
+		snapshots: make(map[string]snapshotEntry),
+		duckDB:    dk,
+		csvTables: make(map[string]string),
 	}
 	s.registerSchedulerEvents()
 	s.registerRoutes()

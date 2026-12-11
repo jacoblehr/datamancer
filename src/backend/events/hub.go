@@ -2,7 +2,6 @@
 // real-time execution updates from the Go backend to the React frontend.
 //
 // Event types (per technical spec §10):
-//   - node.state.changed
 //   - run.started
 //   - run.progress
 //   - run.log.appended
@@ -45,13 +44,6 @@ type RunLogPayload struct {
 	RunID   string `json:"runId"`
 	Level   string `json:"level"`
 	Message string `json:"message"`
-}
-
-// NodeStatePayload is the payload for node.state.changed events.
-type NodeStatePayload struct {
-	NodeID     string `json:"nodeId"`
-	WorkflowID string `json:"workflowId"`
-	State      string `json:"state"`
 }
 
 // Hub manages WebSocket connections and broadcasts events.

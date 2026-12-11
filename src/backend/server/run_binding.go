@@ -36,14 +36,10 @@ func (s *Server) ensureInputContract(wf *domain.Workflow, ds *domain.Dataset, in
 	return &wf.InputContracts[0], nil
 }
 
+// compileRun compiles the saved steps. Saved steps are the only execution
+// model: legacy rows in the nodes/edges tables (from the removed graph engine)
+// are inert and never executed.
 func (s *Server) compileRun(wf *domain.Workflow) ([]workflow.PlannedStep, error) {
-	nodes, err := s.store.ListNodesByWorkflow(wf.ID)
-	if err != nil {
-		return nil, err
-	}
-	if len(nodes) > 0 {
-		return nil, fmt.Errorf("workflow contains experimental graph nodes; graph execution is not supported by the saved-step runner")
-	}
 	return workflow.Compile(wf)
 }
 

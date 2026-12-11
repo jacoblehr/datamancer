@@ -183,7 +183,7 @@ func TestRecurringFileReplayWithReviewedHeadersAndRestart(t *testing.T) {
 }
 
 func TestReplayRejectsUnsafeInputsAndUnsupportedPlans(t *testing.T) {
-	for _, scenario := range []string{"missing", "type-change", "wrong-contract", "stale-approval", "forged-flags", "script-step", "graph-node"} {
+	for _, scenario := range []string{"missing", "type-change", "wrong-contract", "stale-approval", "forged-flags", "script-step"} {
 		t.Run(scenario, func(t *testing.T) {
 			dir := t.TempDir()
 			s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
@@ -217,11 +217,6 @@ func TestReplayRejectsUnsafeInputsAndUnsupportedPlans(t *testing.T) {
 					t.Fatal(err)
 				}
 				want = "unsupported type"
-			case "graph-node":
-				if err := s.store.SaveNode(&domain.Node{ID: "node", WorkflowID: wf.ID, Type: domain.NodeTypeTransform, Runtime: domain.RuntimeDuckDB}); err != nil {
-					t.Fatal(err)
-				}
-				want = "graph execution is not supported"
 			}
 			run := replayRun(t, s, wf.ID, key, input.ID, approval)
 			if run.Status != domain.RunStatusFailed || len(run.Artifacts) != 0 || !strings.Contains(run.Error, want) {

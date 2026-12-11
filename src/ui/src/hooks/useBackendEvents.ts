@@ -18,6 +18,8 @@ export interface BackendEvent {
 
 // Known event types (mirrors events/hub.go constants).
 export const EventTypes = {
+  // Per-step activity for saved-step runs (payload carries runId/stepId).
+  // Not yet published by the backend; useRunStream is ready for it.
   NodeStateChanged:   'node.state.changed',
   RunStarted:         'run.started',
   RunProgress:        'run.progress',
