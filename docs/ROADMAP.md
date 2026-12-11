@@ -64,8 +64,22 @@ browser cannot drive the backend. SQL nodes cannot read arbitrary local files.
       graph domain types, store node/edge/artifact methods, and 7 unused UI files (~4.5k lines).
       The `nodes`/`edges`/`artifacts` tables remain (inert legacy data, cleaned up on workflow
       delete). The graph's useful ideas return as step features below.
-- [ ] Move the remaining operations to SQL: filter, sort, the DSL, typed casts, Unicode case
-      conversion.
+- [x] Move operations to SQL, each with a Go parity test:
+  - Unicode case: DuckDB matches Go for every code point except `ß` under upper, handled by
+    splitting on it. The non-ASCII fallback is gone.
+  - Sort: new total order shared by both engines (nulls, numbers, then text bytewise; stable).
+    The old per-pair comparator was not transitive on mixed columns.
+  - Filter and derived: a DSL→SQL compiler reproducing `dsl.EvalRow` exactly (`fmt.Sprint`
+    text, `fmt.Sscanf("%f")` token rules, both truthiness rules). Hex and binary-exponent
+    numbers raise a marker and the step reruns in Go. Not compiled: `split`, `parse_date`,
+    `parse_number`, `map`, mixed-type `if`, non-literal regexes, typed columns in expressions.
+  - Cell operations on integer and boolean columns.
+  - Fixed on the way: DECIMAL values printed as driver structs (`{4 2 1234}`) in Go rows
+    and CSV exports.
+- [ ] Remaining Go-only operations: titlecase, split, parse_date/number/currency/json,
+      extract_regex, validate_url/regex, and cell operations on float/DECIMAL/date columns.
+- [ ] HUGEINT columns lose precision in snapshots: Parquet has no 128-bit integer, so DuckDB
+      writes them as DOUBLE. Store them as DECIMAL(38,0) or VARCHAR at capture time.
 - [ ] Exact full-dataset profiling in SQL, replacing the first-N sample for supported types.
 - [ ] Retire the Go fallback (and its 50,000-row limit) for every supported operation. Keep
       only explicit, labeled exceptions.
