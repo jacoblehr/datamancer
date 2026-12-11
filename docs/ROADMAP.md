@@ -1,0 +1,110 @@
+# Refinery roadmap
+
+Follows [REVIVAL.md](REVIVAL.md) (milestones 1, 2A and 2B are done). The product focus stays
+the recurring loop: **import → inspect → preview → commit → export → rerun on next month's file.**
+
+Estimates are rough single-developer effort. Phases 1–2 are cheap and reduce risk; phase 3 unlocks
+most later work.
+
+## Guiding principles
+
+1. **Narrow scope.** The recurring cleanup loop is the product. Charts, scripting and graph
+   editing compete with mature tools. Keep them experimental until the core loop is polished.
+2. **The recipe is the product.** A workflow is a readable, version-controllable YAML file
+   (steps + input contract). The desktop app edits it. A command-line runner executes it.
+3. **SQL everywhere.** Every supported step compiles to DuckDB SQL: one correctness surface, one
+   performance model, no Go/SQL parity drift.
+4. **Safety is the selling point.** Reviewed column matches, immutable snapshots and atomic
+   exports. Show it in the UI, e.g. "Matched 12/12 columns · 0 changes detected".
+5. **Refactor in passing.** Split oversized files while working in them, not as a separate project.
+
+## Phase 1 — Housekeeping (~1–2 days)
+
+- [ ] Stop tracking generated sidecar binaries: untrack `src-tauri/binaries/*` and add the
+      folder to `.gitignore`. The stale `refinery-backend-linux-amd64` is included. Optionally
+      clean the history.
+- [ ] CI (GitHub Actions): `go test -race ./...`, `go vet ./...`, `gofmt -l`, `npm test`,
+      `npm run lint`, `npm run build --workspace=src/ui`, `cargo check --workspace`.
+- [ ] Choose and add a LICENSE.
+- [ ] Fix the nested `<button>` in `ProjectSidebar.tsx` (`SectionHeader`), which React reports
+      as invalid nesting.
+- [ ] Put unfinished features behind a single "experimental" toggle: script nodes, HTTP
+      enrichment, the graph editor and the raw SQL node.
+
+**Done when:** CI is green on main, the repo has no generated binaries, and experimental
+features are hidden by default.
+
+## Phase 2 — Secure the local backend (~2–3 days)
+
+- [ ] Per-launch token: Tauri generates a random token, passes it to the Go process via an
+      environment variable, and adds it to every proxied request and the WebSocket. The
+      backend rejects requests without it.
+- [ ] Restrict CORS to the Tauri origin and validate the `Host` header to block DNS rebinding.
+- [ ] Sandbox the SQL runtime: a DuckDB connection with `enable_external_access=false` that is
+      given only the input tables it needs.
+
+**Done when:** a request to the backend port without the token fails. A webpage in a normal
+browser cannot drive the backend. SQL nodes cannot read arbitrary local files.
+
+## Phase 3 — One execution engine (~1–2 weeks)
+
+- [ ] Decide between graph and saved steps: either convert graph workflows into the
+      saved-step runner, or remove the graph editor.
+- [ ] Move the remaining operations to SQL: filter, sort, the DSL, typed casts, Unicode case
+      conversion.
+- [ ] Exact full-dataset profiling in SQL, replacing the first-N sample for supported types.
+- [ ] Retire the Go fallback (and its 50,000-row limit) for every supported operation. Keep
+      only explicit, labeled exceptions.
+- [ ] Full-dataset preview summary for order-sensitive steps (sort, dedup, filter): row-count
+      and diff statistics across the whole dataset, not just the first-N preview.
+- [ ] Split `handlers.go` into per-feature files and `GridView.tsx` into a data hook,
+      virtual table and toolbar.
+
+**Done when:** every supported step has one SQL implementation, there is one tested runner, and
+no supported operation has a row cap.
+
+## Phase 4 — Trustworthy recurring runs (~1 week)
+
+- [ ] Detect data changes between runs: store per-run input stats (null rate, distinct count,
+      enum values, row count) and compare them with the previous run. Wire up the existing
+      `binding.DetectDrift`.
+- [ ] Contract editor UI: required/optional fields, types, aliases. Today these are edited
+      only through JSON/YAML/API.
+- [ ] Run history: input file → mapping used → output, with drift warnings; re-export any
+      past run.
+- [ ] Run summary banner ("Matched N/N columns · M warnings · output schema unchanged").
+
+**Done when:** a second month's run reports schema and statistical changes, and the user can
+audit and reproduce any earlier run.
+
+## Phase 5 — Disk management and portability (~1 week)
+
+- [ ] Clean up old snapshots: reference-counted garbage collection for snapshots that no
+      dataset, run or undo entry uses.
+- [ ] Show disk usage in the app and warn as free space runs low.
+- [ ] Portable data directory: store paths relative to it and add a "move data directory"
+      command.
+- [ ] Backup/restore of the whole data directory, accounting for SQLite WAL files.
+- [ ] Clean up leftover DuckDB spill directories at startup, which an abrupt termination can
+      leave behind.
+
+**Done when:** long-term use doesn't grow disk usage without limit, and moving or restoring
+the data directory works.
+
+## Phase 6 — Headless runner and packaging
+
+- [ ] Recipe file format (YAML) as the single source of truth for steps + input contract.
+- [ ] Command-line runner: `refinery run recipe.yaml --input march.csv --out clean.csv`.
+      It uses the same engine and column-matching rules, and exits with a non-zero code when
+      a match needs approval.
+- [ ] Package for one primary OS first, then add signing and auto-update.
+- [ ] Graceful sidecar lifecycle (shutdown, crash reporting, restart).
+
+**Done when:** the same recipe gives the same output from the desktop app and from cron/CI,
+and there is an installable signed build for the primary OS.
+
+## Later / unscheduled
+
+- Multi-input/merge model (multiple inputs are disabled until one is defined).
+- Replace mutable inline cell edits with persistent, replayable steps.
+- Re-evaluate scripting, HTTP enrichment and charts once the core loop is stable.

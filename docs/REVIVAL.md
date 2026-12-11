@@ -153,6 +153,8 @@ Integration tests process **50,001 rows**—above the Go fallback cap—through 
 
 ## Milestone 3: usable local release
 
+Superseded by the phased plan in [ROADMAP.md](ROADMAP.md).
+
 - Choose one real recurring workflow and run several actual input cycles.
 - Hide or mark unfinished scripting, HTTP enrichment, and advanced graph capabilities.
 - Add CI, select a license, stop tracking generated binaries, and package for the primary operating system.
