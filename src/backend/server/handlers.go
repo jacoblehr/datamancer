@@ -38,6 +38,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("DELETE /workflows/{id}/steps/{stepId}", s.handleRemoveStep)
 	s.mux.HandleFunc("PUT /workflows/{id}/steps/{stepId}/position", s.handleReorderStep)
 	s.mux.HandleFunc("POST /workflows/{id}/materialize", s.handleMaterialize)
+	s.mux.HandleFunc("PUT /workflows/{id}/inputs", s.handleSelectInputs)
 
 	// Workflow runs
 	s.mux.HandleFunc("GET /workflows/{id}/runs", s.handleListRuns)
@@ -70,6 +71,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("DELETE /projects/{id}", s.handleDeleteProject)
 	s.mux.HandleFunc("GET /projects/{id}/workflows", s.handleListProjectWorkflows)
 	s.mux.HandleFunc("GET /projects/{id}/datasets", s.handleListProjectDatasets)
+	s.mux.HandleFunc("POST /samples/{id}", s.handleInstallSample)
 
 	// SQL utilities
 	s.mux.HandleFunc("POST /sql/tables", s.handleSQLTables)

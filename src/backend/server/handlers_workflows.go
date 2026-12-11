@@ -181,6 +181,43 @@ func (s *Server) handleUpdateWorkflow(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, existing)
 }
 
+// handleSelectInputs remembers the datasets chosen for a workflow's inputs so
+// reopening the workflow restores them. It is not a recipe change, so the
+// workflow version is unchanged. Unknown datasets are rejected.
+func (s *Server) handleSelectInputs(w http.ResponseWriter, r *http.Request) {
+	wf, err := s.store.GetWorkflow(r.PathValue("id"))
+	if err != nil {
+		writeError(w, http.StatusNotFound, err.Error())
+		return
+	}
+	var req struct {
+		Inputs map[string]string `json:"inputs"`
+	}
+	if err := readBody(w, r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid body")
+		return
+	}
+	selected := map[string]string{}
+	for key, id := range req.Inputs {
+		if id == "" {
+			continue
+		}
+		if _, ok := s.getDatasetSummary(id); !ok {
+			if _, err := s.store.GetDataset(id); err != nil {
+				writeError(w, http.StatusBadRequest, fmt.Sprintf("input %q: unknown dataset %q", key, id))
+				return
+			}
+		}
+		selected[key] = id
+	}
+	wf.SelectedInputs = selected
+	if err := s.store.SaveWorkflow(wf); err != nil {
+		s.internalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, wf)
+}
+
 // handleUpdateContractSchema replaces one input contract's columns (names,
 // types, required flags, aliases). The contract's identity is kept, so
 // existing runs stay attributable; the next binding uses the new schema.

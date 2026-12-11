@@ -11,11 +11,18 @@ type Workflow struct {
 	InputContracts  []InputContract  `json:"inputContracts"`
 	Steps           []WorkflowStep   `json:"steps"`
 	OutputContracts []OutputContract `json:"outputContracts"`
-	CreatedAt       time.Time        `json:"createdAt"`
-	UpdatedAt       time.Time        `json:"updatedAt"`
+	// SelectedInputs remembers the datasets last chosen in the desktop app for
+	// each input (primary under SelectedPrimaryInput, references by input ID).
+	// It is UI state, not part of the recipe, and does not change Version.
+	SelectedInputs map[string]string `json:"selectedInputs,omitempty"`
+	CreatedAt      time.Time         `json:"createdAt"`
+	UpdatedAt      time.Time         `json:"updatedAt"`
 }
 
 // InputContract describes the expected schema of a workflow input.
+// SelectedPrimaryInput is the SelectedInputs key for the primary input.
+const SelectedPrimaryInput = "_primary"
+
 type InputContract struct {
 	ID          string            `json:"id"`
 	Name        string            `json:"name"`

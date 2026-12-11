@@ -138,3 +138,30 @@ func TestMaterializeRejectsUnknownStepAndMissingReference(t *testing.T) {
 		}
 	}
 }
+
+// Selected inputs survive reloads without bumping the recipe version, and
+// unknown datasets are rejected.
+func TestSelectInputsRemembersDatasets(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
+	ds := importLifecycleCSV(t, s, dir)
+	wf := materializeWorkflow(t, s)
+	var updated domain.Workflow
+	lifecycleRequest(t, s, http.MethodPut, "/workflows/"+wf.ID+"/inputs", map[string]any{
+		"inputs": map[string]string{domain.SelectedPrimaryInput: ds.ID, "prices": ""},
+	}, &updated)
+	if updated.Version != wf.Version || len(updated.SelectedInputs) != 1 || updated.SelectedInputs[domain.SelectedPrimaryInput] != ds.ID {
+		t.Fatalf("selection: %+v", updated)
+	}
+	var reloaded domain.Workflow
+	lifecycleRequest(t, s, http.MethodGet, "/workflows/"+wf.ID, nil, &reloaded)
+	if reloaded.SelectedInputs[domain.SelectedPrimaryInput] != ds.ID {
+		t.Fatalf("selection not persisted: %+v", reloaded.SelectedInputs)
+	}
+	req := httptest.NewRequest(http.MethodPut, "/workflows/"+wf.ID+"/inputs", strings.NewReader(`{"inputs":{"_primary":"missing"}}`))
+	rec := httptest.NewRecorder()
+	s.mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("unknown dataset accepted: %d", rec.Code)
+	}
+}
