@@ -15,6 +15,7 @@ import { useProjectStore } from '../store/projectStore'
 import { useToast } from '../components/ToastProvider'
 import type { Project, ProjectOverview } from '../types'
 import { formatRelativeTime } from '../lib/format'
+import { getThemePreference, setThemePreference, type ThemePreference } from '../lib/theme'
 import { RunHealth } from '../components/RunHealth'
 import { projectApi } from '../api/project'
 
@@ -37,6 +38,7 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
   const [query, setQuery] = useState('')
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [sampleLoading, setSampleLoading] = useState(false)
+  const [theme, setTheme] = useState<ThemePreference>(getThemePreference)
 
   async function openSample() {
     setSampleLoading(true)
@@ -94,6 +96,8 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
     dragDepthRef.current = 0
     setDragging(false)
     const dt = e.dataTransfer
+    // SAFETY: Tauri's webview adds an optional `paths` array to drop events; in a
+    // plain browser it is absent and the file picker is used instead.
     const tauriPaths = (dt as unknown as { paths?: string[] }).paths
     const firstPath = tauriPaths?.[0]
     if (firstPath) {
@@ -137,10 +141,24 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
             <h1 className="mt-3 text-4xl font-bold text-gray-100 tracking-tight">Refinery</h1>
             <p className="text-gray-400 mt-2 text-sm max-w-md">Clean a messy export once, save the steps as a workflow, and rerun it on next month's file in seconds.</p>
           </div>
+          <div className="flex flex-shrink-0 items-center gap-2">
+          <label className="flex items-center gap-1.5 text-xs text-gray-400">
+            Theme
+            <select
+              className="field-input w-auto py-1"
+              value={theme}
+              onChange={(e) => { const next = e.target.value as ThemePreference; setTheme(next); setThemePreference(next) }}
+            >
+              <option value="dark">Dark</option>
+              <option value="light">Light</option>
+              <option value="system">Match system</option>
+            </select>
+          </label>
           <button className="btn-ghost border border-surface-border bg-surface-raised/60 text-xs flex-shrink-0" onClick={() => void newProject()}>
             <Plus size={14} aria-hidden />
             New project
           </button>
+          </div>
         </div>
       </header>
 
@@ -319,7 +337,7 @@ function ProjectCard({
             </span>
             <div className="min-w-0 flex-1">
               <span className="flex items-center gap-2">
-                <span className="block truncate text-sm font-semibold text-gray-100 group-hover:text-white transition-colors">{project.name}</span>
+                <span className="block truncate text-sm font-semibold text-gray-100 group-hover:text-gray-50 transition-colors">{project.name}</span>
                 {project.sample && <span className="badge-info flex-none">Sample</span>}
               </span>
               <p className="mt-1 text-xs text-gray-400">

@@ -6,8 +6,10 @@ import {
   Database,
   FileDown,
   GraduationCap,
+  Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  Sun,
   Layers,
   Pencil,
   Plus,
@@ -26,6 +28,7 @@ import { useToast } from '../components/ToastProvider'
 import { workflowApi } from '../api/workflow'
 import { projectApi } from '../api/project'
 import { useResizable } from '../hooks/useResizable'
+import { getThemePreference, setThemePreference } from '../lib/theme'
 import { ConfirmDialog, Dialog } from '../components/Dialog'
 import type { Dataset, DatasetSource, ProjectOverview, Workflow as WorkflowType, WorkflowHealth } from '../types'
 import { RunHealth } from '../components/RunHealth'
@@ -639,6 +642,15 @@ function CommandPalette({
       tone: 'text-info',
       run: onConnectSQL,
     },
+    ...(['dark', 'light', 'system'] as const).map((preference) => ({
+      id: `theme-${preference}`,
+      label: `Theme: ${preference === 'system' ? 'Match system' : preference === 'dark' ? 'Dark' : 'Light'}`,
+      meta: preference === getThemePreference() ? 'Current' : 'Appearance',
+      keywords: 'theme appearance dark light mode colour color system',
+      Icon: preference === 'light' ? Sun : Moon,
+      tone: 'text-gray-400',
+      run: () => setThemePreference(preference),
+    } satisfies CommandItem)),
     ...(onOpenSample ? [{
       id: 'open-sample',
       label: 'Open sample project',
