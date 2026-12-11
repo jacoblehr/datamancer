@@ -77,6 +77,8 @@ func main() {
 				result.FreedBytes, result.DeletedDatasets, result.DeletedFiles)
 		}
 	}()
+	// Watched folders and schedules run while the app is open.
+	go srv.RunAutomations(ctx, 10*time.Second)
 	log.Printf("refinery-backend: starting, data=%s", dataDir)
 	if err := srv.Serve(ctx); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Printf("refinery-backend: serve: %v", err)
@@ -169,7 +171,7 @@ func runCommand(args []string) int {
 		return exitFailed
 	}
 	defer closeAll()
-	outPath := expandOutputTemplate(*output, inputs[""], time.Now())
+	outPath := server.ExpandOutputTemplate(*output, inputs[""], time.Now())
 	result, err := srv.RunHeadlessInputs(ctx, string(text), inputs, outPath, server.HeadlessOptions{FailOnDrift: *failOnDrift})
 	if *reportPath != "" && result != nil && result.Run != nil {
 		written := ""
@@ -178,7 +180,7 @@ func runCommand(args []string) int {
 		}
 		if html, rerr := srv.RunReport(result.Run, written); rerr != nil {
 			fmt.Fprintln(os.Stderr, "refinery: report:", rerr)
-		} else if werr := os.WriteFile(expandOutputTemplate(*reportPath, inputs[""], time.Now()), html, 0o644); werr != nil {
+		} else if werr := os.WriteFile(server.ExpandOutputTemplate(*reportPath, inputs[""], time.Now()), html, 0o644); werr != nil {
 			fmt.Fprintln(os.Stderr, "refinery: report:", werr)
 		}
 	}
@@ -214,20 +216,6 @@ func runCommand(args []string) int {
 	}
 	fmt.Fprintf(os.Stderr, "refinery: %d rows in → %d rows out → %s\n", run.Metrics.RowsIn, run.Metrics.RowsOut, result.Output)
 	return exitOK
-}
-
-// expandOutputTemplate fills date and input placeholders in an output path,
-// so a scheduled run can write orders-{yyyy-mm}.csv without a wrapper script.
-func expandOutputTemplate(path, input string, now time.Time) string {
-	base := strings.TrimSuffix(filepath.Base(input), filepath.Ext(input))
-	return strings.NewReplacer(
-		"{yyyy-mm-dd}", now.Format("2006-01-02"),
-		"{yyyy-mm}", now.Format("2006-01"),
-		"{yyyy}", now.Format("2006"),
-		"{mm}", now.Format("01"),
-		"{dd}", now.Format("02"),
-		"{input}", base,
-	).Replace(path)
 }
 
 // inputFlags collects --input FILE (the primary input) and --input NAME=FILE.

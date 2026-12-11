@@ -156,11 +156,11 @@ steps:
 
 func TestExpandOutputTemplate(t *testing.T) {
 	now := time.Date(2025, 2, 7, 9, 0, 0, 0, time.UTC)
-	got := expandOutputTemplate("out/{input}-{yyyy-mm}.csv", "/data/orders-feb.csv", now)
+	got := server.ExpandOutputTemplate("out/{input}-{yyyy-mm}.csv", "/data/orders-feb.csv", now)
 	if got != "out/orders-feb-2025-02.csv" {
 		t.Fatalf("got %q", got)
 	}
-	if got := expandOutputTemplate("{yyyy}/{mm}/{dd}/{yyyy-mm-dd}.parquet", "x.csv", now); got != "2025/02/07/2025-02-07.parquet" {
+	if got := server.ExpandOutputTemplate("{yyyy}/{mm}/{dd}/{yyyy-mm-dd}.parquet", "x.csv", now); got != "2025/02/07/2025-02-07.parquet" {
 		t.Fatalf("got %q", got)
 	}
 }

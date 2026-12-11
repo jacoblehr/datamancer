@@ -450,6 +450,45 @@ export interface StepMetrics {
   newNulls?: Record<string, number>
 }
 
+/** One automated attempt of a watched folder or schedule. */
+export interface AutomationEvent {
+  at: string
+  file?: string
+  runId?: string
+  status: 'succeeded' | 'failed' | 'needs_review' | 'drift' | 'check_failed' | 'skipped'
+  message?: string
+  output?: string
+}
+
+export type AutomationTrigger = 'watch' | 'schedule'
+
+/** A workflow's watched folder / schedule, with its next run and pending files. */
+export interface Automation {
+  workflowId: string
+  enabled: boolean
+  trigger: AutomationTrigger
+  folder: string
+  pattern?: string
+  schedule?: string
+  outputPath?: string
+  failOnDrift?: boolean
+  lastCheck: string
+  history?: AutomationEvent[]
+  nextRun?: string
+  pending: number
+}
+
+export interface AutomationSettings {
+  enabled: boolean
+  trigger: AutomationTrigger
+  folder: string
+  pattern: string
+  schedule: string
+  outputPath: string
+  failOnDrift: boolean
+  runExisting?: boolean
+}
+
 /** A built-in sample pack offered in the gallery. */
 export interface SamplePack {
   id: string

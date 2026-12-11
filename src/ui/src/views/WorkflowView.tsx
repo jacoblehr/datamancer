@@ -10,6 +10,7 @@ import {
   FileCode2,
   FileDown,
   FlagTriangleRight,
+  FolderInput,
   History,
   Loader2,
   Pencil,
@@ -43,6 +44,7 @@ import { CursorBar } from './workflow/CursorBar'
 import { RunBar, emptiedValues, formatDuration } from './workflow/RunBar'
 import { RunsPanel } from './workflow/RunsPanel'
 import { RecipePanel } from './workflow/RecipePanel'
+import { AutomationPanel } from './workflow/AutomationPanel'
 import { SampleChecklist } from './workflow/SampleChecklist'
 import { useSampleChecklist } from './workflow/sampleChecklist'
 import { useToast } from '../components/ToastProvider'
@@ -50,7 +52,7 @@ import type { InputBinding, Run, StepCursor, StepMetrics, TransformSpec, Workflo
 
 type ViewMode = 'grid' | 'profile' | 'chart'
 type PanelMode = ViewMode | 'transform' | 'binding'
-type Inspector = 'contract' | 'runs' | 'recipe'
+type Inspector = 'contract' | 'runs' | 'automate' | 'recipe'
 
 interface Props {
   workflowId: string
@@ -65,6 +67,7 @@ const VIEW_TABS: ReadonlyArray<{ mode: ViewMode; label: string; Icon: typeof Tab
 const INSPECTORS: ReadonlyArray<{ id: Inspector; label: string; Icon: typeof Table2; title: string }> = [
   { id: 'contract', label: 'Contract', Icon: ScrollText, title: 'Columns, types and aliases expected from each input' },
   { id: 'runs', label: 'Runs', Icon: History, title: 'Latest run details and run history' },
+  { id: 'automate', label: 'Automate', Icon: FolderInput, title: 'Run new files from a folder automatically, or on a schedule' },
   { id: 'recipe', label: 'Recipe', Icon: FileCode2, title: 'Export the YAML recipe and run it headless' },
 ]
 
@@ -132,13 +135,19 @@ export function WorkflowView({ workflowId }: Props) {
   // ── Loading and resets ─────────────────────────────────────────────────
   useEffect(() => { loadWorkflow(workflowId) }, [workflowId, loadWorkflow])
   useEffect(() => { if (workflow) setNameValue(workflow.name) }, [workflow])
+  // Bumped after automated runs (watched folder / schedule).
+  const [runsVersion, setRunsVersion] = useState(0)
+  const onAutomatedRun = useCallback(() => {
+    setRunsVersion((v) => v + 1)
+    loadWorkflow(workflowId)
+  }, [workflowId, loadWorkflow])
   useEffect(() => {
     let current = true
     workflowApi.listRuns(workflowId)
       .then((runs) => { if (current) setLastRun(runs.find((r) => r.status === 'succeeded') ?? null) })
       .catch(() => {})
     return () => { current = false }
-  }, [workflowId])
+  }, [workflowId, runsVersion])
   useEffect(() => {
     setPendingBindings(null)
     setMode((current) => current === 'binding' ? 'grid' : current)
@@ -556,6 +565,8 @@ export function WorkflowView({ workflowId }: Props) {
           onExportDataset={(id) => void exportDataset(id, `${wf.name}-output`)}
         />
       )
+    } else if (inspector === 'automate') {
+      content = <AutomationPanel workflow={wf} onRan={onAutomatedRun} />
     } else {
       content = (
         <RecipePanel

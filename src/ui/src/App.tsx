@@ -5,6 +5,7 @@ import { useProjectStore } from './store/projectStore'
 import { useDatasetStore } from './store/datasetStore'
 import type { Tab } from './store/tabStore'
 import { useBackendEvents } from './hooks/useBackendEvents'
+import { AutomationNotifier } from './components/AutomationNotifier'
 import { ToastProvider } from './components/ToastProvider'
 import { BackendStatusBanner } from './components/BackendStatusBanner'
 import { workflowApi } from './api/workflow'
@@ -71,6 +72,7 @@ export default function App() {
   return (
     <ToastProvider>
       <BackendStatusBanner />
+      <AutomationNotifier />
       <div className="h-full flex flex-col overflow-hidden">
         {screen === 'home' && (
           <HomeView

@@ -58,6 +58,8 @@ type Server struct {
 	// csvTables maps dataset ID → DuckDB table name for lazily-paged datasets.
 	csvTables  map[string]string
 	csvTableMu sync.RWMutex
+	// automationMu serializes automation checks and settings changes.
+	automationMu sync.Mutex
 }
 
 // New creates a Server wired to the given store, event hub, and scheduler.

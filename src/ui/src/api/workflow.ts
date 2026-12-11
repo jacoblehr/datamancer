@@ -1,5 +1,5 @@
 import { api } from './index'
-import type { ColumnContract, ColumnMapping, DatasetSource, InputBinding, MaterializeResult, Run, StepCursor, Workflow, WorkflowStep, WorkflowVersion } from '../types'
+import type { Automation, AutomationEvent, AutomationSettings, ColumnContract, ColumnMapping, DatasetSource, InputBinding, MaterializeResult, Run, StepCursor, Workflow, WorkflowStep, WorkflowVersion } from '../types'
 
 export const workflowApi = {
   list(): Promise<Workflow[]> {
@@ -99,6 +99,24 @@ export const workflowApi = {
   /** Import a YAML recipe or a legacy JSON workflow with a new ID. */
   importWorkflow(filePath: string, projectId?: string): Promise<Workflow> {
     return api('POST', '/workflows/import', { filePath, ...(projectId ? { projectId } : {}) })
+  },
+
+  /** The workflow's watched folder / schedule, or null. */
+  getAutomation(workflowId: string): Promise<Automation | null> {
+    return api('GET', `/workflows/${workflowId}/automation`)
+  },
+
+  saveAutomation(workflowId: string, settings: AutomationSettings): Promise<Automation> {
+    return api('PUT', `/workflows/${workflowId}/automation`, settings)
+  },
+
+  deleteAutomation(workflowId: string): Promise<void> {
+    return api('DELETE', `/workflows/${workflowId}/automation`)
+  },
+
+  /** Process the folder now: each new file, or the newest one again. */
+  runAutomationNow(workflowId: string): Promise<{ automation: Automation; events: AutomationEvent[] }> {
+    return api('POST', `/workflows/${workflowId}/automation/run`)
   },
 
   /** Saved versions of the workflow's recipe, newest first. */
