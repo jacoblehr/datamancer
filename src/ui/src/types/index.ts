@@ -148,6 +148,8 @@ export type TransformOp =
   | 'sort_rows'
   | 'slice_rows'
   | 'sql'
+  | 'join'
+  | 'union'
 
 export interface TransformSpec {
   /** Source column name. Used for 'derived' op and single-column transforms. */

@@ -59,6 +59,13 @@ const (
 	OpSortRows   TransformOp = "sort_rows"
 	OpSliceRows  TransformOp = "slice_rows"
 
+	// OpJoin joins a reference dataset (params.dataset) on key columns
+	// (params.on); params.how is "inner" (default) or "left".
+	OpJoin TransformOp = "join"
+	// OpUnion appends a reference dataset's rows (params.dataset), matching
+	// columns by name.
+	OpUnion TransformOp = "union"
+
 	// OpSQL runs a user-written SELECT over the table "input" in an isolated
 	// DuckDB sandbox (params.query).
 	OpSQL TransformOp = "sql"

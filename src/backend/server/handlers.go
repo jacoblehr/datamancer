@@ -633,7 +633,7 @@ func (s *Server) handleTransformPreview(w http.ResponseWriter, r *http.Request) 
 	}
 	// The real transform runs over the whole snapshot; only the first rows of
 	// input and result, and full-data counts, come back.
-	diff, err := s.duckDB.Preview(r.Context(), ds, req.Spec, rows, maxGoValueBytes)
+	diff, err := s.duckDB.Preview(r.Context(), ds, req.Spec, s.datasetResolver(r.Context()), rows, maxGoValueBytes)
 	if errors.Is(err, duckdb.ErrPageTooLarge) {
 		writeError(w, http.StatusRequestEntityTooLarge, "preview page exceeds 16 MiB of cell values; preview fewer rows")
 		return

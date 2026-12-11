@@ -37,7 +37,7 @@ func TestPreviewShowsRealResultAndFullCounts(t *testing.T) {
 	s, input := previewFixture(t)
 	ctx := t.Context()
 
-	sorted, err := s.Preview(ctx, input, domain.TransformSpec{Op: domain.OpSortRows, Params: map[string]any{"column": "n"}}, 5, 1<<20)
+	sorted, err := s.Preview(ctx, input, domain.TransformSpec{Op: domain.OpSortRows, Params: map[string]any{"column": "n"}}, nil, 5, 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +45,7 @@ func TestPreviewShowsRealResultAndFullCounts(t *testing.T) {
 		t.Fatalf("sorted preview must show the real first rows: before %v after %v", sorted.Before.Rows[0], sorted.After.Rows[0])
 	}
 
-	filtered, err := s.Preview(ctx, input, domain.TransformSpec{Op: domain.OpFilterRows, Params: map[string]any{"expression": "n > 1500"}}, 10, 1<<20)
+	filtered, err := s.Preview(ctx, input, domain.TransformSpec{Op: domain.OpFilterRows, Params: map[string]any{"expression": "n > 1500"}}, nil, 10, 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func TestPreviewShowsRealResultAndFullCounts(t *testing.T) {
 		t.Fatalf("filter summary must count the full dataset: %+v", filtered.Summary)
 	}
 
-	trimmed, err := s.Preview(ctx, input, domain.TransformSpec{Column: "padded", Op: domain.OpTrim}, 3, 1<<20)
+	trimmed, err := s.Preview(ctx, input, domain.TransformSpec{Column: "padded", Op: domain.OpTrim}, nil, 3, 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func TestPreviewShowsRealResultAndFullCounts(t *testing.T) {
 		t.Fatalf("trim summary: %+v", trimmed.Summary)
 	}
 
-	derived, err := s.Preview(ctx, input, domain.TransformSpec{Op: domain.OpDerived, OutputColumn: "copy", Params: map[string]any{"expression": "label"}}, 2, 1<<20)
+	derived, err := s.Preview(ctx, input, domain.TransformSpec{Op: domain.OpDerived, OutputColumn: "copy", Params: map[string]any{"expression": "label"}}, nil, 2, 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,10 +70,10 @@ func TestPreviewShowsRealResultAndFullCounts(t *testing.T) {
 		t.Fatalf("derived column counts as changed: %+v %v", derived.Summary, derived.After.Rows[0])
 	}
 
-	if _, err := s.Preview(ctx, input, domain.TransformSpec{Column: "label", Op: domain.OpTrim}, 1000, 100); !errors.Is(err, ErrPageTooLarge) {
+	if _, err := s.Preview(ctx, input, domain.TransformSpec{Column: "label", Op: domain.OpTrim}, nil, 1000, 100); !errors.Is(err, ErrPageTooLarge) {
 		t.Fatalf("oversized page: %v", err)
 	}
-	if _, err := s.Preview(ctx, input, domain.TransformSpec{Column: "label", Op: "not-real"}, 10, 1<<20); err == nil {
+	if _, err := s.Preview(ctx, input, domain.TransformSpec{Column: "label", Op: "not-real"}, nil, 10, 1<<20); err == nil {
 		t.Fatal("unknown operation previewed")
 	}
 }

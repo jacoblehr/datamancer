@@ -65,3 +65,19 @@ func TestStepResultsAreCachedByInputAndSpec(t *testing.T) {
 		t.Fatal("SQL steps must not be cached")
 	}
 }
+
+func TestJoinCommitUsesReferenceDataset(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
+	orders := replayImport(t, s, dir, "orders.csv", "id,customer\n1,a\n2,b\n3,c\n")
+	customers := replayImport(t, s, dir, "customers.csv", "customer,name\na,Ada\nb,Bob\n")
+	var joined domain.Dataset
+	lifecycleRequest(t, s, http.MethodPost, "/transform/commit", map[string]any{
+		"datasetId": orders.ID, "stepId": "join",
+		"spec": domain.TransformSpec{Op: domain.OpJoin, Params: map[string]any{"dataset": customers.ID, "on": []string{"customer"}, "how": "left"}},
+	}, &joined)
+	page := lifecycleRows(t, s, joined.ID)
+	if joined.RowCount != 3 || page.Rows[0]["name"] != "Ada" || page.Rows[2]["name"] != nil {
+		t.Fatalf("join commit: %+v %v", joined, page.Rows)
+	}
+}

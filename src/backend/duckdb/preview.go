@@ -33,8 +33,8 @@ func rowAligned(op domain.TransformOp) bool {
 // operations (sort, filter, dedup) therefore preview their actual first rows,
 // not a transform of the input's first rows. Pages larger than maxBytes of
 // cell text are refused with ErrPageTooLarge.
-func (s *Store) Preview(ctx context.Context, input *domain.Dataset, spec domain.TransformSpec, limit int, maxBytes int64) (*PreviewResult, error) {
-	query, cleanup, err := s.TransformRelation(ctx, input, spec)
+func (s *Store) Preview(ctx context.Context, input *domain.Dataset, spec domain.TransformSpec, resolve DatasetResolver, limit int, maxBytes int64) (*PreviewResult, error) {
+	query, cleanup, err := s.TransformRelation(ctx, input, spec, resolve)
 	if err != nil {
 		return nil, err
 	}

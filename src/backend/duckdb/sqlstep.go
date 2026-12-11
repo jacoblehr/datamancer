@@ -27,12 +27,33 @@ import (
 // The user's SQL can therefore read only the input and cannot touch files,
 // other databases or the application's own tables.
 
+// DatasetResolver returns a dataset's metadata by ID (for join/union).
+type DatasetResolver func(id string) (*domain.Dataset, error)
+
 // TransformRelation returns a query for spec's result over input, plus a
 // cleanup to call once the query is no longer needed.
-func (s *Store) TransformRelation(ctx context.Context, input *domain.Dataset, spec domain.TransformSpec) (string, func(), error) {
-	if spec.Op == domain.OpSQL {
+func (s *Store) TransformRelation(ctx context.Context, input *domain.Dataset, spec domain.TransformSpec, resolve DatasetResolver) (string, func(), error) {
+	switch spec.Op {
+	case domain.OpSQL:
 		query, _ := spec.Params["query"].(string)
 		return s.sqlStepRelation(ctx, input.SnapshotPath, query)
+	case domain.OpJoin, domain.OpUnion:
+		id, _ := spec.Params["dataset"].(string)
+		if id == "" {
+			return "", nil, fmt.Errorf("%s: params.dataset is required", spec.Op)
+		}
+		if resolve == nil {
+			return "", nil, fmt.Errorf("%s: no dataset resolver", spec.Op)
+		}
+		right, err := resolve(id)
+		if err != nil {
+			return "", nil, fmt.Errorf("%s: %w", spec.Op, err)
+		}
+		if right.SnapshotPath == "" {
+			return "", nil, fmt.Errorf("%s: dataset %q has no snapshot", spec.Op, id)
+		}
+		query, err := combineSQL(input, right, spec)
+		return query, func() {}, err
 	}
 	query, err := s.TransformQuery(ctx, input.SnapshotPath, input.Columns, spec, input.RowCount)
 	return query, func() {}, err

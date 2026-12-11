@@ -16,7 +16,7 @@ func TestSQLStepRunsInIsolatedSandbox(t *testing.T) {
 
 	spec := domain.TransformSpec{Op: domain.OpSQL, Params: map[string]any{
 		"query": "WITH big AS (SELECT n, label FROM input WHERE n > 1990) SELECT label, n * 2 AS doubled, DATE '2024-01-01' + CAST(n AS INTEGER) AS day FROM big ORDER BY n;"}}
-	query, cleanup, err := s.TransformRelation(ctx, input, spec)
+	query, cleanup, err := s.TransformRelation(ctx, input, spec, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestSQLStepRunsInIsolatedSandbox(t *testing.T) {
 		"settings change": "SELECT set_config('enable_external_access', 'true')",
 	} {
 		spec := domain.TransformSpec{Op: domain.OpSQL, Params: map[string]any{"query": query}}
-		if q, cleanup, err := s.TransformRelation(ctx, input, spec); err == nil {
+		if q, cleanup, err := s.TransformRelation(ctx, input, spec, nil); err == nil {
 			cleanup()
 			t.Errorf("%s: query accepted: %s", name, q)
 		}
@@ -74,7 +74,7 @@ func TestSQLStepRunsInIsolatedSandbox(t *testing.T) {
 
 func TestSQLStepPreview(t *testing.T) {
 	s, input := previewFixture(t)
-	preview, err := s.Preview(t.Context(), input, domain.TransformSpec{Op: domain.OpSQL, Params: map[string]any{"query": "SELECT n FROM input WHERE n <= 100"}}, 5, 1<<20)
+	preview, err := s.Preview(t.Context(), input, domain.TransformSpec{Op: domain.OpSQL, Params: map[string]any{"query": "SELECT n FROM input WHERE n <= 100"}}, nil, 5, 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}

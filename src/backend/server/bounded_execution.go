@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 	"refinery/src/backend/domain"
+	"refinery/src/backend/duckdb"
 	"refinery/src/backend/store"
 )
 
@@ -111,7 +112,7 @@ func (s *Server) applyDatasetTransform(ctx context.Context, input *domain.Datase
 	if cached := s.cachedStep(ctx, key); cached != nil {
 		return cached, nil
 	}
-	query, cleanup, err := s.duckDB.TransformRelation(ctx, input, spec)
+	query, cleanup, err := s.duckDB.TransformRelation(ctx, input, spec, s.datasetResolver(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -121,6 +122,11 @@ func (s *Server) applyDatasetTransform(ctx context.Context, input *domain.Datase
 		return nil, err
 	}
 	return out, s.recordStepCache(out, key)
+}
+
+// datasetResolver looks up datasets referenced by join/union steps.
+func (s *Server) datasetResolver(ctx context.Context) duckdb.DatasetResolver {
+	return func(id string) (*domain.Dataset, error) { return s.bindingDataset(ctx, id) }
 }
 
 // recordStepCache tags a step result with its cache key ("" = uncached).

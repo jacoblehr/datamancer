@@ -22,6 +22,7 @@ const OP_GROUPS: OpGroup[] = [
   { label: 'Extract',  ops: ['extract_domain', 'extract_regex'] },
   { label: 'Validate', ops: ['validate_email', 'validate_url', 'validate_regex'] },
   { label: 'Row',      ops: ['filter_rows', 'dedup_rows', 'sort_rows', 'slice_rows'] },
+  { label: 'Combine', ops: ['join', 'union'] },
   { label: 'Advanced', ops: ['map_enum', 'derived', 'sql'] },
 ]
 
@@ -31,7 +32,7 @@ function groupForOp(op: TransformOp): string {
 
 function isRowOp(op: TransformOp): boolean {
   // Whole-table operations: no column picker or output column.
-  return ['filter_rows', 'dedup_rows', 'sort_rows', 'slice_rows', 'sql'].includes(op)
+  return ['filter_rows', 'dedup_rows', 'sort_rows', 'slice_rows', 'sql', 'join', 'union'].includes(op)
 }
 
 // ─── Enum pair type ───────────────────────────────────────────────────────────
@@ -127,6 +128,10 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
 
   const canPreview = op === 'sql'
     ? Boolean(params.query?.trim())
+    : op === 'join'
+    ? Boolean(params.dataset && params.on)
+    : op === 'union'
+    ? Boolean(params.dataset)
     : op === 'derived'
     ? Boolean(params.expression?.trim() && outputColumn.trim())
     : isRowOp(op)
@@ -609,6 +614,53 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
           </>
         )}
 
+        {(op === 'join' || op === 'union') && (
+          <>
+            <Field label={op === 'join' ? 'Join with dataset' : 'Append rows from dataset'}>
+              <select
+                className="field-input text-xs"
+                value={params.dataset ?? ''}
+                onChange={(e) => updateParam('dataset', e.target.value)}
+              >
+                <option value="">Select dataset…</option>
+                {Object.values(datasets).filter((d) => d.id !== datasetId).map((d) => (
+                  <option key={d.id} value={d.id}>{d.name}</option>
+                ))}
+              </select>
+            </Field>
+            {op === 'join' && (
+              <>
+                <Field label="Key column">
+                  <select
+                    className="field-input text-xs"
+                    value={params.on ?? ''}
+                    onChange={(e) => updateParam('on', e.target.value)}
+                  >
+                    <option value="">Select column…</option>
+                    {allCols.filter((c) => datasets[params.dataset ?? '']?.columns.some((r) => r.name === c.name)).map((c) => (
+                      <option key={c.name} value={c.name}>{c.name}</option>
+                    ))}
+                  </select>
+                  <p className="mt-1 text-2xs text-gray-700">Columns present in both datasets. Null keys never match.</p>
+                </Field>
+                <Field label="Rows without a match">
+                  <select
+                    className="field-input text-xs"
+                    value={params.how ?? 'inner'}
+                    onChange={(e) => updateParam('how', e.target.value)}
+                  >
+                    <option value="inner">Drop them (inner join)</option>
+                    <option value="left">Keep them with empty values (left join)</option>
+                  </select>
+                </Field>
+              </>
+            )}
+            {op === 'union' && (
+              <p className="text-2xs text-gray-700">Columns are matched by name; a column missing on one side is empty there.</p>
+            )}
+          </>
+        )}
+
         {op === 'slice_rows' && (
           <>
             <Field label="Start row (0-based)">
@@ -1041,6 +1093,8 @@ function operationHint(op: TransformOp) {
     sort_rows: 'Sort all rows by a column value (ascending or descending).',
     slice_rows: 'Keep a contiguous range of rows by position.',
     sql: 'Run a SQL SELECT over the current table (named input).',
+    join: 'Add columns from another dataset by matching a key column.',
+    union: 'Append the rows of another dataset.',
   }
   return hints[op]
 }

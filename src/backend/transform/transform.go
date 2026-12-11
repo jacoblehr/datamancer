@@ -23,8 +23,8 @@ import (
 // If spec.Columns is non-empty, the same op is applied to each column in-place
 // (OutputColumn is ignored for multi-column transforms).
 func Apply(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, error) {
-	if spec.Op == domain.OpSQL {
-		return nil, fmt.Errorf("transform: sql steps run only in the DuckDB sandbox")
+	if spec.Op == domain.OpSQL || spec.Op == domain.OpJoin || spec.Op == domain.OpUnion {
+		return nil, fmt.Errorf("transform: %s steps run only in DuckDB", spec.Op)
 	}
 	if err := validateSpec(ds, spec); err != nil {
 		return nil, err
@@ -126,7 +126,7 @@ func ValidateOperation(op domain.TransformOp) error {
 		domain.OpReplace, domain.OpMapEnum, domain.OpFill,
 		domain.OpValidateEmail, domain.OpValidateURL, domain.OpValidateRegex,
 		domain.OpDerived, domain.OpFilterRows, domain.OpDedupRows, domain.OpSortRows, domain.OpSliceRows,
-		domain.OpSQL:
+		domain.OpSQL, domain.OpJoin, domain.OpUnion:
 		return nil
 	case "":
 		return fmt.Errorf("transform: op is required")
