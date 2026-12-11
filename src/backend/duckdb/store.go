@@ -148,11 +148,64 @@ func (s *Store) ImportCSV(ctx context.Context, csvPath, tableName string) error 
 
 // SnapshotParquet writes the current relation to a self-contained Parquet file.
 func (s *Store) SnapshotParquet(ctx context.Context, tableName, path string) error {
-	q := fmt.Sprintf(`COPY (SELECT * FROM %s) TO %s (FORMAT PARQUET)`, quoteIdent(tableName), quoteLiteral(path))
+	projection, err := s.parquetProjection(ctx, tableName)
+	if err != nil {
+		return fmt.Errorf("duckdb: snapshot parquet: %w", err)
+	}
+	q := fmt.Sprintf(`COPY (SELECT %s FROM %s) TO %s (FORMAT PARQUET)`, projection, quoteIdent(tableName), quoteLiteral(path))
 	if _, err := s.db.ExecContext(ctx, q); err != nil {
 		return fmt.Errorf("duckdb: snapshot parquet: %w", err)
 	}
 	return nil
+}
+
+// parquetProjection keeps 128-bit integers lossless. Parquet has no 128-bit
+// integer type and DuckDB would store them as DOUBLE, rounding large values.
+// Columns whose values fit BIGINT (HUGEINT) or UBIGINT (UHUGEINT) are stored
+// as those types; otherwise as exact decimal text.
+func (s *Store) parquetProjection(ctx context.Context, tableName string) (string, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT column_name, column_type FROM (DESCRIBE "+quoteIdent(tableName)+")")
+	if err != nil {
+		return "", err
+	}
+	type column struct{ name, typ string }
+	var columns []column
+	for rows.Next() {
+		var c column
+		if err := rows.Scan(&c.name, &c.typ); err != nil {
+			rows.Close()
+			return "", err
+		}
+		columns = append(columns, c)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return "", err
+	}
+	selected := make([]string, len(columns))
+	for i, c := range columns {
+		name := quoteIdent(c.name)
+		selected[i] = name
+		narrow := map[string]string{"HUGEINT": "BIGINT", "UHUGEINT": "UBIGINT"}[c.typ]
+		if narrow == "" {
+			continue
+		}
+		var fits bool
+		check := fmt.Sprintf("SELECT coalesce(bool_and(TRY_CAST(%s AS %s) IS NOT NULL) FILTER (WHERE %s IS NOT NULL), true) FROM %s",
+			name, narrow, name, quoteIdent(tableName))
+		if err := s.db.QueryRowContext(ctx, check).Scan(&fits); err != nil {
+			return "", err
+		}
+		if fits {
+			selected[i] = "CAST(" + name + " AS " + narrow + ") AS " + name
+		} else {
+			selected[i] = "CAST(" + name + " AS VARCHAR) AS " + name
+		}
+	}
+	if len(selected) == 0 {
+		return "*", nil
+	}
+	return strings.Join(selected, ", "), nil
 }
 
 // OpenParquetView pages an immutable snapshot without loading it into Go memory.

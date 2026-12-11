@@ -135,3 +135,31 @@ func TestDecimalValuesLoadAsExactText(t *testing.T) {
 		t.Fatalf("decimal values = %#v, want exact text", got)
 	}
 }
+
+func TestSnapshotKeeps128BitIntegersExact(t *testing.T) {
+	s := openTestStore(t)
+	ctx := context.Background()
+	if err := s.ExecSQL(ctx, `CREATE TABLE wide AS SELECT * FROM (VALUES
+		(9007199254740993::HUGEINT, 170141183460469231731687303715884105727::HUGEINT, 18446744073709551615::UHUGEINT),
+		(-9223372036854775808::HUGEINT, NULL, 0::UHUGEINT)) v(fits, big, unsigned)`); err != nil {
+		t.Fatal(err)
+	}
+	path := t.TempDir() + "/wide.parquet"
+	if err := s.SnapshotParquet(ctx, "wide", path); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.OpenParquetView(ctx, path, "snap"); err != nil {
+		t.Fatal(err)
+	}
+	var fits, big, unsigned, types string
+	if err := s.DB().QueryRowContext(ctx, `SELECT fits::VARCHAR, big, unsigned::VARCHAR,
+		typeof(fits) || ',' || typeof(big) || ',' || typeof(unsigned) FROM snap LIMIT 1`).Scan(&fits, &big, &unsigned, &types); err != nil {
+		t.Fatal(err)
+	}
+	if fits != "9007199254740993" || big != "170141183460469231731687303715884105727" || unsigned != "18446744073709551615" {
+		t.Fatalf("values changed: %s %s %s", fits, big, unsigned)
+	}
+	if types != "BIGINT,VARCHAR,UBIGINT" {
+		t.Fatalf("snapshot types = %s", types)
+	}
+}
