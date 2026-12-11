@@ -14,9 +14,34 @@ Import CSV/XLSX/JSON/Parquet or database tables, profile and clean them step-by-
 
 ## Try it
 
-Open the app and click **Open sample** on the home screen. It sets up a messy monthly orders export, a 12-step
-cleanup workflow, a price list to join, and next month's file, with a short guided checklist. The same files and a
-command-line walkthrough are in [`examples/sample-orders`](examples/sample-orders/README.md).
+Open **Refinery → Open sample** to try the guided [monthly orders workflow](examples/sample-orders/README.md).
+The sample comes with a 12-step cleanup, a price list to join, and next month's export. The home screen also offers
+[contact list cleanup](examples/sample-contacts/README.md) and a [stock reorder report](examples/sample-inventory/README.md).
+
+![Refinery home screen with the three built-in sample projects](docs/screenshots/sample-gallery.png)
+
+Run the orders workflow, then switch to **Result** to see its output. The first export goes from 39 rows to 30.
+Use **Runs** to compare it with the next month's run or save a self-contained HTML report. In **Recipe → Versions**,
+compare an earlier YAML recipe with the current one or restore it as a new version.
+
+![Monthly orders workflow with all 12 steps applied and the 30-row result](docs/screenshots/workflow.png)
+
+[Screenshot: YAML version comparison and restore](docs/screenshots/recipe-versions.png)
+
+## Automate recurring runs
+
+In a workflow, open **Automate** and choose an inbox folder and filename pattern, such as `orders-*.csv`. Run when
+new files arrive, or check the folder on a schedule using a preset or a five-field cron expression in local time.
+Existing files are skipped when you set up the inbox; use **Run now** to pick up waiting files or retry the newest one.
+Automations use the workflow's selected reference datasets. Optionally write CSV, XLSX or Parquet to a separate
+output directory, with `{input}` or `{yyyy-mm}` in the filename. Review failures and drift under **Recent activity**.
+
+![Automate inspector with a saved daily inbox schedule and a Run now button](docs/screenshots/automation.png)
+
+The desktop checks while the app is open. To use those same settings without a window, close the app and run
+`refinery-backend automate` against its data directory (`REFINERY_DATA_DIR`, default `~/.refinery`). Do not point the
+app and worker at the same directory at the same time. For an independently managed job, export a recipe and run
+it from your OS scheduler or CI.
 
 ## Headless runs
 
@@ -29,7 +54,16 @@ refinery-backend run --recipe examples/monthly-customers.recipe.yaml \
 
 It keeps its own data directory (`~/.refinery-cli`, or `--data-dir`) so contracts, drift baselines and the step cache persist between runs. Supply the primary file as `--input FILE` and each named reference as `--input NAME=FILE`, for example `--input prices=prices.csv`.
 
-Exit codes: `0` success, `1` failure, `2` an input needs a mapping decision (add a contract alias to the recipe for subsequent unattended runs), `3` `--fail-on-drift` detected drift in a primary or reference input, or a check step failed. Exit `3` leaves the destination untouched and records the rejected attempt without advancing the baseline. Without the flag, drift is reported but does not block export.
+For a database destination, use `--target-file target.json` instead of `--out`. For example,
+`{"type":"sqlite","filePath":"clean.db","table":"customers"}` creates or replaces the `customers` table.
+Use `type: "postgres"` or `"mysql"` with a `dsn` and `table` for a server database; keep files containing credentials private.
+`--report run-{yyyy-mm-dd}.html` writes a run report, including for rejected runs.
+
+Exit codes: `0` success, `1` failure, `2` needs a column mapping decision, `3` rejected by a data check or by
+`--fail-on-drift`, `64` invalid CLI arguments. Exit `3` leaves the destination and previous baseline untouched.
+Drift is advisory without `--fail-on-drift`. In **Contract**, set an emptied-values limit (`max_emptied` on a recipe
+column) to fail when the run reports more newly emptied values than allowed. This uses per-step net null increases,
+not a count of distinct rows affected.
 
 Back up and restore: the app's sidebar writes a backup archive; `refinery-backend restore <archive>` restores it into an empty data directory (`REFINERY_DATA_DIR`, default `~/.refinery`) while the app is closed.
 
@@ -92,6 +126,10 @@ npm test             # Frontend tests (Vitest)
 ```bash
 npm run build        # Rebuilds the Go sidecar, then bundles the Tauri app
 ```
+
+Linux produces a `.deb`. The [native bundle workflow](.github/workflows/desktop-bundles.yml) is configured for
+macOS ARM64 DMG and Windows x64 NSIS candidates; see [release checks](docs/RELEASE-CHECKS.md) for build requirements.
+These candidates are not signed production releases and do not auto-update.
 
 ---
 
@@ -181,8 +219,10 @@ Auto-profile any dataset to get per-column statistics and actionable issues:
 
 Non-destructive preview → diff → commit model. All transforms produce a new immutable Dataset.
 
-- **Row-level:** filter, dedup, sort, slice
-- **Column-level:** trim, case (upper/lower), parse, extract, map values
+- **Row-level:** filter, dedup, sort, slice, join and union
+- **Column-level:** trim, change case, parse, extract, map, select/drop, rename and cast
+- **Aggregate and pivot:** group rows and aggregate values. For a pivot, select a category column and name an output for each exact category to keep the recipe's output schema stable.
+- **Quality checks:** enforce unique keys, minimum fill rates and row-count limits before publishing
 - **Derived columns:** DSL expression builder
 - **Undo:** revert the last commit within a 5-minute snapshot window
 

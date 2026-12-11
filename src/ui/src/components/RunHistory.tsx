@@ -30,6 +30,22 @@ function mappingSummary(run: Run): { label: string; details: string } {
   return { label: renamed.length === 0 ? 'columns matched exactly' : `${renamed.length} column${renamed.length === 1 ? '' : 's'} renamed`, details }
 }
 
+function RowCountTrend({ runs }: { runs: Run[] }) {
+  const counts = runs.filter((run) => run.status === 'succeeded').slice(0, 12).reverse().map((run) => run.metrics.rowsOut)
+  if (counts.length < 2) return null
+  const min = Math.min(...counts)
+  const max = Math.max(...counts)
+  const points = counts.map((count, i) => `${2 + i * 92 / (counts.length - 1)},${max === min ? 12 : 22 - 20 * (count - min) / (max - min)}`).join(' ')
+  return (
+    <div className="mb-3 flex items-center justify-between gap-2 text-xs text-gray-400" title={counts.map((count) => count.toLocaleString()).join(' → ')}>
+      <span>Output rows · last {counts.length} successful runs</span>
+      <svg role="img" aria-label={`Output rows, oldest to newest: ${counts.join(', ')}`} viewBox="0 0 96 24" className="h-6 w-24 flex-none text-brand">
+        <polyline points={points} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+      </svg>
+    </div>
+  )
+}
+
 /** Past runs of a workflow: input, mapping, output and drift, with access to
  *  each run's input and output datasets (snapshots are immutable). */
 export function RunHistory({ workflowId, refreshKey, onOpenDataset, onExportDataset }: Props) {
@@ -62,6 +78,7 @@ export function RunHistory({ workflowId, refreshKey, onOpenDataset, onExportData
   return (
     <>
     {comparing && <RunComparisonDialog older={comparing[0]} newer={comparing[1]} onClose={() => setComparing(null)} />}
+    <RowCountTrend runs={runs} />
     <ol className="space-y-2">
       {runs.map((run, index) => {
         // Runs are newest first: the previous successful run is further down.

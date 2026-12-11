@@ -16,7 +16,7 @@ export function DiffView({ diff, column }: Props) {
   if (beforeRows.length === 0) {
     return (
       <div className="flex items-center justify-center h-full text-gray-500 text-sm">
-        No changes to display
+        No rows were available for comparison. Try a step with a non-empty input.
       </div>
     )
   }
@@ -93,7 +93,7 @@ export function DiffView({ diff, column }: Props) {
                     <td className="px-3 py-1 text-gray-500">{i + 1}</td>
                     {filteredColumns.map((c) => (
                       <td key={`b-${c}`} className="px-3 py-1 text-gray-400">
-                        {beforeRow[c] != null ? String(beforeRow[c]) : <span className="text-gray-500 italic">null</span>}
+                        {beforeRow[c] == null ? <span className="text-gray-500 italic">null</span> : String(beforeRow[c])}
                       </td>
                     ))}
                     {filteredColumns.map((c) => {
@@ -105,7 +105,7 @@ export function DiffView({ diff, column }: Props) {
                           key={`a-${c}`}
                           className={`px-3 py-1 ${changed ? 'text-success font-medium' : 'text-gray-400'}`}
                         >
-                          {afterRow[c] != null ? String(afterRow[c]) : <span className="text-gray-500 italic">null</span>}
+                          {afterRow[c] == null ? <span className="text-gray-500 italic">null</span> : String(afterRow[c])}
                         </td>
                       )
                     })}

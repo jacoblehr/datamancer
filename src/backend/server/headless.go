@@ -23,6 +23,8 @@ import (
 // HeadlessOptions controls how the runner handles input drift.
 type HeadlessOptions struct {
 	FailOnDrift bool
+	// Target optionally replaces outputPath with a database table destination.
+	Target *domain.DatasetSource
 }
 
 // ErrInputDrift means the run was rejected before execution because its input
@@ -129,6 +131,12 @@ func (s *Server) RunHeadlessInputs(ctx context.Context, recipeYAML string, input
 		return &HeadlessResult{Run: run}, fmt.Errorf("run produced no output")
 	}
 	outputID, _ := run.Artifacts[0].Meta["datasetId"].(string)
+	if options.Target != nil {
+		if err := s.exportDataset(ctx, outputID, *options.Target); err != nil {
+			return &HeadlessResult{Run: run}, fmt.Errorf("export table %q: %w", options.Target.Table, err)
+		}
+		return &HeadlessResult{Run: run, Output: string(options.Target.Type) + " table " + options.Target.Table}, nil
+	}
 	absOutput, err := filepath.Abs(outputPath)
 	if err != nil {
 		return &HeadlessResult{Run: run}, err

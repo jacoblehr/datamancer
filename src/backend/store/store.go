@@ -271,8 +271,13 @@ func (s *Store) SaveWorkflow(wf *domain.Workflow) error {
 	if err != nil {
 		return err
 	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
 	projectID := sql.NullString{String: wf.ProjectID, Valid: wf.ProjectID != ""}
-	_, err = s.db.Exec(`
+	_, err = tx.Exec(`
 		INSERT INTO workflows (id, project_id, name, version, data, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
@@ -287,7 +292,10 @@ func (s *Store) SaveWorkflow(wf *domain.Workflow) error {
 	if err != nil {
 		return err
 	}
-	return recordWorkflowVersion(s.db, wf)
+	if err := recordWorkflowVersion(tx, wf); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // GetWorkflow returns a workflow by ID.

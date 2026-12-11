@@ -70,7 +70,10 @@ function loadCollapsed(): Set<SectionId> {
 }
 
 function saveCollapsed(s: Set<SectionId>) {
-  try { localStorage.setItem(SECTION_STORAGE_KEY, JSON.stringify([...s])) } catch { /**/ }
+  try { localStorage.setItem(SECTION_STORAGE_KEY, JSON.stringify([...s])) } catch {
+    // Keep the in-memory preference when storage is unavailable.
+    return
+  }
 }
 
 interface Props {
@@ -164,7 +167,7 @@ export function ChartView({ datasetId }: Props) {
       <div className="flex h-full flex-col items-center justify-center text-gray-500 text-sm">
         <BarChart3 size={30} className="mb-3 text-gray-500" aria-hidden />
         <p className="font-medium text-gray-400">No distribution data available</p>
-        <p className="mt-1 text-xs text-gray-400">None of the columns has values to chart yet.</p>
+        <p className="mt-1 text-xs text-gray-400">Choose an earlier step or a dataset with rows to chart.</p>
       </div>
     )
   }

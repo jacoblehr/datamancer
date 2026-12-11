@@ -27,6 +27,7 @@ import {
 import { useDatasetStore } from '../store/datasetStore'
 import { useToast } from '../components/ToastProvider'
 import { ColumnInspector } from '../components/ColumnInspector'
+import { Dialog } from '../components/Dialog'
 import { useIncrementalRows } from '../hooks/useIncrementalRows'
 import type { ColumnProfile, TransformSpec } from '../types'
 import { gridToSteps, type StepDraft } from './grid/toSteps'
@@ -72,6 +73,13 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
   const [filterDraft, setFilterDraft] = useState<FilterDraft | null>(null)
   const [copiedCellId, setCopiedCellId] = useState<string | null>(null)
   const [selectedCellId, setSelectedCellId] = useState<string | null>(null)
+  const [cellDetail, setCellDetail] = useState<{ column: string; text: string } | null>(null)
+  const [pinnedColumn, setPinnedColumn] = useState<string | null>(null)
+  const [dense, setDense] = useState(() => localStorage.getItem('grid-dense') === 'true')
+  const changeDensity = () => {
+    localStorage.setItem('grid-dense', String(!dense))
+    setDense(!dense)
+  }
   const [selectedRows, setSelectedRows] = useState<Set<number>>(() => new Set())
   const tableContainerRef = useRef<HTMLDivElement>(null)
   const filterInputRef = useRef<HTMLInputElement>(null)
@@ -102,6 +110,8 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
     setFilterPopup(null)
     setFilterDraft(null)
     setSelectedCellId(null)
+    setCellDetail(null)
+    setPinnedColumn(null)
     setSelectedRows(new Set())
   }, [datasetId, setActiveColumn])
 
@@ -380,7 +390,7 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
   }, [dataColumnNames, selectedLoadedRows, toast])
 
   const dataColumns = useMemo<ColumnDef<GridRow>[]>(() => {
-    return (dataset?.columns ?? []).map((col, colIndex) => ({
+    const defs: ColumnDef<GridRow>[] = (dataset?.columns ?? []).map((col, colIndex) => ({
       id: col.name,
       accessorKey: col.name,
       header: () => (
@@ -411,12 +421,16 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
         )
       },
     }))
+    const pinned = defs.findIndex((col) => col.id === pinnedColumn)
+    if (pinned > 0) defs.unshift(...defs.splice(pinned, 1))
+    return defs
   }, [
     activeColumnName,
     columnFilters,
     copyCell,
     dataset?.columns,
     openColumnFilter,
+    pinnedColumn,
     setActiveColumn,
     sortCol,
     sortDir,
@@ -476,9 +490,23 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
   const rowVirtualizer = useVirtualizer({
     count: tableRows.length,
     getScrollElement: () => tableContainerRef.current,
-    estimateSize: () => 28,
+    estimateSize: () => dense ? 22 : 28,
+    scrollPaddingStart: 52,
     overscan: 5,
   })
+  useEffect(() => { rowVirtualizer.measure() }, [dense, rowVirtualizer])
+
+  function openCellDetail(cellId: string) {
+    const [rowId, column] = cellId.split('::')
+    const row = table.getRowModel().rowsById[rowId]
+    if (!row || !dataColumnNames.includes(column)) return
+    const value: unknown = row.getValue(column)
+    let text = value == null ? 'null' : typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value)
+    if (typeof value === 'string' && dataset?.columns.find((col) => col.name === column)?.type === 'json') {
+      try { text = JSON.stringify(JSON.parse(value), null, 2) } catch { /* show raw value */ }
+    }
+    setCellDetail({ column, text })
+  }
 
   const virtualItems = rowVirtualizer.getVirtualItems()
   const totalVirtualHeight = rowVirtualizer.getTotalSize()
@@ -488,19 +516,28 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
   // Column virtualizer — only render horizontally-visible data columns.
   // This is the primary performance fix for wide datasets: instead of rendering
   // 50+ cells per row we only render the ~7-8 that fit in the viewport.
+  const pinCount = pinnedColumn && dataColumns[0]?.id === pinnedColumn ? 1 : 0
+  const pinnedWidth = pinCount * DATA_COLUMN_WIDTH
   const columnVirtualizer = useVirtualizer({
     horizontal: true,
-    count: dataColumns.length,
+    count: dataColumns.length - pinCount,
     getScrollElement: () => tableContainerRef.current,
     estimateSize: () => DATA_COLUMN_WIDTH,
+    scrollPaddingStart: ROW_HEADER_WIDTH + pinnedWidth,
+    scrollMargin: ROW_HEADER_WIDTH + pinnedWidth,
     overscan: 3,
   })
-  const virtualColumnItems = columnVirtualizer.getVirtualItems()
-  const totalColumnWidth = columnVirtualizer.getTotalSize()
+  const virtualColumnItems = columnVirtualizer.getVirtualItems().map((item) => ({
+    ...item, index: item.index + pinCount,
+    start: item.start - ROW_HEADER_WIDTH - pinnedWidth,
+    end: item.end - ROW_HEADER_WIDTH - pinnedWidth,
+  }))
+  const scrollableWidth = columnVirtualizer.getTotalSize()
+  const totalColumnWidth = scrollableWidth + pinnedWidth
   const colPaddingLeft = virtualColumnItems.length > 0 ? virtualColumnItems[0].start : 0
   const colPaddingRight = virtualColumnItems.length > 0
-    ? totalColumnWidth - virtualColumnItems[virtualColumnItems.length - 1].end
-    : totalColumnWidth
+    ? scrollableWidth - virtualColumnItems[virtualColumnItems.length - 1].end
+    : scrollableWidth
 
   const total = streamTotal || (dataset?.rowCount ?? 0)
   const maxOffset = Math.max(0, total - pageSize)
@@ -598,10 +635,19 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
               </button>
             )}
             {selectedCellId && (
-              <span className="rounded-md border border-info/20 bg-info/10 px-2.5 py-0.5 font-mono text-info">
-                {selectedCellId.split('::')[1]}
-              </span>
+              <button type="button" className="btn-ghost flex-none whitespace-nowrap px-2 py-0.5 text-xs" title="View full value (Enter)" onClick={() => openCellDetail(selectedCellId)}>
+                View cell
+              </button>
             )}
+            {activeColumnName && dataColumnNames.includes(activeColumnName) && (
+              <button type="button" aria-pressed={activeColumnName === pinnedColumn} className="btn-ghost flex-none whitespace-nowrap px-2 py-0.5 text-xs"
+                onClick={() => setPinnedColumn(activeColumnName === pinnedColumn ? null : activeColumnName)}>
+                {activeColumnName === pinnedColumn ? 'Unpin column' : 'Pin column'}
+              </button>
+            )}
+            <button type="button" aria-pressed={dense} className="btn-ghost ml-auto flex-none whitespace-nowrap px-2 py-0.5 text-xs" onClick={changeDensity}>
+              Compact rows
+            </button>
             {onMakeSteps && (sortCol || activeColumnFilterCount > 0) && (
               <button
                 type="button"
@@ -624,6 +670,10 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
           </div>
         </div>
 
+        <Dialog open={cellDetail !== null} onClose={() => setCellDetail(null)} title={cellDetail?.column ?? 'Cell value'} className="w-full max-w-2xl p-4">
+          <pre tabIndex={0} className="max-h-[60vh] overflow-auto whitespace-pre-wrap break-all rounded border border-surface-border bg-surface p-3 text-xs text-gray-200">{cellDetail?.text}</pre>
+          <button type="button" className="btn-ghost mt-2" onClick={() => setCellDetail(null)}>Close</button>
+        </Dialog>
         {filterPopup && filterDraft && (
           <FilterPopout
             state={filterPopup}
@@ -689,7 +739,7 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
             <Columns3 size={30} className="mb-3 text-gray-500" aria-hidden />
             <p className="font-medium text-gray-400">No rows to display</p>
             <p className="mt-1 text-xs text-gray-500">
-              {dataset ? `${dataset.columns.length} columns were detected.` : 'Dataset metadata is still loading.'}
+              {dataset ? 'Choose an earlier step or another input with rows.' : 'Waiting for dataset details…'}
             </p>
           </div>
         )}
@@ -708,8 +758,10 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
           <div
             ref={tableContainerRef}
             tabIndex={0}
-            className={`scan-overlay flex-1 overflow-auto bg-surface focus:outline-none${isLive ? ' is-live' : ''}`}
+            aria-label="Data table. Use arrow keys to select a cell and Enter to view its value."
+            className={`scan-overlay flex-1 overflow-auto bg-surface focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand${isLive ? ' is-live' : ''}${dense ? ' grid-dense' : ''}`}
             onKeyDown={(event) => {
+              if (event.target !== event.currentTarget) return
               if (event.key === 'PageDown') {
                 event.preventDefault()
                 setOffset((current) => Math.min(maxOffset, current + pageSize))
@@ -720,7 +772,20 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
                 setOffset((current) => Math.max(0, current - pageSize))
                 return
               }
-              if (!selectedCellId) return
+              if (!selectedCellId) {
+                if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key) && tableRows.length && dataColumns.length) {
+                  event.preventDefault()
+                  setSelectedCellId(`${tableRows[0].id}::${dataColumns[0].id}`)
+                  rowVirtualizer.scrollToIndex(0)
+                  if (!pinCount) columnVirtualizer.scrollToIndex(0)
+                }
+                return
+              }
+              if (event.key === 'Enter') {
+                event.preventDefault()
+                openCellDetail(selectedCellId)
+                return
+              }
               const [rowId, colId] = selectedCellId.split('::')
               const colIds = dataColumns.map((column) => String(column.id))
               const rows = table.getRowModel().rows
@@ -749,6 +814,8 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
               else if (event.key === 'ArrowRight') nextCol = Math.min(colIdx + 1, colIds.length - 1)
               else if (event.key === 'ArrowLeft') nextCol = Math.max(colIdx - 1, 0)
               setSelectedCellId(`${rowIds[nextRow]}::${colIds[nextCol]}`)
+              rowVirtualizer.scrollToIndex(nextRow, { align: 'auto' })
+              if (nextCol >= pinCount) columnVirtualizer.scrollToIndex(nextCol - pinCount, { align: 'auto' })
             }}
           >
             <table
@@ -767,6 +834,12 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
                       >
                         {flexRender(rowHdr.column.columnDef.header, rowHdr.getContext())}
                       </th>
+                      {pinCount > 0 && (
+                        <th className="sticky z-20 border-r border-surface-border bg-surface-raised align-top"
+                          style={{ left: ROW_HEADER_WIDTH, width: DATA_COLUMN_WIDTH, minWidth: DATA_COLUMN_WIDTH }}>
+                          {flexRender(dataHdrs[0].column.columnDef.header, dataHdrs[0].getContext())}
+                        </th>
+                      )}
                       {colPaddingLeft > 0 && (
                         <th aria-hidden style={{ width: colPaddingLeft, minWidth: colPaddingLeft, padding: 0, border: 'none' }} />
                       )}
@@ -807,6 +880,7 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
                       isRowSelected={selectedRows.has(rowIndex)}
                       isRowActive={activeRowIndices.has(rowIndex)}
                       activeColumnName={activeColumnName}
+                      pinnedColumn={pinnedColumn}
                       ROW_HEADER_WIDTH={ROW_HEADER_WIDTH}
                       DATA_COLUMN_WIDTH={DATA_COLUMN_WIDTH}
                       virtualColumnItems={virtualColumnItems}

@@ -140,9 +140,16 @@ var aggregateFunctions = map[string]string{
 
 // aggregateSQL groups rows by params.groupBy and computes
 // params.aggregations [{column, fn, as}]. count without a column counts rows.
-// Groups are ordered by their keys so results are deterministic.
+// With pivotBy, each aggregation's equals selects an explicit category,
+// keeping the output schema stable even when a category is absent.
 func aggregateSQL(source string, byName map[string]domain.Column, spec domain.TransformSpec) (string, error) {
 	groupBy := stringList(spec.Params["groupBy"])
+	pivotBy, _ := spec.Params["pivotBy"].(string)
+	if pivotBy != "" {
+		if _, ok := byName[pivotBy]; !ok {
+			return "", fmt.Errorf("aggregate: pivot column %q not found", pivotBy)
+		}
+	}
 	items, _ := spec.Params["aggregations"].([]any)
 	if len(items) == 0 {
 		return "", fmt.Errorf("aggregate: add at least one aggregation")
@@ -185,6 +192,9 @@ func aggregateSQL(source string, byName map[string]domain.Column, spec domain.Tr
 			return "", fmt.Errorf("aggregate %d: %s needs a column", i+1, fn)
 		}
 		if strings.TrimSpace(as) == "" {
+			if pivotBy != "" {
+				return "", fmt.Errorf("aggregate %d: name the pivot output column", i+1)
+			}
 			as = fn
 			if column != "" {
 				as = fn + "_" + column
@@ -196,7 +206,15 @@ func aggregateSQL(source string, byName map[string]domain.Column, spec domain.Tr
 		if fn == "count_distinct" && argument == "*" {
 			return "", fmt.Errorf("aggregate %d: count_distinct needs a column", i+1)
 		}
-		selected = append(selected, fmt.Sprintf(pattern, argument)+" AS "+quoteIdent(as))
+		expr := fmt.Sprintf(pattern, argument)
+		if pivotBy != "" {
+			value, ok := agg["equals"].(string)
+			if !ok {
+				return "", fmt.Errorf("aggregate %d: choose a pivot value (equals)", i+1)
+			}
+			expr += " FILTER (WHERE CAST(" + quoteIdent(pivotBy) + " AS VARCHAR) = " + quoteLiteral(value) + ")"
+		}
+		selected = append(selected, expr+" AS "+quoteIdent(as))
 	}
 	query := "SELECT " + strings.Join(selected, ", ") + " FROM " + source
 	if len(keys) > 0 {

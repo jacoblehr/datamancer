@@ -58,8 +58,8 @@ func ParseCron(expr string) (*Schedule, error) {
 	if s.dow&(1<<7) != 0 { // 7 is Sunday too
 		s.dow |= 1
 	}
-	s.domAny = fields[2] == "*"
-	s.dowAny = fields[4] == "*"
+	s.domAny = strings.HasPrefix(fields[2], "*")
+	s.dowAny = strings.HasPrefix(fields[4], "*")
 	return s, nil
 }
 
@@ -69,7 +69,7 @@ func parseField(field string, lo, hi int, names map[string]int) (uint64, error) 
 		step := 1
 		if base, s, ok := strings.Cut(part, "/"); ok {
 			n, err := strconv.Atoi(s)
-			if err != nil || n <= 0 {
+			if err != nil || n <= 0 || n > hi-lo+1 {
 				return 0, fmt.Errorf("bad step %q", s)
 			}
 			part, step = base, n
@@ -140,9 +140,9 @@ func (s *Schedule) Next(t time.Time) time.Time {
 			t = time.Date(t.Year(), t.Month()+1, 1, 0, 0, 0, 0, t.Location())
 			continue
 		}
-		if !s.Matches(time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), 0, 0, t.Location())) {
+		if !s.Matches(t) {
 			if s.hour&(1<<uint(t.Hour())) == 0 || !s.dayMatches(t) {
-				t = time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), 0, 0, 0, t.Location()).Add(time.Hour)
+				t = t.Add(time.Duration(60-t.Minute()) * time.Minute)
 				continue
 			}
 			t = t.Add(time.Minute)

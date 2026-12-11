@@ -1,0 +1,64 @@
+name: Desktop bundle candidates
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    name: ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            platform: macos-arm64
+            package: target/release/bundle/dmg/*.dmg
+          - os: windows-2025
+            platform: windows-x64
+            package: target/release/bundle/nsis/*-setup.exe
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - if: runner.os == 'Windows'
+        name: Set up DuckDB's CGO compiler
+        shell: pwsh
+        run: |
+          if (!(Test-Path C:\msys64\ucrt64\bin\gcc.exe)) {
+            & C:\msys64\usr\bin\bash.exe -lc 'pacman --noconfirm --needed -S mingw-w64-ucrt-x86_64-gcc'
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          'C:\msys64\ucrt64\bin' >> $env:GITHUB_PATH
+      - run: npm ci
+      - run: npm run build
+        env:
+          CGO_ENABLED: '1'
+      - name: Run the built sidecar on sample data
+        shell: bash
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          sidecar=target/release/refinery-backend
+          if [[ "$RUNNER_OS" == Windows ]]; then sidecar+=.exe; fi
+          "$sidecar" run --recipe examples/monthly-customers.recipe.yaml \
+            --input examples/monthly-customers-next.csv --out "$work/clean.csv" --data-dir "$work/state"
+          test "$(wc -l < "$work/clean.csv")" -gt 1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: refinery-${{ matrix.platform }}-candidate
+          path: ${{ matrix.package }}
+          if-no-files-found: error

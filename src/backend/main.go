@@ -4,11 +4,13 @@
 //	                                 IPC server on a random loopback port; prints
 //	                                 TOKEN=<hex> and PORT=<n> for the Tauri shell
 //	refinery-backend run ...         run a recipe headlessly (see runCommand)
+//	refinery-backend automate       watch configured inboxes without a window
 //	refinery-backend restore <file>  restore a backup into the data directory
 package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -23,6 +25,7 @@ import (
 	"time"
 
 	"refinery/src/backend/backup"
+	"refinery/src/backend/domain"
 	"refinery/src/backend/events"
 	"refinery/src/backend/scheduler"
 	"refinery/src/backend/server"
@@ -55,8 +58,14 @@ func main() {
 		log.Printf("refinery-backend: restored %s into %s", os.Args[2], dataDir)
 		return
 	}
+	if len(os.Args) == 2 && os.Args[1] == "automate" {
+		if err := runAutomationWorker(dataDir); err != nil {
+			log.Fatalf("refinery-backend: %v", err)
+		}
+		return
+	}
 	if len(os.Args) > 1 {
-		fmt.Fprintf(os.Stderr, "usage: refinery-backend [run ... | restore <archive>]\n")
+		fmt.Fprintf(os.Stderr, "usage: refinery-backend [run ... | automate | restore <archive>]\n")
 		os.Exit(exitUsage)
 	}
 
@@ -77,15 +86,37 @@ func main() {
 				result.FreedBytes, result.DeletedDatasets, result.DeletedFiles)
 		}
 	}()
-	// Watched folders and schedules run while the app is open.
-	go srv.RunAutomations(ctx, 10*time.Second)
+	// Stop the automation loop before closing the shared engine and store.
+	automationDone := make(chan struct{})
+	go func() {
+		defer close(automationDone)
+		srv.RunAutomations(ctx, 10*time.Second)
+	}()
 	log.Printf("refinery-backend: starting, data=%s", dataDir)
-	if err := srv.Serve(ctx); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	err = srv.Serve(ctx)
+	stop()
+	<-automationDone
+	if err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Printf("refinery-backend: serve: %v", err)
 		closeAll()
 		os.Exit(1)
 	}
 	log.Printf("refinery-backend: stopped")
+}
+
+// runAutomationWorker runs the configured inboxes without the desktop shell.
+// The desktop and worker must not share an open data directory.
+func runAutomationWorker(dataDir string) error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	srv, closeAll, err := open(dataDir)
+	if err != nil {
+		return err
+	}
+	defer closeAll()
+	log.Printf("refinery-backend: watching configured inboxes, data=%s", dataDir)
+	srv.RunAutomations(ctx, 10*time.Second)
+	return nil
 }
 
 // stopWithParent cancels ctx when stdin reaches end of file, if stdin is a
@@ -143,12 +174,22 @@ func runCommand(args []string) int {
 	inputs := inputFlags{}
 	flags.Var(&inputs, "input", "input file (CSV, Parquet, XLSX or JSON); repeat as NAME=FILE for inputs used by join/union steps")
 	output := flags.String("out", "", "output file (.csv, .xlsx or .parquet)")
+	targetFile := flags.String("target-file", "", "JSON SQLite, MySQL or Postgres export target (instead of --out)")
 	dataDir := flags.String("data-dir", "", "data directory (default ~/.refinery-cli)")
 	failOnDrift := flags.Bool("fail-on-drift", false, "reject input drift before export and exit 3")
 	reportPath := flags.String("report", "", "also write an HTML run report (written for failed runs too)")
-	if err := flags.Parse(args); err != nil || *recipePath == "" || len(inputs) == 0 || *output == "" {
-		fmt.Fprintln(os.Stderr, "usage: refinery-backend run --recipe FILE --input FILE [--input NAME=FILE ...] --out FILE [--data-dir DIR] [--fail-on-drift] [--report FILE]")
+	if err := flags.Parse(args); err != nil || *recipePath == "" || len(inputs) == 0 || (*output == "") == (*targetFile == "") {
+		fmt.Fprintln(os.Stderr, "usage: refinery-backend run --recipe FILE --input FILE [--input NAME=FILE ...] (--out FILE | --target-file JSON) [--data-dir DIR] [--fail-on-drift] [--report FILE]")
 		return exitUsage
+	}
+	var target *domain.DatasetSource
+	if *targetFile != "" {
+		var err error
+		target, err = readDatabaseTarget(*targetFile)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "refinery: target:", err)
+			return exitUsage
+		}
 	}
 	if *dataDir == "" {
 		home, err := os.UserHomeDir()
@@ -172,11 +213,11 @@ func runCommand(args []string) int {
 	}
 	defer closeAll()
 	outPath := server.ExpandOutputTemplate(*output, inputs[""], time.Now())
-	result, err := srv.RunHeadlessInputs(ctx, string(text), inputs, outPath, server.HeadlessOptions{FailOnDrift: *failOnDrift})
+	result, err := srv.RunHeadlessInputs(ctx, string(text), inputs, outPath, server.HeadlessOptions{FailOnDrift: *failOnDrift, Target: target})
 	if *reportPath != "" && result != nil && result.Run != nil {
 		written := ""
 		if err == nil {
-			written = outPath
+			written = result.Output
 		}
 		if html, rerr := srv.RunReport(result.Run, written); rerr != nil {
 			fmt.Fprintln(os.Stderr, "refinery: report:", rerr)
@@ -216,6 +257,39 @@ func runCommand(args []string) int {
 	}
 	fmt.Fprintf(os.Stderr, "refinery: %d rows in → %d rows out → %s\n", run.Metrics.RowsIn, run.Metrics.RowsOut, result.Output)
 	return exitOK
+}
+
+func readDatabaseTarget(path string) (*domain.DatasetSource, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	decoder := json.NewDecoder(io.LimitReader(file, 64<<10))
+	decoder.DisallowUnknownFields()
+	var target domain.DatasetSource
+	if err := decoder.Decode(&target); err != nil {
+		return nil, fmt.Errorf("expected a database target JSON object: %w", err)
+	}
+	if err := decoder.Decode(new(any)); err != io.EOF {
+		return nil, fmt.Errorf("expected exactly one database target")
+	}
+	if strings.TrimSpace(target.Table) == "" || target.Query != "" {
+		return nil, fmt.Errorf("a table name (not a query) is required")
+	}
+	switch target.Type {
+	case domain.DatasetSourceSQLite:
+		if (target.FilePath == "") == (target.DSN == "") {
+			return nil, fmt.Errorf("SQLite needs exactly one of filePath or dsn")
+		}
+	case domain.DatasetSourceMySQL, domain.DatasetSourcePostgres:
+		if target.DSN == "" || target.FilePath != "" {
+			return nil, fmt.Errorf("%s needs a dsn", target.Type)
+		}
+	default:
+		return nil, fmt.Errorf("type must be sqlite, mysql or postgres")
+	}
+	return &target, nil
 }
 
 // inputFlags collects --input FILE (the primary input) and --input NAME=FILE.

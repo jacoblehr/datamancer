@@ -107,6 +107,14 @@
 }
 
 @layer components {
+  .grid-dense .grid-data-cell,
+  .grid-dense .grid-row-label {
+    @apply min-h-0 py-0;
+  }
+  .grid-dense .grid-data-cell {
+    @apply leading-5;
+  }
+
   .btn {
     @apply inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium transition-all duration-150
       focus:outline-none disabled:pointer-events-none;

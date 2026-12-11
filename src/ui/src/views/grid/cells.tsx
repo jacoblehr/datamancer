@@ -22,6 +22,7 @@ export interface VirtualRowProps {
   isRowSelected: boolean
   isRowActive: boolean
   activeColumnName: string | null
+  pinnedColumn: string | null
   ROW_HEADER_WIDTH: number
   DATA_COLUMN_WIDTH: number
   // Column virtualizer slice — only the columns currently in the horizontal viewport.
@@ -30,11 +31,12 @@ export interface VirtualRowProps {
   colPaddingRight: number
 }
 
-export function VirtualRowInner({ row, evenIndex, isRowSelected, activeColumnName, ROW_HEADER_WIDTH, DATA_COLUMN_WIDTH, virtualColumnItems, colPaddingLeft, colPaddingRight }: VirtualRowProps) {
+export function VirtualRowInner({ row, evenIndex, isRowSelected, activeColumnName, pinnedColumn, ROW_HEADER_WIDTH, DATA_COLUMN_WIDTH, virtualColumnItems, colPaddingLeft, colPaddingRight }: VirtualRowProps) {
   const allCells = row.getVisibleCells()
   // allCells[0] is always __rownum (sticky); allCells[1..] are data columns.
   const rowHeaderCell = allCells[0]
   const dataCells = allCells.slice(1)
+  const pinned = pinnedColumn && dataCells[0]?.column.id === pinnedColumn ? dataCells[0] : null
   return (
     <tr className={`border-b border-surface-border/20 hover:bg-surface-raised/40 ${
       isRowSelected ? 'bg-brand/[0.07]' : evenIndex ? '' : 'bg-surface-raised/25'
@@ -45,6 +47,12 @@ export function VirtualRowInner({ row, evenIndex, isRowSelected, activeColumnNam
       >
         {flexRender(rowHeaderCell.column.columnDef.cell, rowHeaderCell.getContext())}
       </td>
+      {pinned && (
+        <td className="sticky z-[5] border-r border-surface-border bg-surface-raised align-top"
+          style={{ left: ROW_HEADER_WIDTH, width: DATA_COLUMN_WIDTH, minWidth: DATA_COLUMN_WIDTH }}>
+          {flexRender(pinned.column.columnDef.cell, pinned.getContext())}
+        </td>
+      )}
       {colPaddingLeft > 0 && (
         <td aria-hidden style={{ width: colPaddingLeft, minWidth: colPaddingLeft, padding: 0, border: 'none' }} />
       )}
@@ -78,6 +86,7 @@ export const MemoVirtualRow = memo(VirtualRowInner, (prev, next) => (
   prev.isRowSelected === next.isRowSelected &&
   prev.isRowActive === next.isRowActive &&
   prev.activeColumnName === next.activeColumnName &&
+  prev.pinnedColumn === next.pinnedColumn &&
   prev.evenIndex === next.evenIndex &&
   prev.colPaddingLeft === next.colPaddingLeft &&
   prev.colPaddingRight === next.colPaddingRight &&
@@ -152,7 +161,7 @@ export function GridCell({ value, cellId, columnId, copied, selected, onSelect, 
   const displayValue = value == null ? '' : String(value)
   return (
     <div
-      className={`group relative min-h-7 cursor-default px-2 py-1.5 transition-colors ${selected ? 'bg-brand/10 ring-1 ring-inset ring-brand/70' : 'hover:bg-brand/5'}`}
+      className={`grid-data-cell group relative min-h-7 cursor-default px-2 py-1.5 transition-colors ${selected ? 'bg-brand/10 ring-1 ring-inset ring-brand/70' : 'hover:bg-brand/5'}`}
       onClick={onSelect}
       title={displayValue || undefined}
       aria-label={`Cell ${columnId}: ${displayValue || 'null'}`}
@@ -191,7 +200,7 @@ export interface SelectableRowHeaderCellProps {
 
 export function SelectableRowHeaderCell({ rowIndex, selected, onToggle }: SelectableRowHeaderCellProps) {
   return (
-    <div className={`flex min-h-7 items-center gap-1.5 px-1.5 py-1.5 ${selected ? 'text-brand' : 'text-gray-500'}`}>
+    <div className={`grid-row-label flex min-h-7 items-center gap-1.5 px-1.5 py-1.5 ${selected ? 'text-brand' : 'text-gray-500'}`}>
       <button
         type="button"
         className="inline-flex h-5 w-5 items-center justify-center rounded hover:bg-surface-overlay hover:text-gray-300"

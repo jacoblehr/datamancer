@@ -20,4 +20,8 @@ bash scripts/smoke-linux-package.sh "$scratch/usr/bin"
 rm -rf -- "$scratch"
 ```
 
-Signing, auto-update and builds for other OSes are not covered by this check.
+## macOS and Windows candidates
+
+Run [Desktop bundle candidates](../.github/workflows/desktop-bundles.yml) manually in GitHub Actions. It builds natively on macOS ARM64 (`.dmg`) and Windows x64 (NSIS) and smoke-tests the built Go sidecar. For local native builds, install Xcode Command Line Tools on macOS; on Windows install the Visual Studio C++ build tools, WebView2 and MSYS2 UCRT64 GCC (put `C:\msys64\ucrt64\bin` on `PATH` and set `CGO_ENABLED=1`). Then run `npm ci` and `npm run build`.
+
+The candidate workflow does not install and launch those bundles. Before publishing, test installer and sidecar startup on each target, provision platform signing and macOS notarization credentials, and configure and test signed updates against a release endpoint. Do not publish credentials or unsigned candidates as production releases.

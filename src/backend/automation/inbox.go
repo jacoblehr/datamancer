@@ -82,8 +82,8 @@ func List(folder, pattern string) ([]File, error) {
 			continue
 		}
 		info, err := e.Info()
-		if err != nil {
-			continue // removed while scanning
+		if err != nil || !info.Mode().IsRegular() {
+			continue // removed while scanning, or not a regular file (e.g. a symlink or pipe)
 		}
 		files = append(files, File{
 			Path:    filepath.Join(folder, e.Name()),

@@ -150,7 +150,7 @@ the data directory works.
       It uses the same engine and column-matching rules, and exits with a non-zero code when
       a match needs approval. With `--fail-on-drift`, detected drift on any input rejects the
       run before exporting; the attempt remains in history without advancing the drift baseline.
-- [x] Package for Linux: `npm run build` produces a `.deb` (app + backend, desktop entry, icons). Still open: signing and auto-update (need release keys and an update server), and other OSes.
+- [x] Package for Linux: `npm run build` produces a `.deb` (app + backend, desktop entry, icons). See F-12 for native build candidates, signing and updates.
 - [x] Graceful sidecar lifecycle: the backend stops gracefully when the app exits (stdin closes) or on SIGTERM; the shell restarts it after a crash (backoff, max 3 per 5 min) and the UI shows a banner.
 
 **Done when:** the same recipe gives the same output from the desktop app and from cron/CI,
@@ -190,7 +190,7 @@ this phase makes the recurring loop visible and learnable.
   - Operation labels state their effect ("Validate email (blank invalid)", "Parse currency (blank if unreadable)").
   - Dropped: "accept as new baseline". App runs never reject on drift, so every successful run already becomes the
     baseline; CLI rejections keep the old one by design.
-  - Follow-up: an optional per-column threshold ("fail if more than N values are emptied") for unattended runs.
+  - Follow-up shipped: a per-column threshold for values emptied by a run (see Phase 9).
 - [x] **Close the data → workflow loop** (UX-6, UX-7, UX-11, UX-16). "New workflow from this data"; issue fixes in
       the dataset explorer and the grid's column inspector create or extend a workflow. Unsaved step edits are guarded
       on step, view and cursor changes and on tab close. Tabs are kept per project. Charts report profiling errors.
@@ -210,7 +210,7 @@ browser against the real backend.
 - [x] **Step list 2.0:** drag-and-drop reorder, "Insert after" on the selected step, plain-language summaries
       ("Map 9 values in region"), and per-step chips from the last run (rows removed, values emptied). Step actions
       appear only on the selected step, so they never cover a title.
-  - Not done: a row-count sparkline across runs, and previewing the diff of toggling a step on or off.
+  - Toggling a step previews the final output's row count and schema with and without that change before saving. The Runs panel shows an output row-count sparkline across recent successful runs.
 - [x] **Run comparison:** "Compare with previous" on each run opens a side-by-side view. It shows input schema and value
       changes (new or removed columns and categories, null-rate moves, distinct counts) for the primary and reference
       inputs, rows out and emptied values per step, and the output size.
@@ -218,43 +218,42 @@ browser against the real backend.
       and emptied badges). The workspace landing page lists each workflow's last input, last run and rows out.
 - [x] **Grid → steps:** "Make this a step" turns the workflow grid's filters (values, blanks, conditions) into a SQL
       step and its sort into a sort step, inserted right after the point the grid shows.
-  - Not done: column pinning, a cell detail popover for long/JSON values, keyboard cell navigation.
+  - Inspect a column to pin it, use arrow keys to navigate the grid, and press Enter or **View cell** to read a full value (including formatted JSON).
 - [x] **Optional light theme.** Dark stays the default. Theme (Dark / Light / Match system) is set on the home screen
       or in the command palette. Colours are CSS variables, so the dark palette is unchanged.
-  - Not done: a density toggle.
-- [~] **Empty and loading states:** every workflow-screen state now says what to do next (no input, preparing data,
-      a failing step, never run). The remaining views still use their older empty states.
+  - **Compact rows** toggles grid density and remembers the preference.
+- [x] **Empty and loading states:** workflow, data, profile, chart and diff views explain what's loading or suggest a next action when there's no result.
 
 ## Phase 9 — High-value features
 
 - [x] **F-1 Column operations:** `select_columns` (keep in order, or drop), `rename_columns`, `cast` (blank if
       unconvertible, reported by run metrics).
-- [x] **F-2 Aggregate:** group by + count, count distinct, sum, avg, min, max (deterministic order). The
-      regional-summary sample uses it instead of SQL. Pivot is not done.
+- [x] **F-2 Aggregate and pivot:** group by + count, count distinct, sum, avg, min, max (deterministic order).
+      Explicit pivot categories become named output columns; absent categories don't change the schema.
 - [x] **F-5 Check steps:** `assert` with `unique`, `not_null` (minimum % filled) or `row_count` (min/max). The data
       passes through unchanged; a failure stops the run with "check failed: …" (exit 3 headless, output untouched),
       and previews show the message. The sample checks that order IDs are unique.
 - [x] **F-6 Per-column drift policies** (Phase 7): `stats` / `ignore` in the contract editor and recipes.
 - [x] **F-8 Value clustering:** "Suggest from the data" on Map values groups case/spacing variants and unambiguous
       short codes (`N`, `north`, `NORTH ` → `North`) from the profile of the data at that step.
-- [x] **F-9 Output destinations (files):** `--out` and `--report` accept `{yyyy-mm}`, `{yyyy-mm-dd}`, `{yyyy}`,
-      `{mm}`, `{dd}`, `{input}`. Database targets are not in the CLI yet (the app can export to SQL already).
+- [x] **F-9 Output destinations:** `--out` and `--report` accept dated paths and `{input}`. Use
+      `--target-file` instead of `--out` for a SQLite, MySQL or Postgres table.
 - [x] **F-10 Run report:** a self-contained HTML report per run (inputs and matching, drift, steps, output columns):
       "Report" in the app, `--report FILE` on the CLI (also for failed runs).
-- [ ] **F-3 Watched folder / inbox:** a folder per workflow; new files matching a pattern queue a run, with a desktop
-      notification on drift or review. Needs a background watcher that outlives the window (the Tauri shell
-      supervises the backend, so the watcher fits there) and a per-workflow inbox setting.
-- [ ] **F-4 Schedules:** cron-style schedules around the headless runner. Today the Recipe panel builds the exact
-      command (dated output, report, `--fail-on-drift`) for the OS scheduler. An in-app scheduler needs the same
-      long-lived process as F-3.
-- [ ] **F-7 Recipe versioning:** workflows already carry a `version`. Keeping each version's recipe (a
-      `workflow_versions` table), a YAML diff view and restore remain.
-- [ ] **F-11 Sample gallery:** one pack so far (monthly orders: cleanup, join, drift, aliases, check, aggregate). Next
-      candidates: contacts dedupe, bank statements, inventory + supplier join. Each pack is embedded like `orders`
-      (`src/backend/samples`, kept identical to `examples/` by a test).
-- [ ] **F-12 Distribution:** signing, auto-update, macOS and Windows builds (needs release keys and an update server).
-- [ ] **Follow-up from Phase 7:** a per-column threshold ("fail if more than N values are emptied") for unattended
-      runs. A `not_null` check step covers the common case today.
+- [x] **F-3 Watched folder / inbox:** each workflow can queue runs for new matching files. Drift and review failures
+      appear in recent activity and in-app notifications, with background desktop notifications where permitted.
+      `refinery-backend automate` runs the same inboxes without a window; stop the app first.
+- [x] **F-4 Schedules:** Automate supports presets and five-field cron expressions in local time. The Recipe panel
+      generates the headless command for OS scheduling or CI.
+- [x] **F-7 Recipe versioning:** metadata schema v2 records each workflow's current recipe on upgrade, then versions
+      future edits. The Recipe panel compares an older recipe with current YAML and can restore it as a new version.
+- [x] **F-11 Sample gallery:** monthly orders, contact deduplication, and a warehouse reorder report with a supplier
+      join. A test keeps the embedded recipes and sample data identical to the walkthrough files in `examples/`.
+- [~] **F-12 Distribution:** a native build workflow is configured for macOS ARM64 and Windows x64 bundle candidates.
+      Run and verify these candidates on their target platforms. Signing, notarization and auto-update still need
+      release credentials and an update endpoint.
+- [x] **Follow-up from Phase 7:** set a per-column `max_emptied` limit in a recipe or the Contract editor.
+      Exceeding the limit fails the run before output is published.
 
 ## Later / unscheduled
 

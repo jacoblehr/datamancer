@@ -87,15 +87,15 @@ func (s *Server) CheckAutomations(ctx context.Context, now time.Time) {
 		due := a.Trigger == domain.TriggerWatch
 		if a.Trigger == domain.TriggerSchedule {
 			if sched, err := automation.ParseCron(a.Schedule); err == nil {
-				next := sched.Next(a.LastCheck)
+				next := sched.Next(a.LastCheck.In(time.Local))
 				due = !next.IsZero() && !next.After(now)
 			}
 		}
 		if !due {
 			continue
 		}
-		s.processAutomation(ctx, a, now, automationSettle, false)
 		a.LastCheck = now
+		s.processAutomation(ctx, a, now, automationSettle, false)
 		if err := s.store.SaveAutomation(a); err != nil {
 			log.Printf("automation %s: save: %v", a.WorkflowID, err)
 		}
@@ -117,7 +117,10 @@ func (s *Server) processAutomation(ctx context.Context, a *domain.Automation, no
 		if wf != nil {
 			payload.WorkflowName, payload.ProjectID = wf.Name, wf.ProjectID
 		}
-		if s.hub != nil {
+		// Persist before notifying clients that reload the recent activity.
+		if err := s.store.SaveAutomation(a); err != nil {
+			log.Printf("automation %s: save activity: %v", a.WorkflowID, err)
+		} else if s.hub != nil {
 			s.hub.Publish(EventAutomationRun, payload)
 		}
 	}
@@ -128,7 +131,10 @@ func (s *Server) processAutomation(ctx context.Context, a *domain.Automation, no
 	}
 	files, err := automation.Scan(a.Folder, a.Pattern, a.Processed, settle, now)
 	if err != nil {
-		record(wf, domain.AutomationEvent{At: now, Status: "failed", Message: "cannot read folder: " + err.Error()})
+		message := "cannot read folder: " + err.Error()
+		if rerunLatest || len(a.History) == 0 || a.History[0].Message != message {
+			record(wf, domain.AutomationEvent{At: now, Status: "failed", Message: message})
+		}
 		return recorded
 	}
 	if len(files) == 0 && rerunLatest {
@@ -149,9 +155,12 @@ func (s *Server) processAutomation(ctx context.Context, a *domain.Automation, no
 		if ctx.Err() != nil {
 			break
 		}
-		// Mark first: a file that needs review must not rerun every tick.
-		a.Processed[file.Path] = file.Key
-		record(wf, s.runAutomationFile(ctx, a, wf, file.Path, now))
+		ev := s.runAutomationFile(ctx, a, wf, file.Path, now)
+		// Review and validation failures don't loop. Retry interrupted files on the next launch.
+		if ctx.Err() == nil {
+			a.Processed[file.Path] = file.Key
+		}
+		record(wf, ev)
 		if fresh, err := s.store.GetWorkflow(a.WorkflowID); err == nil {
 			wf = fresh // a first run may have captured contracts
 		}
@@ -190,17 +199,36 @@ func (s *Server) runAutomationFile(ctx context.Context, a *domain.Automation, wf
 	// Through the scheduler, like runs started in the app, so the UI sees
 	// the same progress events and concurrency limits apply.
 	done := make(chan error, 1)
-	if _, err := s.sched.Submit(scheduler.QueueLocalTransform, func(ctx context.Context) error {
-		err := s.executeRunWithOptions(ctx, run, wf, runOptions{failOnDrift: a.FailOnDrift})
+	job, err := s.sched.Submit(scheduler.QueueLocalTransform, func(jobCtx context.Context) error {
+		jobCtx, cancel := context.WithCancel(jobCtx)
+		defer cancel()
+		stop := context.AfterFunc(ctx, cancel)
+		defer stop()
+		if ctx.Err() != nil {
+			cancel()
+		}
+		err := s.executeRunWithOptions(jobCtx, run, wf, runOptions{failOnDrift: a.FailOnDrift})
 		done <- err
 		return err
-	}, scheduler.WithIDs(run.ID, wf.ID, "")); err != nil {
+	}, scheduler.WithIDs(run.ID, wf.ID, ""))
+	if err != nil {
+		_ = s.failRun(run, err.Error())
 		return fail("failed", err.Error())
 	}
-	select {
-	case err = <-done:
-	case <-ctx.Done():
-		return fail("failed", "cancelled")
+	tick := time.NewTicker(250 * time.Millisecond)
+	defer tick.Stop()
+wait:
+	for {
+		select {
+		case err = <-done:
+			break wait
+		case <-tick.C:
+			// A job cancelled while queued never calls its work function.
+			if state, ok := s.sched.GetJob(job.ID); !ok || state.State == scheduler.JobStateCancelled {
+				s.cancelRun(run, "cancelled")
+				return fail("failed", "cancelled")
+			}
+		}
 	}
 	switch {
 	case IsBindingNotReady(err):
@@ -228,6 +256,9 @@ func (s *Server) runAutomationFile(ctx context.Context, a *domain.Automation, wf
 	if a.OutputPath != "" && len(run.Artifacts) > 0 {
 		outputID, _ := run.Artifacts[0].Meta["datasetId"].(string)
 		out := ExpandOutputTemplate(a.OutputPath, path, now)
+		if err := validateInboxOutput(a.Folder, out); err != nil {
+			return fail("failed", err.Error())
+		}
 		if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
 			return fail("failed", "output: "+err.Error())
 		}
@@ -237,6 +268,23 @@ func (s *Server) runAutomationFile(ctx context.Context, a *domain.Automation, wf
 		ev.Output = out
 	}
 	return ev
+}
+
+// Keep output out of the inbox so it cannot overwrite an input or trigger a loop.
+func validateInboxOutput(folder, output string) error {
+	dir := filepath.Dir(output)
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = real
+	}
+	if real, err := filepath.EvalSymlinks(folder); err == nil {
+		folder = real
+	}
+	a, aErr := os.Stat(dir)
+	b, bErr := os.Stat(folder)
+	if dir == folder || (aErr == nil && bErr == nil && os.SameFile(a, b)) {
+		return fmt.Errorf("choose an output directory separate from the inbox")
+	}
+	return nil
 }
 
 // validateAutomation checks settings before they are saved.
@@ -265,6 +313,9 @@ func validateAutomation(a *domain.Automation) error {
 	if a.OutputPath != "" {
 		if !filepath.IsAbs(a.OutputPath) {
 			return fmt.Errorf("output file must be an absolute path")
+		}
+		if err := validateInboxOutput(a.Folder, a.OutputPath); err != nil {
+			return err
 		}
 		switch strings.ToLower(filepath.Ext(a.OutputPath)) {
 		case ".csv", ".xlsx", ".parquet":
@@ -350,9 +401,11 @@ func (s *Server) handleSaveAutomation(w http.ResponseWriter, r *http.Request) {
 	if existing != nil {
 		a = existing
 	}
-	folderChanged := existing == nil || existing.Folder != strings.TrimSpace(req.Folder) || existing.Pattern != strings.TrimSpace(req.Pattern)
+	folder, pattern := filepath.Clean(strings.TrimSpace(req.Folder)), strings.TrimSpace(req.Pattern)
+	folderChanged := existing == nil || existing.Folder != folder || existing.Pattern != pattern
+	resetClock := existing == nil || !existing.Enabled || existing.Trigger != req.Trigger || existing.Schedule != strings.TrimSpace(req.Schedule)
 	a.Enabled, a.Trigger = req.Enabled, req.Trigger
-	a.Folder, a.Pattern = filepath.Clean(strings.TrimSpace(req.Folder)), strings.TrimSpace(req.Pattern)
+	a.Folder, a.Pattern = folder, pattern
 	a.Schedule, a.OutputPath, a.FailOnDrift = strings.TrimSpace(req.Schedule), strings.TrimSpace(req.OutputPath), req.FailOnDrift
 	if err := validateAutomation(a); err != nil {
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
@@ -368,7 +421,7 @@ func (s *Server) handleSaveAutomation(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if existing == nil || !existing.Enabled || existing.Schedule != a.Schedule {
+	if resetClock {
 		a.LastCheck = now // schedules count from now, not from the past
 	}
 	if err := s.store.SaveAutomation(a); err != nil {

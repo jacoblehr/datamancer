@@ -48,7 +48,7 @@ function picksColumns(op: TransformOp): boolean {
   return !isRowOp(op) || op === 'dedup_rows' || op === 'select_columns' || op === 'aggregate'
 }
 
-interface Aggregation { fn: string; column: string; as: string }
+interface Aggregation { fn: string; column: string; as: string; equals?: string }
 
 const AGGREGATE_FUNCTIONS: ReadonlyArray<readonly [string, string]> = [
   ['count', 'Count rows'],
@@ -64,7 +64,7 @@ function aggregationsFromParams(params: unknown): Aggregation[] {
   if (!Array.isArray(list) || list.length === 0) return [{ fn: 'count', column: '', as: '' }]
   return list.map((item) => {
     const a = (item ?? {}) as Record<string, unknown>
-    return { fn: String(a.fn ?? 'count'), column: String(a.column ?? ''), as: String(a.as ?? '') }
+    return { fn: String(a.fn ?? 'count'), column: String(a.column ?? ''), as: String(a.as ?? ''), equals: typeof a.equals === 'string' ? a.equals : undefined }
   })
 }
 
@@ -155,7 +155,13 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
         op,
         params: {
           groupBy: columns,
-          aggregations: aggregations.map((a) => ({ fn: a.fn, ...(a.column ? { column: a.column } : {}), ...(a.as.trim() ? { as: a.as.trim() } : {}) })),
+          ...(params.pivotBy ? { pivotBy: params.pivotBy } : {}),
+          aggregations: aggregations.map((a) => ({
+            fn: a.fn,
+            ...(a.column ? { column: a.column } : {}),
+            ...(a.as.trim() ? { as: a.as.trim() } : {}),
+            ...(params.pivotBy ? { equals: a.equals ?? '' } : {}),
+          })),
         },
       }
     }
@@ -196,7 +202,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
     : op === 'rename_columns'
     ? enumPairs.some((p) => p.from && p.to.trim())
     : op === 'aggregate'
-    ? aggregations.length > 0 && aggregations.every((a) => a.fn === 'count' || a.column)
+    ? aggregations.length > 0 && aggregations.every((a) => (a.fn === 'count' || a.column) && (!params.pivotBy || a.as.trim()))
     : op === 'cast'
     ? columns.length > 0 && Boolean(params.type)
     : op === 'assert'
@@ -913,6 +919,14 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
         {op === 'aggregate' && (
           <Field label="Values">
             <div className="space-y-1.5">
+              <label className="block space-y-1 text-gray-300">
+                Pivot by
+                <select className="field-input text-xs" value={params.pivotBy ?? ''} onChange={(e) => updateParam('pivotBy', e.target.value)}>
+                  <option value="">No pivot</option>
+                  {allCols.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
+                </select>
+              </label>
+              {params.pivotBy && <p className="text-xs text-gray-400">Add one value for each category to turn into a column. Give each output a name.</p>}
               {aggregations.map((agg, i) => (
                 <div key={i} className="space-y-1 rounded border border-surface-border p-1.5">
                   <div className="grid grid-cols-[1fr_1fr_auto] gap-1">
@@ -931,7 +945,9 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
                       <Minus size={12} />
                     </button>
                   </div>
-                  <input className="field-input-mono py-1 text-xs" placeholder={`name (default ${agg.column ? `${agg.fn}_${agg.column}` : agg.fn})`} aria-label={`Output name ${i + 1}`} value={agg.as} onChange={(e) => updateAggregation(i, { as: e.target.value })} />
+                  {params.pivotBy && <input className="field-input-mono py-1 text-xs" placeholder="Exact category to match"
+                    aria-label={`Pivot value ${i + 1}`} value={agg.equals ?? ''} onChange={(e) => updateAggregation(i, { equals: e.target.value })} />}
+                  <input className="field-input-mono py-1 text-xs" placeholder={params.pivotBy ? 'Output name (required)' : `name (default ${agg.column ? `${agg.fn}_${agg.column}` : agg.fn})`} aria-label={`Output name ${i + 1}`} value={agg.as} onChange={(e) => updateAggregation(i, { as: e.target.value })} />
                 </div>
               ))}
               <button className="flex items-center gap-1 text-xs text-brand/80 hover:text-brand" onClick={() => { setAggregations((prev) => [...prev, { fn: 'sum', column: '', as: '' }]); markEdited() }}>

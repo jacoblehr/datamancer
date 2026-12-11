@@ -48,9 +48,10 @@ export const workflowApi = {
    * the raw input, the input to a step, the output of a step, or the output
    * of every enabled step. Earlier steps come from the step cache.
    */
-  materialize(workflowId: string, datasetId: string, cursor: StepCursor, references?: Record<string, string>): Promise<MaterializeResult> {
+  materialize(workflowId: string, datasetId: string, cursor: StepCursor, references?: Record<string, string>, toggleStepId?: string): Promise<MaterializeResult> {
     return api('POST', `/workflows/${workflowId}/materialize`, {
       datasetId,
+      ...(toggleStepId ? { toggleStepId } : {}),
       ...(references && Object.keys(references).length ? { references } : {}),
       ...(cursor.kind === 'before' ? { beforeStepId: cursor.stepId } : {}),
       ...(cursor.kind === 'through' ? { throughStepId: cursor.stepId } : {}),

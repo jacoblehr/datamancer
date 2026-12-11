@@ -69,10 +69,11 @@ export function AutomationPanel({ workflow, onRan }: Props) {
   useEffect(() => onBackendEvent('automation.run', (event) => {
     const payload = event.payload as { workflowId?: string }
     if (payload.workflowId === workflow.id) {
-      load()
+      // Refresh status without discarding settings that are still being edited.
+      workflowApi.getAutomation(workflow.id).then(setAutomation).catch(() => {})
       onRan?.()
     }
-  }), [workflow.id, load, onRan])
+  }), [workflow.id, onRan])
 
   const update = (patch: Partial<AutomationSettings>) => setDraft((d) => ({ ...d, ...patch }))
   const schedule = preset === 'custom' ? draft.schedule : presetCron(preset, time)
@@ -120,9 +121,9 @@ export function AutomationPanel({ workflow, onRan }: Props) {
       const result = await workflowApi.runAutomationNow(workflow.id)
       apply(result.automation)
       onRan?.()
-      const failed = result.events.filter((e) => e.status !== 'succeeded' && e.status !== 'skipped').length
+      const failed = (result.events ?? []).filter((e) => e.status !== 'succeeded' && e.status !== 'skipped').length
       if (failed) toast.error(`${failed} automated run(s) did not succeed — see Recent activity`)
-      else toast.success(result.events.some((e) => e.status === 'succeeded') ? 'Ran the newest file' : 'No files to run')
+      else toast.success(result.events?.some((e) => e.status === 'succeeded') ? 'Ran the newest file' : 'No files to run')
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err))
     } finally {

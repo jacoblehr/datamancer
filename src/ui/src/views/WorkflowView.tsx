@@ -45,6 +45,7 @@ import { RunBar, emptiedValues, formatDuration } from './workflow/RunBar'
 import { RunsPanel } from './workflow/RunsPanel'
 import { RecipePanel } from './workflow/RecipePanel'
 import { AutomationPanel } from './workflow/AutomationPanel'
+import { StepTogglePreview } from './workflow/StepTogglePreview'
 import { SampleChecklist } from './workflow/SampleChecklist'
 import { useSampleChecklist } from './workflow/sampleChecklist'
 import { useToast } from '../components/ToastProvider'
@@ -105,6 +106,7 @@ export function WorkflowView({ workflowId }: Props) {
   const [activeStep, setActiveStep] = useState<WorkflowStep | null>(null)
   const [cursor, setCursor] = useState<StepCursor>({ kind: 'input' })
   const [inspector, setInspector] = useState<Inspector | null>(null)
+  const [pendingToggle, setPendingToggle] = useState<{ id: string; name: string; enabled: boolean } | null>(null)
   const [running, setRunning] = useState(false)
   const [run, setRun] = useState<Run | null>(null)
   const [lastRun, setLastRun] = useState<Run | null>(null)
@@ -788,7 +790,10 @@ export function WorkflowView({ workflowId }: Props) {
           const index = [...steps].sort((a, b) => a.position - b.position).findIndex((s) => s.id === id)
           void addNewStep({ name: 'New step', config: {} }).then((created) => reorderStep(created.id, index + 1))
         })}
-        onToggle={(stepId, enabled) => updateStep(stepId, { enabled })}
+        onToggle={(id, enabled) => guard(() => {
+          const step = steps.find((candidate) => candidate.id === id)
+          if (step) setPendingToggle({ id, name: step.name, enabled })
+        })}
         onRename={(stepId, name) => updateStep(stepId, { name })}
       />
       <div className="px-3 pb-3">
@@ -818,6 +823,15 @@ export function WorkflowView({ workflowId }: Props) {
   )
 
   return (
+    <>
+    {pendingToggle && (
+      <StepTogglePreview workflowId={workflowId} datasetId={primaryId} references={referenceMap} step={pendingToggle}
+        onCancel={() => setPendingToggle(null)}
+        onApply={async () => {
+          await updateStep(pendingToggle.id, { enabled: pendingToggle.enabled })
+          setPendingToggle(null)
+        }} />
+    )}
     <Layout
       topBar={topBar}
       left={left}
@@ -837,6 +851,7 @@ export function WorkflowView({ workflowId }: Props) {
         </>
       ) : null}
     />
+    </>
   )
 }
 

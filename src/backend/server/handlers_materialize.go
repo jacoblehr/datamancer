@@ -50,6 +50,7 @@ func (s *Server) handleMaterialize(w http.ResponseWriter, r *http.Request) {
 		References    map[string]string `json:"references,omitempty"`
 		BeforeStepID  string            `json:"beforeStepId,omitempty"`
 		ThroughStepID string            `json:"throughStepId,omitempty"`
+		ToggleStepID  string            `json:"toggleStepId,omitempty"`
 	}
 	if err := readBody(w, r, &req); err != nil || req.DatasetID == "" {
 		writeError(w, http.StatusBadRequest, "datasetId is required")
@@ -58,6 +59,15 @@ func (s *Server) handleMaterialize(w http.ResponseWriter, r *http.Request) {
 	if req.BeforeStepID != "" && req.ThroughStepID != "" {
 		writeError(w, http.StatusBadRequest, "set beforeStepId or throughStepId, not both")
 		return
+	}
+	if req.ToggleStepID != "" {
+		i := slices.IndexFunc(wf.Steps, func(step domain.WorkflowStep) bool { return step.ID == req.ToggleStepID })
+		if i < 0 {
+			writeError(w, http.StatusBadRequest, "step is not in this workflow")
+			return
+		}
+		// Operate on the loaded copy; previewing never changes the saved recipe.
+		wf.Steps[i].Enabled = !wf.Steps[i].Enabled
 	}
 	s.snapshotWork.RLock()
 	defer s.snapshotWork.RUnlock()

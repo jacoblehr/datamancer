@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -31,6 +32,28 @@ func materializeAt(t *testing.T, s *Server, wfID string, body map[string]any) Ma
 	var res MaterializeResult
 	lifecycleRequest(t, s, http.MethodPost, "/workflows/"+wfID+"/materialize", body, &res)
 	return res
+}
+
+func TestMaterializeToggleDoesNotSaveWorkflow(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
+	wf := materializeWorkflow(t, s)
+	path := filepath.Join(dir, "names.csv")
+	if err := os.WriteFile(path, []byte("name\nAda\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ds, err := s.importDataset(t.Context(), domain.DatasetSource{Type: domain.DatasetSourceFile, FilePath: path}, wf.ProjectID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := materializeAt(t, s, wf.ID, map[string]any{"datasetId": ds.ID, "throughStepId": "end", "toggleStepId": "upper"})
+	if got.Applied != 2 || got.Total != 2 {
+		t.Fatalf("toggle preview: %+v", got)
+	}
+	saved, err := s.store.GetWorkflow(wf.ID)
+	if err != nil || !saved.Steps[2].Enabled || saved.Version != wf.Version {
+		t.Fatalf("saved workflow changed: %+v, %v", saved, err)
+	}
 }
 
 // The step cursor chains every enabled step before (or through) the selected

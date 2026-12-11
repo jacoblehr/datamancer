@@ -1,14 +1,18 @@
 export type DiffLine = { kind: 'same' | 'added' | 'removed'; text: string }
 
 /**
- * Line diff of two texts (longest common subsequence). Recipes are a few
- * hundred lines at most, so the quadratic table is fine.
+ * Line diff of two texts (longest common subsequence for small recipes).
+ * Large recipes fall back to showing the entire changed block.
  */
 export function lineDiff(before: string, after: string): DiffLine[] {
   const a = before.replace(/\n$/, '').split('\n')
   const b = after.replace(/\n$/, '').split('\n')
   const n = a.length
   const m = b.length
+  if (before === after) return a.map((text) => ({ kind: 'same', text }))
+  if ((n + 1) * (m + 1) > 1_000_000) {
+    return [...a.map((text): DiffLine => ({ kind: 'removed', text })), ...b.map((text): DiffLine => ({ kind: 'added', text }))]
+  }
   // lcs[i][j] = LCS length of a[i:] and b[j:]
   const lcs: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0))
   for (let i = n - 1; i >= 0; i--) {

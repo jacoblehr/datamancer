@@ -87,6 +87,22 @@ func TestShapeOperations(t *testing.T) {
 			t.Fatal("unknown type accepted")
 		}
 	})
+	t.Run("pivot keeps absent categories in the schema", func(t *testing.T) {
+		got, err := runShape(t, s, orders, domain.TransformSpec{Op: domain.OpAggregate, Params: map[string]any{
+			"groupBy": []any{"region"}, "pivotBy": "category",
+			"aggregations": []any{
+				map[string]any{"fn": "count", "as": "hardware", "equals": "Hardware"},
+				map[string]any{"fn": "count", "as": "services", "equals": "Services"},
+			},
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if columnNames(got) != "region,hardware,services" || len(got.Rows) != 2 ||
+			fmt.Sprint(got.Rows[0]["hardware"]) != "2" || fmt.Sprint(got.Rows[1]["services"]) != "0" {
+			t.Fatalf("pivot: %s %v", columnNames(got), got.Rows)
+		}
+	})
 	t.Run("aggregate groups deterministically", func(t *testing.T) {
 		got, err := runShape(t, s, orders, domain.TransformSpec{Op: domain.OpAggregate, Params: map[string]any{
 			"groupBy": []any{"region", "category"},

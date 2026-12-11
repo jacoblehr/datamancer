@@ -87,10 +87,11 @@ export function ProfileView({ datasetId, onNavigateToTransform }: Props) {
 
   // Skeleton loading state.
   if (isProfileLoading || (!profile && dataset)) {
-    const colCount = dataset?.columns.length ?? 8
+    const colCount = Math.min(dataset?.columns.length ?? 8, 12)
     return (
       <div className="flex h-full overflow-hidden">
         <div className="flex-1 overflow-y-auto p-4 space-y-6">
+          <p className="text-sm text-gray-400" role="status">Profiling columns and checking data quality…</p>
           {/* Stat cards skeleton */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {[0, 1, 2, 3].map((i) => (
@@ -130,8 +131,8 @@ export function ProfileView({ datasetId, onNavigateToTransform }: Props) {
 
   if (!profile) {
     return (
-      <div className="flex items-center justify-center h-full text-gray-400 text-sm">
-        Loading…
+      <div className="flex items-center justify-center h-full text-gray-400 text-sm" role="status">
+        {datasetId ? 'Waiting for dataset details…' : 'Choose an input dataset to profile its columns.'}
       </div>
     )
   }

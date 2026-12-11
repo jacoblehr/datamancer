@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"time"
 
 	"refinery/src/backend/domain"
@@ -14,11 +15,18 @@ func (s *Store) SaveAutomation(a *domain.Automation) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.db.Exec(`
-		INSERT INTO automations (workflow_id, data, updated_at) VALUES (?, ?, ?)
+	result, err := s.db.Exec(`
+		INSERT INTO automations (workflow_id, data, updated_at)
+		SELECT id, ?, ? FROM workflows WHERE id = ?
 		ON CONFLICT(workflow_id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at`,
-		a.WorkflowID, string(data), sortable(time.Now()))
-	return err
+		string(data), sortable(time.Now()), a.WorkflowID)
+	if err != nil {
+		return err
+	}
+	if n, err := result.RowsAffected(); err != nil || n == 0 {
+		return fmt.Errorf("store: automation %q: workflow may have been deleted", a.WorkflowID)
+	}
+	return nil
 }
 
 // GetAutomation returns a workflow's automation, or nil if it has none.
