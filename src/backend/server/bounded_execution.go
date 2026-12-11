@@ -12,15 +12,16 @@ import (
 	"github.com/google/uuid"
 	"refinery/src/backend/domain"
 	"refinery/src/backend/duckdb"
-	"refinery/src/backend/importer"
 	"refinery/src/backend/store"
 	"refinery/src/backend/transform"
 )
 
+// Budgets for work held in Go memory (the bounded Go transform path).
 const (
-	maxGoRows        = importer.RowLimit
-	maxGoCells       = importer.CellLimit
-	maxGoValueBytes  = importer.ValueByteLimit
+	maxGoRows        = 50_000
+	maxGoCells       = 1_000_000
+	maxGoValueBytes  = 16 << 20
+	maxColumns       = 1024
 	operationTimeout = 2 * time.Minute
 )
 
@@ -28,7 +29,7 @@ var errMaterializationLimit = errors.New("Go materialization limit exceeded")
 var errDatasetExecution = errors.New("dataset execution failed")
 
 func materializationShape(ds *domain.Dataset, limit int) error {
-	if len(ds.Columns) > importer.ColumnLimit {
+	if len(ds.Columns) > maxColumns {
 		return fmt.Errorf("%w: more than 1024 columns", errMaterializationLimit)
 	}
 	rows := ds.RowCount

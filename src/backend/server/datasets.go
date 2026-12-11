@@ -12,13 +12,14 @@ import (
 
 	"github.com/google/uuid"
 	"refinery/src/backend/domain"
+	"refinery/src/backend/duckdb"
 	"refinery/src/backend/importer"
 	"refinery/src/backend/store"
 )
 
-// importDataset captures an immutable input before exposing it to callers.
-// CSVs stay disk-backed; other formats use the existing Go importer and SQLite
-// row persistence until their execution paths are moved into DuckDB as well.
+// importDataset captures every import as an immutable Parquet snapshot before
+// exposing it: CSV and Parquet are read by DuckDB directly; XLSX, JSON and SQL
+// sources are streamed into DuckDB (snapshotStream).
 func (s *Server) importDataset(ctx context.Context, source domain.DatasetSource, projectID string) (*domain.Dataset, error) {
 	ext := strings.ToLower(filepath.Ext(source.FilePath))
 	csv := source.Type == domain.DatasetSourceFile && ext == ".csv"
@@ -71,17 +72,70 @@ func (s *Server) importDataset(ctx context.Context, source domain.DatasetSource,
 		return ds, nil
 	}
 
-	ds, err := importer.ImportSource(ctx, source)
+	stream, err := importer.OpenStream(ctx, source)
 	if err != nil {
 		return nil, err
 	}
-	ds.Source = source
-	ds.ProjectID = projectID
-	if err := s.persistDataset(ds); err != nil {
+	defer stream.Close()
+	ds := &domain.Dataset{
+		ID: uuid.New().String(), Name: stream.Name, Source: source,
+		ProjectID: projectID, Meta: stream.Meta, CreatedAt: time.Now(),
+	}
+	if err := s.snapshotStream(ctx, ds, stream); err != nil {
 		return nil, err
 	}
-	s.cacheDataset(ds)
 	return ds, nil
+}
+
+// snapshotStream stages streamed rows in DuckDB, infers column types over all
+// values, captures a Parquet snapshot and publishes ds. Rows are never
+// collected in Go.
+func (s *Server) snapshotStream(ctx context.Context, ds *domain.Dataset, source duckdb.RowSource) error {
+	if s.duckDB == nil {
+		return fmt.Errorf("DuckDB is required to import %q", ds.Name)
+	}
+	staged := "stage_" + strings.ReplaceAll(ds.ID, "-", "_")
+	view := "import_" + strings.ReplaceAll(ds.ID, "-", "_")
+	defer s.duckDB.DropTable(context.Background(), staged) //nolint:errcheck
+	if err := s.duckDB.StageRows(ctx, staged, source); err != nil {
+		return err
+	}
+	projection, err := s.duckDB.TypedProjection(ctx, staged)
+	if err != nil {
+		return err
+	}
+	if err := s.duckDB.CreateViewAs(ctx, view, projection); err != nil {
+		return err
+	}
+	published := false
+	defer func() {
+		if !published {
+			_ = s.duckDB.DropView(context.Background(), view)
+			if ds.SnapshotPath != "" {
+				_ = os.Remove(ds.SnapshotPath)
+			}
+		}
+	}()
+	// Re-points view at the snapshot, so the staging table can be dropped.
+	if err := s.captureSnapshot(ctx, ds, view); err != nil {
+		return err
+	}
+	if ds.Columns, err = s.duckDB.DescribeTable(ctx, view); err != nil {
+		return err
+	}
+	if ds.RowCount, err = s.duckDB.RowCount(ctx, view); err != nil {
+		return err
+	}
+	ds.Rows = nil
+	if err := s.persistDataset(ds); err != nil {
+		return err
+	}
+	s.cacheDataset(ds)
+	s.csvTableMu.Lock()
+	s.csvTables[ds.ID] = view
+	s.csvTableMu.Unlock()
+	published = true
+	return nil
 }
 
 func (s *Server) captureSnapshot(ctx context.Context, ds *domain.Dataset, view string) error {
@@ -178,7 +232,7 @@ func (s *Server) persistDataset(ds *domain.Dataset) error {
 	if s.store == nil { // Lightweight in-memory servers used by unit tests.
 		return nil
 	}
-	if len(ds.Columns) > importer.ColumnLimit {
+	if len(ds.Columns) > maxColumns {
 		return fmt.Errorf("%w: more than 1024 columns", errMaterializationLimit)
 	}
 	if ds.SnapshotPath == "" && int64(len(ds.Rows)) != ds.RowCount {
@@ -196,7 +250,7 @@ func (s *Server) persistDataset(ds *domain.Dataset) error {
 }
 
 func (s *Server) datasetError(w http.ResponseWriter, err error) {
-	if errors.Is(err, errMaterializationLimit) || errors.Is(err, importer.ErrResourceLimit) {
+	if errors.Is(err, errMaterializationLimit) {
 		writeError(w, http.StatusRequestEntityTooLarge, err.Error())
 		return
 	}

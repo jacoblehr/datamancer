@@ -135,7 +135,7 @@ func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 
 	ds, err := s.importDataset(r.Context(), source, req.ProjectID)
 	if err != nil {
-		if errors.Is(err, importer.ErrResourceLimit) || errors.Is(err, errMaterializationLimit) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		if errors.Is(err, errMaterializationLimit) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			s.datasetError(w, err)
 		} else {
 			writeError(w, http.StatusBadRequest, err.Error())
