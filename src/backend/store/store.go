@@ -442,6 +442,17 @@ func (s *Store) ListDatasetsByProject(projectID string) ([]*domain.Dataset, erro
 }
 
 // DeleteDataset removes dataset metadata by ID.
+// FindDatasetByMeta returns the ID of the newest dataset whose Meta[key]
+// equals value, or ErrDatasetNotFound.
+func (s *Store) FindDatasetByMeta(key, value string) (string, error) {
+	var id string
+	err := s.db.QueryRow(`SELECT id FROM datasets WHERE json_extract(data, '$.meta.' || ?) = ? ORDER BY created_at DESC LIMIT 1`, key, value).Scan(&id)
+	if err == sql.ErrNoRows {
+		return "", fmt.Errorf("%w: meta %s=%s", ErrDatasetNotFound, key, value)
+	}
+	return id, err
+}
+
 func (s *Store) DeleteDataset(id string) error {
 	_, err := s.db.Exec(`DELETE FROM datasets WHERE id = ?`, id)
 	return err

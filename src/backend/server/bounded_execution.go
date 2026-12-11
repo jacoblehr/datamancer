@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -105,12 +107,80 @@ func (s *Server) applyDatasetTransform(ctx context.Context, input *domain.Datase
 	if input.SnapshotPath == "" || s.duckDB == nil {
 		return nil, fmt.Errorf("dataset %q has no snapshot", input.ID)
 	}
+	key := stepCacheKey(input, spec)
+	if cached := s.cachedStep(ctx, key); cached != nil {
+		return cached, nil
+	}
 	query, cleanup, err := s.duckDB.TransformRelation(ctx, input, spec)
 	if err != nil {
 		return nil, err
 	}
 	defer cleanup()
-	return s.sqlDataset(ctx, input, query)
+	out, err := s.sqlDataset(ctx, input, query)
+	if err != nil {
+		return nil, err
+	}
+	return out, s.recordStepCache(out, key)
+}
+
+// recordStepCache tags a step result with its cache key ("" = uncached).
+func (s *Server) recordStepCache(out *domain.Dataset, key string) error {
+	if key == "" {
+		return nil
+	}
+	if out.Meta == nil {
+		out.Meta = map[string]string{}
+	}
+	out.Meta[stepCacheMeta] = key
+	if err := s.persistDataset(out); err != nil {
+		return err
+	}
+	s.cacheDataset(out)
+	return nil
+}
+
+// Step results are cached by input and step: snapshots are immutable, so the
+// same spec over the same input dataset yields the same result. Bump
+// stepCacheVersion whenever transform semantics change.
+const (
+	stepCacheVersion = "1"
+	stepCacheMeta    = "stepCacheKey"
+)
+
+// stepCacheKey identifies a transform step's result; "" means the step is
+// not cached (SQL steps may be non-deterministic, e.g. random() or now()).
+func stepCacheKey(input *domain.Dataset, spec domain.TransformSpec) string {
+	if spec.Op == domain.OpSQL {
+		return ""
+	}
+	return cacheKey("transform", input, spec)
+}
+
+// cacheKey hashes a step kind, the input dataset and the step's definition.
+func cacheKey(kind string, input *domain.Dataset, definition any) string {
+	encoded, err := json.Marshal(definition) // map keys are marshalled sorted
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(stepCacheVersion + "\x00" + kind + "\x00" + input.ID + "\x00" + input.ProjectID + "\x00" + string(encoded)))
+	return hex.EncodeToString(sum[:])
+}
+
+// cachedStep returns a previous result for key whose snapshot is still
+// readable, or nil.
+func (s *Server) cachedStep(ctx context.Context, key string) *domain.Dataset {
+	if key == "" || s.store == nil {
+		return nil
+	}
+	id, err := s.store.FindDatasetByMeta(stepCacheMeta, key)
+	if err != nil {
+		return nil
+	}
+	cached, err := s.bindingDataset(ctx, id)
+	if err != nil {
+		return nil
+	}
+	return cached
 }
 
 func (s *Server) runInputMetadata(ctx context.Context, input string) (*domain.Dataset, error) {

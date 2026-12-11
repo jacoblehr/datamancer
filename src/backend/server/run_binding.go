@@ -74,7 +74,20 @@ func (s *Server) prepareRunInput(ctx context.Context, run *domain.Run, wf *domai
 		return nil, fmt.Errorf("dataset %q has no snapshot", raw.ID)
 	}
 	raw.ProjectID = wf.ProjectID
-	return s.sqlDataset(ctx, raw, duckdb.BindingSQL(raw.SnapshotPath, raw.Columns, *contract, resolved))
+	// Binding is a cached step like any other: same input, contract and
+	// mappings give the same canonical dataset.
+	cacheID := cacheKey("bind", raw, struct {
+		Contract domain.InputContract
+		Mappings []domain.ColumnMapping
+	}{*contract, resolved.ColumnMappings})
+	if cached := s.cachedStep(ctx, cacheID); cached != nil {
+		return cached, nil
+	}
+	bound, err := s.sqlDataset(ctx, raw, duckdb.BindingSQL(raw.SnapshotPath, raw.Columns, *contract, resolved))
+	if err != nil {
+		return nil, err
+	}
+	return bound, s.recordStepCache(bound, cacheID)
 }
 
 func (s *Server) bindingDataset(ctx context.Context, id string) (*domain.Dataset, error) {

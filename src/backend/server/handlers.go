@@ -15,11 +15,11 @@ import (
 	"refinery/src/backend/binding"
 	"refinery/src/backend/domain"
 	"refinery/src/backend/dsl"
+	"refinery/src/backend/duckdb"
 	"refinery/src/backend/importer"
 	"refinery/src/backend/recipe"
 	"refinery/src/backend/scheduler"
 	"refinery/src/backend/store"
-	"refinery/src/backend/duckdb"
 
 	"github.com/google/uuid"
 )
