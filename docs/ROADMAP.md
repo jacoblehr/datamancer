@@ -38,12 +38,17 @@ features are hidden by default.
 
 ## Phase 2 — Secure the local backend (~2–3 days)
 
-- [ ] Per-launch token: Tauri generates a random token, passes it to the Go process via an
-      environment variable, and adds it to every proxied request and the WebSocket. The
-      backend rejects requests without it.
-- [ ] Restrict CORS to the Tauri origin and validate the `Host` header to block DNS rebinding.
-- [ ] Sandbox the SQL runtime: a DuckDB connection with `enable_external_access=false` that is
-      given only the input tables it needs.
+- [x] Per-launch token: the Go backend generates 32 random bytes at startup and prints
+      `TOKEN=` before `PORT=` on stdout, a pipe only Tauri reads. The Rust proxy sends
+      `Authorization: Bearer`. The WebSocket offers the subprotocols `refinery.events` and
+      `refinery.token.<token>`, and the server echoes only `refinery.events`.
+- [x] CORS support removed: the webview reaches HTTP only through the Rust proxy. The
+      `Host` header must be `127.0.0.1:<port>` or `localhost:<port>`, which blocks DNS
+      rebinding. WebSocket origins are limited to the exact Tauri origins and the Vite dev
+      server (`localhost:5173`), not any localhost port.
+- [x] SQL nodes run in a separate in-memory DuckDB (`duckdb.OpenSandbox`) with
+      `enable_external_access=false` and `lock_configuration=true`: no file reads/writes,
+      ATTACH, or extension loading, and no visibility of app tables.
 
 **Done when:** a request to the backend port without the token fails. A webpage in a normal
 browser cannot drive the backend. SQL nodes cannot read arbitrary local files.
