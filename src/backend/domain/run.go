@@ -22,10 +22,10 @@ type Run struct {
 	PreviousRunID string `json:"previousRunId,omitempty"`
 	// StepDatasetIDs are the run's intermediate results (one per step); kept
 	// for the latest runs as the step cache, then garbage-collected.
-	StepDatasetIDs []string `json:"stepDatasetIds,omitempty"`
-	Error         string     `json:"error,omitempty"`
-	StartedAt     time.Time  `json:"startedAt"`
-	FinishedAt    *time.Time `json:"finishedAt,omitempty"`
+	StepDatasetIDs []string   `json:"stepDatasetIds,omitempty"`
+	Error          string     `json:"error,omitempty"`
+	StartedAt      time.Time  `json:"startedAt"`
+	FinishedAt     *time.Time `json:"finishedAt,omitempty"`
 }
 
 // RunStatus is the lifecycle state of a Run.
