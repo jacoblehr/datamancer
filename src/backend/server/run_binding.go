@@ -4,9 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"time"
 
-	"github.com/google/uuid"
 	"refinery/src/backend/binding"
 	"refinery/src/backend/domain"
 	"refinery/src/backend/duckdb"
@@ -72,25 +70,11 @@ func (s *Server) prepareRunInput(ctx context.Context, run *domain.Run, wf *domai
 		}
 		return nil, fmt.Errorf("schema binding needs review; approve the proposed column mappings before running")
 	}
-	if raw.SnapshotPath != "" && s.duckDB != nil {
-		raw.ProjectID = wf.ProjectID
-		return s.sqlDataset(ctx, raw, duckdb.BindingSQL(raw.SnapshotPath, raw.Columns, *contract, resolved))
+	if raw.SnapshotPath == "" || s.duckDB == nil {
+		return nil, fmt.Errorf("dataset %q has no snapshot", raw.ID)
 	}
-	raw, err = s.loadDataset(ctx, raw.ID, 0)
-	if err != nil {
-		return nil, err
-	}
-	bound, err := binding.Apply(*contract, raw, resolved)
-	if err != nil {
-		return nil, err
-	}
-	bound.ID = uuid.New().String()
-	bound.SourceID = raw.ID
-	bound.Source = domain.DatasetSource{}
-	bound.SnapshotPath = ""
-	bound.ProjectID = wf.ProjectID
-	bound.CreatedAt = time.Now()
-	return bound, nil
+	raw.ProjectID = wf.ProjectID
+	return s.sqlDataset(ctx, raw, duckdb.BindingSQL(raw.SnapshotPath, raw.Columns, *contract, resolved))
 }
 
 func (s *Server) bindingDataset(ctx context.Context, id string) (*domain.Dataset, error) {

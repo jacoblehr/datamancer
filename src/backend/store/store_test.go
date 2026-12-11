@@ -8,44 +8,30 @@ import (
 	"refinery/src/backend/domain"
 )
 
-func TestDatasetRowsRoundTripWithoutIntegerRounding(t *testing.T) {
+func TestDatasetsStoreMetadataOnly(t *testing.T) {
 	s, err := Open(filepath.Join(t.TempDir(), "metadata.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	ds := &domain.Dataset{
-		ID: "result-1", ProjectID: "project-1", RowCount: 1,
-		Rows: []domain.Row{{"id": int64(9007199254740993), "unsigned": uint64(18446744073709551615),
-			"amount": 12.5, "missing": nil, "code": "00123", "active": true,
-			"nested": []any{map[string]any{"id": int64(9007199254740993)}},
-		}},
-	}
+	ds := &domain.Dataset{ID: "d1", ProjectID: "p1", Name: "data", RowCount: 1, SnapshotPath: "/x.parquet",
+		Columns: []domain.Column{{Name: "id", Type: domain.ColumnTypeInteger}},
+		Rows:    []domain.Row{{"id": int64(1)}}}
 	if err := s.SaveDataset(ds); err != nil {
 		t.Fatal(err)
 	}
-	got, err := s.GetDataset(ds.ID)
+	if len(ds.Rows) != 1 {
+		t.Fatal("SaveDataset must not modify its argument")
+	}
+	got, err := s.GetDataset("d1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"id", "unsigned", "amount", "missing", "code", "active"} {
-		if got.Rows[0][name] != ds.Rows[0][name] {
-			t.Errorf("%s = %#v, want %#v", name, got.Rows[0][name], ds.Rows[0][name])
-		}
-	}
-	nested := got.Rows[0]["nested"].([]any)[0].(map[string]any)
-	if nested["id"] != int64(9007199254740993) {
-		t.Errorf("nested id = %#v", nested["id"])
-	}
-	listed, err := s.ListDatasetsByProject(ds.ProjectID)
-	if err != nil || len(listed) != 1 {
-		t.Fatalf("list: %+v, %v", listed, err)
-	}
-	if len(listed[0].Rows) != 0 || listed[0].RowCount != 1 {
-		t.Fatalf("list must return metadata only: %+v", listed[0])
+	if got.Rows != nil || got.RowCount != 1 || got.SnapshotPath != "/x.parquet" || len(got.Columns) != 1 {
+		t.Fatalf("metadata: %+v", got)
 	}
 	if _, err := s.GetDataset("missing"); !errors.Is(err, ErrDatasetNotFound) {
-		t.Fatalf("missing dataset error: %v", err)
+		t.Fatalf("missing: %v", err)
 	}
 }
 

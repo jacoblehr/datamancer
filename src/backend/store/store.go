@@ -8,8 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"strconv"
-	"strings"
 	"time"
 
 	"refinery/src/backend/domain"
@@ -374,12 +372,16 @@ func (s *Store) GetProfile(datasetID string) (*domain.Profile, error) {
 
 // SaveDataset persists metadata and materialized rows. Disk-backed CSV imports
 // store a private snapshot path instead of embedding their rows in SQLite.
+// SaveDataset stores dataset metadata. Row data lives only in the dataset's
+// Parquet snapshot; any Rows on ds are not stored.
 func (s *Store) SaveDataset(ds *domain.Dataset) error {
 	now := time.Now()
 	if ds.CreatedAt.IsZero() {
 		ds.CreatedAt = now
 	}
-	data, err := json.Marshal(ds)
+	meta := *ds
+	meta.Rows = nil
+	data, err := json.Marshal(&meta)
 	if err != nil {
 		return err
 	}
@@ -398,55 +400,20 @@ func (s *Store) SaveDataset(ds *domain.Dataset) error {
 	return err
 }
 
-// GetDataset returns a dataset by ID. Materialized datasets include their rows;
-// DuckDB-backed imports contain metadata and a snapshot path instead.
+// GetDataset returns dataset metadata.
 func (s *Store) GetDataset(id string) (*domain.Dataset, error) {
-	row := s.db.QueryRow(`SELECT data FROM datasets WHERE id = ?`, id)
 	var data string
-	if err := row.Scan(&data); err != nil {
+	if err := s.db.QueryRow(`SELECT data FROM datasets WHERE id = ?`, id).Scan(&data); err != nil {
 		if err == sql.ErrNoRows {
 			return nil, fmt.Errorf("%w: %q", ErrDatasetNotFound, id)
 		}
 		return nil, err
 	}
 	var ds domain.Dataset
-	decoder := json.NewDecoder(strings.NewReader(data))
-	decoder.UseNumber()
-	if err := decoder.Decode(&ds); err != nil {
+	if err := json.Unmarshal([]byte(data), &ds); err != nil {
 		return nil, err
 	}
-	for _, row := range ds.Rows {
-		for name, value := range row {
-			row[name] = restoreJSONNumbers(value)
-		}
-	}
 	return &ds, nil
-}
-
-// restoreJSONNumbers avoids rounding integer identifiers through float64 when
-// materialized rows are read back from SQLite's JSON storage.
-func restoreJSONNumbers(value any) any {
-	switch v := value.(type) {
-	case json.Number:
-		if n, err := v.Int64(); err == nil {
-			return n
-		}
-		if n, err := strconv.ParseUint(v.String(), 10, 64); err == nil {
-			return n
-		}
-		if n, err := v.Float64(); err == nil {
-			return n
-		}
-	case map[string]any:
-		for key, item := range v {
-			v[key] = restoreJSONNumbers(item)
-		}
-	case []any:
-		for i, item := range v {
-			v[i] = restoreJSONNumbers(item)
-		}
-	}
-	return value
 }
 
 // ListDatasetsByProject returns all dataset metadata for a project, newest first.

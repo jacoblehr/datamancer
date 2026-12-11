@@ -9,9 +9,9 @@ import (
 )
 
 // A DSL comparison over a value whose fmt.Sscanf semantics SQL does not
-// reproduce ("1p5" is 1·2⁵ = 32) must rerun on the Go path, not fail or
-// silently differ.
-func TestDSLFilterFallsBackToGoForExoticNumbers(t *testing.T) {
+// reproduce natively ("1p5" is 1·2⁵ = 32) is evaluated by the Sscanf UDF,
+// still in DuckDB.
+func TestDSLFilterHandlesExoticNumbersInSQL(t *testing.T) {
 	dir := t.TempDir()
 	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
 	input := replayImport(t, s, dir, "exotic.csv", "a\n1p5\n7\nabc\n")
@@ -23,8 +23,12 @@ func TestDSLFilterFallsBackToGoForExoticNumbers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("transform: %v", err)
 	}
-	if out.SnapshotPath != "" || len(out.Rows) != 1 || fmt.Sprint(out.Rows[0]["a"]) != "1p5" {
-		t.Fatalf("want Go-path result keeping only 1p5, got snapshot=%q rows=%v", out.SnapshotPath, out.Rows)
+	if out.SnapshotPath == "" || out.RowCount != 1 {
+		t.Fatalf("want a snapshot keeping only 1p5, got snapshot=%q rows=%d", out.SnapshotPath, out.RowCount)
+	}
+	kept, err := s.duckDB.LoadSnapshotRows(t.Context(), out.SnapshotPath, 0)
+	if err != nil || fmt.Sprint(kept.Rows[0]["a"]) != "1p5" {
+		t.Fatalf("kept %v, %v", kept, err)
 	}
 
 	// Ordinary data stays on the disk-backed SQL path.

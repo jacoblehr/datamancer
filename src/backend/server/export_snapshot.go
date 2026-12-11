@@ -42,12 +42,20 @@ func (s *Server) exportDataset(ctx context.Context, id string, target domain.Dat
 			return fmt.Errorf("export destination must be outside the private dataset snapshot directory")
 		}
 	}
-	if meta.SnapshotPath == "" || s.duckDB == nil || !fileTarget || (format != ".csv" && format != ".xlsx" && format != ".parquet") {
-		loaded, err := s.loadDataset(ctx, id, 0)
+	if meta.SnapshotPath == "" || s.duckDB == nil {
+		return fmt.Errorf("dataset %q has no snapshot", id)
+	}
+	if !fileTarget {
+		// Database tables: stream snapshot rows inside one transaction.
+		rows, err := s.duckDB.QuerySnapshot(ctx, meta.SnapshotPath)
 		if err != nil {
 			return err
 		}
-		return exporter.ExportSource(ctx, loaded, target)
+		defer rows.Close()
+		return exporter.ExportSQL(ctx, meta.Columns, rows, target)
+	}
+	if format != ".csv" && format != ".xlsx" && format != ".parquet" {
+		return fmt.Errorf("unsupported export format %q; use .csv, .xlsx or .parquet", format)
 	}
 	if format == ".xlsx" && meta.RowCount > 1_048_575 {
 		return fmt.Errorf("XLSX worksheet row limit exceeded; export CSV or Parquet instead")

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -23,6 +24,7 @@ var dslValues = []any{
 	"1.0_1", "1e1_0", "1_0e2", "0_7", "1e+", "1e-5", "+.5", "-.5e-3", "Inf", "INFINITY", " -inf",
 	"\t+5", "5\n", "nan5", "123456789012345678901234567890", "0.1e1", "5e-324", "1.7976931348623157e308",
 	"1.8e308", "-1.8e308", "4.9e-325", "00012", "1e0000000000000000000005", "٣", "５",
+	"1p5", " 1.5p-1x", "0x10", "-0X1p4", ".5p2", "1_0p2", "0x1.8p1",
 }
 
 func dslFixture(t *testing.T) (*Store, string, *domain.Dataset) {
@@ -116,18 +118,74 @@ var uncompilableExpressions = []string{
 	`trim(d)`, `parse_number(b) > 1`,
 }
 
-func TestDSLUnsupportedUsesGoPath(t *testing.T) {
-	_, path, ds := dslFixture(t)
+// Derived steps the compiler cannot translate run in Go through a UDF. The
+// column gets one type for all rows: BOOLEAN, BIGINT or DOUBLE when every
+// non-null result is of that kind, otherwise Go's text of each value.
+func TestDSLDerivedUDFAgreesWithGo(t *testing.T) {
+	s, path, ds := dslFixture(t)
+	ctx := t.Context()
 	for _, expression := range uncompilableExpressions {
 		spec := domain.TransformSpec{Op: domain.OpDerived, OutputColumn: "out", Params: map[string]any{"expression": expression}}
-		if _, err := TransformSQL(path, ds.Columns, spec, ds.RowCount); !errors.Is(err, ErrUnsupportedTransform) {
-			t.Errorf("derived %q: err = %v, want ErrUnsupportedTransform", expression, err)
-		}
+		t.Run(expression, func(t *testing.T) {
+			if _, err := TransformSQL(path, ds.Columns, spec, ds.RowCount); !errors.Is(err, ErrUnsupportedTransform) {
+				t.Fatalf("pure compilation should need the UDF: %v", err)
+			}
+			want, goErr := transform.Apply(ds, spec)
+			query, err := s.TransformQuery(ctx, path, ds.Columns, spec, ds.RowCount)
+			var got *domain.Dataset
+			if err == nil {
+				if err = s.CreateViewAs(ctx, "result", query); err == nil {
+					got, err = s.LoadRows(ctx, "result", 0)
+				}
+			}
+			if goErr != nil {
+				if err == nil {
+					t.Fatalf("Go failed (%v) but SQL succeeded", goErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			normalizeDerived(want.Rows, "out")
+			for i := range got.Rows {
+				if jsonText(got.Rows[i]["out"]) != jsonText(want.Rows[i]["out"]) {
+					t.Errorf("row %d: SQL %s, Go %s", i, jsonText(got.Rows[i]["out"]), jsonText(want.Rows[i]["out"]))
+				}
+			}
+		})
 	}
 	for _, op := range []domain.TransformOp{domain.OpDerived, domain.OpFilterRows} {
 		spec := domain.TransformSpec{Op: op, OutputColumn: "out", Params: map[string]any{"expression": "trim("}}
-		if _, err := TransformSQL(path, ds.Columns, spec, ds.RowCount); !errors.Is(err, ErrUnsupportedTransform) {
-			t.Errorf("%s parse error should let Go report it: %v", op, err)
+		if _, err := s.TransformQuery(ctx, path, ds.Columns, spec, ds.RowCount); err == nil || errors.Is(err, ErrUnsupportedTransform) {
+			t.Errorf("%s parse error should be reported: %v", op, err)
+		}
+	}
+}
+
+// normalizeDerived applies derivedType's rule to Go results.
+func normalizeDerived(rows []domain.Row, column string) {
+	kinds := map[int32]bool{}
+	for _, row := range rows {
+		if k := valueKind(row[column]); k != kindNull {
+			kinds[k] = true
+		}
+	}
+	numeric := len(kinds) > 0
+	for k := range kinds {
+		numeric = numeric && (k == kindFloat || k == kindInt)
+	}
+	single := len(kinds) == 1
+	for _, row := range rows {
+		v := row[column]
+		switch {
+		case v == nil:
+		case numeric && !(single && kinds[kindInt]):
+			f, _ := strconv.ParseFloat(fmt.Sprint(v), 64)
+			row[column] = f
+		case single && (kinds[kindBool] || kinds[kindInt]):
+		default:
+			row[column], _ = StageText(v)
 		}
 	}
 }
@@ -147,31 +205,6 @@ func TestDSLFilterUDFAgreesWithGo(t *testing.T) {
 				}
 				assertSQLMatchesGo(t, s, path, ds, spec)
 			})
-		}
-	}
-}
-
-func TestDSLExoticNumbersRaiseGoFallback(t *testing.T) {
-	s := openTestStore(t)
-	ctx := t.Context()
-	for _, value := range []string{"1p5", " 1.5p-1x", "0x10", "-0X1p4", ".5p2", "1_0p2"} {
-		if err := s.ExecSQL(ctx, "CREATE OR REPLACE TABLE input AS SELECT "+quoteLiteral(value)+" AS a"); err != nil {
-			t.Fatal(err)
-		}
-		path := filepath.Join(t.TempDir(), "exotic.parquet")
-		if err := s.SnapshotParquet(ctx, "input", path); err != nil {
-			t.Fatal(err)
-		}
-		columns := []domain.Column{{Name: "a", Type: domain.ColumnTypeString}}
-		query, err := TransformSQL(path, columns, domain.TransformSpec{Op: domain.OpFilterRows, Params: map[string]any{"expression": "a > 1"}}, 1)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := s.CreateViewAs(ctx, "result", query); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := s.LoadRows(ctx, "result", 0); !IsGoFallback(err) {
-			t.Errorf("%q: err = %v, want Go fallback marker", value, err)
 		}
 	}
 }

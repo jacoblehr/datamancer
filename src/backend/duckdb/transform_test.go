@@ -139,3 +139,33 @@ func TestEngineLimitsCancellationAndSpillCleanup(t *testing.T) {
 		t.Fatalf("spill directory not removed: %v", err)
 	}
 }
+
+// BindingSQL renames columns simultaneously (a swap works), keeps unmapped
+// columns and adds missing optional contract columns as typed nulls.
+func TestBindingSQLRenamesSimultaneously(t *testing.T) {
+	s := openTestStore(t)
+	ctx := t.Context()
+	if err := s.ExecSQL(ctx, `CREATE TABLE input AS SELECT 'first' AS a, 'second' AS b, 'keep' AS extra`); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "bind.parquet")
+	if err := s.SnapshotParquet(ctx, "input", path); err != nil {
+		t.Fatal(err)
+	}
+	columns := []domain.Column{{Name: "a"}, {Name: "b"}, {Name: "extra"}}
+	contract := domain.InputContract{ID: "main", Schema: []domain.ColumnContract{
+		{Name: "a", Required: true}, {Name: "b", Required: true}, {Name: "count", Type: domain.ColumnTypeInteger}}}
+	resolved := domain.InputBinding{ColumnMappings: []domain.ColumnMapping{
+		{ExpectedName: "a", ActualName: "b"}, {ExpectedName: "b", ActualName: "a"}, {ExpectedName: "count", Missing: true}}}
+	if err := s.CreateViewAs(ctx, "bound", BindingSQL(path, columns, contract, resolved)); err != nil {
+		t.Fatal(err)
+	}
+	var a, b, extra, typ string
+	var count any
+	if err := s.DB().QueryRowContext(ctx, `SELECT a, b, extra, count, typeof(count) FROM bound`).Scan(&a, &b, &extra, &count, &typ); err != nil {
+		t.Fatal(err)
+	}
+	if a != "second" || b != "first" || extra != "keep" || count != nil || typ != "BIGINT" {
+		t.Fatalf("bound row: %s %s %s %v %s", a, b, extra, count, typ)
+	}
+}

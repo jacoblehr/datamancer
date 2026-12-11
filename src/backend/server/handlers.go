@@ -9,9 +9,7 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"reflect"
 	"strconv"
-	"strings"
 	"time"
 
 	"refinery/src/backend/binding"
@@ -35,7 +33,6 @@ func (s *Server) registerRoutes() {
 	// Datasets
 	s.mux.HandleFunc("GET /datasets/{id}", s.handleGetDataset)
 	s.mux.HandleFunc("GET /datasets/{id}/rows", s.handleGetRows)
-	s.mux.HandleFunc("PUT /datasets/{id}/rows/{rowIndex}", s.handleUpdateRow)
 	s.mux.HandleFunc("DELETE /datasets/{id}", s.handleDeleteDataset)
 
 	// Profile
@@ -226,71 +223,6 @@ func (s *Server) handleGetRows(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (s *Server) handleUpdateRow(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	rowIndex, err := strconv.Atoi(r.PathValue("rowIndex"))
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "rowIndex must be a number")
-		return
-	}
-
-	var req struct {
-		Column string      `json:"column"`
-		Value  interface{} `json:"value"`
-	}
-	if err := readBody(w, r, &req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
-		return
-	}
-	if strings.TrimSpace(req.Column) == "" {
-		writeError(w, http.StatusBadRequest, "column is required")
-		return
-	}
-
-	var row domain.Row
-	var summary domain.Dataset
-
-	s.datasetMu.Lock()
-
-	ds, ok := s.datasets[id]
-	if !ok {
-		s.datasetMu.Unlock()
-		writeError(w, http.StatusNotFound, fmt.Sprintf("dataset %q not found", id))
-		return
-	}
-	if rowIndex < 0 || rowIndex >= len(ds.Rows) {
-		s.datasetMu.Unlock()
-		writeError(w, http.StatusBadRequest, "rowIndex is out of range")
-		return
-	}
-	colIndex := -1
-	for i, col := range ds.Columns {
-		if col.Name == req.Column {
-			colIndex = i
-			break
-		}
-	}
-	if colIndex < 0 {
-		s.datasetMu.Unlock()
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("column %q not found", req.Column))
-		return
-	}
-
-	value := normalizeEditedValue(req.Value)
-	if !sameEditedValue(ds.Rows[rowIndex][req.Column], value) {
-		ds.Rows[rowIndex][req.Column] = value
-		ds.Columns[colIndex] = summarizeColumn(req.Column, ds.Rows)
-	}
-
-	row = copyRow(ds.Rows[rowIndex])
-	summary = datasetSummary(ds)
-	s.datasetMu.Unlock()
-	writeJSON(w, http.StatusOK, updateRowResponse{
-		Dataset: summary,
-		Row:     row,
-	})
-}
-
 // ── Profile ───────────────────────────────────────────────────────────────────
 
 func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request) {
@@ -322,29 +254,6 @@ type rowsResponse struct {
 	Total  int64        `json:"total"`
 	Offset int          `json:"offset"`
 	Limit  int          `json:"limit"`
-}
-
-type updateRowResponse struct {
-	Dataset domain.Dataset `json:"dataset"`
-	Row     domain.Row     `json:"row"`
-}
-
-func normalizeEditedValue(v interface{}) interface{} {
-	switch t := v.(type) {
-	case string:
-		if strings.TrimSpace(t) == "" {
-			return nil
-		}
-		return t
-	case []interface{}, map[string]interface{}:
-		b, err := json.Marshal(t)
-		if err != nil {
-			return fmt.Sprint(t)
-		}
-		return string(b)
-	default:
-		return t
-	}
 }
 
 func copyRow(row domain.Row) domain.Row {
@@ -441,125 +350,6 @@ func copyColumns(columns []domain.Column) []domain.Column {
 		}
 	}
 	return out
-}
-
-func sameEditedValue(a, b interface{}) bool {
-	if a == nil || a == "" {
-		return b == nil || b == ""
-	}
-	if b == nil || b == "" {
-		return false
-	}
-	return reflect.DeepEqual(a, b)
-}
-
-func summarizeColumn(name string, rows []domain.Row) domain.Column {
-	col := domain.Column{Name: name}
-	uniqueVals := make(map[string]struct{})
-	sampleVals := make(map[string]struct{}, 5)
-	typ := domain.ColumnTypeUnknown
-
-	for _, row := range rows {
-		v := row[name]
-		if v == nil || v == "" {
-			col.NullCount++
-			continue
-		}
-		s := fmt.Sprint(v)
-		uniqueVals[s] = struct{}{}
-		if len(col.SampleValues) < 5 {
-			if _, ok := sampleVals[s]; !ok {
-				sampleVals[s] = struct{}{}
-				col.SampleValues = append(col.SampleValues, s)
-			}
-		}
-		typ = mergeColumnTypes(typ, inferEditedValueType(v))
-	}
-
-	col.UniqueCount = int64(len(uniqueVals))
-	col.Type = typ
-	return col
-}
-
-func mergeColumnTypes(current, next domain.ColumnType) domain.ColumnType {
-	if next == domain.ColumnTypeUnknown {
-		return current
-	}
-	if current == domain.ColumnTypeUnknown || current == next {
-		return next
-	}
-	if (current == domain.ColumnTypeInteger && next == domain.ColumnTypeFloat) ||
-		(current == domain.ColumnTypeFloat && next == domain.ColumnTypeInteger) {
-		return domain.ColumnTypeFloat
-	}
-	return domain.ColumnTypeString
-}
-
-func inferEditedValueType(v interface{}) domain.ColumnType {
-	switch t := v.(type) {
-	case bool:
-		return domain.ColumnTypeBoolean
-	case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
-		return domain.ColumnTypeInteger
-	case float32:
-		return domain.ColumnTypeFloat
-	case float64:
-		if t == float64(int64(t)) {
-			return domain.ColumnTypeInteger
-		}
-		return domain.ColumnTypeFloat
-	case time.Time:
-		return domain.ColumnTypeDate
-	case string:
-		s := strings.TrimSpace(t)
-		if s == "" {
-			return domain.ColumnTypeUnknown
-		}
-		if isEditedBoolString(s) {
-			return domain.ColumnTypeBoolean
-		}
-		if _, err := strconv.ParseInt(s, 10, 64); err == nil {
-			return domain.ColumnTypeInteger
-		}
-		if _, err := strconv.ParseFloat(s, 64); err == nil {
-			return domain.ColumnTypeFloat
-		}
-		if isEditedDateString(s) {
-			return domain.ColumnTypeDate
-		}
-		if (strings.HasPrefix(s, "{") || strings.HasPrefix(s, "[")) && json.Valid([]byte(s)) {
-			return domain.ColumnTypeJSON
-		}
-		return domain.ColumnTypeString
-	default:
-		return domain.ColumnTypeString
-	}
-}
-
-func isEditedBoolString(s string) bool {
-	switch strings.ToLower(s) {
-	case "true", "false", "t", "f", "yes", "no":
-		return true
-	default:
-		return false
-	}
-}
-
-func isEditedDateString(s string) bool {
-	layouts := []string{
-		time.RFC3339Nano,
-		time.RFC3339,
-		"2006-01-02",
-		"2006-01-02 15:04:05",
-		"01/02/2006",
-		"02/01/2006",
-	}
-	for _, layout := range layouts {
-		if _, err := time.Parse(layout, s); err == nil {
-			return true
-		}
-	}
-	return false
 }
 
 // ── Workflows ─────────────────────────────────────────────────────────────────
@@ -874,15 +664,7 @@ func (s *Server) handleTransformCommit(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
-	// Disk-backed undo needs only metadata; the immutable snapshot is durable.
-	// In-memory datasets still need their bounded private row copy.
-	if ds.SnapshotPath == "" {
-		ds, err = s.loadDataset(r.Context(), ds.ID, 0)
-		if err != nil {
-			s.datasetError(w, err)
-			return
-		}
-	}
+	// Undo needs only metadata: the input's immutable snapshot is durable.
 	s.storeSnapshot(req.DatasetID, req.StepID, ds)
 	s.cacheDataset(newDS)
 	writeJSON(w, http.StatusOK, datasetSummary(newDS))
@@ -1149,28 +931,6 @@ func (s *Server) cancelRun(run *domain.Run, msg string) {
 	run.Error = msg
 	run.FinishedAt = &now
 	_ = s.store.SaveRun(run)
-}
-
-func (s *Server) resolveRunInput(input string) (*domain.Dataset, error) {
-	return s.resolveRunInputContext(context.Background(), input)
-}
-
-func (s *Server) resolveRunInputContext(ctx context.Context, input string) (*domain.Dataset, error) {
-	if _, ok := s.getDataset(input); ok {
-		return s.loadDataset(ctx, input, 0)
-	}
-	if s.store != nil {
-		if _, err := s.store.GetDataset(input); err == nil {
-			return s.loadDataset(ctx, input, 0)
-		} else if !errors.Is(err, store.ErrDatasetNotFound) {
-			return nil, err
-		}
-	}
-	ds, err := s.importDataset(ctx, domain.DatasetSource{Type: domain.DatasetSourceFile, FilePath: input}, "")
-	if err != nil {
-		return nil, fmt.Errorf("import %q: %w", input, err)
-	}
-	return s.loadDataset(ctx, ds.ID, 0)
 }
 
 // ── Workflow runs list ────────────────────────────────────────────────────────

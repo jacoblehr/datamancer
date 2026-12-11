@@ -3,7 +3,6 @@ package server
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -38,64 +37,6 @@ func waitForServerCondition(t *testing.T, timeout time.Duration, condition func(
 		time.Sleep(5 * time.Millisecond)
 	}
 	t.Fatal("condition not met within timeout")
-}
-
-func TestHandleUpdateRowUpdatesCellAndColumnMetadata(t *testing.T) {
-	s := &Server{
-		mux: http.NewServeMux(),
-		datasets: map[string]*domain.Dataset{
-			"ds-1": {
-				ID:   "ds-1",
-				Name: "sample",
-				Columns: []domain.Column{
-					{Name: "name", Type: domain.ColumnTypeString, UniqueCount: 2},
-					{Name: "score", Type: domain.ColumnTypeInteger, UniqueCount: 2},
-				},
-				Rows: []domain.Row{
-					{"name": "Ada", "score": 1},
-					{"name": "Grace", "score": 2},
-				},
-				RowCount:  2,
-				CreatedAt: time.Now(),
-			},
-		},
-	}
-	s.registerRoutes()
-
-	body := bytes.NewBufferString(`{"column":"score","value":""}`)
-	req := httptest.NewRequest(http.MethodPut, "/datasets/ds-1/rows/1", body)
-	rec := httptest.NewRecorder()
-
-	s.mux.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-
-	var res struct {
-		Dataset domain.Dataset `json:"dataset"`
-		Row     domain.Row     `json:"row"`
-	}
-	if err := json.NewDecoder(rec.Body).Decode(&res); err != nil {
-		t.Fatalf("decode response: %v", err)
-	}
-	if got := res.Row["score"]; got != nil {
-		t.Fatalf("updated row score = %#v, want nil", got)
-	}
-
-	ds := s.datasets["ds-1"]
-	if got := ds.Rows[1]["score"]; got != nil {
-		t.Fatalf("cached score = %#v, want nil", got)
-	}
-	if got := ds.Columns[1].NullCount; got != 1 {
-		t.Fatalf("score null count = %d, want 1", got)
-	}
-	if got := ds.Columns[1].UniqueCount; got != 1 {
-		t.Fatalf("score unique count = %d, want 1", got)
-	}
-	if len(res.Dataset.Rows) != 0 {
-		t.Fatalf("response dataset included %d rows, want metadata only", len(res.Dataset.Rows))
-	}
 }
 
 func TestReadBodySizeLimit(t *testing.T) {
@@ -221,71 +162,27 @@ func TestHandleCancelRunRequiresScheduledJob(t *testing.T) {
 	}
 }
 
+// Commit then revert returns the input dataset (metadata only: its snapshot
+// is immutable and durable).
 func TestRevertTransform(t *testing.T) {
-	original := &domain.Dataset{
-		ID:   "ds-rev",
-		Name: "before",
-		Columns: []domain.Column{
-			{Name: "val", Type: domain.ColumnTypeString},
-		},
-		Rows:      []domain.Row{{"val": "hello"}},
-		RowCount:  1,
-		CreatedAt: time.Now(),
-	}
-	s := &Server{
-		mux:       http.NewServeMux(),
-		datasets:  map[string]*domain.Dataset{"ds-rev": original},
-		snapshots: make(map[string]snapshotEntry),
-	}
-	s.registerRoutes()
-
-	// Commit a transform — should return a new dataset with uppercased value.
-	commitBody := bytes.NewBufferString(`{"datasetId":"ds-rev","stepId":"step-1","spec":{"column":"val","op":"uppercase"}}`)
-	commitReq := httptest.NewRequest(http.MethodPost, "/transform/commit", commitBody)
-	commitRec := httptest.NewRecorder()
-	s.mux.ServeHTTP(commitRec, commitReq)
-	if commitRec.Code != http.StatusOK {
-		t.Fatalf("commit status = %d, body = %s", commitRec.Code, commitRec.Body.String())
-	}
+	dir := t.TempDir()
+	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
+	ds := importLifecycleCSV(t, s, dir)
 	var committed domain.Dataset
-	if err := json.NewDecoder(commitRec.Body).Decode(&committed); err != nil {
-		t.Fatalf("decode commit response: %v", err)
+	lifecycleRequest(t, s, http.MethodPost, "/transform/commit", map[string]any{
+		"datasetId": ds.ID, "stepId": "step-1", "spec": domain.TransformSpec{Column: "name", Op: domain.OpUpperCase},
+	}, &committed)
+	if committed.ID == ds.ID || committed.SnapshotPath == "" {
+		t.Fatalf("commit: %+v", committed)
 	}
-
-	// The returned dataset has a new ID; retrieve its rows from the cache to verify.
-	newDS, ok := s.datasets[committed.ID]
-	if !ok {
-		t.Fatalf("committed dataset %q not found in cache", committed.ID)
+	var reverted domain.Dataset
+	lifecycleRequest(t, s, http.MethodPost, "/transform/revert", map[string]any{"datasetId": ds.ID, "stepId": "step-1"}, &reverted)
+	if reverted.ID != ds.ID || reverted.SnapshotPath != ds.SnapshotPath || len(reverted.Rows) != 0 {
+		t.Fatalf("revert: %+v", reverted)
 	}
-	if got := newDS.Rows[0]["val"]; got != "HELLO" {
-		t.Fatalf("after commit val = %v, want HELLO", got)
-	}
-
-	// Revert — should return the pre-commit snapshot (original rows).
-	revertBody := bytes.NewBufferString(`{"datasetId":"ds-rev","stepId":"step-1"}`)
-	revertReq := httptest.NewRequest(http.MethodPost, "/transform/revert", revertBody)
-	revertRec := httptest.NewRecorder()
-	s.mux.ServeHTTP(revertRec, revertReq)
-	if revertRec.Code != http.StatusOK {
-		t.Fatalf("revert status = %d, body = %s", revertRec.Code, revertRec.Body.String())
-	}
-
-	// The reverted dataset should have the original row value.
-	reverted, ok := s.datasets["ds-rev"]
-	if !ok {
-		t.Fatalf("reverted dataset 'ds-rev' not found in cache")
-	}
-	if got := reverted.Rows[0]["val"]; got != "hello" {
-		t.Fatalf("after revert val = %v, want hello", got)
-	}
-
-	// A revert with no snapshot should return 410 Gone.
-	noSnapBody := bytes.NewBufferString(`{"datasetId":"ds-rev","stepId":"nonexistent"}`)
-	noSnapReq := httptest.NewRequest(http.MethodPost, "/transform/revert", noSnapBody)
-	noSnapRec := httptest.NewRecorder()
-	s.mux.ServeHTTP(noSnapRec, noSnapReq)
-	if noSnapRec.Code != http.StatusGone {
-		t.Fatalf("expected 410 for missing snapshot, got %d", noSnapRec.Code)
+	page := lifecycleRows(t, s, reverted.ID)
+	if len(page.Rows) != 3 || page.Rows[0]["name"] != " Alice " {
+		t.Fatalf("reverted rows: %+v", page.Rows)
 	}
 }
 

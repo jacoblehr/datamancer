@@ -1,9 +1,9 @@
 package duckdb
 
 import (
-	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"refinery/src/backend/domain"
@@ -102,8 +102,8 @@ func TestTextOpsAgreeWithGo(t *testing.T) {
 		})
 	}
 	invalid := domain.TransformSpec{Column: "v", Op: domain.OpExtractRegex, Params: map[string]any{"pattern": "("}}
-	if _, err := TransformSQL(path, ds.Columns, invalid, ds.RowCount); !errors.Is(err, ErrUnsupportedTransform) {
-		t.Fatalf("invalid pattern should use the Go path: %v", err)
+	if _, err := TransformSQL(path, ds.Columns, invalid, ds.RowCount); err == nil || !strings.Contains(err.Error(), "invalid regex") {
+		t.Fatalf("invalid pattern should be reported: %v", err)
 	}
 }
 

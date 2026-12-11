@@ -11,9 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"refinery/src/backend/domain"
-	"refinery/src/backend/duckdb"
 	"refinery/src/backend/store"
-	"refinery/src/backend/transform"
 )
 
 // Budgets for work held in Go memory (the bounded Go transform path).
@@ -100,45 +98,25 @@ func (s *Server) sqlDataset(ctx context.Context, input *domain.Dataset, query st
 	return out, nil
 }
 
+// applyDatasetTransform runs a transform in DuckDB and publishes the result
+// as a new snapshot. Every dataset is snapshot-backed and every operation has
+// a SQL (or Go UDF) form, so no rows are loaded into Go.
 func (s *Server) applyDatasetTransform(ctx context.Context, input *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, error) {
-	if input.SnapshotPath != "" && s.duckDB != nil {
-		query, err := duckdb.TransformSQL(input.SnapshotPath, input.Columns, spec, input.RowCount)
-		if err == nil {
-			result, execErr := s.sqlDataset(ctx, input, query)
-			// Generated SQL raises GoFallbackMarker for rare values whose Go
-			// semantics it does not reproduce; rerun on the bounded Go path.
-			if !duckdb.IsGoFallback(execErr) {
-				return result, execErr
-			}
-			err = duckdb.ErrUnsupportedTransform
-		}
-		if !errors.Is(err, duckdb.ErrUnsupportedTransform) {
-			return nil, err
-		}
+	if input.SnapshotPath == "" || s.duckDB == nil {
+		return nil, fmt.Errorf("dataset %q has no snapshot", input.ID)
 	}
-	loaded, err := s.loadDataset(ctx, input.ID, 0)
+	query, err := s.duckDB.TransformQuery(ctx, input.SnapshotPath, input.Columns, spec, input.RowCount)
 	if err != nil {
 		return nil, err
 	}
-	out, err := transform.Apply(loaded, spec)
-	if err != nil {
-		return nil, err
-	}
-	if err := materializationShape(out, 0); err != nil {
-		return nil, err
-	}
-	if err := materializedBytes(out.Rows); err != nil {
-		return nil, err
-	}
-	out.ProjectID = input.ProjectID
-	return out, nil
+	return s.sqlDataset(ctx, input, query)
 }
 
 func (s *Server) runInputMetadata(ctx context.Context, input string) (*domain.Dataset, error) {
 	if _, ok := s.getDatasetSummary(input); ok {
 		return s.bindingDataset(ctx, input)
 	}
-	if _, _, err := s.store.DatasetMetadata(input); err == nil {
+	if _, err := s.store.GetDataset(input); err == nil {
 		return s.bindingDataset(ctx, input)
 	} else if !errors.Is(err, store.ErrDatasetNotFound) {
 		return nil, err

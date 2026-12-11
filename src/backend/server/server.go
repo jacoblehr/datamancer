@@ -23,16 +23,15 @@ import (
 	"refinery/src/backend/store"
 )
 
+// maxDatasetCacheSize bounds the dataset metadata cache and its DuckDB views.
 const maxDatasetCacheSize = 20
-const maxDatasetCacheWeight = 128 << 20 // Conservative estimate, not a process RSS ceiling.
 
 // revertSnapshotTTL is the window during which an undo revert is available.
 const revertSnapshotTTL = 5 * time.Minute
 
 type snapshotEntry struct {
-	dataset   *domain.Dataset
+	dataset   *domain.Dataset // metadata of the pre-commit input
 	expiresAt time.Time
-	weight    int64
 }
 
 // Server holds the HTTP mux and shared application dependencies.
@@ -42,11 +41,9 @@ type Server struct {
 	sched     *scheduler.Scheduler
 	mux       *http.ServeMux
 	datasetMu sync.RWMutex
-	// datasets is an in-memory cache of loaded datasets, keyed by dataset ID.
-	datasets     map[string]*domain.Dataset
-	datasetKeys  []string // insertion order for FIFO eviction
-	cacheWeights map[string]int64
-	cacheWeight  int64
+	// datasets caches dataset metadata (never rows), keyed by dataset ID.
+	datasets    map[string]*domain.Dataset
+	datasetKeys []string // insertion order for FIFO eviction
 	// snapshots holds pre-commit dataset snapshots keyed by "datasetId:stepId".
 	snapshotMu sync.Mutex
 	snapshots  map[string]snapshotEntry
@@ -143,33 +140,19 @@ func (s *Server) publishRunEvent(runID, eventType string, payload interface{}) {
 	}
 }
 
-func datasetWeight(ds *domain.Dataset) int64 {
-	var weight int64
-	for _, row := range ds.Rows {
-		encoded, _ := json.Marshal(row)
-		weight += int64(len(encoded) + 128 + len(row)*64)
-	}
-	return weight
-}
-
+// cacheDataset caches a dataset's metadata (rows are never cached), evicting
+// the oldest entries and their DuckDB views beyond maxDatasetCacheSize.
 func (s *Server) cacheDataset(ds *domain.Dataset) {
-	weight := datasetWeight(ds)
+	meta := datasetSummary(ds)
 	var evicted []string
 	s.datasetMu.Lock()
-	if s.cacheWeights == nil {
-		s.cacheWeights = make(map[string]int64)
-	}
 	if _, exists := s.datasets[ds.ID]; !exists {
 		s.datasetKeys = append(s.datasetKeys, ds.ID)
 	}
-	s.cacheWeight += weight - s.cacheWeights[ds.ID]
-	s.cacheWeights[ds.ID] = weight
-	s.datasets[ds.ID] = ds
-	for len(s.datasetKeys) > 1 && (len(s.datasetKeys) > maxDatasetCacheSize || s.cacheWeight > maxDatasetCacheWeight) {
+	s.datasets[ds.ID] = &meta
+	for len(s.datasetKeys) > maxDatasetCacheSize {
 		id := s.datasetKeys[0]
 		s.datasetKeys = s.datasetKeys[1:]
-		s.cacheWeight -= s.cacheWeights[id]
-		delete(s.cacheWeights, id)
 		delete(s.datasets, id)
 		evicted = append(evicted, id)
 	}
@@ -191,18 +174,9 @@ func (s *Server) dropCSVTable(id string) {
 	}
 }
 
-func (s *Server) getDataset(id string) (*domain.Dataset, bool) {
-	s.datasetMu.RLock()
-	defer s.datasetMu.RUnlock()
-	ds, ok := s.datasets[id]
-	return ds, ok
-}
-
 func (s *Server) removeDataset(id string) {
 	s.datasetMu.Lock()
 	delete(s.datasets, id)
-	s.cacheWeight -= s.cacheWeights[id]
-	delete(s.cacheWeights, id)
 	for i, k := range s.datasetKeys {
 		if k == id {
 			s.datasetKeys = append(s.datasetKeys[:i], s.datasetKeys[i+1:]...)
@@ -213,19 +187,10 @@ func (s *Server) removeDataset(id string) {
 	s.dropCSVTable(id)
 }
 
-// storeSnapshot saves a pre-commit snapshot for a (datasetId, stepId) pair.
+// storeSnapshot records a commit's input metadata for undo. The input's
+// Parquet snapshot is immutable, so metadata is all a revert needs.
 func (s *Server) storeSnapshot(datasetID, stepID string, ds *domain.Dataset) {
-	// Deep-copy the dataset for the snapshot.
-	copy := *ds
-	rows := make([]domain.Row, len(ds.Rows))
-	for i, r := range ds.Rows {
-		nr := make(domain.Row, len(r))
-		for k, v := range r {
-			nr[k] = v
-		}
-		rows[i] = nr
-	}
-	copy.Rows = rows
+	meta := datasetSummary(ds)
 	s.snapshotMu.Lock()
 	defer s.snapshotMu.Unlock()
 	if s.snapshots == nil {
@@ -237,25 +202,20 @@ func (s *Server) storeSnapshot(datasetID, stepID string, ds *domain.Dataset) {
 			delete(s.snapshots, key)
 		}
 	}
-	s.snapshots[datasetID+":"+stepID] = snapshotEntry{dataset: &copy, expiresAt: now.Add(revertSnapshotTTL), weight: datasetWeight(&copy)}
-	for {
-		var total int64
+	s.snapshots[datasetID+":"+stepID] = snapshotEntry{dataset: &meta, expiresAt: now.Add(revertSnapshotTTL)}
+	for len(s.snapshots) > maxDatasetCacheSize {
 		oldest := ""
 		var expiry time.Time
 		for key, entry := range s.snapshots {
-			total += entry.weight
 			if oldest == "" || entry.expiresAt.Before(expiry) {
 				oldest, expiry = key, entry.expiresAt
 			}
-		}
-		if len(s.snapshots) <= maxDatasetCacheSize && total <= maxDatasetCacheWeight {
-			break
 		}
 		delete(s.snapshots, oldest)
 	}
 }
 
-// getSnapshot retrieves a valid snapshot for a (datasetId, stepId) pair.
+// getSnapshot retrieves a valid undo entry for a (datasetId, stepId) pair.
 func (s *Server) getSnapshot(datasetID, stepID string) (*domain.Dataset, bool) {
 	s.snapshotMu.Lock()
 	defer s.snapshotMu.Unlock()
@@ -268,52 +228,31 @@ func (s *Server) getSnapshot(datasetID, stepID string) (*domain.Dataset, bool) {
 		delete(s.snapshots, key)
 		return nil, false
 	}
-	copy := *entry.dataset
-	copy.Rows = copyRows(entry.dataset.Rows)
-	copy.Columns = copyColumns(entry.dataset.Columns)
-	return &copy, true
+	meta := datasetSummary(entry.dataset)
+	return &meta, true
 }
 
-// restoreDataset restores captured data: a Parquet snapshot, or materialized
-// rows stored in SQLite. Datasets are never re-read from their (possibly
-// changed) source file; missing or incomplete data is an error, not an empty
-// table.
+// restoreDataset reopens a dataset's immutable Parquet snapshot. A missing or
+// corrupt snapshot is an error, never an empty table.
 func (s *Server) restoreDataset(ctx context.Context, id string) error {
 	if s.store == nil {
 		return fmt.Errorf("%w: %q", store.ErrDatasetNotFound, id)
 	}
-	meta, storedBytes, err := s.store.DatasetMetadata(id)
+	meta, err := s.store.GetDataset(id)
 	if err != nil {
 		return err
 	}
-	if meta.SnapshotPath != "" {
-		if s.duckDB == nil {
-			return fmt.Errorf("dataset %q requires DuckDB to restore its snapshot", id)
-		}
-		view := "import_" + strings.ReplaceAll(uuid.New().String(), "-", "_")
-		if err := s.duckDB.OpenParquetView(ctx, meta.SnapshotPath, view); err != nil {
-			return err
-		}
-		s.cacheDataset(meta)
-		s.csvTableMu.Lock()
-		s.csvTables[id] = view
-		s.csvTableMu.Unlock()
-		return nil
+	if meta.SnapshotPath == "" || s.duckDB == nil {
+		return fmt.Errorf("dataset %q has no snapshot", id)
 	}
-	if err := materializationShape(meta, 0); err != nil {
+	view := "import_" + strings.ReplaceAll(uuid.New().String(), "-", "_")
+	if err := s.duckDB.OpenParquetView(ctx, meta.SnapshotPath, view); err != nil {
 		return err
-	}
-	if storedBytes > maxGoValueBytes {
-		return fmt.Errorf("%w: persisted row data exceeds 16 MiB", errMaterializationLimit)
-	}
-	meta, err = s.store.GetDataset(id)
-	if err != nil {
-		return err
-	}
-	if int64(len(meta.Rows)) != meta.RowCount {
-		return fmt.Errorf("dataset %q has %d of %d persisted rows", id, len(meta.Rows), meta.RowCount)
 	}
 	s.cacheDataset(meta)
+	s.csvTableMu.Lock()
+	s.csvTables[id] = view
+	s.csvTableMu.Unlock()
 	return nil
 }
 

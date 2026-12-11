@@ -1,149 +1,26 @@
-// Package exporter writes Datasets to files and database tables.
+// Package exporter streams snapshot rows to files (StreamRows) and database
+// tables (ExportSQL).
 package exporter
 
 import (
 	"context"
 	"database/sql"
-	"encoding/csv"
+	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
+	"math/big"
 	"strings"
 
 	"refinery/src/backend/domain"
 
 	_ "github.com/go-sql-driver/mysql"
 	_ "github.com/jackc/pgx/v5/stdlib"
-	_ "github.com/marcboeker/go-duckdb"
-	"github.com/xuri/excelize/v2"
+	duckdbdriver "github.com/marcboeker/go-duckdb"
 	_ "modernc.org/sqlite"
 )
 
-// Export writes ds to outputPath. Format is inferred from the file extension.
-func Export(ds *domain.Dataset, outputPath string) error {
-	return ExportSource(context.Background(), ds, domain.DatasetSource{
-		Type:     domain.DatasetSourceFile,
-		FilePath: outputPath,
-	})
-}
-
-// ExportSource writes ds to a structured external target.
-func ExportSource(ctx context.Context, ds *domain.Dataset, target domain.DatasetSource) error {
-	if target.Type == "" {
-		target.Type = domain.DatasetSourceFile
-	}
-	switch target.Type {
-	case domain.DatasetSourceFile:
-		return exportFile(ctx, ds, target.FilePath)
-	case domain.DatasetSourceParquet:
-		return exportParquet(ctx, ds, target.FilePath)
-	case domain.DatasetSourceSQLite, domain.DatasetSourceMySQL, domain.DatasetSourcePostgres:
-		return exportSQL(ctx, ds, target)
-	default:
-		return fmt.Errorf("exporter: unsupported dataset target %q", target.Type)
-	}
-}
-
-func exportFile(ctx context.Context, ds *domain.Dataset, outputPath string) error {
-	ext := strings.ToLower(filepath.Ext(outputPath))
-	switch ext {
-	case ".csv":
-		return exportCSV(ds, outputPath)
-	case ".xlsx":
-		return exportXLSX(ds, outputPath)
-	case ".parquet":
-		return exportParquet(ctx, ds, outputPath)
-	default:
-		return fmt.Errorf("exporter: unsupported format %q", ext)
-	}
-}
-
-func exportCSV(ds *domain.Dataset, outputPath string) error {
-	f, err := os.Create(outputPath)
-	if err != nil {
-		return fmt.Errorf("exporter/csv: create %q: %w", outputPath, err)
-	}
-	defer f.Close()
-
-	w := csv.NewWriter(f)
-	defer w.Flush()
-
-	// Write header
-	headers := make([]string, len(ds.Columns))
-	for i, c := range ds.Columns {
-		headers[i] = c.Name
-	}
-	if err := w.Write(headers); err != nil {
-		return err
-	}
-
-	// Write rows
-	for _, row := range ds.Rows {
-		record := make([]string, len(headers))
-		for i, h := range headers {
-			if v := row[h]; v != nil {
-				record[i] = fmt.Sprint(v)
-			}
-		}
-		if err := w.Write(record); err != nil {
-			return err
-		}
-	}
-	return w.Error()
-}
-
-func exportXLSX(ds *domain.Dataset, outputPath string) error {
-	f := excelize.NewFile()
-	defer f.Close()
-
-	sheet := "Sheet1"
-	if ds.Name != "" {
-		sheet = ds.Name
-	}
-	f.SetSheetName("Sheet1", sheet)
-
-	headers := make([]string, len(ds.Columns))
-	for i, c := range ds.Columns {
-		headers[i] = c.Name
-		cell, _ := excelize.CoordinatesToCellName(i+1, 1)
-		f.SetCellStr(sheet, cell, c.Name)
-	}
-
-	for rowIdx, row := range ds.Rows {
-		for colIdx, h := range headers {
-			cell, _ := excelize.CoordinatesToCellName(colIdx+1, rowIdx+2)
-			if v := row[h]; v != nil {
-				f.SetCellValue(sheet, cell, v)
-			}
-		}
-	}
-
-	return f.SaveAs(outputPath)
-}
-
-func exportParquet(ctx context.Context, ds *domain.Dataset, outputPath string) error {
-	if outputPath == "" {
-		return fmt.Errorf("exporter/parquet: filePath is required")
-	}
-	db, err := openSQLTarget(domain.DatasetSource{Type: domain.DatasetSourceParquet})
-	if err != nil {
-		return err
-	}
-	defer db.Close()
-
-	table := "export_dataset"
-	if err := replaceSQLTable(ctx, db, domain.DatasetSourceParquet, table, ds); err != nil {
-		return fmt.Errorf("exporter/parquet: stage table: %w", err)
-	}
-	q := fmt.Sprintf(`COPY %s TO %s (FORMAT PARQUET)`,
-		quoteQualifiedIdent(table, `"`), quoteLiteral(outputPath))
-	if _, err := db.ExecContext(ctx, q); err != nil {
-		return fmt.Errorf("exporter/parquet: copy: %w", err)
-	}
-	return nil
-}
-
-func exportSQL(ctx context.Context, ds *domain.Dataset, target domain.DatasetSource) error {
+// ExportSQL replaces target.Table with rows streamed from a snapshot query,
+// in one transaction, so a failed export leaves the previous table intact.
+func ExportSQL(ctx context.Context, columns []domain.Column, rows *sql.Rows, target domain.DatasetSource) error {
 	if target.Table == "" {
 		return fmt.Errorf("exporter/%s: table is required", target.Type)
 	}
@@ -152,8 +29,7 @@ func exportSQL(ctx context.Context, ds *domain.Dataset, target domain.DatasetSou
 		return err
 	}
 	defer db.Close()
-
-	if err := replaceSQLTable(ctx, db, target.Type, target.Table, ds); err != nil {
+	if err := replaceSQLTable(ctx, db, target.Type, target.Table, columns, rows); err != nil {
 		return fmt.Errorf("exporter/%s: replace table: %w", target.Type, err)
 	}
 	return nil
@@ -187,7 +63,7 @@ func openSQLTarget(target domain.DatasetSource) (*sql.DB, error) {
 	}
 }
 
-func replaceSQLTable(ctx context.Context, db *sql.DB, kind domain.DatasetSourceKind, table string, ds *domain.Dataset) error {
+func replaceSQLTable(ctx context.Context, db *sql.DB, kind domain.DatasetSourceKind, table string, columns []domain.Column, rows *sql.Rows) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -199,38 +75,62 @@ func replaceSQLTable(ctx context.Context, db *sql.DB, kind domain.DatasetSourceK
 	if _, err := tx.ExecContext(ctx, "DROP TABLE IF EXISTS "+quotedTable); err != nil {
 		return err
 	}
-
-	colDefs := make([]string, 0, len(ds.Columns))
-	for _, col := range ds.Columns {
-		colDefs = append(colDefs, quoteIdent(col.Name, q)+" "+columnSQLType(kind, col.Type))
-	}
-	if len(colDefs) == 0 {
+	if len(columns) == 0 {
 		return fmt.Errorf("dataset has no columns")
+	}
+	colDefs := make([]string, len(columns))
+	placeholders := make([]string, len(columns))
+	colNames := make([]string, len(columns))
+	for i, col := range columns {
+		colDefs[i] = quoteIdent(col.Name, q) + " " + columnSQLType(kind, col.Type)
+		placeholders[i] = placeholder(kind, i+1)
+		colNames[i] = quoteIdent(col.Name, q)
 	}
 	if _, err := tx.ExecContext(ctx,
 		fmt.Sprintf("CREATE TABLE %s (%s)", quotedTable, strings.Join(colDefs, ", "))); err != nil {
 		return err
 	}
-
-	placeholders := make([]string, len(ds.Columns))
-	colNames := make([]string, len(ds.Columns))
-	for i, col := range ds.Columns {
-		placeholders[i] = placeholder(kind, i+1)
-		colNames[i] = quoteIdent(col.Name, q)
+	insert, err := tx.PrepareContext(ctx, fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)",
+		quotedTable, strings.Join(colNames, ", "), strings.Join(placeholders, ", ")))
+	if err != nil {
+		return err
 	}
-	insertSQL := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)",
-		quotedTable, strings.Join(colNames, ", "), strings.Join(placeholders, ", "))
-
-	for _, row := range ds.Rows {
-		args := make([]interface{}, len(ds.Columns))
-		for i, col := range ds.Columns {
-			args[i] = row[col.Name]
+	defer insert.Close()
+	values := make([]any, len(columns))
+	pointers := make([]any, len(columns))
+	for i := range values {
+		pointers[i] = &values[i]
+	}
+	for rows.Next() {
+		if err := rows.Scan(pointers...); err != nil {
+			return err
 		}
-		if _, err := tx.ExecContext(ctx, insertSQL, args...); err != nil {
+		args := make([]any, len(values))
+		for i, v := range values {
+			args[i] = exportValue(v)
+		}
+		if _, err := insert.ExecContext(ctx, args...); err != nil {
 			return err
 		}
 	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
 	return tx.Commit()
+}
+
+// exportValue converts DuckDB scan values into types SQL drivers accept.
+func exportValue(v any) any {
+	switch t := v.(type) {
+	case duckdbdriver.Decimal:
+		return t.String()
+	case *big.Int:
+		return t.String()
+	case map[string]any, []any:
+		encoded, _ := json.Marshal(t)
+		return string(encoded)
+	}
+	return v
 }
 
 func columnSQLType(kind domain.DatasetSourceKind, typ domain.ColumnType) string {
@@ -312,8 +212,4 @@ func quoteQualifiedIdent(name, quote string) string {
 
 func quoteIdent(name, quote string) string {
 	return quote + strings.ReplaceAll(name, quote, quote+quote) + quote
-}
-
-func quoteLiteral(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", "''") + "'"
 }

@@ -170,60 +170,34 @@ func (s *Server) captureSnapshot(ctx context.Context, ds *domain.Dataset, view s
 	return nil
 }
 
-// loadDataset is the common row-access boundary for Go operations. A positive
-// limit reads only a preview from DuckDB. Zero means all rows, which currently
-// materializes the dataset in Go memory (never in the frontend).
-// Always return a private copy so previews and transforms cannot mutate inputs.
+// loadDataset reads the first limit rows of a dataset's snapshot into Go, for
+// previews. Reads are bounded: limit must be positive, and the shape and value
+// budgets reject oversized pages before they are loaded.
 func (s *Server) loadDataset(ctx context.Context, id string, limit int) (*domain.Dataset, error) {
-	if _, ok := s.getDataset(id); !ok {
-		if err := s.restoreDataset(ctx, id); err != nil {
-			return nil, err
-		}
+	if limit <= 0 {
+		return nil, fmt.Errorf("loadDataset requires a positive row limit")
 	}
-	s.datasetMu.RLock()
-	cached, ok := s.datasets[id]
-	if !ok {
-		s.datasetMu.RUnlock()
-		return nil, fmt.Errorf("%w: %q", store.ErrDatasetNotFound, id)
+	meta, err := s.bindingDataset(ctx, id)
+	if err != nil {
+		return nil, err
 	}
-	ds := datasetSummary(cached)
+	ds := datasetSummary(meta)
 	if err := materializationShape(&ds, limit); err != nil {
-		s.datasetMu.RUnlock()
 		return nil, err
 	}
-	rows := cached.Rows
-	if limit > 0 && len(rows) > limit {
-		rows = rows[:limit]
-	}
-	if err := materializedBytes(rows); err != nil {
-		s.datasetMu.RUnlock()
+	size, err := s.duckDB.SnapshotValueBytes(ctx, ds.SnapshotPath, ds.Columns, limit)
+	if err != nil {
 		return nil, err
 	}
-	ds.Rows = copyRows(rows)
-	s.datasetMu.RUnlock()
-
-	if ds.SnapshotPath != "" && s.duckDB != nil {
-		size, err := s.duckDB.SnapshotValueBytes(ctx, ds.SnapshotPath, ds.Columns, limit)
-		if err != nil {
-			return nil, err
-		}
-		if size > maxGoValueBytes {
-			return nil, fmt.Errorf("%w: more than 16 MiB of cell values", errMaterializationLimit)
-		}
-		loaded, err := s.duckDB.LoadSnapshotRows(ctx, ds.SnapshotPath, limit)
-		if err != nil {
-			return nil, err
-		}
-		ds.Rows = loaded.Rows
-		if err := materializedBytes(ds.Rows); err != nil {
-			return nil, err
-		}
+	if size > maxGoValueBytes {
+		return nil, fmt.Errorf("%w: more than 16 MiB of cell values", errMaterializationLimit)
 	}
-	if limit > 0 {
-		ds.RowCount = int64(len(ds.Rows))
-	} else if int64(len(ds.Rows)) != ds.RowCount {
-		return nil, fmt.Errorf("dataset %q: expected %d rows, loaded %d", id, ds.RowCount, len(ds.Rows))
+	loaded, err := s.duckDB.LoadSnapshotRows(ctx, ds.SnapshotPath, limit)
+	if err != nil {
+		return nil, err
 	}
+	ds.Rows = loaded.Rows
+	ds.RowCount = int64(len(ds.Rows))
 	return &ds, nil
 }
 
@@ -232,19 +206,11 @@ func (s *Server) persistDataset(ds *domain.Dataset) error {
 	if s.store == nil { // Lightweight in-memory servers used by unit tests.
 		return nil
 	}
+	if ds.SnapshotPath == "" {
+		return fmt.Errorf("refusing to persist dataset %q without a snapshot", ds.ID)
+	}
 	if len(ds.Columns) > maxColumns {
 		return fmt.Errorf("%w: more than 1024 columns", errMaterializationLimit)
-	}
-	if ds.SnapshotPath == "" && int64(len(ds.Rows)) != ds.RowCount {
-		return fmt.Errorf("refusing to persist incomplete dataset %q", ds.ID)
-	}
-	if ds.SnapshotPath == "" {
-		if err := materializationShape(ds, 0); err != nil {
-			return err
-		}
-		if err := materializedBytes(ds.Rows); err != nil {
-			return err
-		}
 	}
 	return s.store.SaveDataset(ds)
 }

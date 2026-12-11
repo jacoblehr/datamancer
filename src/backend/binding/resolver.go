@@ -2,7 +2,6 @@ package binding
 
 import (
 	"fmt"
-	"strings"
 
 	"refinery/src/backend/domain"
 )
@@ -117,53 +116,4 @@ func evaluate(contract domain.InputContract, actual *domain.Dataset, b domain.In
 func compatibleTypes(expected, actual domain.ColumnType) bool {
 	return expected == "" || expected == domain.ColumnTypeUnknown || expected == actual ||
 		(expected == domain.ColumnTypeFloat && actual == domain.ColumnTypeInteger)
-}
-
-// Apply normalizes physical names to canonical contract names in a private copy.
-// It does not perform implicit type conversions or mutate the captured input.
-func Apply(contract domain.InputContract, actual *domain.Dataset, approved domain.InputBinding) (*domain.Dataset, error) {
-	if approved.Status != domain.BindingStatusReady || approved.DatasetID != actual.ID || approved.ContractID != contract.ID {
-		return nil, fmt.Errorf("binding is not ready for this input and contract")
-	}
-	checked := Review(contract, actual, approved.ColumnMappings)
-	if checked.Status != domain.BindingStatusReady {
-		return nil, fmt.Errorf("invalid binding: %s", strings.Join(checked.Problems, "; "))
-	}
-	if int64(len(actual.Rows)) != actual.RowCount {
-		return nil, fmt.Errorf("binding requires all %d input rows, received %d", actual.RowCount, len(actual.Rows))
-	}
-	renames := map[string]string{}
-	var missing []string
-	for _, mapping := range checked.ColumnMappings {
-		if mapping.Missing {
-			missing = append(missing, mapping.ExpectedName)
-		} else {
-			renames[mapping.ActualName] = mapping.ExpectedName
-		}
-	}
-	out := *actual
-	out.Columns = append([]domain.Column(nil), actual.Columns...)
-	for i, column := range out.Columns {
-		if target, ok := renames[column.Name]; ok {
-			out.Columns[i].Name = target
-		}
-	}
-	for _, name := range missing {
-		out.Columns = append(out.Columns, domain.Column{Name: name, Type: domain.ColumnTypeUnknown, NullCount: actual.RowCount})
-	}
-	out.Rows = make([]domain.Row, len(actual.Rows))
-	for i, row := range actual.Rows {
-		next := make(domain.Row, len(row)+len(missing))
-		for name, value := range row {
-			if target, ok := renames[name]; ok {
-				name = target
-			}
-			next[name] = value
-		}
-		for _, name := range missing {
-			next[name] = nil
-		}
-		out.Rows[i] = next
-	}
-	return &out, nil
 }

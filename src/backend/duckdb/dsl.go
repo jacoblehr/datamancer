@@ -17,9 +17,9 @@ import (
 // dsl.EvalRow works on fmt.Sprint text: nil prints as "<nil>", comparisons
 // compare that text, and < > parse it with fmt.Sscanf("%f"). The compiler
 // types every node statically and only emits SQL where DuckDB provably gives
-// the same value. Anything else returns ErrUnsupportedTransform, so the caller
-// keeps the bounded Go path. dsl.ToSQL is a different, non-parity dialect and
-// is not used here.
+// the same value. Anything else returns ErrUnsupportedTransform, and the
+// caller evaluates the expression in Go through a UDF instead. dsl.ToSQL is a
+// different, non-parity dialect and is not used here.
 
 type dslType int
 
@@ -43,8 +43,7 @@ type dslCompiler struct {
 func compileDSL(expression string, columns map[string]domain.Column) (dslValue, error) {
 	expr, err := dsl.Parse(expression)
 	if err != nil {
-		// Let the Go path produce its own parse error.
-		return dslValue{}, ErrUnsupportedTransform
+		return dslValue{}, fmt.Errorf("invalid expression: %w", err)
 	}
 	return (&dslCompiler{columns: columns}).compile(expr)
 }
@@ -282,18 +281,9 @@ const strictFloat = `^(?i:nan)$|^[+-]?(?i:inf)$|^[+-]?(` + goDigits + `(\.(` + g
 
 // exoticFloat matches inputs fmt parses with rules not reproduced in SQL:
 // hexadecimal mantissas ("0x1p4") and decimal mantissas with a binary
-// exponent ("1.5p3", via math.Ldexp). The generated SQL raises
-// GoFallbackMarker for them so the caller reruns the transform in Go.
+// exponent ("1.5p3", via math.Ldexp). The generated SQL evaluates them with
+// scanFloatUDF, i.e. fmt.Sscanf itself.
 const exoticFloat = `^[\t\v\f\r \x{85}\p{Z}]*([+-]?0[xX]|[+-]?(` + goDigits + `(\.(` + goDigits + `)?)?|\.` + goDigits + `)p[+-]?[0-9]+([^0-9_]|$))`
-
-// GoFallbackMarker is raised by generated SQL when a value needs Go
-// semantics; IsGoFallback detects it so callers retry on the bounded Go path.
-const GoFallbackMarker = "refinery: value requires the Go transform path"
-
-// IsGoFallback reports whether err was raised by GoFallbackMarker.
-func IsGoFallback(err error) bool {
-	return err != nil && strings.Contains(err.Error(), GoFallbackMarker)
-}
 
 // scanFloat is dsl.asFloat: fmt.Sscanf(fmt.Sprint(v), "%f"), 0 on error.
 func scanFloat(v dslValue) string {
@@ -307,7 +297,7 @@ func scanFloat(v dslValue) string {
 	parsed := "TRY_CAST(replace(" + token + ", '_', '') AS DOUBLE)"
 	// ParseFloat overflow is an fmt error (0), where DuckDB yields ±inf; a
 	// literal "inf" token is a genuine infinity in both.
-	return "(CASE WHEN regexp_matches(" + text + ", " + quoteLiteral(exoticFloat) + ") THEN error(" + quoteLiteral(GoFallbackMarker) + ")" +
+	return "(CASE WHEN regexp_matches(" + text + ", " + quoteLiteral(exoticFloat) + ") THEN " + scanFloatUDF + "(" + text + ")" +
 		" WHEN regexp_full_match(" + token + ", " + quoteLiteral(strictFloat) + ") AND (isnan(" + parsed + ") OR isfinite(" + parsed + ") OR lower(" + token + ") LIKE '%inf')" +
 		" THEN " + parsed + " ELSE CAST(0 AS DOUBLE) END)"
 }
@@ -355,7 +345,7 @@ func filterSQL(source string, byName map[string]domain.Column, spec domain.Trans
 			return "", err
 		}
 	default:
-		return "", err
+		return "", fmt.Errorf("filter_rows: %w", err)
 	}
 	switch mode {
 	case "keep":
@@ -367,13 +357,17 @@ func filterSQL(source string, byName map[string]domain.Column, spec domain.Trans
 	return "SELECT * FROM " + source + " WHERE " + condition, nil
 }
 
-// filterUDFSQL calls the filter UDF with the expression's referenced columns
-// (raw, so the UDF sees the same Go values as the Go path). A parse error
-// stays ErrUnsupportedTransform so Go reports it.
+// filterUDFSQL calls the filter UDF on the expression's referenced columns.
 func filterUDFSQL(expression string, byName map[string]domain.Column) (string, error) {
+	return exprUDFCall(filterUDF, expression, byName)
+}
+
+// exprUDFCall calls an expression UDF with the expression's referenced
+// columns, raw so the UDF sees the same Go values a row scan produces.
+func exprUDFCall(udf, expression string, byName map[string]domain.Column) (string, error) {
 	expr, err := dsl.Parse(expression)
 	if err != nil {
-		return "", ErrUnsupportedTransform
+		return "", fmt.Errorf("invalid expression: %w", err)
 	}
 	seen := map[string]bool{}
 	var names, args []string
@@ -402,29 +396,54 @@ func filterUDFSQL(expression string, byName map[string]domain.Column) (string, e
 	if err != nil {
 		return "", err
 	}
-	call := filterUDF + "(" + quoteLiteral(expression) + ", " + quoteLiteral(string(encoded))
+	call := udf + "(" + quoteLiteral(expression) + ", " + quoteLiteral(string(encoded))
 	for _, arg := range args {
 		call += ", " + arg
 	}
 	return call + ")", nil
 }
 
+// TypeResolver picks the SQL type for a derived expression evaluated in Go,
+// given the source relation and the exprKindUDF call (see Store.derivedType).
+type TypeResolver func(source, kindCall string) (string, error)
+
 // derivedSQL writes the expression's value to OutputColumn, replacing an
 // existing column in place or appending a new one.
-func derivedSQL(source string, columns []domain.Column, byName map[string]domain.Column, spec domain.TransformSpec) (string, error) {
+// Expressions the compiler cannot translate run in Go through exprValueUDF;
+// resolve chooses their column type from all rows' result kinds. Without a
+// resolver (pure compilation) they return ErrUnsupportedTransform.
+func derivedSQL(source string, columns []domain.Column, byName map[string]domain.Column, spec domain.TransformSpec, resolve TypeResolver) (string, error) {
 	expression, _ := spec.Params["expression"].(string)
 	output := spec.OutputColumn
-	if strings.TrimSpace(expression) == "" || strings.TrimSpace(output) == "" {
-		return "", ErrUnsupportedTransform // Go reports the validation error.
+	if strings.TrimSpace(expression) == "" {
+		return "", fmt.Errorf("transform: derived expression is required")
 	}
-	for _, column := range columns {
-		if strings.EqualFold(column.Name, output) && column.Name != output {
-			return "", ErrUnsupportedTransform
-		}
+	if strings.TrimSpace(output) == "" {
+		return "", fmt.Errorf("transform: outputColumn is required for derived transforms")
+	}
+	if err := checkOutputName(columns, output); err != nil {
+		return "", err
 	}
 	value, err := compileDSL(expression, byName)
-	if err != nil {
-		return "", err
+	if errors.Is(err, ErrUnsupportedTransform) {
+		if resolve == nil {
+			return "", err
+		}
+		kindCall, err := exprUDFCall(exprKindUDF, expression, byName)
+		if err != nil {
+			return "", err
+		}
+		typ, err := resolve(source, kindCall)
+		if err != nil {
+			return "", err
+		}
+		valueCall, err := exprUDFCall(exprValueUDF, expression, byName)
+		if err != nil {
+			return "", err
+		}
+		value = dslValue{sql: "CAST(" + valueCall + " AS " + typ + ")"}
+	} else if err != nil {
+		return "", fmt.Errorf("transform: %w", err)
 	}
 	selected := []string{}
 	replaced := false

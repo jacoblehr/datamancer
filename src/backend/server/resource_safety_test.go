@@ -29,15 +29,19 @@ func TestPageByteBudgetIsCheckedInsideDuckDB(t *testing.T) {
 	}
 }
 
-func TestUndoCacheExpiresAndEvictsWeightedEntries(t *testing.T) {
+func TestUndoCacheExpiresAndEvictsOldestEntries(t *testing.T) {
 	now := time.Now()
-	s := &Server{snapshots: map[string]snapshotEntry{
-		"old": {dataset: &domain.Dataset{}, expiresAt: now.Add(time.Minute), weight: maxDatasetCacheWeight},
-		"new": {dataset: &domain.Dataset{}, expiresAt: now.Add(2 * time.Minute), weight: maxDatasetCacheWeight},
-	}}
-	s.storeSnapshot("input", "step", &domain.Dataset{ID: "input"})
+	s := &Server{snapshots: map[string]snapshotEntry{}}
+	for i := 0; i < maxDatasetCacheSize; i++ {
+		s.snapshots[fmt.Sprint("filler", i)] = snapshotEntry{dataset: &domain.Dataset{}, expiresAt: now.Add(time.Duration(i+2) * time.Minute)}
+	}
+	s.snapshots["old"] = snapshotEntry{dataset: &domain.Dataset{}, expiresAt: now.Add(time.Minute)}
+	s.storeSnapshot("input", "step", &domain.Dataset{ID: "input", Rows: []domain.Row{{"x": 1}}})
 	if _, exists := s.snapshots["old"]; exists {
-		t.Fatal("oldest weighted undo entry was retained over budget")
+		t.Fatal("oldest undo entry was retained over the limit")
+	}
+	if got, ok := s.getSnapshot("input", "step"); !ok || got.Rows != nil {
+		t.Fatalf("undo entry should hold metadata only: %+v, %v", got, ok)
 	}
 	s.snapshots["expired:step"] = snapshotEntry{dataset: &domain.Dataset{}, expiresAt: now.Add(-time.Minute)}
 	if _, ok := s.getSnapshot("expired", "step"); ok {

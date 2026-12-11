@@ -99,10 +99,6 @@ func quoteQualifiedIdent(name, quote string) string {
 	return strings.Join(quoted, ".")
 }
 
-func quoteLiteral(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", "''") + "'"
-}
-
 // ListTables opens a connection to the given SQL source and returns the names
 // of all user tables visible to that connection.
 func ListTables(ctx context.Context, source domain.DatasetSource) ([]string, error) {

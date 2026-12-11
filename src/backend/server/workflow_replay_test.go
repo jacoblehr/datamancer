@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"refinery/src/backend/binding"
 	"refinery/src/backend/domain"
+	"refinery/src/backend/duckdb"
 )
 
 func replayWorkflow(t *testing.T, s *Server) *domain.Workflow {
@@ -125,20 +125,18 @@ func TestRecurringFileReplayWithReviewedHeadersAndRestart(t *testing.T) {
 		t.Fatalf("reviewed mapping: %+v", approved)
 	}
 	// Preview/commit and full replay share the same transform implementation.
-	fullInput, err := s.loadDataset(t.Context(), next.ID, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
 	storedWF, err := s.store.GetWorkflow(wf.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	previewInput, err := binding.Apply(storedWF.InputContracts[0], fullInput, approved)
+	nextMeta, err := s.bindingDataset(t.Context(), next.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	previewInput.ID, previewInput.SourceID, previewInput.SnapshotPath = "preview-bound", next.ID, ""
-	s.cacheDataset(previewInput)
+	previewInput, err := s.sqlDataset(t.Context(), nextMeta, duckdb.BindingSQL(nextMeta.SnapshotPath, nextMeta.Columns, storedWF.InputContracts[0], approved))
+	if err != nil {
+		t.Fatal(err)
+	}
 	previewID := previewInput.ID
 	var lastPreview struct {
 		After domain.Dataset `json:"after"`

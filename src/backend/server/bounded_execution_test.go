@@ -1,10 +1,8 @@
 package server
 
 import (
-	"bytes"
 	"context"
 	"encoding/csv"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -13,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -53,8 +50,8 @@ func TestLargeCleanupAndExportsNeverRequireGoMaterialization(t *testing.T) {
 	dir := t.TempDir()
 	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
 	ds := largeCSV(t, s, dir)
-	if _, err := s.loadDataset(t.Context(), ds.ID, 0); !errors.Is(err, errMaterializationLimit) {
-		t.Fatalf("full Go load must be refused: %v", err)
+	if _, err := s.loadDataset(t.Context(), ds.ID, 0); err == nil {
+		t.Fatal("unbounded Go loads must be refused")
 	}
 	var committed domain.Dataset
 	lifecycleRequest(t, s, http.MethodPost, "/transform/commit", map[string]any{
@@ -158,7 +155,7 @@ func TestLargeCleanupAndExportsNeverRequireGoMaterialization(t *testing.T) {
 	}
 }
 
-func TestLargeUnsupportedTransformFailsExplicitly(t *testing.T) {
+func TestLargeTransformsWithoutNativeSQLStayDiskBacked(t *testing.T) {
 	dir := t.TempDir()
 	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
 	ds := largeCSV(t, s, dir)
@@ -170,21 +167,23 @@ func TestLargeUnsupportedTransformFailsExplicitly(t *testing.T) {
 	if parsed.RowCount != maxGoRows+1 || parsed.SnapshotPath == "" {
 		t.Fatalf("parse_date should stay disk-backed: %+v", parsed)
 	}
-	// DSL split has no SQL path, so it needs the bounded Go path.
-	unsupported := domain.TransformSpec{Op: domain.OpDerived, OutputColumn: "first", Params: map[string]any{"expression": `split(name, " ")`}}
-	body, _ := json.Marshal(map[string]any{"datasetId": ds.ID, "spec": unsupported})
-	recorder := httptest.NewRecorder()
-	s.mux.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/transform/commit", bytes.NewReader(body)))
-	if recorder.Code != http.StatusRequestEntityTooLarge {
-		t.Fatalf("status %d: %s", recorder.Code, recorder.Body.String())
+	// DSL split has no SQL translation: it runs in Go through a UDF, still
+	// disk-backed and without the Go row limit, in commits and workflow runs.
+	var split domain.Dataset
+	lifecycleRequest(t, s, http.MethodPost, "/transform/commit", map[string]any{
+		"datasetId": ds.ID, "stepId": "split",
+		"spec": domain.TransformSpec{Op: domain.OpDerived, OutputColumn: "first", Params: map[string]any{"expression": `split(name, " ")`}},
+	}, &split)
+	if split.RowCount != maxGoRows+1 || split.SnapshotPath == "" {
+		t.Fatalf("split should stay disk-backed: %+v", split)
 	}
-	wf := &domain.Workflow{ID: "unsupported-large", Steps: []domain.WorkflowStep{{ID: "parse", Type: domain.StepTypeTransform, Enabled: true, Config: domain.StepConfig{"op": "derived", "outputColumn": "first", "params": map[string]any{"expression": `split(name, " ")`}}}}}
+	wf := &domain.Workflow{ID: "split-large", Steps: []domain.WorkflowStep{{ID: "split", Type: domain.StepTypeTransform, Enabled: true, Config: domain.StepConfig{"op": "derived", "outputColumn": "first", "params": map[string]any{"expression": `split(name, " ")`}}}}}
 	if err := s.store.SaveWorkflow(wf); err != nil {
 		t.Fatal(err)
 	}
 	run := replayRun(t, s, wf.ID, "main", ds.ID, nil)
-	if run.Status != domain.RunStatusFailed || len(run.Artifacts) != 0 || !strings.Contains(run.Error, "materialization limit") {
-		t.Fatalf("unsupported large run: %+v", run)
+	if run.Status != domain.RunStatusSucceeded || run.Metrics.RowsOut != maxGoRows+1 {
+		t.Fatalf("large split run: %+v", run)
 	}
 }
 
@@ -230,7 +229,7 @@ func TestMetadataUndoSurvivesViewEviction(t *testing.T) {
 	}
 }
 
-func TestHTTPBudgetAndWeightedCache(t *testing.T) {
+func TestHTTPBudgetAndMetadataCache(t *testing.T) {
 	handler := withOperationBudget(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		deadline, bounded := r.Context().Deadline()
 		if !bounded || time.Until(deadline) > operationTimeout {
@@ -239,11 +238,15 @@ func TestHTTPBudgetAndWeightedCache(t *testing.T) {
 	}))
 	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/health", nil))
 	s := &Server{datasets: map[string]*domain.Dataset{}}
-	value := strings.Repeat("x", 14<<20)
-	for i := 0; i < 10; i++ {
-		s.cacheDataset(&domain.Dataset{ID: fmt.Sprint(i), Rows: []domain.Row{{"value": value}}, RowCount: 1})
+	for i := 0; i < maxDatasetCacheSize+5; i++ {
+		s.cacheDataset(&domain.Dataset{ID: fmt.Sprint(i), Rows: []domain.Row{{"value": "x"}}, RowCount: 1})
 	}
-	if s.cacheWeight > maxDatasetCacheWeight || len(s.datasets) >= 10 {
-		t.Fatalf("weighted cache budget not enforced: %d bytes, %d entries", s.cacheWeight, len(s.datasets))
+	if len(s.datasets) != maxDatasetCacheSize {
+		t.Fatalf("cache holds %d entries, want %d", len(s.datasets), maxDatasetCacheSize)
+	}
+	for id, ds := range s.datasets {
+		if ds.Rows != nil {
+			t.Fatalf("cache kept rows for %s", id)
+		}
 	}
 }

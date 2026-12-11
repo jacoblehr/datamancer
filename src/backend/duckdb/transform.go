@@ -1,6 +1,7 @@
 package duckdb
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"regexp"
@@ -12,9 +13,10 @@ import (
 	"refinery/src/backend/transform"
 )
 
-// ErrUnsupportedTransform means the caller may use the bounded Go fallback.
-// Execution errors must not be treated as a reason to retry with unbounded rows.
-var ErrUnsupportedTransform = errors.New("transform requires the Go execution path")
+// ErrUnsupportedTransform is internal: an expression or operation has no
+// native SQL form and is routed to a Go UDF instead. It never escapes
+// TransformSQL/TransformQuery.
+var ErrUnsupportedTransform = errors.New("no native SQL form")
 
 func SnapshotSource(path string) string { return "read_parquet(" + quoteLiteral(path) + ")" }
 
@@ -61,6 +63,39 @@ func BindingSQL(path string, columns []domain.Column, contract domain.InputContr
 // TransformSQL deliberately supports only operations with matching Go semantics.
 // Paths, names and values are quoted, never interpreted as user SQL.
 func TransformSQL(path string, columns []domain.Column, spec domain.TransformSpec, total int64) (string, error) {
+	return transformSQL(path, columns, spec, total, nil)
+}
+
+// TransformQuery is TransformSQL with every operation supported: derived
+// expressions the DSL compiler cannot translate are evaluated in Go through a
+// UDF, with their column type chosen by scanning the input.
+func (s *Store) TransformQuery(ctx context.Context, path string, columns []domain.Column, spec domain.TransformSpec, total int64) (string, error) {
+	return transformSQL(path, columns, spec, total, func(source, kindCall string) (string, error) {
+		return s.derivedType(ctx, source, kindCall)
+	})
+}
+
+// derivedType maps the result kinds of every row to one column type: all
+// booleans → BOOLEAN, all numbers → DOUBLE (BIGINT if all integers),
+// otherwise VARCHAR holding Go's text. Nulls do not affect the choice.
+func (s *Store) derivedType(ctx context.Context, source, kindCall string) (string, error) {
+	var kinds int64
+	if err := s.db.QueryRowContext(ctx, "SELECT coalesce(bit_or(1 << "+kindCall+"), 0) FROM "+source).Scan(&kinds); err != nil {
+		return "", fmt.Errorf("transform: %w", err)
+	}
+	kinds &^= 1 << kindNull
+	switch kinds {
+	case 1 << kindBool:
+		return "BOOLEAN", nil
+	case 1 << kindInt:
+		return "BIGINT", nil
+	case 1 << kindFloat, 1<<kindFloat | 1<<kindInt:
+		return "DOUBLE", nil
+	}
+	return "VARCHAR", nil
+}
+
+func transformSQL(path string, columns []domain.Column, spec domain.TransformSpec, total int64, resolve TypeResolver) (string, error) {
 	source := SnapshotSource(path)
 	byName := map[string]domain.Column{}
 	for _, column := range columns {
@@ -96,7 +131,7 @@ func TransformSQL(path string, columns []domain.Column, spec domain.TransformSpe
 	case domain.OpFilterRows:
 		return filterSQL(source, byName, spec)
 	case domain.OpDerived:
-		return derivedSQL(source, columns, byName, spec)
+		return derivedSQL(source, columns, byName, spec, resolve)
 	}
 	if spec.Op == domain.OpDedupRows {
 		keys := []string{}
@@ -119,12 +154,7 @@ func TransformSQL(path string, columns []domain.Column, spec domain.TransformSpe
 			keys[i] = quoteIdent(name)
 		}
 		// Keep original group order even when retaining each group's last row.
-		index, first, rank := "__refinery_index", "__refinery_first", "__refinery_rank"
-		for _, column := range columns {
-			if strings.EqualFold(column.Name, index) || strings.EqualFold(column.Name, first) || strings.EqualFold(column.Name, rank) {
-				return "", ErrUnsupportedTransform
-			}
-		}
+		index, first, rank := internalName(columns, "__refinery_index"), internalName(columns, "__refinery_first"), internalName(columns, "__refinery_rank")
 		direction := "ASC"
 		if spec.Params["keep"] == "last" {
 			direction = "DESC"
@@ -145,7 +175,7 @@ SELECT %s FROM ranked WHERE %s = 1 ORDER BY %s`, index, source, index, partition
 		targets = []string{spec.Column}
 	}
 	if len(targets) == 0 {
-		return "", ErrUnsupportedTransform
+		return "", fmt.Errorf("transform: column is required")
 	}
 	replacements := map[string]string{}
 	var extraName, extraExpression string
@@ -162,10 +192,8 @@ SELECT %s FROM ranked WHERE %s = 1 ORDER BY %s`, index, source, index, partition
 		if len(targets) == 1 && spec.OutputColumn != "" {
 			output = spec.OutputColumn
 		}
-		for _, existing := range columns {
-			if strings.EqualFold(existing.Name, output) && existing.Name != output {
-				return "", ErrUnsupportedTransform
-			}
+		if err := checkOutputName(columns, output); err != nil {
+			return "", err
 		}
 		if _, exists := byName[output]; exists {
 			replacements[output] = expression
@@ -200,12 +228,7 @@ func sortSQL(source string, columns []domain.Column, byName map[string]domain.Co
 	if !ok {
 		return "", fmt.Errorf("sort_rows: column %q not found", name)
 	}
-	index := "__refinery_index"
-	for _, c := range columns {
-		if strings.EqualFold(c.Name, index) {
-			return "", ErrUnsupportedTransform
-		}
-	}
+	index := internalName(columns, "__refinery_index")
 	v := quoteIdent(name)
 	var class, number, text string
 	switch column.Type {
@@ -253,7 +276,7 @@ func cellExpression(name string, column domain.Column, spec domain.TransformSpec
 	if pattern, _ := spec.Params["pattern"].(string); pattern != "" &&
 		(spec.Op == domain.OpExtractRegex || spec.Op == domain.OpValidateRegex) {
 		if _, err := regexp.Compile(pattern); err != nil {
-			return "", ErrUnsupportedTransform // Go reports invalid patterns.
+			return "", fmt.Errorf("transform: invalid regex: %w", err)
 		}
 	}
 	if err := transform.ValidateOperation(spec.Op); err != nil {
@@ -265,10 +288,43 @@ func cellExpression(name string, column domain.Column, spec domain.TransformSpec
 	default:
 		native = false
 	}
-	if !native {
-		return cellUDFSQL(spec, name)
+	if native {
+		expression, err := cellSQL("coalesce(CAST("+quoteIdent(name)+" AS VARCHAR), '')", spec)
+		if !errors.Is(err, ErrUnsupportedTransform) {
+			return expression, err
+		}
 	}
-	return cellSQL("coalesce(CAST("+quoteIdent(name)+" AS VARCHAR), '')", spec)
+	return cellUDFSQL(spec, name)
+}
+
+// internalName returns base, suffixed if needed so it differs from every
+// column name (DuckDB compares names case-insensitively).
+func internalName(columns []domain.Column, base string) string {
+	name := base
+	for n := 2; ; n++ {
+		taken := false
+		for _, c := range columns {
+			if strings.EqualFold(c.Name, name) {
+				taken = true
+				break
+			}
+		}
+		if !taken {
+			return name
+		}
+		name = fmt.Sprintf("%s_%d", base, n)
+	}
+}
+
+// checkOutputName rejects output names that differ from an existing column
+// only by case: DuckDB column names are case-insensitive, so both cannot exist.
+func checkOutputName(columns []domain.Column, output string) error {
+	for _, existing := range columns {
+		if strings.EqualFold(existing.Name, output) && existing.Name != output {
+			return fmt.Errorf("transform: output column %q differs from existing column %q only by case", output, existing.Name)
+		}
+	}
+	return nil
 }
 
 // parseNumberSQL mirrors transform's parseNumber: trim, drop commas, accept
@@ -356,9 +412,8 @@ func cellSQL(value string, spec domain.TransformSpec) (string, error) {
 		if pattern == "" {
 			return value, nil
 		}
-		// Go reports invalid patterns itself.
 		if _, err := regexp.Compile(pattern); err != nil {
-			return "", ErrUnsupportedTransform
+			return "", fmt.Errorf("transform: invalid regex: %w", err)
 		}
 		if spec.Op == domain.OpExtractRegex {
 			// Leftmost match; an empty match is null.

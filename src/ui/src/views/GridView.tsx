@@ -25,16 +25,13 @@ import {
   Square,
   CheckSquare,
   MinusSquare,
-  Pencil,
-  Loader2,
   Download,
 } from 'lucide-react'
-import { importApi } from '../api/import'
 import { useDatasetStore } from '../store/datasetStore'
 import { useToast } from '../components/ToastProvider'
 import { ColumnInspector } from '../components/ColumnInspector'
 import { useIncrementalRows } from '../hooks/useIncrementalRows'
-import type { Column, ColumnProfile, ColumnType, Row } from '../types'
+import type { Column, ColumnProfile, Row } from '../types'
 
 const DEFAULT_PAGE_SIZE = 100
 const PAGE_SIZE_OPTIONS = [50, 100, 250, 500, 1000] as const
@@ -72,12 +69,6 @@ interface FilterPopupState {
   column: string
   left: number
   top: number
-}
-
-interface EditingCell {
-  rowIndex: number
-  column: string
-  value: string
 }
 
 type GridRow = Row & {
@@ -164,8 +155,6 @@ export function GridView({ datasetId, onExport }: Props) {
     profileDataset,
     activeColumnName,
     setActiveColumn,
-    updateDatasetMetadata,
-    loadRows,
   } = useDatasetStore()
   const toast = useToast()
   const [offset, setOffset] = useState(0)
@@ -186,10 +175,6 @@ export function GridView({ datasetId, onExport }: Props) {
   const [copiedCellId, setCopiedCellId] = useState<string | null>(null)
   const [selectedCellId, setSelectedCellId] = useState<string | null>(null)
   const [selectedRows, setSelectedRows] = useState<Set<number>>(() => new Set())
-  const [editedRows, setEditedRows] = useState<Record<number, Row>>({})
-  const [editingCell, setEditingCell] = useState<EditingCell | null>(null)
-  const [savingCells, setSavingCells] = useState<Set<string>>(() => new Set())
-  const [editError, setEditError] = useState<string | null>(null)
   const tableContainerRef = useRef<HTMLDivElement>(null)
   const filterInputRef = useRef<HTMLInputElement>(null)
 
@@ -201,10 +186,6 @@ export function GridView({ datasetId, onExport }: Props) {
   selectedCellIdRef.current = selectedCellId
   const copiedCellIdRef = useRef(copiedCellId)
   copiedCellIdRef.current = copiedCellId
-  const editingCellRef = useRef(editingCell)
-  editingCellRef.current = editingCell
-  const savingCellsRef = useRef(savingCells)
-  savingCellsRef.current = savingCells
 
   const dataset = datasets[datasetId]
   const profile = profiles[datasetId]
@@ -224,9 +205,6 @@ export function GridView({ datasetId, onExport }: Props) {
     setFilterDraft(null)
     setSelectedCellId(null)
     setSelectedRows(new Set())
-    setEditedRows({})
-    setEditingCell(null)
-    setEditError(null)
   }, [datasetId, setActiveColumn])
 
   useEffect(() => {
@@ -234,7 +212,6 @@ export function GridView({ datasetId, onExport }: Props) {
     setSelectedRows(new Set())
     setFilterPopup(null)
     setFilterDraft(null)
-    setEditingCell(null)
   }, [offset])
 
   useEffect(() => {
@@ -282,11 +259,10 @@ export function GridView({ datasetId, onExport }: Props) {
       const rowIndex = offset + pageIndex
       return {
         ...row,
-        ...(editedRows[rowIndex] ?? {}),
         __rowIndex: rowIndex,
       }
     })
-  }, [visibleRows, offset, editedRows])
+  }, [visibleRows, offset])
 
   const pageRowsByIndex = useMemo(() => {
     const map = new Map<number, GridRow>()
@@ -505,69 +481,6 @@ export function GridView({ datasetId, onExport }: Props) {
     }
   }, [dataColumnNames, selectedLoadedRows, toast])
 
-  const beginEdit = useCallback((rowIndex: number, column: string, value: unknown) => {
-    setSelectedCellId(`${rowIndex}::${column}`)
-    setEditingCell({ rowIndex, column, value: value == null ? '' : String(value) })
-    setEditError(null)
-  }, [])
-
-  const commitEdit = useCallback(async () => {
-    if (!editingCell) return
-    const { rowIndex, column, value } = editingCell
-    const cellId = `${rowIndex}::${column}`
-    const rowBefore = pageRowsByIndex.get(rowIndex)
-    const previousValue = rowBefore?.[column]
-    const columnType = dataset?.columns.find((col) => col.name === column)?.type ?? 'string'
-    const nextValue = parseEditedValue(value, columnType)
-
-    if (sameCellValue(previousValue, nextValue)) {
-      setEditingCell(null)
-      return
-    }
-
-    setEditingCell(null)
-    setSavingCells((prev) => new Set(prev).add(cellId))
-    setEditedRows((prev) => ({
-      ...prev,
-      [rowIndex]: {
-        ...(prev[rowIndex] ?? {}),
-        [column]: nextValue,
-      },
-    }))
-
-    try {
-      const response = await importApi.updateCell(datasetId, rowIndex, column, nextValue)
-      updateDatasetMetadata(response.dataset)
-      setEditedRows((prev) => ({
-        ...prev,
-        [rowIndex]: response.row,
-      }))
-      setEditError(null)
-      void loadRows(datasetId, offset)
-    } catch (error) {
-      setEditedRows((prev) => ({
-        ...prev,
-        [rowIndex]: {
-          ...(prev[rowIndex] ?? {}),
-          [column]: previousValue,
-        },
-      }))
-      const msg = error instanceof Error ? error.message : String(error)
-      setEditError(msg)
-      toast.error(`Failed to save cell: ${msg}`)
-    } finally {
-      setSavingCells((prev) => {
-        const next = new Set(prev)
-        next.delete(cellId)
-        return next
-      })
-    }
-  }, [dataset?.columns, datasetId, editingCell, loadRows, offset, pageRowsByIndex, updateDatasetMetadata])
-
-  const cancelEdit = useCallback(() => {
-    setEditingCell(null)
-  }, [])
-
   const dataColumns = useMemo<ColumnDef<GridRow>[]>(() => {
     return (dataset?.columns ?? []).map((col, colIndex) => ({
       id: col.name,
@@ -587,33 +500,22 @@ export function GridView({ datasetId, onExport }: Props) {
       cell: ({ getValue, row, column }) => {
         const rowIndex = row.original.__rowIndex
         const cellId = `${rowIndex}::${column.id}`
-        const ec = editingCellRef.current
         return (
-          <MemoEditableGridCell
+          <MemoGridCell
             value={getValue()}
             cellId={cellId}
-            rowIndex={rowIndex}
             columnId={column.id}
             copied={copiedCellIdRef.current === cellId}
             selected={selectedCellIdRef.current === cellId}
-            editing={ec?.rowIndex === rowIndex && ec.column === column.id ? ec.value : null}
-            saving={savingCellsRef.current.has(cellId)}
             onSelect={() => { setSelectedCellId(cellId); tableContainerRef.current?.focus() }}
             onCopy={() => copyCell(getValue(), cellId)}
-            onEdit={() => beginEdit(rowIndex, column.id, getValue())}
-            onEditValue={(nextValue) => setEditingCell((prev) => prev && prev.rowIndex === rowIndex && prev.column === column.id ? { ...prev, value: nextValue } : prev)}
-            onCommit={commitEdit}
-            onCancel={cancelEdit}
           />
         )
       },
     }))
   }, [
     activeColumnName,
-    beginEdit,
-    cancelEdit,
     columnFilters,
-    commitEdit,
     copyCell,
     dataset?.columns,
     openColumnFilter,
@@ -670,10 +572,8 @@ export function GridView({ datasetId, onExport }: Props) {
     }
     addFromCellId(selectedCellId)
     addFromCellId(copiedCellId)
-    if (editingCell) indices.add(editingCell.rowIndex)
-    for (const cellId of savingCells) addFromCellId(cellId)
     return indices
-  }, [selectedCellId, copiedCellId, editingCell, savingCells])
+  }, [selectedCellId, copiedCellId])
 
   const rowVirtualizer = useVirtualizer({
     count: tableRows.length,
@@ -804,11 +704,6 @@ export function GridView({ datasetId, onExport }: Props) {
                 {selectedCellId.split('::')[1]}
               </span>
             )}
-            {editError && (
-              <span className="max-w-[220px] truncate rounded-md border border-danger/30 bg-danger/10 px-2.5 py-0.5 text-danger" title={editError}>
-                Edit failed
-              </span>
-            )}
             {!sortCol && activeColumnFilterCount === 0 && selectedRows.size === 0 && !selectedCellId && (
               <span className="text-gray-600">Use header filters or double-click a cell to edit</span>
             )}
@@ -911,7 +806,7 @@ export function GridView({ datasetId, onExport }: Props) {
                 setOffset((current) => Math.max(0, current - pageSize))
                 return
               }
-              if (!selectedCellId || editingCell) return
+              if (!selectedCellId) return
               const [rowId, colId] = selectedCellId.split('::')
               const colIds = dataColumns.map((column) => String(column.id))
               const rows = table.getRowModel().rows
@@ -921,14 +816,6 @@ export function GridView({ datasetId, onExport }: Props) {
               if (event.key === 'Escape') {
                 event.preventDefault()
                 setSelectedCellId(null)
-                return
-              }
-              if (event.key === 'Enter' || event.key === 'F2') {
-                const row = rows[rowIdx]
-                if (row && colIdx >= 0) {
-                  event.preventDefault()
-                  beginEdit(Number(row.id), colId, row.getValue(colId))
-                }
                 return
               }
               if ((event.ctrlKey || event.metaKey) && event.key === 'c') {
@@ -1329,64 +1216,24 @@ function FilterPopout({ state, draft, options, totalOptionCount, sortDir, onDraf
   )
 }
 
-interface EditableGridCellProps {
+interface GridCellProps {
   value: unknown
   cellId: string
-  rowIndex: number
   columnId: string
   copied: boolean
   selected: boolean
-  editing: string | null
-  saving: boolean
   onSelect: () => void
   onCopy: () => void
-  onEdit: () => void
-  onEditValue: (value: string) => void
-  onCommit: () => void
-  onCancel: () => void
 }
 
-function EditableGridCell({ value, cellId, rowIndex, columnId, copied, selected, editing, saving, onSelect, onCopy, onEdit, onEditValue, onCommit, onCancel }: EditableGridCellProps) {
-  const inputRef = useRef<HTMLInputElement>(null)
+// Cells are read-only: datasets are immutable snapshots, and changes are made
+// with transform steps.
+function GridCell({ value, cellId, columnId, copied, selected, onSelect, onCopy }: GridCellProps) {
   const displayValue = value == null ? '' : String(value)
-
-  useEffect(() => {
-    if (editing !== null) {
-      inputRef.current?.focus()
-      inputRef.current?.select()
-    }
-  }, [editing])
-
-  if (editing !== null) {
-    return (
-      <div className="min-h-7 bg-brand/10 p-0.5 ring-1 ring-inset ring-brand/70">
-        <input
-          ref={inputRef}
-          className="h-6 w-full rounded border border-brand/50 bg-surface px-1.5 py-0 font-mono text-xs text-gray-100 outline-none"
-          value={editing}
-          onChange={(event) => onEditValue(event.target.value)}
-          onBlur={onCommit}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              event.preventDefault()
-              onCommit()
-            }
-            if (event.key === 'Escape') {
-              event.preventDefault()
-              onCancel()
-            }
-          }}
-          aria-label={`Edit row ${rowIndex + 1}, ${columnId}`}
-        />
-      </div>
-    )
-  }
-
   return (
     <div
       className={`group relative min-h-7 cursor-default px-2 py-1.5 transition-colors ${selected ? 'bg-brand/10 ring-1 ring-inset ring-brand/70' : 'hover:bg-brand/5'}`}
       onClick={onSelect}
-      onDoubleClick={onEdit}
       title={displayValue || undefined}
       aria-label={`Cell ${columnId}: ${displayValue || 'null'}`}
       data-cell-id={cellId}
@@ -1395,7 +1242,6 @@ function EditableGridCell({ value, cellId, rowIndex, columnId, copied, selected,
         {value == null ? <span className="italic text-gray-600">null</span> : displayValue}
       </span>
       <span className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-0.5">
-        {saving && <Loader2 size={10} className="animate-spin text-brand" aria-hidden />}
         <button
           type="button"
           className={`flex h-5 w-5 items-center justify-center rounded bg-surface-raised/90 transition-opacity ${copied ? 'opacity-100 text-success' : 'opacity-0 text-gray-500 group-hover:opacity-60'}`}
@@ -1404,28 +1250,17 @@ function EditableGridCell({ value, cellId, rowIndex, columnId, copied, selected,
         >
           {copied ? <Check size={10} aria-hidden /> : <Copy size={10} aria-hidden />}
         </button>
-        <button
-          type="button"
-          className="flex h-5 w-5 items-center justify-center rounded bg-surface-raised/90 text-gray-500 opacity-0 transition-opacity hover:text-gray-300 group-hover:opacity-60"
-          onClick={(event) => { event.stopPropagation(); onEdit() }}
-          aria-label={`Edit ${columnId}`}
-        >
-          <Pencil size={10} aria-hidden />
-        </button>
       </span>
     </div>
   )
 }
 
-const MemoEditableGridCell = memo(EditableGridCell, (prev, next) => (
+const MemoGridCell = memo(GridCell, (prev, next) => (
   Object.is(prev.value, next.value) &&
   prev.cellId === next.cellId &&
-  prev.rowIndex === next.rowIndex &&
   prev.columnId === next.columnId &&
   prev.copied === next.copied &&
-  prev.selected === next.selected &&
-  prev.editing === next.editing &&
-  prev.saving === next.saving
+  prev.selected === next.selected
 ))
 
 interface SelectableRowHeaderCellProps {
@@ -1515,34 +1350,12 @@ function compareValues(a: unknown, b: unknown, dir: SortDir) {
   return dir === 'asc' ? String(a).localeCompare(String(b)) : String(b).localeCompare(String(a))
 }
 
-function parseEditedValue(value: string, type: ColumnType) {
-  const trimmed = value.trim()
-  if (trimmed === '') return null
-  if (type === 'integer') {
-    const parsed = Number.parseInt(trimmed, 10)
-    return Number.isNaN(parsed) ? value : parsed
-  }
-  if (type === 'float') {
-    const parsed = Number.parseFloat(trimmed)
-    return Number.isNaN(parsed) ? value : parsed
-  }
-  if (type === 'boolean') {
-    const lower = trimmed.toLowerCase()
-    if (['true', 't', 'yes', '1'].includes(lower)) return true
-    if (['false', 'f', 'no', '0'].includes(lower)) return false
-  }
-  return value
-}
 
 function formatTsvCell(value: unknown) {
   if (value == null) return ''
   return String(value).replace(/\t/g, ' ').replace(/\r?\n/g, ' ')
 }
 
-function sameCellValue(a: unknown, b: unknown) {
-  if (a == null && b == null) return true
-  return String(a ?? '') === String(b ?? '')
-}
 
 function TypeIcon({ type }: { type: string }) {
   const config: Record<string, { label: string; cls: string }> = {
