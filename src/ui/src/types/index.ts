@@ -283,6 +283,9 @@ export type DriftKind =
   | 'new_enum_values'
   | 'type_change'
   | 'distribution_change'
+  | 'row_count_change'
+  | 'column_added'
+  | 'column_removed'
 
 export interface ColumnMapping {
   expectedName: string
@@ -370,4 +373,10 @@ export interface Run {
   error?: string
   startedAt: string
   finishedAt?: string
+  /** Canonical (bound) input the steps ran on. */
+  inputDatasetId?: string
+  inputStats?: { rows: number }
+  /** Changes since the previous successful run of this workflow. */
+  drift?: DriftWarning[]
+  previousRunId?: string
 }

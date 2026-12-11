@@ -12,6 +12,14 @@ type Run struct {
 	Binding    *InputBinding     `json:"binding,omitempty"` // Revalidated against the captured input before execution.
 	Artifacts  []Artifact        `json:"artifacts,omitempty"`
 	Metrics    RunMetrics        `json:"metrics"`
+	// InputDatasetID is the canonical (bound) input the steps ran on.
+	InputDatasetID string `json:"inputDatasetId,omitempty"`
+	// InputStats describes the canonical input, for drift checks.
+	InputStats *InputStats `json:"inputStats,omitempty"`
+	// Drift compares InputStats with the previous successful run's.
+	Drift []DriftWarning `json:"drift,omitempty"`
+	// PreviousRunID is the run Drift was compared against.
+	PreviousRunID string `json:"previousRunId,omitempty"`
 	Error      string            `json:"error,omitempty"`
 	StartedAt  time.Time         `json:"startedAt"`
 	FinishedAt *time.Time        `json:"finishedAt,omitempty"`
@@ -59,3 +67,28 @@ type StepResult struct {
 	Error     string        `json:"error,omitempty"`
 	Duration  time.Duration `json:"duration"`
 }
+
+// InputStats summarizes a run's canonical input.
+type InputStats struct {
+	Rows    int64         `json:"rows"`
+	Columns []ColumnStats `json:"columns"`
+}
+
+// ColumnStats summarizes one input column.
+type ColumnStats struct {
+	Name     string     `json:"name"`
+	Type     ColumnType `json:"type"`
+	Nulls    int64      `json:"nulls"`
+	Distinct int64      `json:"distinct"`
+	// Values lists every distinct value (as text) when Distinct is at most
+	// EnumValueLimit, so new categories can be detected.
+	Values []string `json:"values,omitempty"`
+	// Numeric columns only.
+	Mean   *float64 `json:"mean,omitempty"`
+	StdDev *float64 `json:"stdDev,omitempty"`
+	Min    *float64 `json:"min,omitempty"`
+	Max    *float64 `json:"max,omitempty"`
+}
+
+// EnumValueLimit is the largest distinct count treated as a category set.
+const EnumValueLimit = 50

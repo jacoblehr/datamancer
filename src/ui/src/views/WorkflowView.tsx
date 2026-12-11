@@ -25,6 +25,8 @@ import { TransformView } from './TransformView'
 import { GridView } from './GridView'
 import { ChartView } from './ChartView'
 import { BindingReview } from '../components/BindingReview'
+import { RunSummary } from '../components/RunSummary'
+import { RunHistory } from '../components/RunHistory'
 import { useWorkflowStore } from '../store/workflowStore'
 import { useDatasetStore } from '../store/datasetStore'
 import { useProjectStore } from '../store/projectStore'
@@ -94,6 +96,7 @@ export function WorkflowView({ workflowId, onBack }: Props) {
   const [nameValue, setNameValue] = useState('')
   const [exportOpen, setExportOpen] = useState(false)
   const [logsOpen, setLogsOpen] = useState(false)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const [datasetPickerOpen, setDatasetPickerOpen] = useState(false)
   const logsEndRef = useRef<HTMLDivElement>(null)
 
@@ -443,6 +446,24 @@ export function WorkflowView({ workflowId, onBack }: Props) {
   const activeDataset = localDatasetId ? datasets[localDatasetId] : null
   const enabledStepCount = (activeWorkflow.steps ?? []).filter((step) => step.enabled).length
 
+  async function exportRunDataset(datasetId: string) {
+    const savePath = await saveDialog({ defaultPath: 'output.csv', filters: [{ name: 'CSV', extensions: ['csv'] }] })
+    if (!savePath) return
+    try {
+      await workflowApi.exportDataset(datasetId, savePath)
+      toast.success('Exported run output')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  async function openRunDataset(datasetId: string) {
+    await loadDataset(datasetId)
+    setShowRunResult(false)
+    setLocalDatasetId(datasetId)
+    setMode('grid')
+  }
+
   const runPanel = run ? (
     <div className="flex flex-col text-xs min-w-0">
       {runError && (
@@ -507,6 +528,8 @@ export function WorkflowView({ workflowId, onBack }: Props) {
           </button>
         </div>
       </div>
+
+      <RunSummary run={run} />
 
       {/* Expandable log panel */}
       {logsOpen && (
@@ -803,6 +826,14 @@ export function WorkflowView({ workflowId, onBack }: Props) {
             </button>
             <button
               className="btn-ghost text-xs px-2 py-1"
+              onClick={() => setHistoryOpen((o) => !o)}
+              aria-expanded={historyOpen}
+              title="Past runs of this workflow"
+            >
+              History
+            </button>
+            <button
+              className="btn-ghost text-xs px-2 py-1"
               onClick={handleExportWorkflow}
               title="Export workflow as JSON"
             >
@@ -894,7 +925,21 @@ export function WorkflowView({ workflowId, onBack }: Props) {
       }
       center={centerContent}
       right={null}
-      bottom={runPanel}
+      bottom={runPanel || historyOpen ? (
+        <div className="flex flex-col min-w-0">
+          {runPanel}
+          {historyOpen && (
+            <div className="border-t border-surface-border">
+              <RunHistory
+                workflowId={activeWorkflow.id}
+                refreshKey={run ? `${run.id}:${run.status}` : undefined}
+                onOpenDataset={(id) => { void openRunDataset(id) }}
+                onExportDataset={(id) => { void exportRunDataset(id) }}
+              />
+            </div>
+          )}
+        </div>
+      ) : null}
     />
   )
 }

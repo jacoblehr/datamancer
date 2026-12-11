@@ -49,6 +49,9 @@ const (
 	DriftKindNewEnumValues      DriftKind = "new_enum_values"
 	DriftKindTypeChange         DriftKind = "type_change"
 	DriftKindDistributionChange DriftKind = "distribution_change"
+	DriftKindRowCountChange     DriftKind = "row_count_change"
+	DriftKindColumnAdded        DriftKind = "column_added"
+	DriftKindColumnRemoved      DriftKind = "column_removed"
 )
 
 // BindingProfile is a saved, named mapping used to accelerate future bindings.

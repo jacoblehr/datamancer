@@ -125,31 +125,92 @@ func tokenSimilarity(a, b []string) float64 {
 	return float64(intersection) / float64(union)
 }
 
-// DetectDrift compares column statistics from two captured datasets.
-func DetectDrift(prev, curr *domain.Dataset, mappings []domain.ColumnMapping) []domain.DriftWarning {
+// Drift thresholds.
+const (
+	RowCountChangeRatio = 0.5 // ±50% rows
+	NullRateIncrease    = 0.1 // +10 percentage points
+	MeanShiftStdDevs    = 3.0 // mean moved by more than 3 previous standard deviations
+)
+
+// CompareStats reports statistical changes between a workflow's previous and
+// current canonical inputs. Warnings never block a run.
+func CompareStats(prev, curr *domain.InputStats) []domain.DriftWarning {
+	if prev == nil || curr == nil {
+		return nil
+	}
 	var warnings []domain.DriftWarning
-	prevIndex, currIndex := indexColumns(prev.Columns), indexColumns(curr.Columns)
-	for _, m := range mappings {
-		if m.Missing || m.ActualName == "" {
-			continue
-		}
-		pc, ok1 := prevIndex[m.ExpectedName]
-		cc, ok2 := currIndex[m.ActualName]
-		if !ok1 || !ok2 {
-			continue
-		}
-		prevNR, currNR := pc.NullRate(prev.RowCount), cc.NullRate(curr.RowCount)
-		if delta := currNR - prevNR; delta > 0.1 {
-			warnings = append(warnings, domain.DriftWarning{Column: m.ActualName, Kind: domain.DriftKindNullRateChange,
-				Before: prevNR, After: currNR, Message: fmt.Sprintf("null rate increased by %.0f%%", delta*100)})
-		}
-		if pc.Type != domain.ColumnTypeUnknown && cc.Type != domain.ColumnTypeUnknown && pc.Type != cc.Type {
-			warnings = append(warnings, domain.DriftWarning{Column: m.ActualName, Kind: domain.DriftKindTypeChange,
-				Before: string(pc.Type), After: string(cc.Type), Message: "column type changed"})
+	if prev.Rows > 0 {
+		ratio := float64(curr.Rows-prev.Rows) / float64(prev.Rows)
+		if ratio > RowCountChangeRatio || ratio < -RowCountChangeRatio {
+			warnings = append(warnings, domain.DriftWarning{Kind: domain.DriftKindRowCountChange, Before: prev.Rows, After: curr.Rows,
+				Message: fmt.Sprintf("row count changed by %+.0f%% (%d → %d)", ratio*100, prev.Rows, curr.Rows)})
 		}
 	}
-	sort.Slice(warnings, func(i, j int) bool { return warnings[i].Column < warnings[j].Column })
+	before := map[string]domain.ColumnStats{}
+	for _, c := range prev.Columns {
+		before[c.Name] = c
+	}
+	seen := map[string]bool{}
+	for _, c := range curr.Columns {
+		seen[c.Name] = true
+		p, ok := before[c.Name]
+		if !ok {
+			warnings = append(warnings, domain.DriftWarning{Column: c.Name, Kind: domain.DriftKindColumnAdded, Message: "new column"})
+			continue
+		}
+		if p.Type != c.Type && p.Type != domain.ColumnTypeUnknown && c.Type != domain.ColumnTypeUnknown {
+			warnings = append(warnings, domain.DriftWarning{Column: c.Name, Kind: domain.DriftKindTypeChange, Before: string(p.Type), After: string(c.Type),
+				Message: fmt.Sprintf("type changed from %s to %s", p.Type, c.Type)})
+		}
+		prevRate, currRate := rate(p.Nulls, prev.Rows), rate(c.Nulls, curr.Rows)
+		if currRate-prevRate > NullRateIncrease {
+			warnings = append(warnings, domain.DriftWarning{Column: c.Name, Kind: domain.DriftKindNullRateChange, Before: prevRate, After: currRate,
+				Message: fmt.Sprintf("null rate rose from %.0f%% to %.0f%%", prevRate*100, currRate*100)})
+		}
+		if p.Values != nil && c.Values != nil {
+			known := map[string]bool{}
+			for _, v := range p.Values {
+				known[v] = true
+			}
+			var added []string
+			for _, v := range c.Values {
+				if !known[v] {
+					added = append(added, v)
+				}
+			}
+			if len(added) > 0 {
+				warnings = append(warnings, domain.DriftWarning{Column: c.Name, Kind: domain.DriftKindNewEnumValues, After: added,
+					Message: fmt.Sprintf("%d new value(s): %s", len(added), strings.Join(sample(added, 5), ", "))})
+			}
+		}
+		if p.Mean != nil && c.Mean != nil && p.StdDev != nil && *p.StdDev > 0 {
+			if shift := (*c.Mean - *p.Mean) / *p.StdDev; shift > MeanShiftStdDevs || shift < -MeanShiftStdDevs {
+				warnings = append(warnings, domain.DriftWarning{Column: c.Name, Kind: domain.DriftKindDistributionChange, Before: *p.Mean, After: *c.Mean,
+					Message: fmt.Sprintf("mean moved from %.4g to %.4g (%.1f standard deviations)", *p.Mean, *c.Mean, shift)})
+			}
+		}
+	}
+	for _, p := range prev.Columns {
+		if !seen[p.Name] {
+			warnings = append(warnings, domain.DriftWarning{Column: p.Name, Kind: domain.DriftKindColumnRemoved, Message: "column no longer present"})
+		}
+	}
+	sort.SliceStable(warnings, func(i, j int) bool { return warnings[i].Column < warnings[j].Column })
 	return warnings
+}
+
+func rate(count, total int64) float64 {
+	if total == 0 {
+		return 0
+	}
+	return float64(count) / float64(total)
+}
+
+func sample(values []string, n int) []string {
+	if len(values) > n {
+		return values[:n]
+	}
+	return values
 }
 
 func indexColumns(cols []domain.Column) map[string]domain.Column {

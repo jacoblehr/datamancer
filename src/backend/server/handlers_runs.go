@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"time"
 
+	"refinery/src/backend/binding"
 	"refinery/src/backend/domain"
+	"refinery/src/backend/events"
 	"refinery/src/backend/scheduler"
 
 	"github.com/google/uuid"
@@ -112,6 +114,15 @@ func (s *Server) executeRun(ctx context.Context, run *domain.Run, wf *domain.Wor
 		return err
 	}
 	s.cacheDataset(current)
+	run.InputDatasetID = current.ID
+	if err := s.recordInputDrift(ctx, run, current); err != nil {
+		if ctx.Err() != nil {
+			s.cancelRun(run, "cancelled")
+		} else {
+			s.failRun(run, err.Error())
+		}
+		return err
+	}
 	run.Phase = domain.RunPhaseExecute
 	for _, planned := range plan {
 		if ctx.Err() != nil {
@@ -220,4 +231,46 @@ func (s *Server) handleCancelRun(w http.ResponseWriter, r *http.Request) {
 	}
 	s.cancelRun(run, "cancelled")
 	writeJSON(w, http.StatusOK, run)
+}
+
+// recordInputDrift stores the canonical input's statistics on the run and
+// compares them with the workflow's previous successful run.
+func (s *Server) recordInputDrift(ctx context.Context, run *domain.Run, input *domain.Dataset) error {
+	stats, err := s.duckDB.InputStats(ctx, input.SnapshotPath, input.Columns)
+	if err != nil {
+		return err
+	}
+	run.InputStats = stats
+	previous, err := s.previousSuccessfulRun(run)
+	if err != nil || previous == nil {
+		return err
+	}
+	run.PreviousRunID = previous.ID
+	run.Drift = binding.CompareStats(previous.InputStats, stats)
+	for _, warning := range run.Drift {
+		s.publishRunEvent(run.ID, "run.log.appended", events.RunLogPayload{RunID: run.ID, Level: "warn", Message: driftMessage(warning)})
+	}
+	return nil
+}
+
+func driftMessage(w domain.DriftWarning) string {
+	if w.Column == "" {
+		return w.Message
+	}
+	return w.Column + ": " + w.Message
+}
+
+// previousSuccessfulRun returns the workflow's latest succeeded run with input
+// statistics, started before run.
+func (s *Server) previousSuccessfulRun(run *domain.Run) (*domain.Run, error) {
+	runs, err := s.store.ListRuns(run.WorkflowID) // newest first
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range runs {
+		if r.ID != run.ID && r.Status == domain.RunStatusSucceeded && r.InputStats != nil && !r.StartedAt.After(run.StartedAt) {
+			return r, nil
+		}
+	}
+	return nil, nil
 }
