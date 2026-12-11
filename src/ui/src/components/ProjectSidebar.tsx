@@ -329,14 +329,24 @@ function SectionHeader({
   onToggle: () => void
   action?: React.ReactNode
 }) {
+  // A div row, not a button: the action slot holds its own buttons, and
+  // <button> may not contain interactive content. The row handles mouse
+  // clicks anywhere; the inner button provides keyboard focus/activation
+  // (its click bubbles to the row, so it needs no handler of its own).
   return (
-    <button
-      className="group flex w-full items-center gap-1.5 px-3 py-1.5 text-gray-500 transition-colors hover:bg-surface-overlay/50 hover:text-gray-300"
+    <div
+      className="group flex w-full cursor-pointer items-center gap-1.5 px-3 py-1.5 text-gray-500 transition-colors hover:bg-surface-overlay/50 hover:text-gray-300"
       onClick={onToggle}
     >
-      <span className="flex-none text-gray-600">{icon}</span>
-      <span className="flex-1 text-left font-semibold text-2xs uppercase tracking-wider">{label}</span>
-      <span className="text-2xs text-gray-700 tabular-nums">{count}</span>
+      <button
+        type="button"
+        className="flex flex-1 items-center gap-1.5 text-left"
+        aria-expanded={open}
+      >
+        <span className="flex-none text-gray-600">{icon}</span>
+        <span className="flex-1 font-semibold text-2xs uppercase tracking-wider">{label}</span>
+        <span className="text-2xs text-gray-700 tabular-nums">{count}</span>
+      </button>
       {action && (
         <span
           className="opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
@@ -345,8 +355,8 @@ function SectionHeader({
           {action}
         </span>
       )}
-      {open ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
-    </button>
+      {open ? <ChevronDown size={11} aria-hidden /> : <ChevronRight size={11} aria-hidden />}
+    </div>
   )
 }
 
