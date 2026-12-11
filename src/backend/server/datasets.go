@@ -21,6 +21,16 @@ import (
 // exposing it: CSV and Parquet are read by DuckDB directly; XLSX, JSON and SQL
 // sources are streamed into DuckDB (snapshotStream).
 func (s *Server) importDataset(ctx context.Context, source domain.DatasetSource, projectID string) (*domain.Dataset, error) {
+	s.snapshotWork.RLock()
+	defer s.snapshotWork.RUnlock()
+	return s.importDatasetLocked(ctx, source, projectID)
+}
+
+// importDatasetLocked requires at least a read lock on snapshotWork.
+func (s *Server) importDatasetLocked(ctx context.Context, source domain.DatasetSource, projectID string) (*domain.Dataset, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	ext := strings.ToLower(filepath.Ext(source.FilePath))
 	csv := source.Type == domain.DatasetSourceFile && ext == ".csv"
 	parquet := source.Type == domain.DatasetSourceParquet || (source.Type == domain.DatasetSourceFile && ext == ".parquet")
@@ -216,6 +226,10 @@ func (s *Server) persistDataset(ds *domain.Dataset) error {
 }
 
 func (s *Server) datasetError(w http.ResponseWriter, err error) {
+	if errors.Is(err, errSnapshotBusy) {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
 	if errors.Is(err, errMaterializationLimit) {
 		writeError(w, http.StatusRequestEntityTooLarge, err.Error())
 		return

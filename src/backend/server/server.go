@@ -46,6 +46,10 @@ type Server struct {
 	// datasets caches dataset metadata (never rows), keyed by dataset ID.
 	datasets    map[string]*domain.Dataset
 	datasetKeys []string // insertion order for FIFO eviction
+	// snapshotWork allows concurrent imports, commits and runs, but excludes
+	// cleanup, backup and explicit deletion until their file and metadata
+	// changes are complete. It coordinates one backend per data directory.
+	snapshotWork sync.RWMutex
 	// snapshots holds pre-commit dataset snapshots keyed by "datasetId:stepId".
 	snapshotMu sync.Mutex
 	snapshots  map[string]snapshotEntry

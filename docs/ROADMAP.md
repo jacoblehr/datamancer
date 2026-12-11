@@ -134,6 +134,8 @@ audit and reproduce any earlier run.
 - [x] Portable data directory: snapshot paths are stored relative to it. To move it: close the
       app, move the directory, set `REFINERY_DATA_DIR` (no in-app move command).
 - [x] Backup/restore (in-app backup; `refinery-backend restore <archive>` into an empty directory) of the whole data directory, accounting for SQLite WAL files.
+- [x] Within one backend, cleanup, backup and deletion do not overlap with snapshot publication
+      or with each other. If storage is busy, retry after the active import, run or maintenance job finishes.
 - [x] Clean up leftover DuckDB spill directories (now under `<data>/tmp`) at startup, which an abrupt termination can
       leave behind.
 

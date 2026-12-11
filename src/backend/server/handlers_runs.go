@@ -80,6 +80,13 @@ func (s *Server) executeRun(ctx context.Context, run *domain.Run, wf *domain.Wor
 func (s *Server) executeRunWithDriftPolicy(ctx context.Context, run *domain.Run, wf *domain.Workflow, failOnDrift bool) error {
 	ctx, cancel := context.WithTimeout(ctx, operationTimeout)
 	defer cancel()
+	// Step snapshots must stay alive until the run records their IDs.
+	s.snapshotWork.RLock()
+	defer s.snapshotWork.RUnlock()
+	if err := ctx.Err(); err != nil {
+		s.cancelRun(run, "cancelled or time budget exceeded")
+		return err
+	}
 	now := time.Now()
 
 	if _, err := s.compileRun(wf); err != nil {

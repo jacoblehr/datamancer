@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -24,6 +25,8 @@ const (
 	orphanTempAge = time.Hour
 )
 
+var errSnapshotBusy = errors.New("snapshot storage is busy; retry when imports, runs or maintenance finish")
+
 // GCResult reports what garbage collection removed.
 type GCResult struct {
 	DeletedDatasets int   `json:"deletedDatasets"`
@@ -42,6 +45,13 @@ func (s *Server) collectGarbage(ctx context.Context) (GCResult, error) {
 	var result GCResult
 	if s.store == nil {
 		return result, nil
+	}
+	if !s.snapshotWork.TryLock() {
+		return result, errSnapshotBusy
+	}
+	defer s.snapshotWork.Unlock()
+	if err := ctx.Err(); err != nil {
+		return result, err
 	}
 	runs, err := s.store.ListAllRuns() // newest first
 	if err != nil {
@@ -90,6 +100,9 @@ func (s *Server) collectGarbage(ctx context.Context) (GCResult, error) {
 		return result, err
 	}
 	for _, entry := range files {
+		if err := ctx.Err(); err != nil {
+			return result, err
+		}
 		path := filepath.Join(s.store.Dir(), "datasets", entry.Name())
 		info, err := entry.Info()
 		if err != nil || entry.IsDir() || referenced[filepath.Clean(path)] {
@@ -107,7 +120,7 @@ func (s *Server) collectGarbage(ctx context.Context) (GCResult, error) {
 }
 
 // deleteDataset removes a dataset's metadata, cached view and snapshot file,
-// returning the bytes freed.
+// returning the bytes freed. The caller holds the exclusive snapshotWork lock.
 func (s *Server) deleteDataset(ds *domain.Dataset) (int64, error) {
 	s.removeDataset(ds.ID)
 	if err := s.store.DeleteDataset(ds.ID); err != nil {
@@ -175,7 +188,7 @@ func (s *Server) handleDiskUsage(w http.ResponseWriter, _ *http.Request) {
 func (s *Server) handleGarbageCollect(w http.ResponseWriter, r *http.Request) {
 	result, err := s.collectGarbage(r.Context())
 	if err != nil {
-		s.internalError(w, err)
+		s.datasetError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
@@ -205,6 +218,11 @@ func (s *Server) handleBackup(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "the backup must be written outside the data directory")
 		return
 	}
+	if !s.snapshotWork.TryLock() {
+		s.datasetError(w, errSnapshotBusy)
+		return
+	}
+	defer s.snapshotWork.Unlock()
 	if err := backup.Create(r.Context(), s.store.DB(), s.store.Dir(), dest); err != nil {
 		s.datasetError(w, err)
 		return

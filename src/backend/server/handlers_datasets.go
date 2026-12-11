@@ -34,6 +34,11 @@ func (s *Server) handleGetDataset(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDeleteDataset(w http.ResponseWriter, r *http.Request) {
+	if !s.snapshotWork.TryLock() {
+		s.datasetError(w, errSnapshotBusy)
+		return
+	}
+	defer s.snapshotWork.Unlock()
 	id := r.PathValue("id")
 	meta, err := s.store.GetDataset(id)
 	if errors.Is(err, store.ErrDatasetNotFound) {

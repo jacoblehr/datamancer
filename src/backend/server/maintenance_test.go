@@ -3,10 +3,14 @@ package server
 import (
 	"archive/tar"
 	"compress/gzip"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"refinery/src/backend/backup"
 	"refinery/src/backend/domain"
@@ -82,6 +86,92 @@ func TestGarbageCollectionKeepsHistoryAndRecentCache(t *testing.T) {
 	lifecycleRequest(t, s, http.MethodGet, "/maintenance/disk", nil, &usage)
 	if usage.SnapshotBytes == 0 || usage.DatabaseBytes == 0 || usage.FreeBytes == 0 || usage.DataDir != dir {
 		t.Fatalf("disk usage: %+v", usage)
+	}
+}
+
+func TestMaintenanceDefersWhileImportPublishesSnapshot(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
+	input := filepath.Join(dir, "input.csv")
+	if err := os.WriteFile(input, []byte("name\nAda\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Reserve the store's only connection to pause the real importer after
+	// the final Parquet rename, but before it can commit dataset metadata.
+	conn, err := s.store.DB().Conn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	type result struct {
+		ds  *domain.Dataset
+		err error
+	}
+	imported := make(chan result, 1)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		ds, err := s.importDataset(t.Context(), domain.DatasetSource{Type: domain.DatasetSourceFile, FilePath: input}, "")
+		imported <- result{ds, err}
+	}()
+	defer func() {
+		_ = conn.Close()
+		<-done
+	}()
+
+	deadline := time.After(5 * time.Second)
+	ticker := time.NewTicker(5 * time.Millisecond)
+	defer ticker.Stop()
+	var snapshot string
+	for snapshot == "" {
+		select {
+		case <-deadline:
+			t.Fatal("import did not publish a snapshot before saving metadata")
+		case early := <-imported:
+			t.Fatalf("import finished before metadata was unblocked: %+v", early)
+		case <-ticker.C:
+			paths, err := filepath.Glob(filepath.Join(dir, "datasets", "[0-9a-f]*.parquet"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(paths) > 0 {
+				snapshot = paths[0]
+			}
+		}
+	}
+
+	// If a handler regresses and waits on SQLite, unblock it so the test
+	// fails on the response rather than hanging until the suite timeout.
+	unblock := time.AfterFunc(5*time.Second, func() { _ = conn.Close() })
+	defer unblock.Stop()
+	for _, req := range []*http.Request{
+		httptest.NewRequest(http.MethodPost, "/maintenance/gc", nil),
+		httptest.NewRequest(http.MethodPost, "/maintenance/backup", strings.NewReader(fmt.Sprintf(`{"path":%q}`, filepath.Join(t.TempDir(), "backup.tar.gz")))),
+		httptest.NewRequest(http.MethodDelete, "/datasets/not-yet-published", nil),
+	} {
+		rec := httptest.NewRecorder()
+		s.mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusConflict {
+			t.Fatalf("%s %s: expected a retryable conflict, got %d: %s", req.Method, req.URL, rec.Code, rec.Body.String())
+		}
+	}
+	if err := conn.Close(); err != nil {
+		t.Fatal(err)
+	}
+	got := <-imported
+	if got.err != nil {
+		t.Fatal(got.err)
+	}
+	if got.ds.SnapshotPath != snapshot {
+		t.Fatalf("import snapshot = %q, want %q", got.ds.SnapshotPath, snapshot)
+	}
+	lifecycleRequest(t, s, http.MethodPost, "/maintenance/gc", nil, nil)
+	page, err := s.loadDataset(t.Context(), got.ds.ID, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Rows) != 1 || page.Rows[0]["name"] != "Ada" {
+		t.Fatalf("snapshot was not readable after cleanup: %+v", page.Rows)
 	}
 }
 

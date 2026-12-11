@@ -189,6 +189,7 @@ func (s *Server) cachedStep(ctx context.Context, key string) *domain.Dataset {
 	return cached
 }
 
+// runInputMetadata is called with snapshotWork held for the run.
 func (s *Server) runInputMetadata(ctx context.Context, input string) (*domain.Dataset, error) {
 	if _, ok := s.getDatasetSummary(input); ok {
 		return s.bindingDataset(ctx, input)
@@ -198,7 +199,7 @@ func (s *Server) runInputMetadata(ctx context.Context, input string) (*domain.Da
 	} else if !errors.Is(err, store.ErrDatasetNotFound) {
 		return nil, err
 	}
-	ds, err := s.importDataset(ctx, domain.DatasetSource{Type: domain.DatasetSourceFile, FilePath: input}, "")
+	ds, err := s.importDatasetLocked(ctx, domain.DatasetSource{Type: domain.DatasetSourceFile, FilePath: input}, "")
 	if err != nil {
 		return nil, err
 	}

@@ -63,6 +63,12 @@ func (s *Server) handleTransformCommit(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
+	s.snapshotWork.RLock()
+	defer s.snapshotWork.RUnlock()
+	if err := r.Context().Err(); err != nil {
+		s.datasetError(w, err)
+		return
+	}
 	ds, err := s.bindingDataset(r.Context(), req.DatasetID)
 	if err != nil {
 		s.datasetError(w, err)
