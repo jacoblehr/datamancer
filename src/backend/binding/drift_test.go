@@ -1,6 +1,7 @@
 package binding
 
 import (
+	"strings"
 	"testing"
 
 	"refinery/src/backend/domain"
@@ -41,5 +42,39 @@ func TestCompareStatsReportsEachKindOfDrift(t *testing.T) {
 	}
 	if CompareStats(nil, curr) != nil {
 		t.Error("first run has nothing to compare")
+	}
+}
+
+func TestDriftPoliciesAndTrimmedValues(t *testing.T) {
+	prev := &domain.InputStats{Rows: 10, Columns: []domain.ColumnStats{
+		{Name: "region", Type: domain.ColumnTypeString, Values: []string{"North ", "South"}},
+		{Name: "customer", Type: domain.ColumnTypeString, Values: []string{"Ada"}},
+		{Name: "note", Type: domain.ColumnTypeString, Values: []string{"a"}},
+	}}
+	curr := &domain.InputStats{Rows: 10, Columns: []domain.ColumnStats{
+		{Name: "region", Type: domain.ColumnTypeString, Values: []string{"Central", "North", "South"}},
+		{Name: "customer", Type: domain.ColumnTypeString, Nulls: 9, Values: []string{"Bob"}},
+		{Name: "note", Type: domain.ColumnTypeString, Values: []string{"b"}},
+	}}
+	all := CompareStats(prev, curr)
+	contract := &domain.InputContract{Schema: []domain.ColumnContract{
+		{Name: "region"}, {Name: "customer", Drift: domain.DriftStats}, {Name: "note", Drift: domain.DriftIgnore},
+	}}
+	kept := ApplyDriftPolicies(all, contract)
+	var got []string
+	for _, w := range kept {
+		got = append(got, w.Column+":"+string(w.Kind))
+	}
+	// Trimmed "North " is not new; stats-only keeps the null-rate warning
+	// but drops new values; ignore drops everything for the column.
+	want := []string{"customer:" + string(domain.DriftKindNullRateChange), "region:" + string(domain.DriftKindNewEnumValues)}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("kept %v, want %v (all: %+v)", got, want, all)
+	}
+	if len(kept[1].After.([]string)) != 1 {
+		t.Fatalf("trimmed baseline values reported as new: %v", kept[1].After)
+	}
+	if err := ValidateContract(domain.InputContract{ID: "main", Schema: []domain.ColumnContract{{Name: "a", Type: domain.ColumnTypeString, Drift: "sometimes"}}}); err == nil {
+		t.Fatal("unknown drift policy accepted")
 	}
 }

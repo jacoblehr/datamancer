@@ -12,6 +12,7 @@ import (
 	"refinery/src/backend/domain"
 	"refinery/src/backend/events"
 	"refinery/src/backend/scheduler"
+	"refinery/src/backend/workflow"
 
 	"github.com/google/uuid"
 )
@@ -130,7 +131,7 @@ func (s *Server) executeRunWithOptions(ctx context.Context, run *domain.Run, wf 
 	}
 	s.cacheDataset(current)
 	run.InputDatasetID = current.ID
-	if err := s.recordInputDrift(ctx, run, current, references); err != nil {
+	if err := s.recordInputDrift(ctx, run, wf, current, references); err != nil {
 		if ctx.Err() != nil {
 			s.cancelRun(run, "cancelled")
 		} else {
@@ -145,6 +146,11 @@ func (s *Server) executeRunWithOptions(ctx context.Context, run *domain.Run, wf 
 		return ErrInputDrift
 	}
 	run.Phase = domain.RunPhaseExecute
+	_, currentNulls, err := s.duckDB.NullCounts(ctx, current.SnapshotPath, current.Columns)
+	if err != nil {
+		s.failRun(run, err.Error())
+		return err
+	}
 	for _, planned := range plan {
 		if ctx.Err() != nil {
 			s.cancelRun(run, "cancelled")
@@ -172,6 +178,13 @@ func (s *Server) executeRunWithOptions(ctx context.Context, run *domain.Run, wf 
 		}
 		s.cacheDataset(newDS)
 		run.StepDatasetIDs = append(run.StepDatasetIDs, newDS.ID)
+		metrics, nulls, err := s.stepMetrics(ctx, planned, current, newDS, currentNulls)
+		if err != nil {
+			s.failRun(run, err.Error())
+			return err
+		}
+		run.StepMetrics = append(run.StepMetrics, metrics)
+		currentNulls = nulls
 		current = newDS
 	}
 	current.ProjectID = wf.ProjectID
@@ -211,6 +224,46 @@ func (s *Server) executeRunWithOptions(ctx context.Context, run *domain.Run, wf 
 		return err
 	}
 	return nil
+}
+
+// StepWarnings describes steps that turned values empty, e.g.
+// `step "Parse amount": 6 value(s) became empty in amount`.
+func StepWarnings(run *domain.Run) []string {
+	var lines []string
+	for _, m := range run.StepMetrics {
+		for _, column := range slices.Sorted(maps.Keys(m.NewNulls)) {
+			lines = append(lines, fmt.Sprintf("step %q: %d value(s) became empty in %s", m.Name, m.NewNulls[column], column))
+		}
+	}
+	return lines
+}
+
+// stepMetrics compares a step's output with its input: rows in and out, and
+// values that became empty. Columns new in the output count all their nulls.
+func (s *Server) stepMetrics(ctx context.Context, planned workflow.PlannedStep, before, after *domain.Dataset, beforeNulls map[string]int64) (domain.StepMetrics, map[string]int64, error) {
+	_, afterNulls, err := s.duckDB.NullCounts(ctx, after.SnapshotPath, after.Columns)
+	if err != nil {
+		return domain.StepMetrics{}, nil, err
+	}
+	m := domain.StepMetrics{StepID: planned.Step.ID, Name: planned.Step.Name, Op: string(planned.Spec.Op), RowsIn: before.RowCount, RowsOut: after.RowCount}
+	// Row-removing steps lower null counts; only value-level steps (same rows)
+	// can turn values empty, so compare counts only when rows are unchanged.
+	if before.RowCount == after.RowCount {
+		for column, n := range afterNulls {
+			prior, existed := beforeNulls[column]
+			if added := n - prior; added > 0 || (!existed && n > 0) {
+				if m.NewNulls == nil {
+					m.NewNulls = map[string]int64{}
+				}
+				if existed {
+					m.NewNulls[column] = added
+				} else {
+					m.NewNulls[column] = n
+				}
+			}
+		}
+	}
+	return m, afterNulls, nil
 }
 
 func (s *Server) failRun(run *domain.Run, msg string) error {
@@ -263,7 +316,15 @@ func (s *Server) handleCancelRun(w http.ResponseWriter, r *http.Request) {
 
 // recordInputDrift compares each canonical input with the matching input
 // of the previous successful run, when that run captured its statistics.
-func (s *Server) recordInputDrift(ctx context.Context, run *domain.Run, input *domain.Dataset, references map[string]*domain.Dataset) error {
+func (s *Server) recordInputDrift(ctx context.Context, run *domain.Run, wf *domain.Workflow, input *domain.Dataset, references map[string]*domain.Dataset) error {
+	contract := func(id string) *domain.InputContract {
+		for i := range wf.InputContracts {
+			if wf.InputContracts[i].ID == id {
+				return &wf.InputContracts[i]
+			}
+		}
+		return nil
+	}
 	stats, err := s.duckDB.InputStats(ctx, input.SnapshotPath, input.Columns)
 	if err != nil {
 		return err
@@ -275,7 +336,7 @@ func (s *Server) recordInputDrift(ctx context.Context, run *domain.Run, input *d
 	}
 	if previous != nil {
 		run.PreviousRunID = previous.ID
-		run.Drift = binding.CompareStats(previous.InputStats, stats)
+		run.Drift = binding.ApplyDriftPolicies(binding.CompareStats(previous.InputStats, stats), contract(primaryInputKey(wf)))
 	}
 	for _, key := range slices.Sorted(maps.Keys(references)) {
 		dataset, ref := references[key], run.ReferenceInputs[key]
@@ -286,7 +347,7 @@ func (s *Server) recordInputDrift(ctx context.Context, run *domain.Run, input *d
 		if previous != nil {
 			if baseline := previous.ReferenceInputs[key]; baseline != nil && baseline.Stats != nil {
 				ref.Compared = true
-				for _, warning := range binding.CompareStats(baseline.Stats, ref.Stats) {
+				for _, warning := range binding.ApplyDriftPolicies(binding.CompareStats(baseline.Stats, ref.Stats), contract(key)) {
 					warning.InputID = key
 					run.Drift = append(run.Drift, warning)
 				}

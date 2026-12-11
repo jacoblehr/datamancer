@@ -9,7 +9,7 @@ import (
 
 func TestRecipeRoundTripKeepsContractAndStepOrder(t *testing.T) {
 	wf := &domain.Workflow{Name: "Clean", InputContracts: []domain.InputContract{{ID: "main", Name: "customers", Required: true,
-		Schema: []domain.ColumnContract{{Name: "email", Type: domain.ColumnTypeString, Required: true, Aliases: []string{"mail"}}}}},
+		Schema: []domain.ColumnContract{{Name: "email", Type: domain.ColumnTypeString, Required: true, Aliases: []string{"mail"}, Drift: domain.DriftStats}}}},
 		Steps: []domain.WorkflowStep{
 			{ID: "second", Type: domain.StepTypeTransform, Enabled: true, Position: 1, Config: domain.StepConfig{"op": "lowercase", "column": "email"}},
 			{ID: "first", Type: domain.StepTypeTransform, Enabled: false, Position: 0, Config: domain.StepConfig{"op": "filter_rows", "params": map[string]any{"expression": `email != ""`}}},
@@ -26,7 +26,7 @@ func TestRecipeRoundTripKeepsContractAndStepOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := got.InputContracts[0]
-	if c.Name != "customers" || len(c.Schema) != 1 || c.Schema[0].Aliases[0] != "mail" || !c.Schema[0].Required || c.Schema[0].Type != domain.ColumnTypeString {
+	if c.Name != "customers" || len(c.Schema) != 1 || c.Schema[0].Aliases[0] != "mail" || !c.Schema[0].Required || c.Schema[0].Type != domain.ColumnTypeString || c.Schema[0].Drift != domain.DriftStats {
 		t.Fatalf("contract: %+v", c)
 	}
 	if got.Steps[0].ID != "first" || got.Steps[0].Enabled || got.Steps[0].Position != 0 || got.Steps[1].Config["column"] != "email" {

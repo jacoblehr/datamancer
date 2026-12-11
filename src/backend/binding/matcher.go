@@ -170,11 +170,11 @@ func CompareStats(prev, curr *domain.InputStats) []domain.DriftWarning {
 		if p.Values != nil && c.Values != nil {
 			known := map[string]bool{}
 			for _, v := range p.Values {
-				known[v] = true
+				known[strings.TrimSpace(v)] = true
 			}
 			var added []string
 			for _, v := range c.Values {
-				if !known[v] {
+				if !known[strings.TrimSpace(v)] {
 					added = append(added, v)
 				}
 			}
@@ -197,6 +197,32 @@ func CompareStats(prev, curr *domain.InputStats) []domain.DriftWarning {
 	}
 	sort.SliceStable(warnings, func(i, j int) bool { return warnings[i].Column < warnings[j].Column })
 	return warnings
+}
+
+// ApplyDriftPolicies drops warnings a contract's columns opted out of:
+// "ignore" drops every warning for the column, "stats" drops new-value
+// warnings (for free-text columns whose values are expected to change).
+func ApplyDriftPolicies(warnings []domain.DriftWarning, contract *domain.InputContract) []domain.DriftWarning {
+	if contract == nil {
+		return warnings
+	}
+	policy := map[string]domain.DriftPolicy{}
+	for _, column := range contract.Schema {
+		policy[column.Name] = column.Drift
+	}
+	kept := warnings[:0:0]
+	for _, w := range warnings {
+		switch policy[w.Column] {
+		case domain.DriftIgnore:
+			continue
+		case domain.DriftStats:
+			if w.Kind == domain.DriftKindNewEnumValues {
+				continue
+			}
+		}
+		kept = append(kept, w)
+	}
+	return kept
 }
 
 func rate(count, total int64) float64 {

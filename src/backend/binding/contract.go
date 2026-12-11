@@ -36,6 +36,9 @@ func ValidateContract(contract domain.InputContract) error {
 		return nil
 	}
 	for _, column := range contract.Schema {
+		if column.Drift != domain.DriftTrack && column.Drift != domain.DriftStats && column.Drift != domain.DriftIgnore {
+			return fmt.Errorf("column %q has unknown drift policy %q (use stats or ignore)", column.Name, column.Drift)
+		}
 		if !contractTypes[column.Type] {
 			return fmt.Errorf("column %q has unknown type %q", column.Name, column.Type)
 		}

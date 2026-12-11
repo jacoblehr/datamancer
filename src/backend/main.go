@@ -189,6 +189,9 @@ func runCommand(args []string) int {
 		return exitFailed
 	}
 	run := result.Run
+	for _, line := range server.StepWarnings(run) {
+		fmt.Fprintln(os.Stderr, "refinery: "+line)
+	}
 	fmt.Fprintf(os.Stderr, "refinery: %d rows in → %d rows out → %s\n", run.Metrics.RowsIn, run.Metrics.RowsOut, result.Output)
 	return exitOK
 }

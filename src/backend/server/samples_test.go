@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -39,6 +40,24 @@ func TestInstallOrdersSampleRunsLikeTheWalkthrough(t *testing.T) {
 	})
 	if run.Status != domain.RunStatusSucceeded || run.Metrics.RowsIn != 39 || run.Metrics.RowsOut != 30 {
 		t.Fatalf("sample run: status %s, %d → %d, %s", run.Status, run.Metrics.RowsIn, run.Metrics.RowsOut, run.Error)
+	}
+	if len(run.StepMetrics) != len(wf.Steps) {
+		t.Fatalf("step metrics: %+v", run.StepMetrics)
+	}
+	byStep := map[string]domain.StepMetrics{}
+	for _, m := range run.StepMetrics {
+		byStep[m.StepID] = m
+	}
+	// Invalid emails are blanked; currency parses cleanly once "USD" is
+	// stripped; row-removing steps report rows, not emptied values.
+	if byStep["check-email"].NewNulls["email"] == 0 || byStep["parse-amount"].EmptiedValues() != 0 {
+		t.Fatalf("value metrics: %+v", run.StepMetrics)
+	}
+	if d := byStep["dedup"]; d.RowsOut >= d.RowsIn || d.EmptiedValues() != 0 {
+		t.Fatalf("dedup metrics: %+v", d)
+	}
+	if lines := StepWarnings(&run); len(lines) == 0 || !strings.Contains(lines[0], "became empty") {
+		t.Fatalf("warnings: %v", lines)
 	}
 	end := materializeAt(t, s, wf.ID, map[string]any{"datasetId": primary, "references": map[string]string{"prices": prices}, "throughStepId": "end"})
 	if end.Dataset.RowCount != 30 || end.Applied != len(wf.Steps) || !end.Bound {

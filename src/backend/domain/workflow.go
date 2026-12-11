@@ -37,9 +37,22 @@ type ColumnContract struct {
 	Aliases  []string   `json:"aliases,omitempty"`
 	Type     ColumnType `json:"type"`
 	Required bool       `json:"required"`
+	// Drift is how run-to-run drift is checked for this column: "" (track
+	// value sets and statistics), "stats" (statistics only, for free text)
+	// or "ignore".
+	Drift DriftPolicy `json:"drift,omitempty"`
 	// Role is a semantic label (e.g. "email", "date", "amount") used during matching.
 	Role string `json:"role,omitempty"`
 }
+
+// DriftPolicy selects which drift checks apply to a contract column.
+type DriftPolicy string
+
+const (
+	DriftTrack  DriftPolicy = ""
+	DriftStats  DriftPolicy = "stats"
+	DriftIgnore DriftPolicy = "ignore"
+)
 
 // SchemaFingerprint is a compact representation of an input schema used for fuzzy matching.
 type SchemaFingerprint struct {

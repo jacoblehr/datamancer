@@ -24,10 +24,13 @@ type Run struct {
 	PreviousRunID string `json:"previousRunId,omitempty"`
 	// StepDatasetIDs are the run's intermediate results (one per step); kept
 	// for the latest runs as the step cache, then garbage-collected.
-	StepDatasetIDs []string   `json:"stepDatasetIds,omitempty"`
-	Error          string     `json:"error,omitempty"`
-	StartedAt      time.Time  `json:"startedAt"`
-	FinishedAt     *time.Time `json:"finishedAt,omitempty"`
+	StepDatasetIDs []string `json:"stepDatasetIds,omitempty"`
+	// StepMetrics reports, per executed step, rows in and out and values that
+	// became empty (parse failures, invalid values blanked).
+	StepMetrics []StepMetrics `json:"stepMetrics,omitempty"`
+	Error       string        `json:"error,omitempty"`
+	StartedAt   time.Time     `json:"startedAt"`
+	FinishedAt  *time.Time    `json:"finishedAt,omitempty"`
 }
 
 // RunReferenceInput is the resolved reference input used by join or union.
@@ -73,6 +76,27 @@ type RunMetrics struct {
 }
 
 // StepResult holds the output of a single step within a Run.
+// StepMetrics is what one step did to the data during a run.
+type StepMetrics struct {
+	StepID  string `json:"stepId"`
+	Name    string `json:"name"`
+	Op      string `json:"op"`
+	RowsIn  int64  `json:"rowsIn"`
+	RowsOut int64  `json:"rowsOut"`
+	// NewNulls counts, per column, values that were present before the step
+	// and empty after it (or empty values in a column the step added).
+	NewNulls map[string]int64 `json:"newNulls,omitempty"`
+}
+
+// EmptiedValues totals NewNulls.
+func (m StepMetrics) EmptiedValues() int64 {
+	var total int64
+	for _, n := range m.NewNulls {
+		total += n
+	}
+	return total
+}
+
 type StepResult struct {
 	StepID    string        `json:"stepId"`
 	DatasetID string        `json:"datasetId"`
