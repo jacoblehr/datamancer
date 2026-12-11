@@ -156,8 +156,108 @@ the data directory works.
 **Done when:** the same recipe gives the same output from the desktop app and from cron/CI,
 and there is an installable signed build for the primary OS.
 
+## Phase 7 — UX foundations (~2–3 weeks)
+
+From the [design audit](DESIGN-AUDIT.md) (finding IDs `UX-n` refer to it). The engine is ahead of the interface:
+this phase makes the recurring loop visible and learnable. Items are in dependency order.
+
+- [ ] **Sample project in-app** (UX-24, UX-5) (~2 days). "Open sample project" on the home screen and in the command
+      palette. It copies `examples/sample-orders/*` into a project, imports the datasets, loads both recipes and opens
+      *Monthly orders* with January selected. A dismissible checklist (*Profile → Preview a step → Run → Swap in
+      February → Review drift*) ticks off from real events. Fix the drop-zone copy, which promises a workflow that is
+      never created.
+- [ ] **Step cursor: previews chain** (UX-1, UX-2) (~4–5 days). Add `POST /workflows/{id}/preview {upToStepId, spec?}`.
+      It runs the enabled steps before the selected one through the step cache, then previews the spec on that
+      intermediate.
+  - Selecting a step shows "Input to this step". Data, Profile and Charts follow the cursor, and a footer reads
+    "after step 4 of 11 · 30 rows".
+  - "Apply" becomes "Save step" and no longer persists datasets. Remove `/transform/commit` and `/transform/revert`,
+    and let GC delete orphaned commit datasets.
+- [ ] **Workflows remember their inputs** (UX-4) (~1 day). Persist the last primary and reference selections per
+      workflow server-side, falling back to the last successful run's inputs.
+- [ ] **YAML recipes in the UI** (UX-3, UX-25) (~1–2 days). "Import recipe…" and "Export recipe…" replace JSON, using
+      `GET/POST /workflows/{id}/recipe`. Import must set `projectId`, which `handleImportRecipe` currently drops.
+      A **Run headless** dialog shows the exact `refinery-backend run …` command for the workflow and its inputs,
+      with the exit-code table and a copy button.
+- [ ] **Workflow screen re-layout** (UX-8, UX-9, UX-10, UX-12) (~3–4 days), done together with splitting
+      `WorkflowView.tsx` (UX-23):
+  - Merge the workspace header and tab strip into one 40px row.
+  - Toolbar: `[name] [input chip ▾] ··· [Data|Profile|Charts] ··· [⋯] [▶ Run]`, with Run at the far right.
+  - Contract, History, Export data, Export recipe and Run headless move into a right-side inspector
+    (*Step · Contract · Runs*) or the `⋯` menu.
+  - A slim run bar (status, rows in → out, drift chip, View output) replaces the footer. Logs and artifacts move to
+    the Runs inspector.
+  - Each error appears once inline, plus at most one toast.
+- [ ] **Trust surfacing** (UX-14, UX-15, UX-17) (~3 days):
+  - Per-step parse failures, rows nulled and rows removed in `RunSummary` and history. Add an optional contract
+    threshold ("fail if > N parse failures") that the CLI enforces with exit 3.
+  - Drift on trimmed values; high-cardinality text skipped by default; per-column policies (*track values · stats
+    only · ignore*); **Accept as new baseline** from history.
+  - Operation labels state their effect: "Validate email (blank invalid)", "Remove rows where…".
+- [ ] **Close the data → workflow loop** (UX-6, UX-7, UX-11, UX-16) (~2 days):
+  - "New workflow from dataset" in the dataset explorer.
+  - Issue fixes wired in the explorer and the grid's column inspector.
+  - Unsaved-change guard on every navigation (mode switch, tab close, Esc).
+  - Open tabs survive project switches and restarts.
+  - Charts profile automatically.
+- [ ] **Design-system pass** (UX-18 – UX-22) (~3 days):
+  - 13px base, 11px minimum (`text-2xs` only for badges and kbd).
+  - AA-contrast muted-text tokens, plus a lint rule against `text-gray-600/700` on dark surfaces.
+  - Fix the undefined `.input` class (→ `field-input`). Bundle or drop the Inter / JetBrains Mono fonts.
+  - One `Dialog` primitive (role, aria-modal, focus trap and restore, Esc) for the palette and SQL dialog, a
+    `tablist` wrapper, and hover-only actions visible on `focus-within`.
+  - One `useResizable` hook with keyboard resizing. Remove the dead step-type icons.
+
+**Done when:** a new user can open the sample project, see each step's effect in sequence, run January then February,
+understand the drift report, and copy a working headless command, all without reading docs. The in-app walkthrough in
+`examples/sample-orders/README.md` shrinks to about 5 lines.
+
+## Phase 8 — Design upgrades (~2 weeks)
+
+- [ ] **Step list 2.0:** drag-and-drop reorder, insert between steps, plain-language summaries ("Map 9 region
+      codes → 4 values"), a per-step row-count sparkline from the last run, and toggling a step previews the
+      resulting diff.
+- [ ] **Run comparison:** pick any two runs and compare per-column stats (null %, distinct, top values), row-count
+      deltas and the output schema diff. Opens directly from a drift chip.
+- [ ] **Project home:** cards show workflow count, last run status and time, and a drift badge. A project landing
+      page lists workflow · last input · last run · drift · next expected file.
+- [ ] **Grid upgrades:** "Make this a step" from the current grid filter/sort, column pinning, a cell detail popover
+      for long and JSON values, and keyboard cell navigation.
+- [ ] **Light theme and density toggle** (comfortable/compact), both driven by tokens.
+- [ ] **Consistent empty and loading states:** skeletons everywhere. Every empty state offers a primary action and a
+      link to the matching sample.
+
+**Done when:** steps can be rearranged and understood without opening them, and any two runs can be compared in two
+clicks.
+
+## Phase 9 — High-value features
+
+Rough priority order. Each feature ships with a sample pack or an extension of `examples/sample-orders`.
+
+- [ ] **F-1 Column operations:** rename, drop/select/reorder, cast type. These are the most common cleanups and
+      currently need a SQL step.
+- [ ] **F-2 Aggregate and pivot steps:** group by + sum/count/avg/min/max, and pivot. The regional summary sample
+      needs SQL today.
+- [ ] **F-5 Data-quality assertions as steps:** "unique order_id", "amount not null ≥ 99%", "row count within ±20% of
+      last run". A failure blocks export (exit 3 headless).
+- [ ] **F-6 Per-column drift policies and baseline management**, building on Phase 7's trust work.
+- [ ] **F-8 Value clustering for `map_enum`:** suggest groupings (`N`, `north`, `NORTH ` → `North`) from profile top
+      values, or fuzzy-match duplicates.
+- [ ] **F-3 Watched folder / inbox:** a new file matching a pattern queues a run, with a desktop notification on drift
+      or when review is needed.
+- [ ] **F-4 Schedules:** cron-style schedules around the headless runner, with last/next run and logs.
+      `scheduler/` is only an in-process job queue today.
+- [ ] **F-9 Output destinations:** a SQLite/Postgres table, or a folder with a dated filename template
+      (`orders-{yyyy-mm}.csv`).
+- [ ] **F-7 Recipe versioning:** workflow version history with a YAML diff, and restoring a version.
+- [ ] **F-10 Shareable run report:** a self-contained HTML/PDF of inputs, mapping, drift, step counts and output
+      schema.
+- [ ] **F-11 Sample gallery:** contacts dedupe, bank-statement normalising, inventory + supplier join. Each has a
+      guided checklist and doubles as a regression fixture.
+- [ ] **F-12 Distribution:** signing, auto-update, macOS and Windows builds (carried over from Phase 6).
+
 ## Later / unscheduled
 
 - ~~Multi-input/merge model~~ — done: one primary input plus reference inputs for join/union.
 - ~~Replace mutable inline cell edits~~ — inline edits removed (datasets are immutable); a dedicated "edit cell" step type could be added.
-- Re-evaluate scripting, HTTP enrichment and charts once the core loop is stable.
+- Re-evaluate scripting, HTTP enrichment and charts once the core loop is stable (after Phase 7).

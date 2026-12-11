@@ -1,0 +1,35 @@
+# Sample workflow: roll a cleaned orders file up by region and category with a SQL step.
+# Feed it the output of monthly-orders.recipe.yaml:
+#
+#   refinery-backend run --recipe examples/sample-orders/regional-summary.recipe.yaml \
+#     --input orders-clean-2025-01.csv --out summary-2025-01.csv --data-dir /tmp/refinery-demo
+version: workflow.v2
+name: Regional revenue summary (sample)
+inputs:
+  - id: main
+    name: clean orders
+    required: true
+    columns:
+      - {name: region, type: string, required: true}
+      - {name: category, type: string}
+      - {name: status, type: string, required: true}
+      - {name: amount, type: float, required: true}
+steps:
+  - id: paid-only
+    type: transform
+    name: Keep paid orders
+    op: filter_rows
+    params: {expression: 'status == "paid"', mode: keep}
+  - id: rollup
+    type: transform
+    name: Revenue by region and category
+    op: sql
+    params:
+      query: |
+        SELECT region,
+               coalesce(category, 'Unknown') AS category,
+               count(*) AS orders,
+               round(sum(amount), 2) AS revenue
+        FROM input
+        GROUP BY ALL
+        ORDER BY region, revenue DESC
