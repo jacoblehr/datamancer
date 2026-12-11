@@ -80,6 +80,8 @@ export interface ColumnContract {
   required: boolean
   /** Drift checks: '' tracks values and statistics, 'stats' skips value tracking (free text), 'ignore' skips the column. */
   drift?: DriftPolicy
+  /** Fail the run when steps empty more values than this in the column. */
+  maxEmptied?: number
   role?: string
 }
 

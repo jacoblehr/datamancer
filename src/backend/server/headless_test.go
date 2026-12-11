@@ -70,3 +70,40 @@ func TestRunHeadlessAppliesRecipeAndKeepsHistory(t *testing.T) {
 		}
 	}
 }
+
+// A contract column's maxEmptied limit fails the run like a check step:
+// nothing is written and the run is recorded as failed.
+func TestRunHeadlessEnforcesEmptiedLimit(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := lifecycleServer(t, filepath.Join(dir, "refinery.db"))
+	input := filepath.Join(dir, "in.csv")
+	if err := os.WriteFile(input, []byte("name,email\nAda,a@x.io\nBob,not-an-email\nCy,also bad\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	recipe := func(limit string) string {
+		return `version: workflow.v2
+name: Limits
+inputs:
+  - id: main
+    columns:
+      - {name: name, type: string}
+      - {name: email, type: string, max_emptied: ` + limit + `}
+steps:
+  - {id: check, type: transform, column: email, op: validate_email}
+`
+	}
+	out := filepath.Join(dir, "out.csv")
+	result, err := s.RunHeadless(t.Context(), recipe("1"), input, out)
+	if !IsCheckFailed(err) || !strings.Contains(err.Error(), "2 value(s) became empty in email (limit 1)") {
+		t.Fatalf("over the limit: %v", err)
+	}
+	if result == nil || result.Run.Status != "failed" {
+		t.Fatalf("run not recorded as failed: %+v", result)
+	}
+	if _, statErr := os.Stat(out); !os.IsNotExist(statErr) {
+		t.Fatal("output written despite the limit")
+	}
+	if _, err := s.RunHeadless(t.Context(), recipe("2"), input, out); err != nil {
+		t.Fatalf("within the limit: %v", err)
+	}
+}

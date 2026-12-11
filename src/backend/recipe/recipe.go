@@ -64,6 +64,8 @@ type ColumnSpec struct {
 	Required bool     `yaml:"required,omitempty"`
 	Aliases  []string `yaml:"aliases,omitempty"`
 	Drift    string   `yaml:"drift,omitempty"`
+	// MaxEmptied fails the run when steps empty more values than this in the column.
+	MaxEmptied *int64 `yaml:"max_emptied,omitempty"`
 }
 
 // OutputSpec describes a workflow output in the recipe.
@@ -92,7 +94,7 @@ func Marshal(wf *domain.Workflow) (string, error) {
 	for _, ic := range wf.InputContracts {
 		input := InputSpec{ID: ic.ID, Name: ic.Name, Required: ic.Required}
 		for _, c := range ic.Schema {
-			input.Columns = append(input.Columns, ColumnSpec{Name: c.Name, Type: string(c.Type), Required: c.Required, Aliases: c.Aliases, Drift: string(c.Drift)})
+			input.Columns = append(input.Columns, ColumnSpec{Name: c.Name, Type: string(c.Type), Required: c.Required, Aliases: c.Aliases, Drift: string(c.Drift), MaxEmptied: c.MaxEmptied})
 		}
 		r.Inputs = append(r.Inputs, input)
 	}
@@ -152,7 +154,7 @@ func Unmarshal(yamlStr string) (*domain.Workflow, error) {
 		contract := domain.InputContract{ID: inp.ID, Name: name, Required: inp.Required}
 		for _, c := range inp.Columns {
 			contract.Schema = append(contract.Schema, domain.ColumnContract{
-				Name: c.Name, Type: domain.ColumnType(c.Type), Required: c.Required, Aliases: c.Aliases, Drift: domain.DriftPolicy(c.Drift)})
+				Name: c.Name, Type: domain.ColumnType(c.Type), Required: c.Required, Aliases: c.Aliases, Drift: domain.DriftPolicy(c.Drift), MaxEmptied: c.MaxEmptied})
 		}
 		wf.InputContracts = append(wf.InputContracts, contract)
 	}

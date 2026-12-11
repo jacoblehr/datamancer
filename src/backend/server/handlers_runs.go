@@ -2,14 +2,17 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"refinery/src/backend/binding"
 	"refinery/src/backend/domain"
+	"refinery/src/backend/duckdb"
 	"refinery/src/backend/events"
 	"refinery/src/backend/scheduler"
 	"refinery/src/backend/workflow"
@@ -192,6 +195,10 @@ func (s *Server) executeRunWithOptions(ctx context.Context, run *domain.Run, wf 
 		s.cancelRun(run, "cancelled")
 		return err
 	}
+	if err := emptiedLimitError(wf, run.StepMetrics); err != nil {
+		s.failRun(run, err.Error())
+		return err
+	}
 	if err := s.persistDataset(current); err != nil {
 		s.failRun(run, err.Error())
 		return err
@@ -236,6 +243,36 @@ func StepWarnings(run *domain.Run) []string {
 		}
 	}
 	return lines
+}
+
+// emptiedLimitError fails a run when steps emptied more values in a column
+// than its contract allows (columns[].maxEmptied). The error is a check
+// failure: headless runs exit 3 and write nothing.
+func emptiedLimitError(wf *domain.Workflow, metrics []domain.StepMetrics) error {
+	totals := map[string]int64{}
+	for _, m := range metrics {
+		for column, n := range m.NewNulls {
+			totals[column] += n
+		}
+	}
+	var problems []string
+	seen := map[string]bool{}
+	for _, contract := range wf.InputContracts {
+		for _, column := range contract.Schema {
+			if column.MaxEmptied == nil || seen[column.Name] {
+				continue
+			}
+			seen[column.Name] = true
+			if n := totals[column.Name]; n > *column.MaxEmptied {
+				problems = append(problems, fmt.Sprintf("%d value(s) became empty in %s (limit %d)", n, column.Name, *column.MaxEmptied))
+			}
+		}
+	}
+	if len(problems) == 0 {
+		return nil
+	}
+	slices.Sort(problems)
+	return errors.New(duckdb.CheckFailedPrefix + strings.Join(problems, "; "))
 }
 
 // stepMetrics compares a step's output with its input: rows in and out, and

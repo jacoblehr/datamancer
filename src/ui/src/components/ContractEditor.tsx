@@ -21,10 +21,12 @@ interface Draft {
   required: boolean
   aliases: string
   drift?: DriftPolicy
+  /** Fail-run limit for values emptied by steps; '' = no limit. */
+  maxEmptied: string
 }
 
 function toDraft(c: ColumnContract): Draft {
-  return { name: c.name, type: c.type || 'unknown', required: c.required, aliases: (c.aliases ?? []).join(', '), drift: c.drift ?? '' }
+  return { name: c.name, type: c.type || 'unknown', required: c.required, aliases: (c.aliases ?? []).join(', '), drift: c.drift ?? '', maxEmptied: c.maxEmptied == null ? '' : String(c.maxEmptied) }
 }
 
 export function draftToSchema(rows: Draft[]): ColumnContract[] {
@@ -34,12 +36,13 @@ export function draftToSchema(rows: Draft[]): ColumnContract[] {
     required: r.required,
     aliases: r.aliases.split(',').map((a) => a.trim()).filter(Boolean),
     ...(r.drift ? { drift: r.drift } : {}),
+    ...(r.maxEmptied.trim() !== '' && Number.isFinite(Number(r.maxEmptied)) ? { maxEmptied: Math.max(0, Math.floor(Number(r.maxEmptied))) } : {}),
   }))
 }
 
 /** Edits the columns a workflow expects from each new input file: names,
  *  types, whether they are required, alternative names (aliases) that bind
- *  automatically, and how drift is checked. The server validates the result. */
+ *  automatically, how drift is checked, and how many values steps may empty. The server validates the result. */
 export function ContractEditor({ contract, onSave }: Props) {
   const [rows, setRows] = useState<Draft[]>(() => contract.schema.map(toDraft))
   const [saving, setSaving] = useState(false)
@@ -94,12 +97,18 @@ export function ContractEditor({ contract, onSave }: Props) {
                 {DRIFT_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
             </div>
+            <label className="flex items-center gap-1.5 text-gray-300" title="Stop the run (exit 3 headless, nothing written) when steps blank more values than this">
+              Fail if more than
+              <input type="number" min={0} className="field-input-mono w-16 py-0.5" value={row.maxEmptied} placeholder="–"
+                aria-label={`Column ${i + 1} emptied values limit`} onChange={(e) => update(i, { maxEmptied: e.target.value })} />
+              values are emptied
+            </label>
           </li>
         ))}
       </ul>
       <div className="flex items-center gap-2">
         <button type="button" className="btn-ghost px-2 py-1 text-xs"
-          onClick={() => setRows((prev) => [...prev, { name: '', type: 'string', required: false, aliases: '', drift: '' }])}>
+          onClick={() => setRows((prev) => [...prev, { name: '', type: 'string', required: false, aliases: '', drift: '', maxEmptied: '' }])}>
           <Plus size={12} aria-hidden /> Add column
         </button>
         <button type="button" className="btn-primary ml-auto px-3 py-1 text-xs disabled:opacity-50" disabled={saving} onClick={save}>

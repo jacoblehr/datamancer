@@ -41,6 +41,10 @@ type ColumnContract struct {
 	// value sets and statistics), "stats" (statistics only, for free text)
 	// or "ignore".
 	Drift DriftPolicy `json:"drift,omitempty"`
+	// MaxEmptied, when set, fails a run whose steps turn more than this many
+	// values of the column empty (parse failures, invalid values blanked),
+	// before anything is exported.
+	MaxEmptied *int64 `json:"maxEmptied,omitempty"`
 	// Role is a semantic label (e.g. "email", "date", "amount") used during matching.
 	Role string `json:"role,omitempty"`
 }

@@ -42,6 +42,9 @@ func ValidateContract(contract domain.InputContract) error {
 		if !contractTypes[column.Type] {
 			return fmt.Errorf("column %q has unknown type %q", column.Name, column.Type)
 		}
+		if column.MaxEmptied != nil && *column.MaxEmptied < 0 {
+			return fmt.Errorf("column %q: the emptied-values limit cannot be negative", column.Name)
+		}
 		if err := claim(column.Name, column.Name); err != nil {
 			return err
 		}
