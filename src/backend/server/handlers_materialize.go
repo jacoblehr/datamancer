@@ -101,7 +101,28 @@ func (s *Server) materialize(ctx context.Context, wf *domain.Workflow, datasetID
 			included[step.ID] = true
 		}
 	}
-	plan, err := workflow.Compile(wf)
+	// Compile only what is applied: a new, still unconfigured step at or after
+	// the cursor must not stop the user from seeing the data before it.
+	applied := *wf
+	applied.Steps = nil
+	total := 0
+	for _, step := range wf.Steps {
+		if step.Enabled {
+			total++
+		}
+		if included[step.ID] {
+			applied.Steps = append(applied.Steps, step)
+		}
+	}
+	// Reference inputs used only by later steps are not inputs of this prefix.
+	allRefs, prefixRefs := workflow.ReferencedInputs(wf), workflow.ReferencedInputs(&applied)
+	applied.InputContracts = nil
+	for _, contract := range wf.InputContracts {
+		if !allRefs[contract.ID] || prefixRefs[contract.ID] {
+			applied.InputContracts = append(applied.InputContracts, contract)
+		}
+	}
+	plan, err := workflow.Compile(&applied)
 	if err != nil {
 		return nil, err
 	}
@@ -128,7 +149,7 @@ func (s *Server) materialize(ctx context.Context, wf *domain.Workflow, datasetID
 		}
 	}
 
-	result := &MaterializeResult{Total: len(plan), Bound: bound}
+	result := &MaterializeResult{Total: total, Bound: bound}
 	for _, planned := range plan {
 		if !included[planned.Step.ID] {
 			continue

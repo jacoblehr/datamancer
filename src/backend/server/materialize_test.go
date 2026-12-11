@@ -62,6 +62,15 @@ func TestMaterializeChainsStepsUpToCursor(t *testing.T) {
 	if end.Applied != 3 || first(end) != "ALICE" {
 		t.Fatalf("end cursor: %+v %v", end, first(end))
 	}
+	// An unconfigured step after the cursor (as "Add step" creates) does not
+	// block earlier cursors; reaching it reports the configuration problem.
+	wf.Steps = append(wf.Steps, domain.WorkflowStep{ID: "blank", Position: 9, Name: "New step", Type: domain.StepTypeTransform, Enabled: true, Config: domain.StepConfig{}})
+	if err := s.store.SaveWorkflow(wf); err != nil {
+		t.Fatal(err)
+	}
+	if before := materializeAt(t, s, wf.ID, map[string]any{"datasetId": ds.ID, "beforeStepId": "blank"}); before.Applied != 3 || before.Total != 4 {
+		t.Fatalf("cursor before an unconfigured step: %+v", before)
+	}
 	if end.Dataset.Meta[producedByMeta] != producedByPreview {
 		t.Fatalf("preview result not tagged for GC: %+v", end.Dataset.Meta)
 	}

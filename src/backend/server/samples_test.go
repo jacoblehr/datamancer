@@ -64,6 +64,12 @@ func TestInstallOrdersSampleRunsLikeTheWalkthrough(t *testing.T) {
 		t.Fatalf("cursor result differs from the run: %+v", end)
 	}
 
+	// A cursor before the join compiles without the prices reference.
+	refs := map[string]string{"prices": prices}
+	if before := materializeAt(t, s, wf.ID, map[string]any{"datasetId": primary, "references": refs, "beforeStepId": "parse-amount"}); before.Applied != 5 {
+		t.Fatalf("cursor before the join: %+v", before)
+	}
+
 	var again SampleProject
 	lifecycleRequest(t, s, http.MethodPost, "/samples/orders", nil, &again)
 	if again.Project.ID == installed.Project.ID {
