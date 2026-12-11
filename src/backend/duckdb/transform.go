@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"refinery/src/backend/domain"
+	"refinery/src/backend/transform"
 )
 
 // ErrUnsupportedTransform means the caller may use the bounded Go fallback.
@@ -87,6 +88,9 @@ func TransformSQL(path string, columns []domain.Column, spec domain.TransformSpe
 			end = start
 		}
 		return fmt.Sprintf("SELECT * FROM %s LIMIT %d OFFSET %d", source, end-start, start), nil
+	}
+	if spec.Op == domain.OpSortRows {
+		return sortSQL(source, columns, byName, spec)
 	}
 	if spec.Op == domain.OpDedupRows {
 		keys := []string{}
@@ -181,6 +185,60 @@ SELECT %s FROM ranked WHERE %s = 1 ORDER BY %s`, index, source, index, partition
 		selected = append(selected, extraExpression+" AS "+quoteIdent(extraName))
 	}
 	return "SELECT " + strings.Join(selected, ", ") + " FROM " + source, nil
+}
+
+// sortSQL reproduces transform.CompareSortValues with a stable original-order
+// tiebreak: nulls, then numbers by value, then text bytewise (DuckDB VARCHAR
+// comparison is bytewise under the default binary collation). Descending
+// reverses the keys but keeps ties in original order, like sort.SliceStable.
+func sortSQL(source string, columns []domain.Column, byName map[string]domain.Column, spec domain.TransformSpec) (string, error) {
+	name, _ := spec.Params["column"].(string)
+	if strings.TrimSpace(name) == "" {
+		return "SELECT * FROM " + source, nil
+	}
+	column, ok := byName[name]
+	if !ok {
+		return "", fmt.Errorf("sort_rows: column %q not found", name)
+	}
+	index := "__refinery_index"
+	for _, c := range columns {
+		if strings.EqualFold(c.Name, index) {
+			return "", ErrUnsupportedTransform
+		}
+	}
+	v := quoteIdent(name)
+	var class, number, text string
+	switch column.Type {
+	case domain.ColumnTypeString, domain.ColumnTypeUnknown, domain.ColumnTypeBoolean:
+		// Booleans print as "true"/"false" in both engines, so they sort as text.
+		txt := "CAST(" + v + " AS VARCHAR)"
+		matches := "regexp_full_match(" + txt + ", " + quoteLiteral(transform.NumberPattern) + ")"
+		class = "CASE WHEN " + v + " IS NULL THEN 0 WHEN " + matches + " THEN 1 ELSE 2 END"
+		number = "CASE WHEN " + matches + " THEN TRY_CAST(" + txt + " AS DOUBLE) END"
+		text = "CASE WHEN NOT " + matches + " THEN " + txt + " END"
+	case domain.ColumnTypeInteger, domain.ColumnTypeFloat:
+		// Go prints finite numbers in a NumberPattern form; NaN and ±Inf print
+		// as "NaN", "+Inf", "-Inf" and sort as text.
+		d := "CAST(" + v + " AS DOUBLE)"
+		class = "CASE WHEN " + v + " IS NULL THEN 0 WHEN isfinite(" + d + ") THEN 1 ELSE 2 END"
+		number = "CASE WHEN isfinite(" + d + ") THEN " + d + " END"
+		text = "CASE WHEN isnan(" + d + ") THEN 'NaN' WHEN " + d + " > 0 THEN '+Inf' WHEN " + d + " < 0 THEN '-Inf' END"
+	default:
+		// Dates, JSON and other types print differently in Go and DuckDB.
+		return "", ErrUnsupportedTransform
+	}
+	direction := "ASC"
+	if spec.Params["direction"] == "desc" {
+		direction = "DESC"
+	}
+	selected := []string{}
+	for _, c := range columns {
+		selected = append(selected, quoteIdent(c.Name))
+	}
+	return fmt.Sprintf(`WITH indexed AS (SELECT *, row_number() OVER () AS %s FROM %s)
+SELECT %s FROM indexed ORDER BY %s %s, %s %s, %s %s, %s ASC`,
+		index, source, strings.Join(selected, ", "),
+		class, direction, number, direction, text, direction, index), nil
 }
 
 // unicodeTrim matches strings.TrimSpace, not DuckDB's ASCII-space-only trim.

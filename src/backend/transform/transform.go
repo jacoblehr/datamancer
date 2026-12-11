@@ -793,9 +793,12 @@ func applySortRows(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Datas
 	if strings.TrimSpace(column) == "" {
 		return copyDataset(ds), nil
 	}
+	if !hasColumn(ds.Columns, column) {
+		return nil, fmt.Errorf("sort_rows: column %q not found", column)
+	}
 	rows := copyRows(ds.Rows)
 	sort.SliceStable(rows, func(i, j int) bool {
-		cmp := compareValues(rows[i][column], rows[j][column])
+		cmp := CompareSortValues(rows[i][column], rows[j][column])
 		if direction == "desc" {
 			return cmp > 0
 		}
@@ -883,39 +886,66 @@ func isTruthy(v interface{}) bool {
 	return true
 }
 
-// compareValues compares two values numerically when possible, lexicographically otherwise.
-// Returns -1, 0, or 1.
-func compareValues(a, b interface{}) int {
-	if a == nil && b == nil {
-		return 0
+// NumberPattern defines which values sort numerically. It is deliberately
+// narrower than strconv.ParseFloat (no spaces, NaN, Inf, hex or underscores)
+// so DuckDB's sort keys can apply exactly the same rule; see duckdb.SortSQL.
+const NumberPattern = `^[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?$`
+
+var numberPattern = regexp.MustCompile(NumberPattern)
+
+// Sort classes, in ascending order.
+const (
+	sortNull = iota
+	sortNumber
+	sortText
+)
+
+// sortKey classifies a value by its fmt.Sprint text: null, number (if the
+// text matches NumberPattern; out-of-range values become ±Inf, as in DuckDB),
+// or text compared bytewise.
+func sortKey(v interface{}) (class int, number float64, text string) {
+	if v == nil {
+		return sortNull, 0, ""
 	}
-	if a == nil {
-		return -1
+	text = fmt.Sprint(v)
+	if numberPattern.MatchString(text) {
+		number, _ = strconv.ParseFloat(text, 64) // ErrRange still yields ±Inf/0
+		return sortNumber, number, ""
 	}
-	if b == nil {
-		return 1
-	}
-	an, aErr := strconv.ParseFloat(fmt.Sprint(a), 64)
-	bn, bErr := strconv.ParseFloat(fmt.Sprint(b), 64)
-	if aErr == nil && bErr == nil {
+	return sortText, 0, text
+}
+
+// CompareSortValues is a total order: nulls, then numbers by value, then text
+// bytewise. Returns -1, 0, or 1; equal values keep their original order in a
+// stable sort. (The previous comparator mixed numeric and text comparison per
+// pair, which is not transitive for mixed columns.)
+func CompareSortValues(a, b interface{}) int {
+	ac, an, as := sortKey(a)
+	bc, bn, bs := sortKey(b)
+	switch {
+	case ac != bc:
+		return cmpInt(ac, bc)
+	case ac == sortNumber:
 		switch {
 		case an < bn:
 			return -1
 		case an > bn:
 			return 1
-		default:
-			return 0
 		}
-	}
-	as, bs := fmt.Sprint(a), fmt.Sprint(b)
-	switch {
-	case as < bs:
-		return -1
-	case as > bs:
-		return 1
-	default:
 		return 0
+	default:
+		return strings.Compare(as, bs)
 	}
+}
+
+func cmpInt(a, b int) int {
+	if a < b {
+		return -1
+	}
+	if a > b {
+		return 1
+	}
+	return 0
 }
 
 // dedupRowKey uses a structured key so delimiter-containing values and literal
