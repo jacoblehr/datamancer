@@ -186,7 +186,7 @@ A workflow has one primary input and can have named reference inputs for joins o
 
 To rerun a join against a changing lookup, name the reference in the Join step and choose **Save for runs**. In **Reference inputs**, select an imported dataset or import a new file. Click **Run** and review any flagged mappings. **History** shows which mappings and snapshots the run used. To make a renamed header match automatically next time, add it as an alias in **Contract**.
 
-Portable YAML recipes are available through the backend recipe API for headless runs and version control. The desktop’s **Export workflow** dialog currently saves JSON.
+Choose **Export recipe** to save a `workflow.v2` YAML file for headless runs or version control. **Import workflow** opens a YAML recipe or a legacy JSON workflow in the current project. For portable joins or unions, use named reference inputs instead of fixed dataset IDs.
 
 ### Projects
 
@@ -215,11 +215,11 @@ Execution progress streams to the frontend over WebSocket (`GET /events`). The s
 - [x] Rerun on new file with schema binding
 - [x] Basic visuals (histogram, bar, time series)
 - [x] Export CSV / XLSX / Parquet
-- [x] Workflow recipe YAML export / import via the backend API
+- [x] Workflow recipe YAML export / import
 - [x] Projects for grouping workflows and datasets
 - [x] Async job scheduler with per-class concurrency limits
 - [x] Real-time execution events over WebSocket
 
 ## Roadmap
 
-See [docs/ROADMAP.md](docs/ROADMAP.md) for completed phases and what's still open.
+See [docs/ROADMAP.md](docs/ROADMAP.md) for completed phases and what's still open, and [release checks](docs/RELEASE-CHECKS.md) for the Linux package and recipe parity tests.

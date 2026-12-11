@@ -293,13 +293,17 @@ export function WorkflowView({ workflowId, onBack }: Props) {
   async function handleExportWorkflow() {
     if (!activeWorkflow) return
     const savePath = await saveDialog({
-      defaultPath: `${activeWorkflow.name}.json`,
-      filters: [{ name: 'JSON', extensions: ['json'] }],
+      defaultPath: `${activeWorkflow.name}.recipe.yaml`,
+      filters: [{ name: 'YAML recipe', extensions: ['yaml', 'yml'] }],
     })
     if (!savePath) return
+    if (!/\.ya?ml$/i.test(savePath)) {
+      toast.error('Choose a recipe filename ending in .yaml or .yml.')
+      return
+    }
     try {
       await workflowApi.exportWorkflow(activeWorkflow.id, savePath)
-      toast.success(`Workflow exported to ${savePath.split('/').pop() ?? savePath}`)
+      toast.success(`Recipe exported to ${savePath.split('/').pop() ?? savePath}`)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err))
     }
@@ -888,12 +892,13 @@ export function WorkflowView({ workflowId, onBack }: Props) {
               History
             </button>
             <button
+              type="button"
               className="btn-ghost text-xs px-2 py-1"
               onClick={handleExportWorkflow}
-              title="Export workflow as JSON"
+              title="Export workflow as a portable YAML recipe"
             >
               <FileDown size={13} aria-hidden />
-              Export workflow
+              Export recipe
             </button>
           </div>
         </div>

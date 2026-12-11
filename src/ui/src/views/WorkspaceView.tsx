@@ -186,11 +186,11 @@ export function WorkspaceView({ projectId, initialTab, onBack }: Props) {
   async function handleImportWorkflow() {
     const selected = await openDialog({
       multiple: false,
-      filters: [{ name: 'Workflow JSON', extensions: ['json'] }],
+      filters: [{ name: 'Workflow files', extensions: ['yaml', 'yml', 'json'] }],
     })
     if (!selected || typeof selected !== 'string') return
     try {
-      const wf = await workflowApi.importWorkflow(selected)
+      const wf = await workflowApi.importWorkflow(selected, projectId)
       openTab({ id: wf.id, type: 'workflow', resourceId: wf.id, title: wf.name })
       await loadProjectWorkflows(projectId)
       toast.success(`Imported workflow "${wf.name}"`)

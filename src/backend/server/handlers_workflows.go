@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -44,31 +45,73 @@ func (s *Server) handleCreateWorkflow(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleImportWorkflow(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		FilePath string `json:"filePath"`
+		FilePath  string `json:"filePath"`
+		ProjectID string `json:"projectId,omitempty"`
 	}
 	if err := readBody(w, r, &req); err != nil || req.FilePath == "" {
 		writeError(w, http.StatusBadRequest, "filePath is required")
 		return
 	}
-	data, err := os.ReadFile(req.FilePath)
+	if req.ProjectID != "" {
+		if _, err := s.store.GetProject(req.ProjectID); err != nil {
+			writeError(w, http.StatusNotFound, "project not found")
+			return
+		}
+	}
+	wf, err := readWorkflowFile(req.FilePath)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "could not read file: "+err.Error())
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	var wf domain.Workflow
-	if err := json.Unmarshal(data, &wf); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid workflow JSON: "+err.Error())
-		return
-	}
-	// Assign a fresh ID to avoid collisions with the original workflow.
+	// A file import creates a new workflow, never an update to the original.
 	wf.ID = uuid.New().String()
+	if wf.Version == 0 {
+		wf.Version = 1
+	}
+	if req.ProjectID != "" {
+		wf.ProjectID = req.ProjectID
+	}
 	wf.CreatedAt = time.Now()
-	wf.UpdatedAt = time.Now()
-	if err := s.store.SaveWorkflow(&wf); err != nil {
+	wf.UpdatedAt = wf.CreatedAt
+	if err := s.store.SaveWorkflow(wf); err != nil {
 		s.internalError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, wf)
+}
+
+func yamlRecipePath(path string) bool {
+	ext := strings.ToLower(filepath.Ext(path))
+	return ext == ".yaml" || ext == ".yml"
+}
+
+func readWorkflowFile(path string) (*domain.Workflow, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("could not read workflow file: %w", err)
+	}
+	if yamlRecipePath(path) {
+		wf, err := recipe.Unmarshal(string(data))
+		if err != nil {
+			return nil, err
+		}
+		if strings.TrimSpace(wf.Name) == "" {
+			return nil, fmt.Errorf("recipe: name is required")
+		}
+		for _, contract := range wf.InputContracts {
+			if len(contract.Schema) > 0 {
+				if err := binding.ValidateContract(contract); err != nil {
+					return nil, fmt.Errorf("recipe input %q: %w", contract.ID, err)
+				}
+			}
+		}
+		return wf, nil
+	}
+	var wf domain.Workflow
+	if err := json.Unmarshal(data, &wf); err != nil {
+		return nil, fmt.Errorf("invalid workflow JSON: %w", err)
+	}
+	return &wf, nil
 }
 
 func (s *Server) handleExportWorkflow(w http.ResponseWriter, r *http.Request) {
@@ -84,7 +127,14 @@ func (s *Server) handleExportWorkflow(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "workflow not found")
 		return
 	}
-	data, err := json.MarshalIndent(wf, "", "  ")
+	var data []byte
+	if yamlRecipePath(req.OutputPath) {
+		var text string
+		text, err = recipe.Marshal(wf)
+		data = []byte(text)
+	} else {
+		data, err = json.MarshalIndent(wf, "", "  ")
+	}
 	if err != nil {
 		s.internalError(w, err)
 		return

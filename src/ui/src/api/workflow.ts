@@ -71,12 +71,12 @@ export const workflowApi = {
     return api('POST', '/export', { datasetId, target })
   },
 
-  /** Import a workflow from a JSON file path, assigning a new ID. */
-  importWorkflow(filePath: string): Promise<Workflow> {
-    return api('POST', '/workflows/import', { filePath })
+  /** Import a YAML recipe or a legacy JSON workflow with a new ID. */
+  importWorkflow(filePath: string, projectId?: string): Promise<Workflow> {
+    return api('POST', '/workflows/import', { filePath, ...(projectId ? { projectId } : {}) })
   },
 
-  /** Export a workflow to a JSON file path. */
+  /** Export a workflow as YAML for .yaml/.yml, or JSON for legacy callers. */
   exportWorkflow(id: string, outputPath: string): Promise<{ outputPath: string }> {
     return api('POST', `/workflows/${id}/export`, { outputPath })
   },

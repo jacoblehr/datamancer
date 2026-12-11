@@ -40,6 +40,15 @@ describe('schema-bound workflow API', () => {
     })
   })
 
+  it('imports a YAML recipe into the current project and exports it by file path', async () => {
+    await workflowApi.importWorkflow('/orders.recipe.yaml', 'orders-project')
+    expect(api).toHaveBeenCalledWith('POST', '/workflows/import', {
+      filePath: '/orders.recipe.yaml', projectId: 'orders-project',
+    })
+    await workflowApi.exportWorkflow('orders', '/export.recipe.yml')
+    expect(api).toHaveBeenCalledWith('POST', '/workflows/orders/export', { outputPath: '/export.recipe.yml' })
+  })
+
   it('preserves an explicit empty mapping list for server validation', async () => {
     await workflowApi.bind('workflow', 'month-2', [])
     expect(api).toHaveBeenCalledWith('POST', '/bind', {
