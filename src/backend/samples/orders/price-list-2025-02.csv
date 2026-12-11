@@ -1,0 +1,9 @@
+sku,product_name,unit_price,category
+SKU-100,Widget,10.45,Hardware
+SKU-101,Widget Pro,15.4,Hardware
+SKU-102,Widget Max,24.2,Hardware
+SKU-200,Gadget,35.0,Electronics
+SKU-201,Gadget Mini,19.99,Electronics
+SKU-300,Support plan,120.0,Services
+SKU-400,Cloud add-on,49.0,Services
+SKU-401,Cloud add-on Pro,89.0,Services

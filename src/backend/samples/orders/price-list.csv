@@ -1,0 +1,7 @@
+sku,product_name,unit_price,category
+SKU-100,Widget,9.5,Hardware
+SKU-101,Widget Pro,14.0,Hardware
+SKU-102,Widget Max,22.0,Hardware
+SKU-200,Gadget,35.0,Electronics
+SKU-201,Gadget Mini,19.99,Electronics
+SKU-300,Support plan,120.0,Services

@@ -1,0 +1,44 @@
+order_id,order_date,customer,customer_email,region,sku,quantity,amount,status,coupon_code
+ORD-1037,2025-02-04, Bob Jones ,BOB.JONES@Example.com,East,SKU-100,4,38.00,test,
+ORD-1038,2025-02-05,Kara Novak,KARA@EXAMPLE.COM,Central,SKU-102,7,154.00,paid,SPRING10
+ORD-1039,2025-02-21, Bob Jones ,BOB.JONES@Example.com,East,SKU-102,1,$22.00,paid,
+ORD-1040,2025-02-09,Frank Okafor, frank@example.net ,North,SKU-201,7,$ 139.93,paid,SPRING10
+ORD-1041,2025-02-10T16:48:00, Dana Patel ,dana@example.com,south,SKU-102,11,$ 242.00,test,
+ORD-1042,02/01/2025, Eve Moreno ,eve.moreno@example.org,South,SKU-100,1,9.50 USD,refunded,
+ORD-1043,2025-02-10T11:14:00,Ines Duarte,ines@@example.pt,East,SKU-200,9,315.00,paid,
+ORD-1044,2025-02-01,Frank Okafor, frank@example.net ,Central,SKU-100,3,28.50 USD,test,
+ORD-1045,02/08/2025, Kara Novak ,KARA@EXAMPLE.COM,Central,SKU-102,10,$ 220.00,test,
+ORD-1046,02/02/2025, Ines Duarte ,ines@@example.pt,Central,SKU-102,4,$ 88.00,paid,
+ORD-1047,2025-02-25T08:05:00, Dana Patel ,dana@example.com,Central,SKU-101,9,$126.00,paid,SPRING10
+ORD-1048,2025-02-19T16:54:00,Kara Novak,KARA@EXAMPLE.COM,South,SKU-101,2,28.00,paid,SPRING10
+ORD-1049,2025-02-02T16:40:00,Jamal Reed,jamal.reed@example.com,W,SKU-300,3,$360.00,test,SPRING10
+ORD-1050,2025-02-23T18:14:00,Jamal Reed,jamal.reed@example.com,Central,SKU-300,11,"$1,320.00",paid,
+ORD-1051,02/21/2025,Hiro Tanaka,hiro@example.jp,South,SKU-201,1,$19.99,refunded,
+ORD-1052,2025-02-16, Bob Jones ,BOB.JONES@Example.com,N,SKU-300,12,"$1,440.00",refunded,
+ORD-1053,2025-02-03T15:58:00, Hiro Tanaka ,hiro@example.jp,East,SKU-200,7,245.00,paid,SPRING10
+ORD-1054,02/10/2025, Kara Novak ,KARA@EXAMPLE.COM,South,SKU-300,12,"$1,440.00",refunded,SPRING10
+ORD-1055,2025-02-16,Liam Walsh,,E,SKU-101,11,154.00,paid,
+ORD-1056,2025-02-10, Bob Jones ,BOB.JONES@Example.com,west ,SKU-200,1,$35.00,paid,
+ORD-1057,2025-02-05,Ines Duarte,ines@@example.pt,East,SKU-102,6,132.00 USD,paid,
+ORD-1058,02/22/2025,Carol Lee,carol@example,Central,SKU-100,8,$76.00,test,
+ORD-1059,02/27/2025, Alice Smith ,alice@example.com,South,SKU-102,6,$132.00,paid,
+ORD-1060,2025-02-14T12:54:00, Jamal Reed ,jamal.reed@example.com,Central,SKU-100,6,57.00,paid,
+ORD-1061,2025-02-11T11:49:00,Eve Moreno,eve.moreno@example.org,E,SKU-200,9,315.00,refunded,
+ORD-1062,2025-02-15T17:48:00, Alice Smith ,alice@example.com,south,SKU-300,7,840.00 USD,paid,
+ORD-1063,2025-02-24T18:16:00,Eve Moreno,eve.moreno@example.org,W,SKU-102,5,$110.00,paid,
+ORD-1064,02/17/2025,Carol Lee,carol@example,South,SKU-100,4,38.00,paid,
+ORD-1065,2025-02-03,Carol Lee,carol@example,E,SKU-102,9,198.00 USD,paid,
+ORD-1066,02/13/2025, Liam Walsh ,,NORTH ,SKU-201,4,79.96,paid,
+ORD-1067,02/21/2025,Dana Patel,dana@example.com,Central,SKU-200,7,245.00 USD,test,
+ORD-1068,2025-02-13, Hiro Tanaka ,hiro@example.jp,West,SKU-100,2,19.00,paid,SPRING10
+ORD-1069,2025-02-23, Kara Novak ,KARA@EXAMPLE.COM,West,SKU-100,12,114.00,paid,
+ORD-1070,2025-02-10T10:40:00,Alice Smith,alice@example.com,east,SKU-300,12,"$1,440.00",paid,
+ORD-1071,02/07/2025,Eve Moreno,eve.moreno@example.org,Central,SKU-201,10,$ 199.90,test,
+ORD-1072,2025-02-17T11:35:00,Kara Novak,KARA@EXAMPLE.COM,South,SKU-101,8,$112.00,paid,
+ORD-1073,2025-02-14,Hiro Tanaka,hiro@example.jp,South,SKU-300,11,"$1,320.00",refunded,
+ORD-1074,2025-02-22T14:12:00, Liam Walsh ,,N,SKU-200,6,210.00 USD,test,
+ORD-1075,02/15/2025,Eve Moreno,eve.moreno@example.org,East,SKU-101,4,56.00,paid,
+ORD-1076,2025-02-05,Kara Novak,KARA@EXAMPLE.COM,South,SKU-100,10,$95.00,paid,SPRING10
+ORD-1038,2025-02-05,Kara Novak,KARA@EXAMPLE.COM,Central,SKU-102,7,154.00,paid,
+ORD-1042,02/01/2025, Eve Moreno ,eve.moreno@example.org,South,SKU-100,1,9.50 USD,refunded,
+ORD-1046,02/02/2025, Ines Duarte ,ines@@example.pt,Central,SKU-102,4,$ 88.00,paid,

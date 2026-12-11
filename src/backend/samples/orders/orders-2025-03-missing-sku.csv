@@ -1,0 +1,24 @@
+order_id,order_date,customer,email,region,qty,amount,status
+ORD-1077,2025-03-11T13:47:00,Ines Duarte,ines@@example.pt,West,4,140.00 USD,paid
+ORD-1078,2025-03-26T08:16:00,Alice Smith,alice@example.com,South,2,$ 70.00,paid
+ORD-1079,2025-03-24,Jamal Reed,jamal.reed@example.com,E,5,$47.50,paid
+ORD-1080,03/23/2025,Dana Patel,dana@example.com,west ,8,76.00,test
+ORD-1081,03/10/2025,Carol Lee,carol@example,south,12,$114.00,paid
+ORD-1082,2025-03-14T09:41:00,Grace Kim,grace.kim@example.com,NORTH ,4,56.00,test
+ORD-1083,03/20/2025,Bob Jones,BOB.JONES@Example.com,NORTH ,5,47.50 USD,paid
+ORD-1084,03/20/2025, Carol Lee ,carol@example,N,8,$ 280.00,paid
+ORD-1085,2025-03-15, Liam Walsh ,,S,4,88.00,paid
+ORD-1086,2025-03-17, Grace Kim ,grace.kim@example.com,NORTH ,4,88.00 USD,test
+ORD-1087,2025-03-02,Dana Patel,dana@example.com,North,6,210.00,test
+ORD-1088,2025-03-15T17:16:00,Frank Okafor, frank@example.net ,North,3,$ 59.97,paid
+ORD-1089,2025-03-02T11:16:00,Frank Okafor, frank@example.net ,North,3,66.00,test
+ORD-1090,2025-03-12, Frank Okafor , frank@example.net ,East,11,385.00 USD,paid
+ORD-1091,2025-03-26T14:42:00, Bob Jones ,BOB.JONES@Example.com,South,2,$ 70.00,paid
+ORD-1092,03/14/2025, Eve Moreno ,eve.moreno@example.org,E,5,$ 600.00,refunded
+ORD-1093,2025-03-07,Grace Kim,grace.kim@example.com,South,7,840.00 USD,paid
+ORD-1094,2025-03-05,Frank Okafor, frank@example.net ,South,3,$ 105.00,refunded
+ORD-1095,2025-03-10,Carol Lee,carol@example,South,6,84.00,paid
+ORD-1096,2025-03-02T17:59:00,Alice Smith,alice@example.com,West,6,210.00,refunded
+ORD-1078,2025-03-26T08:16:00,Alice Smith,alice@example.com,South,2,$ 70.00,paid
+ORD-1082,2025-03-14T09:41:00,Grace Kim,grace.kim@example.com,NORTH ,4,56.00,test
+ORD-1086,2025-03-17, Grace Kim ,grace.kim@example.com,NORTH ,4,88.00 USD,test
