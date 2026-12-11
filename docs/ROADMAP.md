@@ -128,13 +128,13 @@ audit and reproduce any earlier run.
 
 ## Phase 5 — Disk management and portability (~1 week)
 
-- [ ] Clean up old snapshots: reference-counted garbage collection for snapshots that no
+- [x] Clean up old snapshots (startup + on demand; keeps imports, commits, run inputs/outputs and the latest two runs' intermediates): reference-counted garbage collection for snapshots that no
       dataset, run or undo entry uses.
-- [ ] Show disk usage in the app and warn as free space runs low.
-- [ ] Portable data directory: store paths relative to it and add a "move data directory"
-      command.
-- [ ] Backup/restore of the whole data directory, accounting for SQLite WAL files.
-- [ ] Clean up leftover DuckDB spill directories at startup, which an abrupt termination can
+- [x] Show disk usage in the app and warn as free space runs low.
+- [x] Portable data directory: snapshot paths are stored relative to it. To move it: close the
+      app, move the directory, set `REFINERY_DATA_DIR` (no in-app move command).
+- [x] Backup/restore (in-app backup; `refinery-backend restore <archive>` into an empty directory) of the whole data directory, accounting for SQLite WAL files.
+- [x] Clean up leftover DuckDB spill directories (now under `<data>/tmp`) at startup, which an abrupt termination can
       leave behind.
 
 **Done when:** long-term use doesn't grow disk usage without limit, and moving or restoring
