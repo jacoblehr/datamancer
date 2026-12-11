@@ -563,6 +563,7 @@ export function WorkflowView({ workflowId }: Props) {
           primary={primaryId ? datasets[primaryId] ?? projectDatasets.find((d) => d.id === primaryId) : undefined}
           references={referenceIds.map((id) => [id, inputs.references[id] ? datasets[inputs.references[id]] ?? projectDatasets.find((d) => d.id === inputs.references[id]) : undefined] as const)}
           onCopied={() => mark('headless')}
+          onWorkflowChange={setActiveWorkflow}
         />
       )
     }

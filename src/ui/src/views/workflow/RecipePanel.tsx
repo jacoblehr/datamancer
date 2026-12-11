@@ -4,6 +4,7 @@ import { Check, Copy, FileDown, Terminal } from 'lucide-react'
 import { workflowApi } from '../../api/workflow'
 import { useToast } from '../../components/ToastProvider'
 import { EXIT_CODES, headlessCommand } from './headlessCommand'
+import { RecipeVersions } from './RecipeVersions'
 import type { Dataset, Workflow } from '../../types'
 
 interface Props {
@@ -11,6 +12,7 @@ interface Props {
   primary: Dataset | undefined
   references: ReadonlyArray<readonly [string, Dataset | undefined]>
   onCopied?: () => void
+  onWorkflowChange?: (wf: Workflow) => void
 }
 
 const recipeKey = (id: string) => `recipe-path:${id}`
@@ -27,7 +29,7 @@ function slug(name: string) {
  * The workflow as a portable YAML recipe, and the exact command that runs it
  * unattended (cron, CI) with the same engine and column matching.
  */
-export function RecipePanel({ workflow, primary, references, onCopied }: Props) {
+export function RecipePanel({ workflow, primary, references, onCopied, onWorkflowChange }: Props) {
   const toast = useToast()
   const [recipePath, setRecipePath] = useState(() => {
     try { return localStorage.getItem(recipeKey(workflow.id)) ?? '' } catch { return '' }
@@ -133,6 +135,8 @@ export function RecipePanel({ workflow, primary, references, onCopied }: Props) 
           </tbody>
         </table>
       </section>
+
+      <RecipeVersions workflow={workflow} onRestored={(wf) => onWorkflowChange?.(wf)} />
     </div>
   )
 }

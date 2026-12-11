@@ -46,6 +46,9 @@ func (s *Server) registerRoutes() {
 	// Recipe (YAML import/export)
 	s.mux.HandleFunc("GET /workflows/{id}/recipe", s.handleGetRecipe)
 	s.mux.HandleFunc("POST /workflows/{id}/recipe", s.handleImportRecipe)
+	s.mux.HandleFunc("GET /workflows/{id}/versions", s.handleListWorkflowVersions)
+	s.mux.HandleFunc("GET /workflows/{id}/versions/{version}/recipe", s.handleGetVersionRecipe)
+	s.mux.HandleFunc("POST /workflows/{id}/versions/{version}/restore", s.handleRestoreVersion)
 
 	// Transform
 	s.mux.HandleFunc("POST /transform/preview", s.handleTransformPreview)

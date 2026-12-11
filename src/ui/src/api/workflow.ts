@@ -1,5 +1,5 @@
 import { api } from './index'
-import type { ColumnContract, ColumnMapping, DatasetSource, InputBinding, MaterializeResult, Run, StepCursor, Workflow, WorkflowStep } from '../types'
+import type { ColumnContract, ColumnMapping, DatasetSource, InputBinding, MaterializeResult, Run, StepCursor, Workflow, WorkflowStep, WorkflowVersion } from '../types'
 
 export const workflowApi = {
   list(): Promise<Workflow[]> {
@@ -99,6 +99,21 @@ export const workflowApi = {
   /** Import a YAML recipe or a legacy JSON workflow with a new ID. */
   importWorkflow(filePath: string, projectId?: string): Promise<Workflow> {
     return api('POST', '/workflows/import', { filePath, ...(projectId ? { projectId } : {}) })
+  },
+
+  /** Saved versions of the workflow's recipe, newest first. */
+  listVersions(workflowId: string): Promise<WorkflowVersion[]> {
+    return api('GET', `/workflows/${workflowId}/versions`)
+  },
+
+  /** The YAML recipe as it was at a version. */
+  versionRecipe(workflowId: string, version: number): Promise<{ version: number; recipe: string }> {
+    return api('GET', `/workflows/${workflowId}/versions/${version}/recipe`)
+  },
+
+  /** Make an old version's steps and contracts current again (as a new version). */
+  restoreVersion(workflowId: string, version: number): Promise<Workflow> {
+    return api('POST', `/workflows/${workflowId}/versions/${version}/restore`)
   },
 
   /** Export a workflow as YAML for .yaml/.yml, or JSON for legacy callers. */

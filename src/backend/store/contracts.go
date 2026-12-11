@@ -46,6 +46,9 @@ func (s *Store) EnsureInputContract(workflowID string, contract domain.InputCont
 			string(encoded), wf.Version, sortable(wf.UpdatedAt), workflowID); err != nil {
 			return nil, err
 		}
+		if err := recordWorkflowVersion(tx, &wf); err != nil {
+			return nil, err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, err

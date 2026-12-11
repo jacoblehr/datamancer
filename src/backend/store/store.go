@@ -103,9 +103,10 @@ func (s *Store) decodeDataset(data string) (*domain.Dataset, error) {
 	return &ds, nil
 }
 
-// SchemaVersion identifies the metadata schema. There are no migrations:
-// databases from other versions are refused rather than partially read.
-const SchemaVersion = 1
+// SchemaVersion identifies the metadata schema. Older versions are upgraded
+// by the additive steps in migrations; databases from any other version
+// (newer, or pre-versioning) are refused rather than partially read.
+const SchemaVersion = 2
 
 // ErrUnsupportedSchema means the data directory was written by a different
 // Refinery version.
@@ -158,14 +159,42 @@ var schema = []string{
 		created_at TEXT NOT NULL,
 		updated_at TEXT NOT NULL
 	)`,
+	workflowVersionsTable,
+	automationsTable,
 	`CREATE INDEX idx_datasets_project ON datasets(project_id)`,
 	`CREATE INDEX idx_workflows_project ON workflows(project_id)`,
 	`CREATE INDEX idx_runs_workflow ON runs(workflow_id)`,
 	`CREATE INDEX idx_events_run ON execution_events(run_id)`,
 }
 
-// initSchema creates the schema in an empty database, or verifies that an
-// existing one was created with SchemaVersion.
+// workflowVersionsTable keeps every saved version of each workflow's recipe
+// (steps and contracts), for history, diff and restore.
+const workflowVersionsTable = `CREATE TABLE workflow_versions (
+		workflow_id TEXT NOT NULL,
+		version     INTEGER NOT NULL,
+		data        TEXT NOT NULL,
+		saved_at    TEXT NOT NULL,
+		PRIMARY KEY (workflow_id, version)
+	)`
+
+// automationsTable holds each workflow's watched-folder / schedule settings.
+const automationsTable = `CREATE TABLE automations (
+		workflow_id TEXT PRIMARY KEY,
+		data        TEXT NOT NULL,
+		updated_at  TEXT NOT NULL
+	)`
+
+// migrations[v] upgrades a database from version v to v+1. Each step is
+// additive (new tables), so an upgraded database equals a fresh one.
+var migrations = map[int][]string{
+	1: {workflowVersionsTable, automationsTable,
+		// The current state of each workflow becomes its first recorded version.
+		`INSERT INTO workflow_versions (workflow_id, version, data, saved_at)
+		 SELECT id, version, data, updated_at FROM workflows`},
+}
+
+// initSchema creates the schema in an empty database, upgrades an older one,
+// or verifies that an existing one was created with SchemaVersion.
 func (s *Store) initSchema() error {
 	var version, tables int
 	if err := s.db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
@@ -175,6 +204,9 @@ func (s *Store) initSchema() error {
 		return fmt.Errorf("inspect schema: %w", err)
 	}
 	if tables > 0 {
+		if version >= 1 && version < SchemaVersion {
+			return s.migrate(version)
+		}
 		if version != SchemaVersion {
 			return fmt.Errorf("%w: %s has version %d, this build uses %d; move the data directory aside to start fresh",
 				ErrUnsupportedSchema, s.dbPath, version, SchemaVersion)
@@ -193,7 +225,30 @@ func (s *Store) initSchema() error {
 	}
 	// PRAGMA takes no bind parameters; TestSchemaVersionStamp keeps this
 	// literal equal to SchemaVersion.
-	if _, err := tx.Exec(`PRAGMA user_version = 1`); err != nil {
+	if _, err := tx.Exec(`PRAGMA user_version = 2`); err != nil {
+		return fmt.Errorf("stamp schema version: %w", err)
+	}
+	return tx.Commit()
+}
+
+// migrate upgrades the schema from version `from` to SchemaVersion in one
+// transaction.
+func (s *Store) migrate(from int) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() //nolint:errcheck
+	for v := from; v < SchemaVersion; v++ {
+		for _, stmt := range migrations[v] {
+			if _, err := tx.Exec(stmt); err != nil {
+				return fmt.Errorf("upgrade schema from version %d: %w", v, err)
+			}
+		}
+	}
+	// PRAGMA takes no bind parameters; TestSchemaVersionStamp keeps this
+	// literal equal to SchemaVersion.
+	if _, err := tx.Exec(`PRAGMA user_version = 2`); err != nil {
 		return fmt.Errorf("stamp schema version: %w", err)
 	}
 	return tx.Commit()
@@ -229,7 +284,10 @@ func (s *Store) SaveWorkflow(wf *domain.Workflow) error {
 		wf.ID, projectID, wf.Name, wf.Version, string(data),
 		sortable(wf.CreatedAt), sortable(wf.UpdatedAt),
 	)
-	return err
+	if err != nil {
+		return err
+	}
+	return recordWorkflowVersion(s.db, wf)
 }
 
 // GetWorkflow returns a workflow by ID.
@@ -305,6 +363,12 @@ func (s *Store) DeleteWorkflow(id string) error {
 		return err
 	}
 	if _, err := tx.Exec(`DELETE FROM runs WHERE workflow_id = ?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM workflow_versions WHERE workflow_id = ?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM automations WHERE workflow_id = ?`, id); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(`DELETE FROM workflows WHERE id = ?`, id); err != nil {
