@@ -2,6 +2,7 @@
 name = "refinery"
 version = "0.1.0"
 edition = "2021"
+license = "MIT"
 
 # See https://tauri.app/v2/guides/building/
 [lib]

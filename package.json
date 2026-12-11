@@ -1,6 +1,7 @@
 {
   "name": "refinery",
   "private": true,
+  "license": "MIT",
   "scripts": {
     "predev": "node scripts/build-sidecar.mjs",
     "dev": "tauri dev",

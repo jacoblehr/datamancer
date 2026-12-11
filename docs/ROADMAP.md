@@ -25,7 +25,7 @@ most later work.
 - [x] CI (`.github/workflows/ci.yml`): gofmt, `go vet`, `go test -race`, UI lint/test/build,
       and `cargo check` after building the sidecar.
   - [ ] Follow-up: pin actions to commit SHAs.
-- [ ] Choose and add a LICENSE.
+- [x] LICENSE: MIT.
 - [x] Fix the nested `<button>` in `ProjectSidebar.tsx` (`SectionHeader`).
 - [x] Experimental features are already unreachable from the UI: the graph editor components
       (`AddNodeDialog`, `DependencyView`, `WorkflowTreeView`, `NodeDetailPanel`, `ScriptNodeEditor`)
