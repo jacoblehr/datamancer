@@ -127,7 +127,7 @@ export function WorkflowView({ workflowId }: Props) {
   const stepCursor: StepCursor = mode === 'transform' && activeStep ? { kind: 'before', stepId: activeStep.id } : { kind: 'input' }
   const stepInput = useStepCursor(workflowId, steps, mode === 'transform' ? primaryId : null, referenceMap, stepCursor)
   const runStream = useRunStream(run?.id ?? null)
-  const checklist = useSampleChecklist(activeProject?.id, Boolean(activeProject?.sample))
+  const checklist = useSampleChecklist(activeProject?.id, activeProject?.sample === 'orders')
 
   // ── Loading and resets ─────────────────────────────────────────────────
   useEffect(() => { loadWorkflow(workflowId) }, [workflowId, loadWorkflow])

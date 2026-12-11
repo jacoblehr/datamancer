@@ -22,6 +22,11 @@ type SampleProject struct {
 	Dir string `json:"dir"`
 }
 
+// handleListSamples lists the sample packs for the gallery.
+func (s *Server) handleListSamples(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, samples.All)
+}
+
 // handleInstallSample creates a project from an embedded sample pack: its
 // data files are extracted under <data>/samples/<pack> and imported, and its
 // recipes become workflows with their starting inputs already selected.

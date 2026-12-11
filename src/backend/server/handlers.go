@@ -77,6 +77,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("DELETE /projects/{id}", s.handleDeleteProject)
 	s.mux.HandleFunc("GET /projects/{id}/workflows", s.handleListProjectWorkflows)
 	s.mux.HandleFunc("GET /projects/{id}/datasets", s.handleListProjectDatasets)
+	s.mux.HandleFunc("GET /samples", s.handleListSamples)
 	s.mux.HandleFunc("POST /samples/{id}", s.handleInstallSample)
 
 	// SQL utilities

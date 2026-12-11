@@ -54,9 +54,9 @@ export default function App() {
     }
   }
 
-  /** Install the monthly-orders sample and open its workflow. */
-  async function handleOpenSample() {
-    const sample = await installSample('orders')
+  /** Install a sample pack (the monthly-orders one by default) and open its workflow. */
+  async function handleOpenSample(id = 'orders') {
+    const sample = await installSample(id)
     const workflow = sample.workflows[0]
     setInitialTab(workflow ? { id: workflow.id, type: 'workflow', resourceId: workflow.id, title: workflow.name } : null)
     openProject(sample.project.id)

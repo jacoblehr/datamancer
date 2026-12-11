@@ -1,0 +1,25 @@
+contact_id,name,email,company,country,phone,updated_at,notes
+C-001, ada lovelace ,Ada@Analytical.io,Analytical Engines,UK,+44 20 7946 0001,2025-01-04,met at expo
+C-002,Grace Hopper,grace@navy.example.com,US Navy,USA,+1 202 555 0102,2025-01-05,
+C-003,alan turing,alan@bletchley.example.uk,Bletchley Park,United Kingdom,+44 1908 640404,2025-01-06,
+C-004,KATHERINE JOHNSON,katherine@nasa.example.gov,NASA,US,+1 757 555 0144,2025-01-07,prefers email
+C-005,Linus Torvalds,linus@kernel.example.org,Linux Foundation,Finland,+358 9 555 0105,2025-01-08,
+C-006,Margaret Hamilton,margaret@apollo.example.com,Apollo Guidance,United States,+1 617 555 0106,2025-01-09,
+C-007,ada lovelace,ada@analytical.io ,Analytical Engines Ltd,GB,+44 20 7946 0001,2025-02-11,updated title
+C-008,Barbara Liskov,barbara@mit.example.edu,MIT,usa,+1 617 555 0108,2025-01-10,
+C-009,Dennis Ritchie,dennis@bell-labs,Bell Labs,US,+1 908 555 0109,2025-01-11,email bounced
+C-010,Edsger Dijkstra,edsger@tue.example.nl,TU Eindhoven,Netherlands,+31 40 555 0110,2025-01-12,
+C-011,Frances Allen,frances@ibm.example.com,IBM,United States,+1 914 555 0111,2025-01-13,
+C-012,grace hopper,GRACE@NAVY.EXAMPLE.COM,U.S. Navy,US,+1 202 555 0102,2025-03-02,duplicate from webinar
+C-013,Hedy Lamarr,hedy@frequency.example.com,Frequency Hopping Inc,Austria,+43 1 555 0113,2025-01-14,
+C-014,Ken Thompson,ken@bell-labs.example.com,Bell Labs,USA,+1 908 555 0114,2025-01-15,
+C-015,Radia Perlman,radia@spanning.example.com,Spanning Tree Co,United States,+1 425 555 0115,2025-01-16,
+C-016,Tim Berners-Lee,tim@w3.example.org,W3C,UK,+44 20 7946 0116,2025-01-17,
+C-017,Shafi Goldwasser,shafi@crypto.example.com,Crypto Research,Israel,+972 3 555 0117,2025-01-18,
+C-018,Donald Knuth,don@taocp.example.edu,Stanford,US,+1 650 555 0118,2025-01-19,no email please
+C-019,Sophie Wilson,sophie@arm.example.com,ARM,United Kingdom,+44 1223 555 0119,2025-01-20,
+C-020,alan turing ,Alan@Bletchley.example.uk,Bletchley Park,UK,+44 1908 640404,2025-02-20,newer phone
+C-021,Jean Bartik,jean@eniac.example.com,ENIAC,USA,+1 215 555 0121,2025-01-21,
+C-022,Guido van Rossum,guido@python.example.org,Python Software Foundation,Netherlands,+31 20 555 0122,2025-01-22,
+C-023,Anita Borg,anita@systers,Systers,United States,+1 650 555 0123,2025-01-23,
+C-024,Bjarne Stroustrup,bjarne@cpp.example.com,Morgan Stanley,Denmark,+45 33 555 0124,2025-01-24,

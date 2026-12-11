@@ -1,0 +1,74 @@
+# Sample workflow: find stock below its reorder point and group it by supplier.
+# See examples/sample-inventory/README.md for the walkthrough.
+#
+#   refinery-backend run --recipe examples/sample-inventory/reorder.recipe.yaml \
+#     --input examples/sample-inventory/stock-2025-05.csv \
+#     --input suppliers=examples/sample-inventory/suppliers.csv \
+#     --out reorder-2025-05.csv --data-dir /tmp/refinery-inventory
+version: workflow.v2
+name: Reorder report (sample)
+inputs:
+  - id: main
+    name: stock
+    required: true
+    columns:
+      - {name: sku, type: string, required: true}
+      - {name: item_name, type: string}
+      - {name: warehouse, type: string}
+      # June's export renames this column. Counts that cannot be read become
+      # blank; more than 2 of them stops the run.
+      - {name: on_hand, type: string, required: true, aliases: [qty_on_hand], max_emptied: 2}
+      - {name: reorder_point, type: integer, required: true}
+      - {name: supplier_id, type: string, required: true}
+  - id: suppliers
+    name: suppliers
+    required: true
+    columns:
+      - {name: supplier_id, type: string, required: true}
+      - {name: supplier_name, type: string}
+      - {name: contact_email, type: string}
+      - {name: lead_time_days, type: integer}
+steps:
+  - id: warehouse-case
+    type: transform
+    name: Tidy warehouse names
+    op: titlecase
+    column: warehouse
+  - id: strip-units
+    type: transform
+    name: Strip "pcs" from counts
+    op: replace
+    column: on_hand
+    params: {from: " pcs", to: ""}
+  - id: count-as-number
+    type: transform
+    name: Read counts as numbers (blank if unreadable)
+    op: cast
+    column: on_hand
+    params: {type: integer}
+  - id: below-reorder
+    type: transform
+    name: Keep items at or below their reorder point
+    op: filter_rows
+    params: {expression: 'on_hand <= reorder_point', mode: keep}
+  - id: urgency
+    type: transform
+    name: Label urgency
+    op: derived
+    outputColumn: urgency
+    params: {expression: 'if(on_hand == 0, "out of stock", "low")'}
+  - id: add-supplier
+    type: transform
+    name: Join suppliers
+    op: join
+    params: {input: suppliers, on: [supplier_id], how: left}
+  - id: supplier-known
+    type: transform
+    name: Every item has a supplier
+    op: assert
+    params: {check: not_null, column: supplier_name, minPercent: 100}
+  - id: by-supplier
+    type: transform
+    name: Group by supplier
+    op: sort_rows
+    params: {column: supplier_name, direction: asc}

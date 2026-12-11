@@ -12,16 +12,21 @@ import (
 	"strings"
 )
 
-//go:embed orders
+//go:embed orders contacts inventory
 var files embed.FS
 
 // Pack describes a sample project: its data files, its workflow recipes and
 // which file each recipe input starts with.
 type Pack struct {
-	ID          string
-	ProjectName string
-	Dir         string // directory inside the embedded FS (and under examples/)
-	Recipes     []Recipe
+	ID          string `json:"id"`
+	ProjectName string `json:"projectName"`
+	// Summary says what the pack teaches, for the sample gallery.
+	Summary string `json:"summary"`
+	// Dir is the directory inside the embedded FS; examples/<ExampleDir> holds
+	// the same files.
+	Dir        string   `json:"-"`
+	ExampleDir string   `json:"-"`
+	Recipes    []Recipe `json:"-"`
 }
 
 // Recipe is one workflow in a pack, with the data files initially selected
@@ -35,17 +40,50 @@ type Recipe struct {
 var Orders = Pack{
 	ID:          "orders",
 	ProjectName: "Sample: monthly orders",
+	Summary:     "Clean a monthly orders export, join a price list, and see drift and renamed columns next month.",
 	Dir:         "orders",
+	ExampleDir:  "sample-orders",
 	Recipes: []Recipe{{
 		File:   "monthly-orders.recipe.yaml",
 		Inputs: map[string]string{"": "orders-2025-01.csv", "prices": "price-list.csv"},
 	}},
 }
 
+// Contacts is the contact-list dedupe pack (examples/sample-contacts).
+var Contacts = Pack{
+	ID:          "contacts",
+	ProjectName: "Sample: contact list cleanup",
+	Summary:     "Tidy names, emails and countries in a CRM export and keep one row per person.",
+	Dir:         "contacts",
+	ExampleDir:  "sample-contacts",
+	Recipes: []Recipe{{
+		File:   "contacts.recipe.yaml",
+		Inputs: map[string]string{"": "contacts-2025-q1.csv"},
+	}},
+}
+
+// Inventory is the stock + supplier reorder pack (examples/sample-inventory).
+var Inventory = Pack{
+	ID:          "inventory",
+	ProjectName: "Sample: reorder report",
+	Summary:     "Find stock below its reorder point, join suppliers, and stop the run when a supplier is missing.",
+	Dir:         "inventory",
+	ExampleDir:  "sample-inventory",
+	Recipes: []Recipe{{
+		File:   "reorder.recipe.yaml",
+		Inputs: map[string]string{"": "stock-2025-05.csv", "suppliers": "suppliers.csv"},
+	}},
+}
+
+// All lists the packs in gallery order.
+var All = []Pack{Orders, Contacts, Inventory}
+
 // Lookup returns a pack by ID.
 func Lookup(id string) (Pack, bool) {
-	if id == Orders.ID {
-		return Orders, true
+	for _, p := range All {
+		if p.ID == id {
+			return p, true
+		}
 	}
 	return Pack{}, false
 }

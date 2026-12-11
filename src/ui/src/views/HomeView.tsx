@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 import { useProjectStore } from '../store/projectStore'
 import { useToast } from '../components/ToastProvider'
-import type { Project, ProjectOverview } from '../types'
+import type { Project, ProjectOverview, SamplePack } from '../types'
 import { formatRelativeTime } from '../lib/format'
 import { getThemePreference, setThemePreference, type ThemePreference } from '../lib/theme'
 import { RunHealth } from '../components/RunHealth'
@@ -23,7 +23,7 @@ interface Props {
   onOpenProject: (projectId: string) => void
   onNewProject: () => Promise<void>
   onImportFileToNewProject: (filePath: string) => Promise<void>
-  onOpenSample: () => Promise<void>
+  onOpenSample: (id?: string) => Promise<void>
 }
 
 /**
@@ -37,17 +37,22 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
   const [importError, setImportError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [deletingId, setDeletingId] = useState<string | null>(null)
-  const [sampleLoading, setSampleLoading] = useState(false)
+  const [sampleLoading, setSampleLoading] = useState<string | null>(null)
+  const [packs, setPacks] = useState<SamplePack[]>([])
   const [theme, setTheme] = useState<ThemePreference>(getThemePreference)
 
-  async function openSample() {
-    setSampleLoading(true)
+  useEffect(() => {
+    projectApi.listSamples().then(setPacks).catch(() => setPacks([]))
+  }, [])
+
+  async function openSample(id = 'orders') {
+    setSampleLoading(id)
     try {
-      await onOpenSample()
+      await onOpenSample(id)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err))
     } finally {
-      setSampleLoading(false)
+      setSampleLoading(null)
     }
   }
 
@@ -225,10 +230,35 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
             show renamed columns and drift. A short checklist walks you through it.
           </p>
         </div>
-        <button className="btn-primary text-xs" onClick={() => void openSample()} disabled={sampleLoading}>
-          {sampleLoading ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <GraduationCap size={14} aria-hidden />}
-          {sampleLoading ? 'Setting up…' : 'Open sample'}
+        <button className="btn-primary text-xs" onClick={() => void openSample()} disabled={sampleLoading !== null}>
+          {sampleLoading === 'orders' ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <GraduationCap size={14} aria-hidden />}
+          {sampleLoading === 'orders' ? 'Setting up…' : 'Open sample'}
         </button>
+        {packs.length > 1 && (
+          <div className="w-full border-t border-surface-border pt-3">
+            <h3 className="mb-2 text-xs font-medium text-gray-300">More samples</h3>
+            <ul className="grid gap-2 sm:grid-cols-2">
+              {packs.filter((p) => p.id !== 'orders').map((pack) => (
+                <li key={pack.id}>
+                  <button
+                    type="button"
+                    className="flex h-full w-full items-start gap-2 rounded-lg border border-surface-border bg-surface/50 p-2.5 text-left hover:border-brand/40 disabled:opacity-60"
+                    onClick={() => void openSample(pack.id)}
+                    disabled={sampleLoading !== null}
+                  >
+                    {sampleLoading === pack.id
+                      ? <Loader2 size={14} className="mt-0.5 flex-none animate-spin text-brand" aria-hidden />
+                      : <Boxes size={14} className="mt-0.5 flex-none text-brand" aria-hidden />}
+                    <span className="min-w-0">
+                      <span className="block text-xs font-medium text-gray-100">{pack.projectName.replace(/^Sample: /, '')}</span>
+                      <span className="mt-0.5 block text-xs text-gray-400">{pack.summary}</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </section>
 
       {importError && (

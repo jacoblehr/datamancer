@@ -90,3 +90,41 @@ func TestInstallOrdersSampleRunsLikeTheWalkthrough(t *testing.T) {
 		t.Fatal("installing twice must create a second project")
 	}
 }
+
+// The other gallery packs install and run on their preselected inputs.
+func TestInstallGallerySamplesRun(t *testing.T) {
+	cases := map[string]struct{ in, out int64 }{"contacts": {24, 21}, "inventory": {24, 9}}
+	for id, want := range cases {
+		t.Run(id, func(t *testing.T) {
+			s, _ := lifecycleServer(t, filepath.Join(t.TempDir(), "metadata.db"))
+			var installed SampleProject
+			lifecycleRequest(t, s, http.MethodPost, "/samples/"+id, nil, &installed)
+			if installed.Project.Sample != id || len(installed.Workflows) != 1 {
+				t.Fatalf("installed: %+v", installed)
+			}
+			wf := installed.Workflows[0]
+			inputs := map[string]string{}
+			for key, dataset := range wf.SelectedInputs {
+				if key == domain.SelectedPrimaryInput {
+					key = "main"
+				}
+				inputs[key] = dataset
+			}
+			var run domain.Run
+			lifecycleRequest(t, s, http.MethodPost, "/workflows/"+wf.ID+"/run", map[string]any{"inputFiles": inputs}, &run)
+			waitForServerCondition(t, 10*time.Second, func() bool {
+				lifecycleRequest(t, s, http.MethodGet, "/runs/"+run.ID, nil, &run)
+				return run.Status == domain.RunStatusSucceeded || run.Status == domain.RunStatusFailed
+			})
+			if run.Status != domain.RunStatusSucceeded || run.Metrics.RowsIn != want.in || run.Metrics.RowsOut != want.out {
+				t.Fatalf("run: %s %d → %d %s", run.Status, run.Metrics.RowsIn, run.Metrics.RowsOut, run.Error)
+			}
+		})
+	}
+	var packs []map[string]any
+	s, _ := lifecycleServer(t, filepath.Join(t.TempDir(), "metadata.db"))
+	lifecycleRequest(t, s, http.MethodGet, "/samples", nil, &packs)
+	if len(packs) != 3 || packs[0]["id"] != "orders" || packs[1]["summary"] == "" {
+		t.Fatalf("gallery: %+v", packs)
+	}
+}

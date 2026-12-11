@@ -1,0 +1,77 @@
+# Sample workflow: tidy a CRM contact export and remove duplicate people.
+# See examples/sample-contacts/README.md for the walkthrough.
+#
+#   refinery-backend run --recipe examples/sample-contacts/contacts.recipe.yaml \
+#     --input examples/sample-contacts/contacts-2025-q1.csv \
+#     --out contacts-clean.csv --data-dir /tmp/refinery-contacts
+version: workflow.v2
+name: Contact list cleanup (sample)
+inputs:
+  - id: main
+    name: contacts
+    required: true
+    columns:
+      - {name: contact_id, type: string, required: true}
+      - {name: name, type: string, required: true}
+      # Q2's export calls these "E-mail" and "organisation"; aliases match them.
+      # More than 3 unusable emails in one export stops the run.
+      - {name: email, type: string, required: true, aliases: [E-mail, email_address], max_emptied: 3}
+      - {name: company, type: string, aliases: [organisation, organization]}
+      - {name: country, type: string}
+      - {name: phone, type: string, drift: stats}
+      - {name: updated_at, type: date, required: true}
+      - {name: notes, type: string, drift: ignore}
+steps:
+  - id: trim-text
+    type: transform
+    name: Trim whitespace
+    op: trim
+    columns: [name, email, company, country]
+    column: name
+  - id: name-case
+    type: transform
+    name: Capitalise names
+    op: titlecase
+    column: name
+  - id: lower-email
+    type: transform
+    name: Lowercase emails
+    op: lowercase
+    column: email
+  - id: check-email
+    type: transform
+    name: Blank out invalid emails
+    op: validate_email
+    column: email
+  - id: tidy-country
+    type: transform
+    name: Standardise country names
+    op: map_enum
+    column: country
+    params:
+      mapping: {US: United States, USA: United States, usa: United States, UK: United Kingdom, GB: United Kingdom}
+  - id: newest-first
+    type: transform
+    name: Newest record first
+    op: sort_rows
+    params: {column: updated_at, direction: desc}
+  - id: dedup
+    type: transform
+    name: One row per person
+    op: dedup_rows
+    params: {columns: [name, email], keep: first}
+  - id: emails-filled
+    type: transform
+    name: At least 80% have an email
+    op: assert
+    params: {check: not_null, column: email, minPercent: 80}
+  - id: drop-notes
+    type: transform
+    name: Drop internal notes
+    op: select_columns
+    params: {columns: [notes], mode: drop}
+  - id: by-name
+    type: transform
+    name: Sort by name
+    op: sort_rows
+    params: {column: name, direction: asc}

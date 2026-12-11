@@ -1,0 +1,25 @@
+sku,item_name,warehouse,on_hand,reorder_point,supplier_id
+WID-100,"Widget, small",Leeds,65,30,SUP-1
+WID-100,"Widget, small",Bristol, 63 ,20,SUP-1
+WID-200,"Widget, large",LEEDS,63,20,SUP-1
+WID-200,"Widget, large",BRISTOL,120,25,SUP-1
+GAD-110,Gadget,Leeds,18 pcs,20,SUP-2
+GAD-110,Gadget,Bristol,46,40,SUP-2
+GAD-120,Gadget Pro,LEEDS,35,50,SUP-2
+GAD-120,Gadget Pro,Bristol,0,20,SUP-2
+BOL-010,Bolt M6,Leeds,n/a,25,SUP-3
+BOL-010,Bolt M6,Bristol,138,25,SUP-3
+BOL-020,Bolt M8,Leeds,50,40,SUP-3
+BOL-020,Bolt M8,Bristol,42,25,SUP-3
+NUT-010,Nut M6,Leeds,0,50,SUP-3
+NUT-010,Nut M6,Bristol,0,30,SUP-3
+SPR-300,Spring,Leeds,80,25,SUP-4
+SPR-300,Spring,BRISTOL,14,30,SUP-4
+GEA-400,Gear 24T,Leeds, 91 ,40,SUP-4
+GEA-400,Gear 24T,BRISTOL,93,40,SUP-4
+GEA-410,Gear 36T,Leeds,11,25,SUP-4
+GEA-410,Gear 36T,Bristol,30,25,SUP-4
+CAB-500,Cable 2m,Leeds,88,50,SUP-2
+CAB-500,Cable 2m,Bristol,118,20,SUP-2
+CAB-510,Cable 5m,Leeds, 94 ,30,SUP-2
+CAB-510,Cable 5m,Bristol,23,25,SUP-2

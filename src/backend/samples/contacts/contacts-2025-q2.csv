@@ -1,0 +1,21 @@
+contact_id,name,E-mail,organisation,country,phone,updated_at,notes
+C-101,Joan Clarke,joan@bletchley.example.uk,Bletchley Park,UK,+44 1908 640499,2025-04-02,
+C-102,John Backus,john@ibm.example.com,IBM,US,+1 914 555 0202,2025-04-03,
+C-103,joan clarke,Joan@Bletchley.example.uk,Bletchley Park,United Kingdom,+44 1908 640499,2025-05-12,met again
+C-104,Adele Goldberg,adele@parc.example.com,Xerox PARC,USA,+1 650 555 0204,2025-04-04,
+C-105,Alan Kay,alan.kay@parc.example.com,Xerox PARC,United States,+1 650 555 0205,2025-04-05,
+C-106,Fernando Corbató,corbato@mit.example.edu,MIT,US,+1 617 555 0206,2025-04-06,
+C-107,Mary Kenneth Keller,mary@wisc.example.edu,Clarke College,United States,+1 563 555 0207,2025-04-07,
+C-108,Niklaus Wirth,niklaus@ethz.example.ch,ETH Zürich,Switzerland,+41 44 555 0208,2025-04-08,
+C-109,Lynn Conway,lynn@vlsi,Xerox PARC,USA,+1 650 555 0209,2025-04-09,typo in email
+C-110,Yukihiro Matsumoto,matz@ruby.example.jp,Ruby Association,Japan,+81 3 555 0210,2025-04-10,
+C-111,Ivan Sutherland,ivan@sketchpad.example.com,Sketchpad Labs,US,+1 503 555 0211,2025-04-11,
+C-112,Carol Shaw,carol@atari.example.com,Atari,usa,+1 408 555 0212,2025-04-12,
+C-113,Leslie Lamport,leslie@paxos.example.com,Microsoft Research,United States,+1 650 555 0213,2025-04-13,
+C-114,Evelyn Boyd Granville,evelyn@nasa.example.gov,NASA,US,+1 301 555 0214,2025-04-14,
+C-115,Tony Hoare,tony@oxford.example.uk,Oxford,GB,+44 1865 555 0215,2025-04-15,
+C-116,john backus,JOHN@IBM.EXAMPLE.COM,IBM Research,USA,+1 914 555 0202,2025-06-01,updated company
+C-117,Elizabeth Feinler,feinler@sri.example.com,SRI,United States,+1 650 555 0217,2025-04-16,
+C-118,Vint Cerf,vint@tcpip.example.com,Google,US,+1 703 555 0218,2025-04-17,
+C-119,Grete Hermann,grete@goettingen.example.de,Göttingen,Germany,+49 551 555 0219,2025-04-18,
+C-120,Bob Kahn,bob@cnri.example.org,CNRI,USA,+1 703 555 0220,2025-04-19,

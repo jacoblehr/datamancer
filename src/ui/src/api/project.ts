@@ -1,5 +1,5 @@
 import { api } from './index'
-import type { Dataset, Project, ProjectOverview, SampleProject, Workflow } from '../types'
+import type { Dataset, Project, ProjectOverview, SamplePack, SampleProject, Workflow } from '../types'
 
 export const projectApi = {
   list(): Promise<Project[]> {
@@ -38,6 +38,11 @@ export const projectApi = {
 
   overview(id: string): Promise<ProjectOverview> {
     return api('GET', `/projects/${id}/overview`)
+  },
+
+  /** The built-in sample packs. */
+  listSamples(): Promise<SamplePack[]> {
+    return api('GET', '/samples')
   },
 
   /** Create a project from a built-in sample pack (e.g. 'orders'). */

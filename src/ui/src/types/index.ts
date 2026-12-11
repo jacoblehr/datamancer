@@ -450,6 +450,13 @@ export interface StepMetrics {
   newNulls?: Record<string, number>
 }
 
+/** A built-in sample pack offered in the gallery. */
+export interface SamplePack {
+  id: string
+  projectName: string
+  summary: string
+}
+
 export interface SampleProject {
   project: Project
   workflows: Workflow[]

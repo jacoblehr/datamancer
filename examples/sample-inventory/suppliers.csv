@@ -1,0 +1,5 @@
+supplier_id,supplier_name,contact_email,lead_time_days
+SUP-1,Northwind Traders,orders@northwind.example.com,5
+SUP-2,Contoso Parts,sales@contoso.example.com,12
+SUP-3,Fabrikam Supply,hello@fabrikam.example.com,21
+SUP-4,Tailspin Components,po@tailspin.example.com,8
