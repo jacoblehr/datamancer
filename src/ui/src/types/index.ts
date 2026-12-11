@@ -403,7 +403,7 @@ export interface RunMetrics {
 export interface RunReferenceInput {
   binding: InputBinding
   datasetId?: string
-  stats?: { rows: number }
+  stats?: InputStats
   compared: boolean
 }
 
@@ -421,7 +421,7 @@ export interface Run {
   finishedAt?: string
   /** Canonical (bound) input the steps ran on. */
   inputDatasetId?: string
-  inputStats?: { rows: number }
+  inputStats?: InputStats
   referenceInputs?: Record<string, RunReferenceInput>
   /** Changes since the previous successful run of this workflow. */
   drift?: DriftWarning[]
@@ -446,4 +446,23 @@ export interface SampleProject {
   datasets: Dataset[]
   /** Directory holding the sample's data files. */
   dir: string
+}
+
+/** Per-input statistics recorded by a run, compared between runs for drift. */
+export interface InputStats {
+  rows: number
+  columns?: ColumnStats[]
+}
+
+export interface ColumnStats {
+  name: string
+  type: ColumnType
+  nulls: number
+  distinct: number
+  /** Value set of low-cardinality columns. */
+  values?: string[]
+  mean?: number
+  stdDev?: number
+  min?: number
+  max?: number
 }

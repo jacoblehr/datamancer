@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, Download, ExternalLink } from 'lucide-react'
+import { AlertTriangle, Download, ExternalLink, GitCompare } from 'lucide-react'
+import { RunComparisonDialog } from '../views/workflow/RunComparisonDialog'
 import { workflowApi } from '../api/workflow'
 import type { Run } from '../types'
 
@@ -32,6 +33,7 @@ function mappingSummary(run: Run): { label: string; details: string } {
 export function RunHistory({ workflowId, refreshKey, onOpenDataset, onExportDataset }: Props) {
   const [runs, setRuns] = useState<Run[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [comparing, setComparing] = useState<[Run, Run] | null>(null)
   useEffect(() => {
     let current = true
     workflowApi.listRuns(workflowId)
@@ -43,8 +45,12 @@ export function RunHistory({ workflowId, refreshKey, onOpenDataset, onExportData
   if (error) return <p className="text-xs text-danger">{error}</p>
   if (runs.length === 0) return <p className="text-xs text-gray-400">No runs yet. Run the workflow to start its history.</p>
   return (
+    <>
+    {comparing && <RunComparisonDialog older={comparing[0]} newer={comparing[1]} onClose={() => setComparing(null)} />}
     <ol className="space-y-2">
-      {runs.map((run) => {
+      {runs.map((run, index) => {
+        // Runs are newest first: the previous successful run is further down.
+        const previous = run.status === 'succeeded' ? runs.slice(index + 1).find((r) => r.status === 'succeeded') : undefined
         const output = outputDatasetId(run)
         const refs = Object.entries(run.referenceInputs ?? {})
         const drift = run.drift ?? []
@@ -88,6 +94,11 @@ export function RunHistory({ workflowId, refreshKey, onOpenDataset, onExportData
                   <ExternalLink size={11} aria-hidden /> {key}
                 </button>
               ))}
+              {previous && (
+                <button type="button" className="btn-ghost border border-surface-border px-2 py-0.5 text-xs" onClick={() => setComparing([previous, run])}>
+                  <GitCompare size={11} aria-hidden /> Compare with previous
+                </button>
+              )}
               {output && (
                 <>
                   <button type="button" className="btn-ghost border border-surface-border px-2 py-0.5 text-xs" onClick={() => onOpenDataset(output, `Run output · ${started.toLocaleDateString()}`)}>
@@ -103,5 +114,6 @@ export function RunHistory({ workflowId, refreshKey, onOpenDataset, onExportData
         )
       })}
     </ol>
+    </>
   )
 }
