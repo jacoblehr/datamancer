@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"slices"
 	"time"
 
 	"refinery/src/backend/domain"
@@ -122,5 +123,15 @@ func (s *Server) handleListProjectDatasets(w http.ResponseWriter, r *http.Reques
 	}
 	s.datasetMu.RUnlock()
 
+	if r.URL.Query().Get("all") != "true" {
+		stored = slices.DeleteFunc(stored, derivedDataset)
+	}
 	writeJSON(w, http.StatusOK, stored)
+}
+
+// derivedDataset reports whether a dataset was produced from another one (a
+// step result, run output, binding or preview) rather than imported. Project
+// listings show imports only; derived data is reached through its workflow.
+func derivedDataset(ds *domain.Dataset) bool {
+	return ds.SourceID != "" || ds.Meta[producedByMeta] != "" || ds.Meta[stepCacheMeta] != ""
 }

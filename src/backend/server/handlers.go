@@ -37,6 +37,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("PUT /workflows/{id}/steps/{stepId}", s.handleUpdateStep)
 	s.mux.HandleFunc("DELETE /workflows/{id}/steps/{stepId}", s.handleRemoveStep)
 	s.mux.HandleFunc("PUT /workflows/{id}/steps/{stepId}/position", s.handleReorderStep)
+	s.mux.HandleFunc("POST /workflows/{id}/materialize", s.handleMaterialize)
 
 	// Workflow runs
 	s.mux.HandleFunc("GET /workflows/{id}/runs", s.handleListRuns)

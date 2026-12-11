@@ -1,0 +1,140 @@
+package server
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"refinery/src/backend/domain"
+)
+
+func materializeWorkflow(t *testing.T, s *Server) *domain.Workflow {
+	t.Helper()
+	wf := &domain.Workflow{ID: "cursor", ProjectID: "project-1", Steps: []domain.WorkflowStep{
+		{ID: "trim", Position: 0, Name: "Trim", Type: domain.StepTypeTransform, Enabled: true, Config: domain.StepConfig{"column": "name", "op": "trim"}},
+		{ID: "off", Position: 1, Name: "Disabled", Type: domain.StepTypeTransform, Enabled: false, Config: domain.StepConfig{"column": "name", "op": "lowercase"}},
+		{ID: "upper", Position: 2, Name: "Upper", Type: domain.StepTypeTransform, Enabled: true, Config: domain.StepConfig{"column": "name", "op": "uppercase"}},
+		{ID: "retrim", Position: 3, Name: "Trim again", Type: domain.StepTypeTransform, Enabled: true, Config: domain.StepConfig{"column": "name", "op": "trim"}},
+	}}
+	if err := s.store.SaveWorkflow(wf); err != nil {
+		t.Fatal(err)
+	}
+	return wf
+}
+
+func materializeAt(t *testing.T, s *Server, wfID string, body map[string]any) MaterializeResult {
+	t.Helper()
+	var res MaterializeResult
+	lifecycleRequest(t, s, http.MethodPost, "/workflows/"+wfID+"/materialize", body, &res)
+	return res
+}
+
+// The step cursor chains every enabled step before (or through) the selected
+// one, skips disabled steps, and reuses the step cache across requests.
+func TestMaterializeChainsStepsUpToCursor(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
+	ds := importLifecycleCSV(t, s, dir)
+	wf := materializeWorkflow(t, s)
+
+	first := func(res MaterializeResult) any {
+		t.Helper()
+		return lifecycleRows(t, s, res.Dataset.ID).Rows[0]["name"]
+	}
+	input := materializeAt(t, s, wf.ID, map[string]any{"datasetId": ds.ID})
+	if input.Applied != 0 || input.Total != 3 || first(input) != " Alice " {
+		t.Fatalf("input cursor: %+v %v", input, first(input))
+	}
+	beforeUpper := materializeAt(t, s, wf.ID, map[string]any{"datasetId": ds.ID, "beforeStepId": "upper"})
+	if beforeUpper.Applied != 1 || first(beforeUpper) != "Alice" {
+		t.Fatalf("before upper: %+v %v", beforeUpper, first(beforeUpper))
+	}
+	// A disabled step is a valid cursor: everything enabled before it applies.
+	atDisabled := materializeAt(t, s, wf.ID, map[string]any{"datasetId": ds.ID, "throughStepId": "off"})
+	if atDisabled.Applied != 1 || atDisabled.Dataset.ID != beforeUpper.Dataset.ID {
+		t.Fatalf("disabled cursor did not reuse the cached trim result: %+v", atDisabled)
+	}
+	end := materializeAt(t, s, wf.ID, map[string]any{"datasetId": ds.ID, "throughStepId": "end"})
+	if end.Applied != 3 || first(end) != "ALICE" {
+		t.Fatalf("end cursor: %+v %v", end, first(end))
+	}
+	if end.Dataset.Meta[producedByMeta] != producedByPreview {
+		t.Fatalf("preview result not tagged for GC: %+v", end.Dataset.Meta)
+	}
+
+	// Project listings show imports only; previews and step results are hidden.
+	var listed []domain.Dataset
+	lifecycleRequest(t, s, http.MethodGet, "/projects/project-1/datasets", nil, &listed)
+	if len(listed) != 1 || listed[0].ID != ds.ID {
+		t.Fatalf("project datasets include derived data: %+v", listed)
+	}
+	lifecycleRequest(t, s, http.MethodGet, "/projects/project-1/datasets?all=true", nil, &listed)
+	if len(listed) < 3 {
+		t.Fatalf("all=true hides derived datasets: %d", len(listed))
+	}
+
+	// Stale previews are collected; fresh ones are kept.
+	if res, err := s.collectGarbage(context.Background()); err != nil || res.DeletedDatasets != 0 {
+		t.Fatalf("fresh previews collected: %+v %v", res, err)
+	}
+	stale, err := s.store.GetDataset(end.Dataset.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale.CreatedAt = time.Now().Add(-2 * previewKeepAge)
+	if err := s.persistDataset(stale); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := s.collectGarbage(context.Background()); err != nil || res.DeletedDatasets == 0 {
+		t.Fatalf("stale preview kept: %+v %v", res, err)
+	}
+}
+
+// Previews map a renamed column through the contract's aliases, so the steps
+// written against the original names work on next month's file.
+func TestMaterializeBindsThroughContractAliases(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
+	renamed := replayImport(t, s, dir, "next.csv", "customer_name,email\n Dora ,d@example.com\n")
+	wf := materializeWorkflow(t, s)
+	wf.InputContracts = []domain.InputContract{{ID: "main", Required: true, Schema: []domain.ColumnContract{
+		{Name: "name", Type: domain.ColumnTypeString, Required: true, Aliases: []string{"customer_name"}},
+		{Name: "email", Type: domain.ColumnTypeString},
+	}}}
+	if err := s.store.SaveWorkflow(wf); err != nil {
+		t.Fatal(err)
+	}
+	res := materializeAt(t, s, wf.ID, map[string]any{"datasetId": renamed.ID, "throughStepId": "upper"})
+	if !res.Bound || lifecycleRows(t, s, res.Dataset.ID).Rows[0]["name"] != "DORA" {
+		t.Fatalf("alias binding: %+v", res)
+	}
+}
+
+func TestMaterializeRejectsUnknownStepAndMissingReference(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
+	ds := importLifecycleCSV(t, s, dir)
+	wf := materializeWorkflow(t, s)
+	wf.Steps = append(wf.Steps, domain.WorkflowStep{ID: "join", Position: 9, Name: "Join", Type: domain.StepTypeTransform, Enabled: true,
+		Config: domain.StepConfig{"op": "join", "params": map[string]any{"input": "prices", "on": []string{"name"}}}})
+	if err := s.store.SaveWorkflow(wf); err != nil {
+		t.Fatal(err)
+	}
+	for body, want := range map[string]string{
+		`{"datasetId":"` + ds.ID + `","beforeStepId":"nope"}`:                         "not in this workflow",
+		`{"datasetId":"` + ds.ID + `","throughStepId":"end"}`:                         "select a dataset",
+		`{"datasetId":"` + ds.ID + `","beforeStepId":"trim","throughStepId":"upper"}`: "not both",
+		`{}`: "datasetId is required",
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/workflows/"+wf.ID+"/materialize", strings.NewReader(body))
+		rec := httptest.NewRecorder()
+		s.mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("%s: %d %s", body, rec.Code, rec.Body.String())
+		}
+	}
+}

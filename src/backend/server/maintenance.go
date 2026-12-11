@@ -40,7 +40,7 @@ type GCResult struct {
 // Kept: every imported dataset and interactive commit; every run's input and
 // output (run history); intermediates of each workflow's latest
 // keepRunsPerWorkflow runs (the step cache). Deleted: other run-produced
-// datasets, and orphaned snapshot files (e.g. left by a crash).
+// datasets, step-preview datasets older than previewKeepAge, and orphaned snapshot files (e.g. left by a crash).
 func (s *Server) collectGarbage(ctx context.Context) (GCResult, error) {
 	var result GCResult
 	if s.store == nil {
@@ -88,7 +88,8 @@ func (s *Server) collectGarbage(ctx context.Context) (GCResult, error) {
 		if ctx.Err() != nil {
 			return result, ctx.Err()
 		}
-		if ds.Meta[producedByMeta] == producedByRun && !keep[ds.ID] {
+		stalePreview := ds.Meta[producedByMeta] == producedByPreview && time.Since(ds.CreatedAt) > previewKeepAge
+		if (ds.Meta[producedByMeta] == producedByRun || stalePreview) && !keep[ds.ID] {
 			freed, err := s.deleteDataset(ds)
 			if err != nil {
 				return result, err
