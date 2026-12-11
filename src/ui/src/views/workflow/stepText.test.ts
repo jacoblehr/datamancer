@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest'
+import { describeConfig, opLabel } from './stepText'
+
+describe('describeConfig', () => {
+  it('summarises the sample workflow steps in plain language', () => {
+    expect(describeConfig({ op: 'trim', columns: ['customer', 'email', 'region'], column: 'customer' }))
+      .toBe('Trim whitespace in customer, email +1')
+    expect(describeConfig({ op: 'map_enum', column: 'region', params: { mapping: { N: 'North', S: 'South' } } }))
+      .toBe('Map 2 values in region')
+    expect(describeConfig({ op: 'filter_rows', params: { expression: 'status == "test"', mode: 'remove' } }))
+      .toBe('Remove rows where status == "test"')
+    expect(describeConfig({ op: 'dedup_rows', params: { columns: ['order_id'], keep: 'first' } }))
+      .toBe('Remove duplicate rows by order_id')
+    expect(describeConfig({ op: 'join', params: { input: 'prices', on: ['sku'], how: 'left' } }))
+      .toBe('Left join prices on sku')
+    expect(describeConfig({ op: 'replace', column: 'amount', params: { from: ' USD', to: '' } }))
+      .toBe('Replace " USD" with "" in amount')
+    expect(describeConfig({ op: 'validate_email', column: 'email' })).toBe('Blank invalid emails in email')
+  })
+
+  it('handles unconfigured steps', () => {
+    expect(describeConfig({})).toBe('Not configured yet')
+    expect(describeConfig({ op: 'trim' })).toBe('Trim whitespace in …')
+  })
+})
+
+describe('opLabel', () => {
+  it('states the effect of value-blanking operations', () => {
+    expect(opLabel('validate_email')).toContain('blank invalid')
+    expect(opLabel('unknown_op')).toBe('unknown op')
+  })
+})

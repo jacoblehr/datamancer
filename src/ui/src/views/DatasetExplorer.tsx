@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Activity, BarChart3, Database, Loader2, Table2 } from 'lucide-react'
+import { Activity, BarChart3, Database, Layers, Loader2, Table2 } from 'lucide-react'
 import { save as saveDialog } from '@tauri-apps/plugin-dialog'
 import { GridView } from './GridView'
 import { ProfileView } from './ProfileView'
@@ -7,6 +7,10 @@ import { ChartView } from './ChartView'
 import { useDatasetStore } from '../store/datasetStore'
 import { workflowApi } from '../api/workflow'
 import { useToast } from '../components/ToastProvider'
+import { useProjectStore } from '../store/projectStore'
+import { useTabStore } from '../store/tabStore'
+import { describeConfig } from './workflow/stepText'
+import { SELECTED_PRIMARY_INPUT, type TransformSpec } from '../types'
 
 type ExplorerTab = 'grid' | 'profile' | 'chart'
 
@@ -29,6 +33,33 @@ export function DatasetExplorer({ datasetId }: Props) {
   const { datasets, loadDataset } = useDatasetStore()
   const dataset = datasets[datasetId]
   const toast = useToast()
+  const { activeProject, createWorkflowInProject } = useProjectStore()
+  const { openTab } = useTabStore()
+  const [creating, setCreating] = useState(false)
+
+  /** A workflow that uses this dataset as its input, optionally starting with a fix. */
+  async function newWorkflow(fix?: TransformSpec) {
+    if (!activeProject || !dataset) return
+    setCreating(true)
+    try {
+      const wf = await createWorkflowInProject(activeProject.id, `Clean ${dataset.name}`)
+      await workflowApi.selectInputs(wf.id, { [SELECTED_PRIMARY_INPUT]: dataset.id })
+      if (fix) {
+        const config = {
+          column: fix.column,
+          op: fix.op,
+          ...(fix.params ? { params: fix.params } : {}),
+          ...(fix.outputColumn ? { outputColumn: fix.outputColumn } : {}),
+        }
+        await workflowApi.addStep(wf.id, { type: 'transform', name: describeConfig(config), enabled: true, config })
+      }
+      openTab({ id: wf.id, type: 'workflow', resourceId: wf.id, title: wf.name })
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err))
+    } finally {
+      setCreating(false)
+    }
+  }
 
   useEffect(() => {
     if (!dataset) void loadDataset(datasetId)
@@ -42,18 +73,30 @@ export function DatasetExplorer({ datasetId }: Props) {
           <Database size={13} className="text-info flex-none" aria-hidden />
           <span className="font-semibold text-gray-200 truncate">{dataset?.name ?? datasetId}</span>
           {dataset && (
-            <span className="text-gray-600 tabular-nums whitespace-nowrap">
+            <span className="text-gray-400 tabular-nums whitespace-nowrap">
               {dataset.rowCount.toLocaleString()} rows · {dataset.columns.length} cols
             </span>
           )}
-          {!dataset && <Loader2 size={12} className="animate-spin text-gray-600" aria-hidden />}
+          {!dataset && <Loader2 size={12} className="animate-spin text-gray-500" aria-hidden />}
         </div>
 
-        <div className="ml-auto">
-          <div className="tab-bar">
+        <div className="ml-auto flex items-center gap-2">
+          <button
+            type="button"
+            className="btn-ghost border border-surface-border px-2.5 py-1 text-xs disabled:opacity-50"
+            disabled={!dataset || !activeProject || creating}
+            onClick={() => void newWorkflow()}
+            title="Create a workflow that cleans this dataset"
+          >
+            {creating ? <Loader2 size={13} className="animate-spin" aria-hidden /> : <Layers size={13} className="text-brand" aria-hidden />}
+            New workflow from this data
+          </button>
+          <div className="tab-bar" role="tablist" aria-label="Dataset views">
             {TAB_META.map(({ id, label, Icon }) => (
               <button
                 key={id}
+                role="tab"
+                aria-selected={activeTab === id}
                 onClick={() => setActiveTab(id)}
                 className={activeTab === id ? 'tab-item-active' : 'tab-item-inactive'}
               >
@@ -70,6 +113,7 @@ export function DatasetExplorer({ datasetId }: Props) {
         {activeTab === 'grid' && (
           <GridView
             datasetId={datasetId}
+            onApplyFix={(fix) => void newWorkflow(fix)}
             onExport={async (format) => {
               const savePath = await saveDialog({
                 defaultPath: `${dataset?.name ?? datasetId}.${format}`,
@@ -85,7 +129,7 @@ export function DatasetExplorer({ datasetId }: Props) {
             }}
           />
         )}
-        {activeTab === 'profile' && <ProfileView datasetId={datasetId} />}
+        {activeTab === 'profile' && <ProfileView datasetId={datasetId} onNavigateToTransform={(fix) => void newWorkflow(fix)} />}
         {activeTab === 'chart' && <ChartView datasetId={datasetId} />}
       </div>
     </div>

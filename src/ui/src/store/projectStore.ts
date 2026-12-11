@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { importApi } from '../api/import'
 import { projectApi } from '../api/project'
 import { workflowApi } from '../api/workflow'
-import type { Dataset, Project, Workflow } from '../types'
+import type { Dataset, Project, SampleProject, Workflow } from '../types'
 
 interface ProjectState {
   projects: Project[]
@@ -15,6 +15,8 @@ interface ProjectState {
   loadProjects: () => Promise<void>
   loadProject: (id: string) => Promise<void>
   createProject: (name: string, directory?: string) => Promise<Project>
+  /** Install a built-in sample pack as a new project. */
+  installSample: (id: string) => Promise<SampleProject>
   updateProject: (id: string, patch: Partial<Pick<Project, 'name' | 'directory'>>) => Promise<void>
   deleteProject: (id: string) => Promise<void>
   setActiveProject: (p: Project | null) => void
@@ -59,6 +61,12 @@ export const useProjectStore = create<ProjectState>((set) => ({
     const p = await projectApi.create(name, directory)
     set((s) => ({ projects: [p, ...s.projects] }))
     return p
+  },
+
+  installSample: async (id) => {
+    const sample = await projectApi.installSample(id)
+    set((s) => ({ projects: [sample.project, ...s.projects] }))
+    return sample
   },
 
   updateProject: async (id, patch) => {

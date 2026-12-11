@@ -7,6 +7,8 @@ import type { Tab } from './store/tabStore'
 import { useBackendEvents } from './hooks/useBackendEvents'
 import { ToastProvider } from './components/ToastProvider'
 import { BackendStatusBanner } from './components/BackendStatusBanner'
+import { workflowApi } from './api/workflow'
+import { SELECTED_PRIMARY_INPUT } from './types'
 
 type Screen = 'home' | 'workspace'
 
@@ -15,7 +17,7 @@ export default function App() {
   const [screen, setScreen] = useState<Screen>('home')
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null)
   const [initialTab, setInitialTab] = useState<Tab | null>(null)
-  const { createProject, deleteProject, addProjectDataset } = useProjectStore()
+  const { createProject, deleteProject, addProjectDataset, installSample } = useProjectStore()
   const { importFile } = useDatasetStore()
 
   function openProject(projectId: string) {
@@ -29,18 +31,35 @@ export default function App() {
     openProject(project.id)
   }
 
+  /** A dropped file becomes a project with a workflow that already uses the file as its input. */
   async function handleImportFileToNewProject(filePath: string) {
     const baseName = filePath.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, '') || 'Imported data'
     const project = await createProject(baseName)
     try {
       const dataset = await importFile(filePath, project.id)
       addProjectDataset(dataset)
-      setInitialTab({ id: dataset.id, type: 'dataset', resourceId: dataset.id, title: dataset.name })
+      const workflow = await workflowApi.create({
+        name: `Clean ${dataset.name}`,
+        projectId: project.id,
+        steps: [],
+        inputContracts: [],
+        outputContracts: [],
+      })
+      await workflowApi.selectInputs(workflow.id, { [SELECTED_PRIMARY_INPUT]: dataset.id })
+      setInitialTab({ id: workflow.id, type: 'workflow', resourceId: workflow.id, title: workflow.name })
       openProject(project.id)
     } catch (error) {
       try { await deleteProject(project.id) } catch { /* keep the original import error */ }
       throw error
     }
+  }
+
+  /** Install the monthly-orders sample and open its workflow. */
+  async function handleOpenSample() {
+    const sample = await installSample('orders')
+    const workflow = sample.workflows[0]
+    setInitialTab(workflow ? { id: workflow.id, type: 'workflow', resourceId: workflow.id, title: workflow.name } : null)
+    openProject(sample.project.id)
   }
 
   function goHome() {
@@ -58,10 +77,11 @@ export default function App() {
             onOpenProject={openProject}
             onNewProject={handleNewProject}
             onImportFileToNewProject={handleImportFileToNewProject}
+            onOpenSample={handleOpenSample}
           />
         )}
         {screen === 'workspace' && activeProjectId && (
-          <WorkspaceView projectId={activeProjectId} initialTab={initialTab} onBack={goHome} />
+          <WorkspaceView projectId={activeProjectId} initialTab={initialTab} onBack={goHome} onOpenSample={handleOpenSample} />
         )}
       </div>
     </ToastProvider>

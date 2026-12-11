@@ -98,7 +98,7 @@ export interface ColumnHeaderProps {
 export function ColumnHeader({ column, columnIndex, active, sorted, filtered, onInspect, onSort, onFilter }: ColumnHeaderProps) {
   return (
     <div className="w-full overflow-hidden">
-      <div className="border-b border-surface-border/40 bg-surface/55 px-2 py-0.5 text-center font-mono text-2xs font-semibold text-gray-600">
+      <div className="border-b border-surface-border/40 bg-surface/55 px-2 py-0.5 text-center font-mono text-2xs font-semibold text-gray-500">
         {columnLabel(columnIndex)}
       </div>
       <div className="flex w-full items-center">
@@ -112,7 +112,7 @@ export function ColumnHeader({ column, columnIndex, active, sorted, filtered, on
         </button>
         <button
           className={`mx-0.5 inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded transition-colors ${
-            sorted ? 'bg-brand/10 text-brand' : 'text-gray-700 hover:bg-surface-overlay hover:text-gray-400'
+            sorted ? 'bg-brand/10 text-brand' : 'text-gray-500 hover:bg-surface-overlay hover:text-gray-400'
           }`}
           onClick={(event) => { event.stopPropagation(); onSort() }}
           title={sorted ? sorted === 'asc' ? 'Sorted A-Z, click for Z-A' : 'Sorted Z-A, click to clear' : `Sort by ${column.name}`}
@@ -123,7 +123,7 @@ export function ColumnHeader({ column, columnIndex, active, sorted, filtered, on
         <button
           data-filter-trigger="true"
           className={`mr-1 inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded transition-colors ${
-            filtered ? 'bg-info/15 text-info' : 'text-gray-700 hover:bg-surface-overlay hover:text-gray-400'
+            filtered ? 'bg-info/15 text-info' : 'text-gray-500 hover:bg-surface-overlay hover:text-gray-400'
           }`}
           onClick={onFilter}
           title={`Filter ${column.name}`}
@@ -159,7 +159,7 @@ export function GridCell({ value, cellId, columnId, copied, selected, onSelect, 
       data-cell-id={cellId}
     >
       <span className="block truncate pr-5 font-mono text-xs text-gray-300">
-        {value == null ? <span className="italic text-gray-600">null</span> : displayValue}
+        {value == null ? <span className="italic text-gray-500">null</span> : displayValue}
       </span>
       <span className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-0.5">
         <button
@@ -191,7 +191,7 @@ export interface SelectableRowHeaderCellProps {
 
 export function SelectableRowHeaderCell({ rowIndex, selected, onToggle }: SelectableRowHeaderCellProps) {
   return (
-    <div className={`flex min-h-7 items-center gap-1.5 px-1.5 py-1.5 ${selected ? 'text-brand' : 'text-gray-600'}`}>
+    <div className={`flex min-h-7 items-center gap-1.5 px-1.5 py-1.5 ${selected ? 'text-brand' : 'text-gray-500'}`}>
       <button
         type="button"
         className="inline-flex h-5 w-5 items-center justify-center rounded hover:bg-surface-overlay hover:text-gray-300"

@@ -86,7 +86,7 @@ export function FilterPopout({ state, draft, options, totalOptionCount, sortDir,
       <div className="flex items-center justify-between border-b border-surface-border px-3 py-2">
         <div className="min-w-0">
           <p className="truncate font-mono text-xs font-semibold text-gray-200">{state.column}</p>
-          <p className="text-2xs text-gray-600">{draft.selected.size.toLocaleString()} selected</p>
+          <p className="text-2xs text-gray-500">{draft.selected.size.toLocaleString()} selected</p>
         </div>
         <button className="icon-btn h-6 w-6" onClick={onClose} aria-label="Close filter">
           <X size={12} aria-hidden />
@@ -107,7 +107,7 @@ export function FilterPopout({ state, draft, options, totalOptionCount, sortDir,
       </div>
 
       <div className="space-y-2 border-b border-surface-border/60 p-2">
-        <label className="block text-2xs font-medium uppercase text-gray-600">Condition</label>
+        <label className="block text-2xs font-medium uppercase text-gray-500">Condition</label>
         <input
           className="field-input h-7 py-0 font-mono text-2xs"
           placeholder="contains text, >10, != blank"
@@ -118,7 +118,7 @@ export function FilterPopout({ state, draft, options, totalOptionCount, sortDir,
 
       <div className="p-2">
         <div className="relative mb-2">
-          <Search size={11} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-gray-600" aria-hidden />
+          <Search size={11} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-gray-500" aria-hidden />
           <input
             className="field-input h-7 py-0 pl-6 pr-2 text-2xs"
             placeholder="Search values..."
@@ -131,12 +131,12 @@ export function FilterPopout({ state, draft, options, totalOptionCount, sortDir,
         <button className="mb-1 flex w-full items-center gap-2 rounded px-1.5 py-1 text-left text-xs text-gray-300 hover:bg-surface-overlay" onClick={toggleVisible}>
           {allVisibleSelected ? <CheckSquare size={13} aria-hidden /> : someVisibleSelected ? <MinusSquare size={13} aria-hidden /> : <Square size={13} aria-hidden />}
           <span className="flex-1">Select all shown</span>
-          <span className="text-2xs text-gray-600">{visibleOptions.length.toLocaleString()}</span>
+          <span className="text-2xs text-gray-500">{visibleOptions.length.toLocaleString()}</span>
         </button>
 
         <div className="max-h-52 overflow-y-auto rounded border border-surface-border/50 bg-surface/50 p-1">
           {visibleOptions.length === 0 ? (
-            <p className="px-2 py-4 text-center text-xs text-gray-600">No values found</p>
+            <p className="px-2 py-4 text-center text-xs text-gray-500">No values found</p>
           ) : (
             visibleOptions.map((option) => {
               const selected = draft.selected.has(option.key)
@@ -153,14 +153,14 @@ export function FilterPopout({ state, draft, options, totalOptionCount, sortDir,
                 >
                   {selected ? <CheckSquare size={13} aria-hidden /> : <Square size={13} aria-hidden />}
                   <span className="min-w-0 flex-1 truncate font-mono">{option.label}</span>
-                  <span className="text-2xs tabular-nums text-gray-600">{option.count}</span>
+                  <span className="text-2xs tabular-nums text-gray-500">{option.count}</span>
                 </button>
               )
             })
           )}
         </div>
         {options.length > VALUE_LIST_LIMIT && (
-          <p className="mt-1 text-2xs text-gray-600">{VALUE_LIST_LIMIT.toLocaleString()} of {totalOptionCount.toLocaleString()} values shown</p>
+          <p className="mt-1 text-2xs text-gray-500">{VALUE_LIST_LIMIT.toLocaleString()} of {totalOptionCount.toLocaleString()} values shown</p>
         )}
       </div>
 

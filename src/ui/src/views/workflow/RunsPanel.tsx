@@ -1,0 +1,85 @@
+import { useEffect, useRef } from 'react'
+import { AlertTriangle } from 'lucide-react'
+import { RunSummary } from '../../components/RunSummary'
+import { RunHistory } from '../../components/RunHistory'
+import { RunStatusBadge, formatDuration } from './RunBar'
+import { opLabel } from './stepText'
+import type { Run } from '../../types'
+
+interface Props {
+  workflowId: string
+  run: Run | null
+  logs: string[]
+  onOpenDataset: (datasetId: string, title: string) => void
+  onExportDataset: (datasetId: string) => void
+}
+
+/** Latest run in detail (drift, what each step did, log), then the run history. */
+export function RunsPanel({ workflowId, run, logs, onOpenDataset, onExportDataset }: Props) {
+  const logsEnd = useRef<HTMLDivElement>(null)
+  useEffect(() => { logsEnd.current?.scrollIntoView({ block: 'nearest' }) }, [logs.length])
+  return (
+    <div className="space-y-4 p-3">
+      {run && (
+        <section aria-labelledby="latest-run" className="space-y-2">
+          <h3 id="latest-run" className="text-xs font-semibold uppercase tracking-wider text-gray-400">Latest run</h3>
+          <div className="flex items-center gap-2 text-xs">
+            <RunStatusBadge status={run.status} />
+            {run.status === 'succeeded' && <span className="text-gray-400">{formatDuration(run.metrics.duration)}</span>}
+          </div>
+          {run.status === 'failed' && run.error && (
+            <p className="rounded border border-danger/30 bg-danger/10 px-2 py-1.5 text-xs text-danger break-words">{run.error}</p>
+          )}
+          <div className="rounded-lg border border-surface-border">
+            <RunSummary run={run} defaultOpen />
+          </div>
+          {(run.stepMetrics?.length ?? 0) > 0 && (
+            <div>
+              <h4 className="mb-1 text-xs font-medium text-gray-300">What each step did</h4>
+              <ol className="space-y-1 text-xs">
+                {run.stepMetrics!.map((m, i) => {
+                  const emptied = Object.entries(m.newNulls ?? {})
+                  const delta = m.rowsOut - m.rowsIn
+                  return (
+                    <li key={m.stepId || i} className="rounded border border-surface-border/70 px-2 py-1">
+                      <div className="flex gap-2">
+                        <span className="w-5 flex-none tabular-nums text-gray-500">{i + 1}</span>
+                        <span className="min-w-0 flex-1 truncate text-gray-200" title={opLabel(m.op)}>{m.name || opLabel(m.op)}</span>
+                        <span className="tabular-nums text-gray-400 whitespace-nowrap">
+                          {delta === 0 ? `${m.rowsOut.toLocaleString()} rows` : `${delta > 0 ? '+' : '−'}${Math.abs(delta).toLocaleString()} rows`}
+                        </span>
+                      </div>
+                      {emptied.map(([column, n]) => (
+                        <p key={column} className="ml-7 mt-0.5 flex items-center gap-1 text-warning">
+                          <AlertTriangle size={11} aria-hidden /> {n.toLocaleString()} value{n === 1 ? '' : 's'} in <span className="font-mono">{column}</span> became empty
+                        </p>
+                      ))}
+                    </li>
+                  )
+                })}
+              </ol>
+            </div>
+          )}
+          {logs.length > 0 && (
+            <details>
+              <summary className="cursor-pointer text-xs text-gray-400">Log ({logs.length} lines)</summary>
+              <div className="mt-1 max-h-40 overflow-y-auto rounded bg-surface px-2 py-1 font-mono text-xs text-gray-400">
+                {logs.map((line, i) => <div key={i} className="whitespace-pre-wrap break-all">{line}</div>)}
+                <div ref={logsEnd} />
+              </div>
+            </details>
+          )}
+        </section>
+      )}
+      <section aria-labelledby="run-history" className="space-y-2">
+        <h3 id="run-history" className="text-xs font-semibold uppercase tracking-wider text-gray-400">History</h3>
+        <RunHistory
+          workflowId={workflowId}
+          refreshKey={run ? `${run.id}:${run.status}` : undefined}
+          onOpenDataset={onOpenDataset}
+          onExportDataset={onExportDataset}
+        />
+      </section>
+    </div>
+  )
+}

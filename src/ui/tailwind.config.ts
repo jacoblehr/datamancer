@@ -22,12 +22,20 @@ export default {
         danger: '#ef4444',
         info: '#38bdf8',
       },
+      // Muted text: gray-500 is lightened so hints and metadata meet WCAG AA
+      // (≥ 4.5:1) on every surface; gray-600/700 are not used for text
+      // (enforced by src/__tests__/designTokens.test.ts).
+      textColor: {
+        gray: { 500: '#8f95a0' },
+      },
+      // System fonts: nothing to bundle, consistent with each OS.
       fontFamily: {
-        sans: ['Inter', 'system-ui', 'sans-serif'],
-        mono: ['JetBrains Mono', 'Fira Code', 'monospace'],
+        sans: ['ui-sans-serif', 'system-ui', '-apple-system', '"Segoe UI"', 'Roboto', 'Ubuntu', 'Cantarell', '"Noto Sans"', 'sans-serif'],
+        mono: ['ui-monospace', '"SFMono-Regular"', '"Cascadia Mono"', '"DejaVu Sans Mono"', 'Menlo', 'monospace'],
       },
       fontSize: {
-        '2xs': '0.65rem',
+        // Smallest size: badges and keyboard hints only.
+        '2xs': ['0.6875rem', { lineHeight: '1rem' }],
       },
     },
   },

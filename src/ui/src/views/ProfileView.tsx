@@ -103,7 +103,7 @@ export function ProfileView({ datasetId, onNavigateToTransform }: Props) {
           {/* Column card skeletons */}
           <section>
             <div className="mb-3 flex items-center gap-2">
-              <Columns3 size={14} className="text-gray-600" aria-hidden />
+              <Columns3 size={14} className="text-gray-500" aria-hidden />
               <div className="skeleton h-2.5 w-24 rounded" />
               <span className="live-dot ml-auto" aria-hidden />
             </div>
@@ -266,7 +266,7 @@ export function ProfileView({ datasetId, onNavigateToTransform }: Props) {
             </div>
             {/* Sort */}
             <label className="relative block" aria-label="Sort columns">
-              <ArrowUpDown size={12} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-600" aria-hidden />
+              <ArrowUpDown size={12} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-500" aria-hidden />
               <select
                 className="field-input text-xs pl-7 pr-2"
                 value={sortBy}
@@ -280,7 +280,7 @@ export function ProfileView({ datasetId, onNavigateToTransform }: Props) {
             </label>
             {/* Search */}
             <div className="relative flex-1 min-w-36">
-              <Search size={12} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-600" aria-hidden />
+              <Search size={12} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-500" aria-hidden />
               <input
                 className="field-input w-full pl-8 pr-7"
                 value={query}
@@ -333,16 +333,16 @@ export function ProfileView({ datasetId, onNavigateToTransform }: Props) {
                   <span>null {(col.nullRate * 100).toFixed(0)}%</span>
                   <span>uniq {(col.uniqueRate * 100).toFixed(0)}%</span>
                   {col.mean !== undefined && (
-                    <span className="ml-auto font-mono text-2xs text-gray-600">
+                    <span className="ml-auto font-mono text-2xs text-gray-500">
                       μ {col.mean.toFixed(2)}
                       {col.stdDev !== undefined && <> σ {col.stdDev.toFixed(2)}</>}
                     </span>
                   )}
                 </div>
                 {col.topValues && col.topValues[0] && (
-                  <p className="mt-1 text-2xs text-gray-600 truncate">
+                  <p className="mt-1 text-2xs text-gray-500 truncate">
                     Top: <span className="font-mono text-gray-500">{col.topValues[0].value}</span>
-                    <span className="ml-1 text-gray-700">({(col.topValues[0].pct * 100).toFixed(1)}%)</span>
+                    <span className="ml-1 text-gray-500">({(col.topValues[0].pct * 100).toFixed(1)}%)</span>
                   </p>
                 )}
                 {col.patterns && col.patterns.length > 0 && (
@@ -387,7 +387,7 @@ export function ProfileView({ datasetId, onNavigateToTransform }: Props) {
           </div>
           {filteredColumns.length === 0 && (
             <div className="panel-soft py-8 text-center">
-              <Search size={24} className="mx-auto mb-2 text-gray-600" aria-hidden />
+              <Search size={24} className="mx-auto mb-2 text-gray-500" aria-hidden />
               <p className="text-sm text-gray-500">No columns match this view</p>
               {isFiltered && (
                 <button
@@ -417,7 +417,7 @@ export function ProfileView({ datasetId, onNavigateToTransform }: Props) {
                 No issues detected
               </div>
             ) : (
-              <IssueList issues={profile.issues} onApplyFix={handleApplyFix} />
+              <IssueList issues={profile.issues} onApplyFix={onNavigateToTransform ? handleApplyFix : undefined} />
             )}
           </ProfileSection>
         )}

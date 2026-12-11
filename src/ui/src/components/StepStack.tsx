@@ -3,20 +3,17 @@ import clsx from 'clsx'
 import {
   ArrowDown,
   ArrowUp,
-  Braces,
   CheckCircle2,
-  Circle,
   Eye,
   EyeOff,
-  FileInput,
-  FileOutput,
   Pencil,
   Plus,
   Settings2,
   Trash2,
 } from 'lucide-react'
-import type { WorkflowStep } from '../types'
+import type { StepMetrics, WorkflowStep } from '../types'
 import type { StepActivity } from '../hooks/useRunStream'
+import { describeStep } from '../views/workflow/stepText'
 
 interface Props {
   steps: WorkflowStep[]
@@ -31,24 +28,8 @@ interface Props {
   runActivity?: Record<string, StepActivity>
   /** Step currently executing in the active run. */
   activeRunStepId?: string | null
-}
-
-const STEP_TYPE_ICON: Record<string, typeof Settings2> = {
-  import: FileInput,
-  transform: Settings2,
-  analysis: CheckCircle2,
-  visual: Eye,
-  script: Braces,
-  export: FileOutput,
-}
-
-const STEP_TYPE_COLOR: Record<string, string> = {
-  import: 'text-info',
-  transform: 'text-brand',
-  analysis: 'text-warning',
-  visual: 'text-purple-300',
-  script: 'text-gray-400',
-  export: 'text-success',
+  /** What each step did in the latest run, keyed by step.id. */
+  metrics?: Record<string, StepMetrics>
 }
 
 /**
@@ -56,7 +37,7 @@ const STEP_TYPE_COLOR: Record<string, string> = {
  * Each step can be enabled/disabled, reordered, or removed.
  * Accepts optional runActivity to show live execution state.
  */
-export function StepStack({ steps, activeStepId, onSelect, onToggle, onRemove, onReorder, onAdd, onRename, runActivity, activeRunStepId }: Props) {
+export function StepStack({ steps, activeStepId, onSelect, onToggle, onRemove, onReorder, onAdd, onRename, runActivity, activeRunStepId, metrics }: Props) {
   const sorted = [...steps].sort((a, b) => a.position - b.position)
   const enabledCount = sorted.filter((step) => step.enabled).length
   const [renamingId, setRenamingId] = useState<string | null>(null)
@@ -70,7 +51,7 @@ export function StepStack({ steps, activeStepId, onSelect, onToggle, onRemove, o
           <p className="text-2xs font-semibold text-gray-500 uppercase tracking-wider">
             Steps
           </p>
-          <p className="mt-0.5 text-2xs text-gray-600">
+          <p className="mt-0.5 text-2xs text-gray-500">
             {enabledCount} enabled of {sorted.length}
           </p>
         </div>
@@ -82,9 +63,9 @@ export function StepStack({ steps, activeStepId, onSelect, onToggle, onRemove, o
       </div>
       {sorted.length === 0 && (
         <div className="rounded-lg border border-dashed border-surface-border bg-surface/50 px-3 py-6 text-center">
-          <Settings2 size={22} className="mx-auto mb-2 text-gray-600" aria-hidden />
+          <Settings2 size={22} className="mx-auto mb-2 text-gray-500" aria-hidden />
           <p className="text-xs font-medium text-gray-400">No steps yet</p>
-          <p className="text-2xs text-gray-600 mt-1.5">Add a transform to build the workflow.</p>
+          <p className="text-2xs text-gray-500 mt-1.5">Add a transform to build the workflow.</p>
           {onAdd && (
             <button className="btn-ghost mt-3 border border-surface-border text-xs" onClick={onAdd}>
               <Plus size={13} aria-hidden />
@@ -107,6 +88,7 @@ export function StepStack({ steps, activeStepId, onSelect, onToggle, onRemove, o
               total={sorted.length}
               active={activeStepId === step.id}
               runActivity={runActivity?.[step.id]}
+              metrics={metrics?.[step.id]}
               isRunning={activeRunStepId === step.id}
               onSelect={onSelect}
               onToggle={onToggle}
@@ -152,6 +134,7 @@ function StepRow({
   total,
   active,
   runActivity,
+  metrics,
   isRunning,
   onSelect,
   onToggle,
@@ -172,6 +155,7 @@ function StepRow({
   total: number
   active: boolean
   runActivity?: StepActivity
+  metrics?: StepMetrics
   isRunning?: boolean
   onSelect: (step: WorkflowStep) => void
   onToggle: (stepId: string, enabled: boolean) => void
@@ -187,10 +171,11 @@ function StepRow({
   onCancelRename: () => void
   onRenameValueChange: (value: string) => void
 }) {
-  const Icon = STEP_TYPE_ICON[step.type] ?? Circle
-  const op = typeof step.config?.op === 'string' ? step.config.op : step.type
-  const column = typeof step.config?.column === 'string' ? step.config.column : null
-  const description = column ? `${op} / ${column}` : op
+  const Icon = Settings2
+  const description = describeStep(step)
+  const removed = metrics ? metrics.rowsIn - metrics.rowsOut : 0
+  const emptied = Object.entries(metrics?.newNulls ?? {})
+  const emptiedTotal = emptied.reduce((sum, [, n]) => sum + n, 0)
 
   const runBorderColor =
     runActivity?.status === 'done' ? 'border-success/40'
@@ -201,7 +186,7 @@ function StepRow({
   return (
     <div
       className={clsx(
-        'relative group grid grid-cols-[1fr_auto] items-center gap-2 rounded-lg border px-2.5 py-2.5 text-sm transition-all focus-within:bg-surface-overlay',
+        'relative group rounded-lg border px-2.5 py-2 text-sm transition-all',
         active
           ? 'border-brand/50 bg-brand/10 text-brand-hover shadow-sm shadow-brand/10'
           : runBorderColor
@@ -214,7 +199,7 @@ function StepRow({
         <div className="flex min-w-0 items-center gap-2">
           <StepIcon
             Icon={Icon}
-            colorClass={STEP_TYPE_COLOR[step.type] ?? 'text-gray-500'}
+            colorClass="text-brand"
             index={index}
             isRunning={isRunning}
             runActivity={runActivity}
@@ -235,19 +220,20 @@ function StepRow({
       ) : (
         <button
           type="button"
-          className="flex min-w-0 items-center gap-2 text-left"
+          className="flex w-full min-w-0 items-start gap-2 text-left"
           onClick={() => onSelect(step)}
+          aria-current={active ? 'step' : undefined}
         >
           <StepIcon
             Icon={Icon}
-            colorClass={STEP_TYPE_COLOR[step.type] ?? 'text-gray-500'}
+            colorClass="text-brand"
             index={index}
             isRunning={isRunning}
             runActivity={runActivity}
           />
           <span className="min-w-0 flex-1">
             <span className="block truncate font-medium text-gray-100">{step.name}</span>
-            <span className="mt-0.5 block truncate text-2xs text-gray-600">
+            <span className="mt-0.5 block truncate text-xs text-gray-400" title={description}>
               {isRunning ? (
                 <span className="text-brand animate-pulse">
                   processing{runActivity?.rowsProcessed ? ` · ${runActivity.rowsProcessed.toLocaleString()} rows` : '…'}
@@ -262,6 +248,23 @@ function StepRow({
                 description
               )}
             </span>
+            {metrics && !isRunning && (removed !== 0 || emptiedTotal > 0) && (
+              <span className="mt-1 flex flex-wrap gap-1">
+                {removed > 0 && (
+                  <span className="rounded bg-surface-overlay px-1.5 text-xs text-gray-300" title={`Last run: ${metrics.rowsIn.toLocaleString()} rows in, ${metrics.rowsOut.toLocaleString()} out`}>
+                    −{removed.toLocaleString()} rows
+                  </span>
+                )}
+                {removed < 0 && (
+                  <span className="rounded bg-surface-overlay px-1.5 text-xs text-gray-300">+{(-removed).toLocaleString()} rows</span>
+                )}
+                {emptiedTotal > 0 && (
+                  <span className="rounded bg-warning/15 px-1.5 text-xs text-warning" title={`Last run left values empty: ${emptied.map(([c, n]) => `${c} ${n}`).join(', ')}`}>
+                    {emptiedTotal.toLocaleString()} emptied
+                  </span>
+                )}
+              </span>
+            )}
           </span>
         </button>
       )}
@@ -269,7 +272,8 @@ function StepRow({
       <span
         className={clsx(
           'items-center gap-0.5',
-          active ? 'flex' : 'hidden group-hover:flex group-focus-within:flex',
+          // Actions belong to the selected step, so they never cover a title.
+          active ? 'mt-1.5 flex justify-end border-t border-brand/20 pt-1.5' : 'hidden',
         )}
       >
         {renamingId !== step.id && (

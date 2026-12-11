@@ -1,0 +1,94 @@
+import { Database, FileInput, Upload } from 'lucide-react'
+import clsx from 'clsx'
+import type { Dataset } from '../../types'
+
+interface Props {
+  primaryId: string | null
+  references: Record<string, string>
+  referenceIds: string[]
+  projectDatasets: Dataset[]
+  loadedDatasets: Record<string, Dataset>
+  disabled: boolean
+  /** The data view shows the input itself. */
+  selected: boolean
+  onShowInput: () => void
+  onSelectPrimary: (datasetId: string) => void
+  onSelectReference: (inputId: string, datasetId: string) => void
+  /** Import a file for the primary input (no id) or a reference input. */
+  onImport: (referenceId?: string) => void
+}
+
+function DatasetSelect({ value, datasets, loaded, label, onChange }: {
+  value: string
+  datasets: Dataset[]
+  loaded: Record<string, Dataset>
+  label: string
+  onChange: (id: string) => void
+}) {
+  return (
+    <select className="field-input py-1" value={value} aria-label={label} onChange={(e) => onChange(e.target.value)}>
+      <option value="">Select a dataset…</option>
+      {value && !datasets.some((d) => d.id === value) && (
+        <option value={value}>{loaded[value]?.name ?? 'Selected dataset'}</option>
+      )}
+      {datasets.map((d) => (
+        <option key={d.id} value={d.id}>{d.name} · {d.rowCount.toLocaleString()} rows</option>
+      ))}
+    </select>
+  )
+}
+
+/** The workflow's inputs: the primary file the steps run on, and any reference files joined in. */
+export function InputsSection({
+  primaryId, references, referenceIds, projectDatasets, loadedDatasets, disabled, selected,
+  onShowInput, onSelectPrimary, onSelectReference, onImport,
+}: Props) {
+  const primary = primaryId ? loadedDatasets[primaryId] ?? projectDatasets.find((d) => d.id === primaryId) : undefined
+  return (
+    <fieldset className="px-3 pt-3" disabled={disabled}>
+      <legend className="sr-only">Inputs</legend>
+      <div
+        className={clsx(
+          'rounded-lg border px-2.5 py-2 transition-colors',
+          selected ? 'border-brand/50 bg-brand/10' : 'border-surface-border bg-surface/40',
+        )}
+      >
+        <button type="button" className="flex w-full items-center gap-2 text-left" onClick={onShowInput} disabled={!primaryId}>
+          <span className="flex h-8 w-8 flex-none items-center justify-center rounded-md bg-surface text-info">
+            <FileInput size={15} aria-hidden />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-xs font-semibold uppercase tracking-wider text-gray-400">Input</span>
+            <span className="block truncate text-sm text-gray-100">{primary?.name ?? 'No input selected'}</span>
+          </span>
+        </button>
+        <div className="mt-2 flex items-center gap-1">
+          <DatasetSelect value={primaryId ?? ''} datasets={projectDatasets} loaded={loadedDatasets} label="Primary input" onChange={onSelectPrimary} />
+          <button type="button" className="icon-btn flex-none" title="Import a new file as the input" aria-label="Import a new file as the input" onClick={() => onImport()}>
+            <Upload size={13} aria-hidden />
+          </button>
+        </div>
+        {referenceIds.map((inputId) => (
+          <div key={inputId} className="mt-2">
+            <span className="flex items-center gap-1 text-xs text-gray-400">
+              <Database size={11} className="text-info" aria-hidden /> Reference <span className="font-mono text-gray-200">{inputId}</span>
+              {!references[inputId] && <span className="text-warning">· required</span>}
+            </span>
+            <div className="mt-1 flex items-center gap-1">
+              <DatasetSelect
+                value={references[inputId] ?? ''}
+                datasets={projectDatasets}
+                loaded={loadedDatasets}
+                label={`Reference input ${inputId}`}
+                onChange={(id) => onSelectReference(inputId, id)}
+              />
+              <button type="button" className="icon-btn flex-none" title={`Import a file for ${inputId}`} aria-label={`Import file for ${inputId}`} onClick={() => onImport(inputId)}>
+                <Upload size={13} aria-hidden />
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </fieldset>
+  )
+}

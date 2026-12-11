@@ -1,15 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, Eye, Filter, Loader2, Minus, Plus, Search, Settings2, Sparkles, X } from 'lucide-react'
 import { transformApi } from '../api/transform'
+import { OP_LABELS, describeConfig } from './workflow/stepText'
 import { createRequestTracker } from '../components/requestTracking'
 import { useDatasetStore } from '../store/datasetStore'
 import type { ColumnDiff, WorkflowStep, TransformSpec, TransformOp, DiffResult } from '../types'
 
 interface Props {
+  /** The data as it arrives at this step (output of every earlier enabled step). */
   datasetId: string
   step: WorkflowStep
   onUpdateStep?: (patch: Partial<WorkflowStep>) => Promise<void>
   onSpecChange?: (spec: TransformSpec) => void
+  /** Reports whether the form has edits that are not saved to the step. */
+  onDirtyChange?: (dirty: boolean) => void
 }
 
 // ─── Op groups ───────────────────────────────────────────────────────────────
@@ -55,8 +59,8 @@ function pairsFromParams(params: unknown): EnumPair[] {
  * params form (including map_enum table and parse_json key path),
  * live preview with warnings and per-column diff stats, commit.
  */
-export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: Props) {
-  const { registerDataset, datasets, updateDatasetMetadata } = useDatasetStore()
+export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onDirtyChange }: Props) {
+  const { datasets } = useDatasetStore()
 
   const [columns, setColumns] = useState<string[]>(() => {
     if (Array.isArray(step.config?.columns) && (step.config.columns as string[]).length > 0) {
@@ -75,17 +79,18 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
   const [previewLoading, setPreviewLoading] = useState(false)
   const [committing, setCommitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // committed: the form matches what was last saved; edited: the user changed it since.
   const [committed, setCommitted] = useState(false)
-  const [undoAvailable, setUndoAvailable] = useState(false)
-  const [lastCommitStepId, setLastCommitStepId] = useState<string | null>(null)
-  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [edited, setEdited] = useState(false)
   const previewTrackerRef = useRef(createRequestTracker())
 
   // Cleanup transient async work on unmount
   useEffect(() => () => {
-    if (undoTimerRef.current) clearTimeout(undoTimerRef.current)
     previewTrackerRef.current.invalidate()
   }, [])
+
+  useEffect(() => { onDirtyChange?.(edited) }, [edited, onDirtyChange])
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange])
   const [opSearch, setOpSearch] = useState('')
   const [showChangedOnly, setShowChangedOnly] = useState(true)
   const errorRef = useRef<HTMLDivElement>(null)
@@ -127,9 +132,6 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
   }, [spec, onSpecChange])
 
   const usesNamedInput = (op === 'join' || op === 'union') && Boolean(params.input)
-  const canSaveNamedStep = usesNamedInput && (op === 'union' || Boolean(params.on)) && Boolean(onUpdateStep)
-  const namedStepSaved = usesNamedInput && step.config?.op === op &&
-    JSON.stringify(step.config?.params) === JSON.stringify(spec.params)
 
   const canPreview = op === 'sql'
     ? Boolean(params.query?.trim())
@@ -142,12 +144,22 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
     : isRowOp(op)
     ? true  // row ops are always previewable (expression is optional for filter_rows)
     : columns.length > 0
+  // A named reference input can be saved without a preview dataset.
+  const canSave = usesNamedInput
+    ? (op === 'union' || Boolean(params.on))
+    : canPreview && Boolean(preview)
+
+  function markEdited() {
+    setCommitted(false)
+    setEdited(true)
+  }
 
   // Reset transient UI state when step changes.
   useEffect(() => {
     setPreview(null)
     setError(null)
     setCommitted(false)
+    setEdited(false)
   }, [step.id])
 
   // Sync form fields when step config changes.
@@ -167,13 +179,13 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
   function selectOp(next: TransformOp) {
     setOp(next)
     setPreview(null)
-    setCommitted(false)
+    markEdited()
   }
 
   function toggleColumn(name: string, checked: boolean) {
     setColumns((prev) => checked ? [...prev, name] : prev.filter((c) => c !== name))
     setPreview(null)
-    setCommitted(false)
+    markEdited()
   }
 
   function toggleAllFiltered() {
@@ -185,19 +197,19 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
       setColumns((prev) => [...new Set([...prev, ...filtered])])
     }
     setPreview(null)
-    setCommitted(false)
+    markEdited()
   }
 
   function updateParam(key: string, value: string) {
     setParams((p) => ({ ...p, [key]: value }))
     setPreview(null)
-    setCommitted(false)
+    markEdited()
   }
 
   function updateEnumPair(index: number, field: 'from' | 'to', value: string) {
     setEnumPairs((prev) => prev.map((p, i) => i === index ? { ...p, [field]: value } : p))
     setPreview(null)
-    setCommitted(false)
+    markEdited()
   }
 
   function addEnumPair() {
@@ -207,7 +219,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
   function removeEnumPair(index: number) {
     setEnumPairs((prev) => prev.length > 1 ? prev.filter((_, i) => i !== index) : [{ from: '', to: '' }])
     setPreview(null)
-    setCommitted(false)
+    markEdited()
   }
 
   async function runPreview(specToUse: TransformSpec, datasetIdToUse: string) {
@@ -250,42 +262,30 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
     }
   }, [specSnapshot, canPreview, datasetId]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function saveNamedStep() {
-    if (!canSaveNamedStep || !onUpdateStep) return
-    setCommitting(true)
-    setError(null)
-    try {
-      await onUpdateStep({ name: formatStepName(spec, columns), config: { ...spec } })
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setCommitting(false)
+  /** The step configuration saved for this form (normalised for row and expression ops). */
+  function stepConfig(): Record<string, unknown> {
+    if (usesNamedInput) return { ...spec }
+    return {
+      columns: (op === 'derived' || (isRowOp(op) && op !== 'dedup_rows')) ? [] : columns,
+      column: (op === 'derived' || isRowOp(op)) ? '' : (columns[0] ?? ''),
+      op: spec.op,
+      ...(spec.params ? { params: spec.params } : {}),
+      ...((columns.length === 1 || op === 'derived') && spec.outputColumn ? { outputColumn: spec.outputColumn } : {}),
     }
   }
 
+  // Saving stores the step definition only. Runs and the data view replay it;
+  // nothing is written to the input dataset.
   async function handleCommit() {
-    if (!canPreview || usesNamedInput) return
+    if (!canSave || !onUpdateStep) return
     setCommitting(true)
     setError(null)
     try {
-      const result = await transformApi.commit(datasetId, spec, step.id)
-      registerDataset(result)
-      updateDatasetMetadata(result)
-      await onUpdateStep?.({
-        name: formatStepName(spec, columns),
-        config: {
-          columns: (op === 'derived' || (isRowOp(op) && op !== 'dedup_rows')) ? [] : columns,
-          column: (op === 'derived' || isRowOp(op)) ? '' : (columns[0] ?? ''),
-          op: spec.op,
-          ...(spec.params ? { params: spec.params } : {}),
-          ...(columns.length === 1 && spec.outputColumn ? { outputColumn: spec.outputColumn } : {}),
-        },
-      })
+      const config = stepConfig()
+      const keepName = step.name && step.name !== 'New step' && !step.name.startsWith('Fix: ') && step.name !== autoName(step.config)
+      await onUpdateStep({ ...(keepName ? {} : { name: describeConfig(config) }), config })
       setCommitted(true)
-      setLastCommitStepId(step.id)
-      setUndoAvailable(true)
-      if (undoTimerRef.current) clearTimeout(undoTimerRef.current)
-      undoTimerRef.current = setTimeout(() => setUndoAvailable(false), 30_000)
+      setEdited(false)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -294,16 +294,16 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
   }
 
   // Keyboard shortcut: Ctrl/Cmd+Enter → apply if ready, else preview.
-  const latestAction = useRef({ canPreview, preview, committing, committed, previewLoading, handlePreview, handleCommit })
+  const latestAction = useRef({ canPreview, canSave, committing, committed, previewLoading, handlePreview, handleCommit })
   useEffect(() => {
-    latestAction.current = { canPreview, preview, committing, committed, previewLoading, handlePreview, handleCommit }
+    latestAction.current = { canPreview, canSave, committing, committed, previewLoading, handlePreview, handleCommit }
   })
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key === 'Enter') {
         e.preventDefault()
         const a = latestAction.current
-        const canCommit = a.canPreview && !!a.preview && !a.committing && !a.committed
+        const canCommit = a.canSave && !a.committing && !a.committed
         if (canCommit) a.handleCommit()
         else if (a.canPreview && !a.previewLoading) a.handlePreview()
       }
@@ -327,7 +327,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
     if (!q) return groupOps.map((o) => ({ op: o, group: activeGroup }))
     return OP_GROUPS.flatMap((g) =>
       g.ops
-        .filter((o) => o.toLowerCase().includes(q) || o.replace(/_/g, ' ').includes(q))
+        .filter((o) => o.toLowerCase().includes(q) || o.replace(/_/g, ' ').includes(q) || OP_LABELS[o].toLowerCase().includes(q))
         .map((o) => ({ op: o, group: g.label }))
     )
   }, [opSearch, groupOps, activeGroup])
@@ -343,8 +343,8 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
             <Settings2 size={16} aria-hidden />
           </span>
           <div>
-            <h2 className="text-sm font-semibold text-gray-100">Transform</h2>
-            <p className="text-2xs text-gray-600">Preview first, then apply to save this step.</p>
+            <h2 className="text-sm font-semibold text-gray-100">Edit step</h2>
+            <p className="text-xs text-gray-400">Previews run on the data as it arrives at this step.</p>
           </div>
         </div>
 
@@ -354,7 +354,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
             {/* Search box — visible when ≥ 6 columns */}
             {allCols.length >= 6 && (
               <div className="relative mb-1.5">
-                <Search size={11} className="absolute left-2 top-1/2 -translate-y-1/2 text-gray-600 pointer-events-none" aria-hidden />
+                <Search size={11} className="absolute left-2 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" aria-hidden />
                 <input
                   className="field-input pl-6 py-1 text-2xs"
                   placeholder="Filter columns…"
@@ -365,10 +365,10 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
             )}
             <div className="max-h-40 overflow-y-auto space-y-0.5 rounded border border-surface-border/50 bg-surface/50 p-1.5">
               {allCols.length === 0 && (
-                <p className="text-2xs text-gray-600 px-1 py-0.5">Loading columns…</p>
+                <p className="text-2xs text-gray-500 px-1 py-0.5">Loading columns…</p>
               )}
               {filteredCols.length === 0 && allCols.length > 0 && (
-                <p className="text-2xs text-gray-600 px-1 py-0.5">No columns match.</p>
+                <p className="text-2xs text-gray-500 px-1 py-0.5">No columns match.</p>
               )}
               {filteredCols.map((col) => (
                 <label
@@ -425,7 +425,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
           )}
           {/* Op search */}
           <div className="relative mb-2">
-            <Search size={11} className="absolute left-2 top-1/2 -translate-y-1/2 text-gray-600 pointer-events-none" aria-hidden />
+            <Search size={11} className="absolute left-2 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" aria-hidden />
             <input
               className="field-input pl-6 py-1 text-2xs"
               placeholder="Search operations…"
@@ -434,7 +434,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
             />
             {opSearch && (
               <button
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-600 hover:text-gray-300"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-300"
                 onClick={() => setOpSearch('')}
                 aria-label="Clear search"
               >
@@ -459,10 +459,10 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
               </button>
             ))}
             {displayedOps.length === 0 && (
-              <p className="text-2xs text-gray-600">No matching operations.</p>
+              <p className="text-2xs text-gray-500">No matching operations.</p>
             )}
           </div>
-          <p className="mt-2 text-2xs text-gray-600 leading-snug">{operationHint(op)}</p>
+          <p className="mt-2 text-2xs text-gray-500 leading-snug">{operationHint(op)}</p>
         </Field>
 
         {/* ── Op-specific params ───────────────────────────────── */}
@@ -486,7 +486,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
               onChange={(e) => updateParam('format', e.target.value)}
               placeholder="e.g. 2006-01-02"
             />
-            <p className="mt-1 text-2xs text-gray-700">Leave blank to auto-detect.</p>
+            <p className="mt-1 text-2xs text-gray-500">Leave blank to auto-detect.</p>
           </Field>
         )}
 
@@ -537,7 +537,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
               onChange={(e) => updateParam('key', e.target.value)}
               placeholder="e.g. name"
             />
-            <p className="mt-1 text-2xs text-gray-700">Extract a top-level key from each JSON object.</p>
+            <p className="mt-1 text-2xs text-gray-500">Extract a top-level key from each JSON object.</p>
           </Field>
         )}
 
@@ -550,7 +550,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
               placeholder={'SELECT name, lower(email) AS email\nFROM input\nWHERE email IS NOT NULL'}
               spellCheck={false}
             />
-            <p className="mt-1 text-2xs text-gray-700">One SELECT over the table <code>input</code>. Runs in an isolated sandbox with no file or network access.</p>
+            <p className="mt-1 text-2xs text-gray-500">One SELECT over the table <code>input</code>. Runs in an isolated sandbox with no file or network access.</p>
           </Field>
         )}
 
@@ -576,7 +576,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
                 onChange={(e) => updateParam('expression', e.target.value)}
                 placeholder='status == "active"'
               />
-              <p className="mt-1 text-2xs text-gray-700">DSL expression — rows where this is truthy are kept.</p>
+              <p className="mt-1 text-2xs text-gray-500">DSL expression — rows where this is truthy are kept.</p>
             </Field>
             <Field label="Mode">
               <select
@@ -601,7 +601,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
               <option value="first">First occurrence</option>
               <option value="last">Last occurrence</option>
             </select>
-            <p className="mt-1 text-2xs text-gray-700">Deduplicates across all columns by default. Select specific columns above to scope deduplication.</p>
+            <p className="mt-1 text-2xs text-gray-500">Deduplicates across all columns by default. Select specific columns above to scope deduplication.</p>
           </Field>
         )}
 
@@ -653,7 +653,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
                 onChange={(e) => updateParam('input', e.target.value.trim())}
                 placeholder="input name, e.g. prices"
               />
-              <p className="mt-1 text-2xs text-gray-700">
+              <p className="mt-1 text-2xs text-gray-500">
                 Save a named step, then select a file under Reference inputs before each run.
                 The dataset above is optional and used for preview only when a name is set.
               </p>
@@ -671,7 +671,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
                       <option key={c.name} value={c.name}>{c.name}</option>
                     ))}
                   </select>
-                  <p className="mt-1 text-2xs text-gray-700">Columns present in both datasets. Null keys never match.</p>
+                  <p className="mt-1 text-2xs text-gray-500">Columns present in both datasets. Null keys never match.</p>
                 </Field>
                 <Field label="Rows without a match">
                   <select
@@ -686,7 +686,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
               </>
             )}
             {op === 'union' && (
-              <p className="text-2xs text-gray-700">Columns are matched by name; a column missing on one side is empty there.</p>
+              <p className="text-2xs text-gray-500">Columns are matched by name; a column missing on one side is empty there.</p>
             )}
           </>
         )}
@@ -710,7 +710,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
                 onChange={(e) => updateParam('count', e.target.value)}
                 placeholder="e.g. 1000"
               />
-              <p className="mt-1 text-2xs text-gray-700">Leave blank to keep all rows from start.</p>
+              <p className="mt-1 text-2xs text-gray-500">Leave blank to keep all rows from start.</p>
             </Field>
           </>
         )}
@@ -719,7 +719,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
         {op === 'map_enum' && (
           <Field label="Value mapping">
             <div className="space-y-1.5">
-              <div className="grid grid-cols-[1fr_1fr_auto] gap-1 text-2xs text-gray-600 px-1">
+              <div className="grid grid-cols-[1fr_1fr_auto] gap-1 text-2xs text-gray-500 px-1">
                 <span>From</span><span>To</span><span />
               </div>
               {enumPairs.map((pair, i) => (
@@ -737,7 +737,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
                     onChange={(e) => updateEnumPair(i, 'to', e.target.value)}
                   />
                   <button
-                    className="icon-btn h-6 w-6 text-gray-600 hover:text-danger"
+                    className="icon-btn h-6 w-6 text-gray-500 hover:text-danger"
                     onClick={() => removeEnumPair(i)}
                     aria-label="Remove row"
                   >
@@ -761,7 +761,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
             <input
               className="field-input-mono"
               value={outputColumn}
-              onChange={(e) => { setOutputColumn(e.target.value); setPreview(null); setCommitted(false) }}
+              onChange={(e) => { setOutputColumn(e.target.value); setPreview(null); markEdited() }}
               placeholder={op === 'derived' ? 'new column name' : 'leave blank to replace in-place'}
             />
           </Field>
@@ -777,29 +777,8 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
         )}
         {committed && (
           <div className="bg-success/10 border border-success/30 rounded px-2.5 py-1.5 text-xs text-success">
-            ✓ Transform applied
+            ✓ Step saved. The data view and runs now include it.
           </div>
-        )}
-
-        {committed && undoAvailable && lastCommitStepId && (
-          <button
-            type="button"
-            className="btn-ghost text-xs px-3 py-1.5 text-warning border-warning/30 w-full"
-            onClick={async () => {
-              setUndoAvailable(false)
-              if (undoTimerRef.current) clearTimeout(undoTimerRef.current)
-              try {
-                const reverted = await transformApi.revert(datasetId, lastCommitStepId)
-                registerDataset(reverted)
-                updateDatasetMetadata(reverted)
-                setCommitted(false)
-              } catch (err) {
-                setError(err instanceof Error ? err.message : String(err))
-              }
-            }}
-          >
-            Undo commit
-          </button>
         )}
 
         <div className="flex gap-2 pt-1">
@@ -814,15 +793,15 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
           </button>
           <button
             className="btn-primary text-xs flex-1 disabled:opacity-40"
-            disabled={usesNamedInput ? !canSaveNamedStep || committing || namedStepSaved : !canPreview || !preview || committing || committed}
-            onClick={usesNamedInput ? saveNamedStep : handleCommit}
-            title={usesNamedInput ? 'Save this step without creating a dataset' : 'Ctrl+Enter'}
+            disabled={!canSave || committing || committed || !onUpdateStep}
+            onClick={handleCommit}
+            title={usesNamedInput ? 'Save this step; runs use the selected reference input' : 'Save step (Ctrl+Enter)'}
           >
             {committing ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <CheckCircle2 size={14} aria-hidden />}
-            {usesNamedInput ? (committing ? 'Saving…' : namedStepSaved ? 'Saved for runs' : 'Save for runs') : committing ? 'Applying…' : 'Apply'}
+            {committing ? 'Saving…' : committed ? 'Saved' : 'Save step'}
           </button>
         </div>
-        {!usesNamedInput && <p className="text-2xs text-gray-700 text-center">⌘/Ctrl+Enter to confirm</p>}
+        <p className="text-xs text-gray-500 text-center">Ctrl+Enter previews, then saves</p>
       </div>
 
       {/* ── Preview pane ─────────────────────────────────────────── */}
@@ -830,7 +809,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
         {preview ? (
           <>
             {/* Summary stats + changed-only toggle */}
-            <div className="mb-3 grid grid-cols-4 gap-3 text-xs">
+            <div className="mb-3 grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-2 text-xs">
               <PreviewStat label="Total rows" value={preview.summary.totalRows.toLocaleString()} />
               <PreviewStat label="Changed" value={preview.summary.changedRows.toLocaleString()} tone={preview.summary.changedRows > 0 ? 'warning' : undefined} />
               <PreviewStat label="New rows" value={preview.summary.addedRows.toLocaleString()} tone={preview.summary.addedRows > 0 ? 'success' : undefined} />
@@ -866,7 +845,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
             {/* Zero-changes callout */}
             {preview.summary.changedRows === 0 && (
               <div className="mb-4 flex items-center gap-2 rounded border border-surface-border/50 bg-surface-raised/40 px-3 py-2 text-xs text-gray-500">
-                <CheckCircle2 size={13} className="text-gray-600" aria-hidden />
+                <CheckCircle2 size={13} className="text-gray-500" aria-hidden />
                 No rows would be changed by this transform.
               </div>
             )}
@@ -901,7 +880,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
             <p className="text-xs text-gray-500 break-words max-w-sm">{error}</p>
           </div>
         ) : (
-          <div className="flex flex-col items-center justify-center h-full gap-2 text-gray-600">
+          <div className="flex flex-col items-center justify-center h-full gap-2 text-gray-500">
             <Sparkles size={30} aria-hidden />
             <p className="text-sm font-medium text-gray-500">
               {op === 'derived'
@@ -910,7 +889,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
                 ? 'Preview will appear here…'
                 : 'Select at least one column to get started'}
             </p>
-            <p className="text-xs text-gray-700">
+            <p className="text-xs text-gray-500">
               {canPreview
                 ? 'Or press ⌘/Ctrl+Enter to preview immediately.'
                 : 'Changes will be shown as a before/after diff.'}
@@ -940,7 +919,7 @@ function DiffTable({ diff, srcCol, outCol, showChangedOnly }: { diff: DiffResult
   return (
     <>
       {showChangedOnly && changedCount < allPairs.length && (
-        <p className="text-2xs text-gray-600 mb-1.5">
+        <p className="text-2xs text-gray-500 mb-1.5">
           {changedCount} of {allPairs.length} preview rows changed
         </p>
       )}
@@ -954,16 +933,16 @@ function DiffTable({ diff, srcCol, outCol, showChangedOnly }: { diff: DiffResult
         <tbody>
           {shownPairs.length === 0 && (
             <tr>
-              <td colSpan={2} className="px-3 py-4 text-center text-2xs text-gray-600">
+              <td colSpan={2} className="px-3 py-4 text-center text-2xs text-gray-500">
                 No changed rows in this preview sample.
               </td>
             </tr>
           )}
           {shownPairs.map((pair) => (
             <tr key={pair.idx} className={`border-b border-surface-border/25 last:border-b-0 ${pair.changed ? 'bg-warning/5' : ''}`}>
-              <td className="px-3 py-2 text-gray-400">{pair.before || <em className="text-gray-600">null</em>}</td>
+              <td className="px-3 py-2 text-gray-400">{pair.before || <em className="text-gray-500">null</em>}</td>
               <td className={`px-3 py-2 ${pair.changed ? 'text-success' : 'text-gray-300'}`}>
-                {pair.after || <em className="text-gray-600">null</em>}
+                {pair.after || <em className="text-gray-500">null</em>}
               </td>
             </tr>
           ))}
@@ -998,7 +977,7 @@ function ColumnDiffStats({ diff }: { diff: ColumnDiff }) {
             : 'border-surface-border/50 bg-surface/50 text-gray-500'
           }`}
         >
-          <span className="text-gray-600">{item.label}: </span>{item.value}
+          <span className="text-gray-500">{item.label}: </span>{item.value}
         </span>
       ))}
     </div>
@@ -1008,7 +987,7 @@ function ColumnDiffStats({ diff }: { diff: ColumnDiff }) {
 function PreviewStat({ label, value, tone }: { label: string; value: string; tone?: 'warning' | 'success' | 'danger' }) {
   return (
     <div className="panel-soft px-3 py-2">
-      <p className="text-2xs uppercase tracking-wide text-gray-600">{label}</p>
+      <p className="truncate text-xs text-gray-400" title={label}>{label}</p>
       <p className={`mt-1 text-sm font-semibold ${
         tone === 'warning' ? 'text-warning'
         : tone === 'success' ? 'text-success'
@@ -1079,16 +1058,14 @@ function stringifyParams(value: unknown): Record<string, string> {
 }
 
 function formatOpLabel(op: TransformOp) {
-  return op.replace(/_/g, ' ')
+  return OP_LABELS[op] ?? op.replace(/_/g, ' ')
 }
 
-function formatStepName(spec: TransformSpec, columns: string[]) {
-  const opLabel = formatOpLabel(spec.op)
-  if (spec.op === 'derived') return `Derived: ${spec.outputColumn}`
-  if (isRowOp(spec.op)) return opLabel
-  if (columns.length > 1) return `${opLabel}: ${columns.length} columns`
-  return `${opLabel}: ${spec.outputColumn || columns[0] || ''}`
+/** The name a step gets automatically, so a renamed step keeps its name. */
+function autoName(config: Record<string, unknown> | undefined) {
+  return describeConfig(config)
 }
+
 
 function typeGlyph(type: string): string {
   const map: Record<string, string> = {

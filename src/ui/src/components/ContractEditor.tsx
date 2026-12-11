@@ -1,8 +1,14 @@
 import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
-import type { ColumnContract, ColumnType, InputContract } from '../types'
+import type { ColumnContract, ColumnType, DriftPolicy, InputContract } from '../types'
 
 const TYPES: ColumnType[] = ['string', 'integer', 'float', 'boolean', 'date', 'json', 'unknown']
+
+const DRIFT_OPTIONS: ReadonlyArray<readonly [DriftPolicy, string]> = [
+  ['', 'Track values and statistics'],
+  ['stats', 'Statistics only (free text)'],
+  ['ignore', "Don't check for drift"],
+]
 
 interface Props {
   contract: InputContract
@@ -14,10 +20,11 @@ interface Draft {
   type: ColumnType
   required: boolean
   aliases: string
+  drift?: DriftPolicy
 }
 
 function toDraft(c: ColumnContract): Draft {
-  return { name: c.name, type: c.type || 'unknown', required: c.required, aliases: (c.aliases ?? []).join(', ') }
+  return { name: c.name, type: c.type || 'unknown', required: c.required, aliases: (c.aliases ?? []).join(', '), drift: c.drift ?? '' }
 }
 
 export function draftToSchema(rows: Draft[]): ColumnContract[] {
@@ -26,12 +33,13 @@ export function draftToSchema(rows: Draft[]): ColumnContract[] {
     type: r.type,
     required: r.required,
     aliases: r.aliases.split(',').map((a) => a.trim()).filter(Boolean),
+    ...(r.drift ? { drift: r.drift } : {}),
   }))
 }
 
 /** Edits the columns a workflow expects from each new input file: names,
- *  types, whether they are required, and alternative names (aliases) that
- *  bind automatically. The server validates the result. */
+ *  types, whether they are required, alternative names (aliases) that bind
+ *  automatically, and how drift is checked. The server validates the result. */
 export function ContractEditor({ contract, onSave }: Props) {
   const [rows, setRows] = useState<Draft[]>(() => contract.schema.map(toDraft))
   const [saving, setSaving] = useState(false)
@@ -51,55 +59,47 @@ export function ContractEditor({ contract, onSave }: Props) {
   }
 
   return (
-    <div className="flex flex-col gap-2 p-4 text-xs">
-      <p className="text-gray-500">
-        Columns expected from every input of <span className="font-mono text-gray-300">{contract.name || contract.id}</span>.
-        Aliases are other header names that bind to the column automatically (comma-separated).
+    <div className="flex flex-col gap-2 text-xs">
+      <p className="text-gray-400">
+        Columns expected from every <span className="font-mono text-gray-200">{contract.name || contract.id}</span> file.
+        Aliases are other header names that map to the column automatically, so a renamed column in next month's export
+        needs no review.
       </p>
-      <table className="w-full">
-        <thead className="text-2xs uppercase tracking-wider text-gray-600">
-          <tr>
-            <th className="py-1 text-left font-semibold">Column</th>
-            <th className="py-1 text-left font-semibold">Type</th>
-            <th className="py-1 text-center font-semibold">Required</th>
-            <th className="py-1 text-left font-semibold">Aliases</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, i) => (
-            <tr key={i} className="border-t border-surface-border/60">
-              <td className="py-1 pr-2">
-                <input className="field-input-mono w-full" value={row.name} aria-label={`Column ${i + 1} name`}
-                  onChange={(e) => update(i, { name: e.target.value })} />
-              </td>
-              <td className="py-1 pr-2">
-                <select className="field-input w-full" value={row.type} aria-label={`Column ${i + 1} type`}
-                  onChange={(e) => update(i, { type: e.target.value as ColumnType })}>
-                  {TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-                </select>
-              </td>
-              <td className="py-1 text-center">
+      <ul className="space-y-2">
+        {rows.map((row, i) => (
+          <li key={i} className="space-y-1.5 rounded-lg border border-surface-border bg-surface/50 p-2">
+            <div className="flex items-center gap-1.5">
+              <input className="field-input-mono min-w-0 flex-1" value={row.name} aria-label={`Column ${i + 1} name`}
+                onChange={(e) => update(i, { name: e.target.value })} />
+              <select className="field-input w-24 flex-none" value={row.type} aria-label={`Column ${i + 1} type`}
+                onChange={(e) => update(i, { type: e.target.value as ColumnType })}>
+                {TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+              </select>
+              <button type="button" className="icon-btn h-6 w-6 flex-none hover:text-danger" aria-label={`Remove column ${row.name || i + 1}`}
+                onClick={() => setRows((prev) => prev.filter((_, j) => j !== i))}>
+                <Trash2 size={12} aria-hidden />
+              </button>
+            </div>
+            <input className="field-input-mono" value={row.aliases} placeholder="Aliases, e.g. customer_name, Customer"
+              aria-label={`Column ${i + 1} aliases`} onChange={(e) => update(i, { aliases: e.target.value })} />
+            <div className="flex items-center gap-3">
+              <label className="flex items-center gap-1.5 text-gray-300">
                 <input type="checkbox" checked={row.required} aria-label={`Column ${i + 1} required`}
                   onChange={(e) => update(i, { required: e.target.checked })} />
-              </td>
-              <td className="py-1 pr-2">
-                <input className="field-input-mono w-full" value={row.aliases} placeholder="e.g. customer_name, Customer"
-                  aria-label={`Column ${i + 1} aliases`} onChange={(e) => update(i, { aliases: e.target.value })} />
-              </td>
-              <td className="py-1 text-right">
-                <button type="button" className="icon-btn h-6 w-6" aria-label={`Remove column ${row.name || i + 1}`}
-                  onClick={() => setRows((prev) => prev.filter((_, j) => j !== i))}>
-                  <Trash2 size={12} aria-hidden />
-                </button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+                Required
+              </label>
+              <select className="field-input ml-auto w-auto py-0.5" value={row.drift ?? ''} aria-label={`Column ${i + 1} drift checks`}
+                title="How changes in this column are reported between runs"
+                onChange={(e) => update(i, { drift: e.target.value as DriftPolicy })}>
+                {DRIFT_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </div>
+          </li>
+        ))}
+      </ul>
       <div className="flex items-center gap-2">
         <button type="button" className="btn-ghost px-2 py-1 text-xs"
-          onClick={() => setRows((prev) => [...prev, { name: '', type: 'string', required: false, aliases: '' }])}>
+          onClick={() => setRows((prev) => [...prev, { name: '', type: 'string', required: false, aliases: '', drift: '' }])}>
           <Plus size={12} aria-hidden /> Add column
         </button>
         <button type="button" className="btn-primary ml-auto px-3 py-1 text-xs disabled:opacity-50" disabled={saving} onClick={save}>

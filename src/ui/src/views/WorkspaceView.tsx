@@ -2,9 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { open as openDialog } from '@tauri-apps/plugin-dialog'
 import {
   ArrowLeft,
-  Command,
+  ChevronDown,
   Database,
   FileDown,
+  GraduationCap,
+  PanelLeftClose,
+  PanelLeftOpen,
   Layers,
   Pencil,
   Plus,
@@ -21,6 +24,9 @@ import { useDatasetStore } from '../store/datasetStore'
 import { useTabStore } from '../store/tabStore'
 import { useToast } from '../components/ToastProvider'
 import { workflowApi } from '../api/workflow'
+import { projectApi } from '../api/project'
+import { useResizable } from '../hooks/useResizable'
+import { ConfirmDialog, Dialog } from '../components/Dialog'
 import type { Dataset, DatasetSource, Workflow as WorkflowType } from '../types'
 import type { Tab } from '../store/tabStore'
 
@@ -28,6 +34,8 @@ interface Props {
   projectId: string
   initialTab?: Tab | null
   onBack: () => void
+  /** Install and open the sample project. */
+  onOpenSample?: () => Promise<void>
 }
 
 /**
@@ -45,7 +53,7 @@ interface Props {
  */
 const MAX_VISIBLE_TABS = 8
 
-export function WorkspaceView({ projectId, initialTab, onBack }: Props) {
+export function WorkspaceView({ projectId, initialTab, onBack, onOpenSample }: Props) {
   const {
     activeProject,
     projectWorkflows,
@@ -57,33 +65,57 @@ export function WorkspaceView({ projectId, initialTab, onBack }: Props) {
     addProjectDataset,
   } = useProjectStore()
   const { importFile, importSource } = useDatasetStore()
-  const { tabs, activeTabId, openTab, closeTab, setActiveTab, closeAll } = useTabStore()
+  const { tabs, activeTabId, openTab, closeTab, setActiveTab, switchProject, pruneTabs, dirty } = useTabStore()
   const toast = useToast()
   const [editingName, setEditingName] = useState(false)
   const [nameValue, setNameValue] = useState('')
   const [connectDialogOpen, setConnectDialogOpen] = useState(false)
   const [commandOpen, setCommandOpen] = useState(false)
   const [overflowOpen, setOverflowOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try { return localStorage.getItem('workspace-sidebar-collapsed') === '1' } catch { return false }
+  })
+  function toggleSidebar() {
+    setSidebarCollapsed((collapsed) => {
+      try { localStorage.setItem('workspace-sidebar-collapsed', collapsed ? '0' : '1') } catch { /* preference only */ }
+      return !collapsed
+    })
+  }
+  const [confirmClose, setConfirmClose] = useState<Tab | null>(null)
   const initialTabRef = useRef<string | null>(null)
   const overflowRef = useRef<HTMLDivElement>(null)
-  const sidebarRef = useRef<HTMLDivElement>(null)
-  const dragging = useRef(false)
-  const startX = useRef(0)
-  const startW = useRef(0)
   const sqlDraftRef = useRef<{ sourceType: 'sqlite' | 'mysql' | 'postgres'; dsn: string; filePath: string } | null>(null)
-  const [sidebarWidth, setSidebarWidth] = useState(() => {
-    try { return Math.max(160, Math.min(360, Number(localStorage.getItem('workspace-sidebar-width') || 224))) } catch { return 224 }
-  })
+  const sidebar = useResizable({ storageKey: 'workspace-sidebar-width', initial: 224, min: 160, max: 360, axis: 'x', label: 'Resize project sidebar' })
+  const sidebarWidth = sidebar.size
 
   useEffect(() => {
     loadProject(projectId)
-    // Reset tabs when switching projects.
-    closeAll()
+    // Each project keeps its own tabs; restore them, then open any requested tab.
+    switchProject(projectId)
     if (initialTab && initialTabRef.current !== `${projectId}:${initialTab.id}`) {
       openTab(initialTab)
       initialTabRef.current = `${projectId}:${initialTab.id}`
     }
-  }, [projectId, initialTab, loadProject, closeAll, openTab])
+  }, [projectId, initialTab, loadProject, switchProject, openTab])
+
+  // Drop restored workflow tabs whose workflow was deleted.
+  useEffect(() => {
+    let current = true
+    projectApi.listWorkflows(projectId)
+      .then((workflows) => {
+        if (current) pruneTabs((t) => t.type !== 'workflow' || workflows.some((w) => w.id === t.resourceId))
+      })
+      .catch(() => {})
+    return () => { current = false }
+  }, [projectId, pruneTabs])
+
+  /** Close a tab, asking first when it has unsaved step edits. */
+  const requestCloseTab = useCallback((id: string) => {
+    const tab = useTabStore.getState().tabs.find((t) => t.id === id)
+    if (tab && useTabStore.getState().dirty[id]) setConfirmClose(tab)
+    else closeTab(id)
+  }, [closeTab])
 
   useEffect(() => {
     if (activeProject) setNameValue(activeProject.name)
@@ -99,7 +131,7 @@ export function WorkspaceView({ projectId, initialTab, onBack }: Props) {
 
       if (ctrl && e.key === 'w') {
         e.preventDefault()
-        if (activeTabId) closeTab(activeTabId)
+        if (activeTabId) requestCloseTab(activeTabId)
         return
       }
       if (ctrl && ['k', 'p'].includes(e.key.toLowerCase())) {
@@ -120,39 +152,7 @@ export function WorkspaceView({ projectId, initialTab, onBack }: Props) {
     }
     window.addEventListener('keydown', handleKey)
     return () => window.removeEventListener('keydown', handleKey)
-  }, [tabs, activeTabId, closeTab, setActiveTab])
-
-  // ── Sidebar resize ──────────────────────────────────────────────────────
-  const onSidebarMouseMove = useCallback((e: MouseEvent) => {
-    if (!dragging.current) return
-    const next = Math.max(160, Math.min(360, startW.current + (e.clientX - startX.current)))
-    setSidebarWidth(next)
-  }, [])
-
-  const onSidebarMouseUp = useCallback(() => {
-    if (!dragging.current) return
-    dragging.current = false
-    document.body.style.cursor = ''
-    document.body.style.userSelect = ''
-    setSidebarWidth((w) => {
-      try { localStorage.setItem('workspace-sidebar-width', String(w)) } catch { /* ignore */ }
-      return w
-    })
-  }, [])
-
-  useEffect(() => {
-    window.addEventListener('mousemove', onSidebarMouseMove)
-    window.addEventListener('mouseup', onSidebarMouseUp)
-    return () => {
-      window.removeEventListener('mousemove', onSidebarMouseMove)
-      window.removeEventListener('mouseup', onSidebarMouseUp)
-      if (dragging.current) {
-        document.body.style.cursor = ''
-        document.body.style.userSelect = ''
-        dragging.current = false
-      }
-    }
-  }, [onSidebarMouseMove, onSidebarMouseUp])
+  }, [tabs, activeTabId, requestCloseTab, setActiveTab])
 
   async function commitNameEdit() {
     setEditingName(false)
@@ -212,81 +212,152 @@ export function WorkspaceView({ projectId, initialTab, onBack }: Props) {
 
   const activeTab = tabs.find((t) => t.id === activeTabId) ?? null
 
+  const visibleTabs = tabs.length > MAX_VISIBLE_TABS ? tabs.slice(0, MAX_VISIBLE_TABS - 1) : tabs
+  const hiddenTabs = tabs.length > MAX_VISIBLE_TABS ? tabs.slice(MAX_VISIBLE_TABS - 1) : []
+
   return (
     <div className="h-full flex flex-col overflow-hidden bg-surface">
-      {/* ── Top bar ───────────────────────────────────────────────────── */}
-      <header className="flex-none h-12 flex items-center gap-2 overflow-x-auto px-4 border-b border-surface-border bg-surface-raised/95 backdrop-blur-sm shadow-sm shadow-black/25 z-20">
-        <button
-          className="btn-ghost text-xs px-2 py-1 flex-shrink-0"
-          onClick={onBack}
-        >
-          <ArrowLeft size={13} aria-hidden />
-          Home
-        </button>
-
-        <span className="h-5 w-px bg-surface-border flex-none" aria-hidden />
-
-        {editingName ? (
-          <form
-            onSubmit={(e) => { e.preventDefault(); commitNameEdit() }}
-            className="flex items-center min-w-0"
-          >
-            <input
-              autoFocus
-              className="field-input w-40 py-0.5 text-sm font-semibold"
-              value={nameValue}
-              onChange={(e) => setNameValue(e.target.value)}
-              onBlur={commitNameEdit}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') {
-                  setEditingName(false)
-                  setNameValue(activeProject?.name ?? '')
-                }
-              }}
-            />
-          </form>
-        ) : (
-          <button
-            className="group inline-flex max-w-[200px] items-center gap-1.5 rounded px-1 py-0.5 text-sm font-semibold text-gray-100 hover:text-brand transition-colors min-w-0"
-            onClick={() => setEditingName(true)}
-            title="Click to rename project"
-          >
-            <span className="truncate">{activeProject?.name ?? '…'}</span>
-            <Pencil size={11} className="text-gray-600 opacity-0 group-hover:opacity-100 transition-opacity flex-none" aria-hidden />
+      {/* ── Header: project, tabs, actions (one row) ───────────────────── */}
+      <header className="flex-none flex h-10 items-stretch border-b border-surface-border bg-surface-raised z-20">
+        <div className="flex flex-none items-center gap-1 pl-2 pr-2" style={{ width: sidebarCollapsed ? 'auto' : sidebarWidth, maxWidth: sidebarCollapsed ? 280 : undefined }}>
+          <button className="icon-btn flex-none" onClick={onBack} title="All projects" aria-label="All projects">
+            <ArrowLeft size={14} aria-hidden />
           </button>
-        )}
+          <button
+            className="icon-btn flex-none"
+            onClick={toggleSidebar}
+            title={sidebarCollapsed ? 'Show project sidebar' : 'Hide project sidebar'}
+            aria-label={sidebarCollapsed ? 'Show project sidebar' : 'Hide project sidebar'}
+            aria-expanded={!sidebarCollapsed}
+          >
+            {sidebarCollapsed ? <PanelLeftOpen size={14} aria-hidden /> : <PanelLeftClose size={14} aria-hidden />}
+          </button>
+          {editingName ? (
+            <form onSubmit={(e) => { e.preventDefault(); commitNameEdit() }} className="flex min-w-0 flex-1 items-center">
+              <input
+                autoFocus
+                aria-label="Project name"
+                className="field-input py-0.5 text-sm font-semibold"
+                value={nameValue}
+                onChange={(e) => setNameValue(e.target.value)}
+                onBlur={commitNameEdit}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    setEditingName(false)
+                    setNameValue(activeProject?.name ?? '')
+                  }
+                }}
+              />
+            </form>
+          ) : (
+            <button
+              className="group inline-flex min-w-0 flex-1 items-center gap-1.5 rounded px-1 py-0.5 text-sm font-semibold text-gray-100 transition-colors hover:text-brand"
+              onClick={() => setEditingName(true)}
+              title="Rename project"
+            >
+              <span className="truncate">{activeProject?.name ?? '…'}</span>
+              <Pencil size={11} className="flex-none text-gray-500 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden />
+            </button>
+          )}
+        </div>
 
-        <div className="min-w-2 flex-1" />
+        <div className="flex min-w-0 flex-1 items-stretch overflow-x-auto border-l border-surface-border" role="tablist" aria-label="Open workflows and datasets">
+          {visibleTabs.map((tab) => (
+            <TabButton
+              key={tab.id}
+              tab={tab}
+              active={tab.id === activeTabId}
+              unsaved={Boolean(dirty[tab.id])}
+              onClick={() => setActiveTab(tab.id)}
+              onClose={() => requestCloseTab(tab.id)}
+            />
+          ))}
+          {hiddenTabs.length > 0 && (
+            <div
+              ref={overflowRef}
+              className="relative flex flex-none"
+              onBlur={(e) => {
+                if (!overflowRef.current?.contains(e.relatedTarget as Node | null)) setOverflowOpen(false)
+              }}
+            >
+              <button
+                className={`flex items-center gap-1 border-r border-surface-border/50 px-3 text-xs transition-colors ${
+                  hiddenTabs.some((t) => t.id === activeTabId) ? 'bg-surface text-gray-100' : 'text-gray-400 hover:text-gray-200'
+                }`}
+                onClick={() => setOverflowOpen((o) => !o)}
+                aria-haspopup="menu"
+                aria-expanded={overflowOpen}
+              >
+                +{hiddenTabs.length} more
+              </button>
+              {overflowOpen && (
+                <div className="menu absolute left-0 top-full z-30 mt-0.5 max-h-64 min-w-48 overflow-y-auto" role="menu">
+                  {hiddenTabs.map((tab) => {
+                    const Icon = tab.type === 'dataset' ? Database : Layers
+                    return (
+                      <button
+                        key={tab.id}
+                        role="menuitem"
+                        className={`menu-item ${tab.id === activeTabId ? 'text-brand' : ''}`}
+                        onClick={() => { setActiveTab(tab.id); setOverflowOpen(false) }}
+                      >
+                        <Icon size={12} aria-hidden />
+                        <span className="truncate">{tab.title}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+          <button className="icon-btn my-auto ml-1 h-7 w-7 flex-none" onClick={handleNewWorkflow} title="New workflow" aria-label="New workflow">
+            <Plus size={14} aria-hidden />
+          </button>
+        </div>
 
-        <button className="btn-ghost text-xs px-2 py-1" onClick={handleImportDataset}>
-          <UploadCloud size={13} aria-hidden />
-          <span className="hidden xl:inline">Import dataset</span>
-        </button>
-        <button className="btn-ghost text-xs px-2 py-1" onClick={() => setConnectDialogOpen(true)}>
-          <Database size={13} aria-hidden />
-          <span className="hidden xl:inline">Connect SQL</span>
-        </button>
-        <button className="btn-ghost text-xs px-2 py-1" onClick={() => setCommandOpen(true)} title="Command palette (Ctrl+K)">
-          <Command size={13} aria-hidden />
-          <span className="hidden xl:inline">Command</span>
-        </button>
-        <button className="btn-ghost text-xs px-2 py-1" onClick={handleImportWorkflow}>
-          <FileDown size={13} aria-hidden />
-          <span className="hidden xl:inline">Import workflow</span>
-        </button>
-        <button className="btn-primary text-xs px-2.5 py-1.5" onClick={handleNewWorkflow}>
-          <Plus size={13} aria-hidden />
-          <span className="hidden lg:inline">New workflow</span>
-        </button>
+        <div className="flex flex-none items-center gap-1 px-2">
+          <button className="btn-ghost px-2 py-1 text-xs" onClick={() => setCommandOpen(true)} title="Command palette (Ctrl+K)">
+            <Search size={13} aria-hidden />
+            <span className="hidden xl:inline">Search</span>
+            <kbd className="kbd hidden xl:inline-flex">Ctrl K</kbd>
+          </button>
+          <div
+            className="relative"
+            onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setImportOpen(false) }}
+          >
+            <button className="btn-ghost px-2 py-1 text-xs" onClick={() => setImportOpen((o) => !o)} aria-haspopup="menu" aria-expanded={importOpen}>
+              <UploadCloud size={13} aria-hidden />
+              <span className="hidden lg:inline">Import</span>
+              <ChevronDown size={12} aria-hidden />
+            </button>
+            {importOpen && (
+              <div className="menu absolute right-0 top-full z-30 mt-1 min-w-56" role="menu">
+                <button role="menuitem" className="menu-item" onClick={() => { setImportOpen(false); void handleImportDataset() }}>
+                  <UploadCloud size={13} className="text-info" aria-hidden /> Data file (CSV, XLSX, JSON, Parquet)…
+                </button>
+                <button role="menuitem" className="menu-item" onClick={() => { setImportOpen(false); setConnectDialogOpen(true) }}>
+                  <Database size={13} className="text-info" aria-hidden /> SQL table or query…
+                </button>
+                <button role="menuitem" className="menu-item" onClick={() => { setImportOpen(false); void handleImportWorkflow() }}>
+                  <FileDown size={13} className="text-brand" aria-hidden /> Workflow recipe (YAML)…
+                </button>
+              </div>
+            )}
+          </div>
+          <button className="btn-primary px-2.5 py-1 text-xs" onClick={handleNewWorkflow}>
+            <Plus size={13} aria-hidden />
+            <span className="hidden lg:inline">New workflow</span>
+          </button>
+        </div>
       </header>
 
       {/* ── Body: sidebar + content ───────────────────────────────────── */}
       <div className="flex flex-1 overflow-hidden">
 
-        {/* Project sidebar — resizable */}
+        {/* Project sidebar — resizable, collapsible */}
+        {!sidebarCollapsed && (<>
         <div
-          ref={sidebarRef}
-          className="flex-none border-r border-surface-border overflow-y-auto bg-gradient-to-b from-surface-raised/40 to-surface/20"
+          className="flex-none border-r border-surface-border overflow-y-auto bg-surface-raised/30"
           style={{ width: sidebarWidth, minWidth: sidebarWidth }}
         >
           <ProjectSidebar
@@ -295,95 +366,11 @@ export function WorkspaceView({ projectId, initialTab, onBack }: Props) {
             activeTabId={activeTabId}
           />
         </div>
-        {/* Sidebar drag handle */}
-        <div
-          className="flex-none w-1 cursor-col-resize hover:bg-brand/40 active:bg-brand/60 transition-colors z-10"
-          onMouseDown={(e) => {
-            e.preventDefault()
-            dragging.current = true
-            startX.current = e.clientX
-            startW.current = sidebarWidth
-            document.body.style.cursor = 'col-resize'
-            document.body.style.userSelect = 'none'
-          }}
-          aria-hidden
-        />
+        <div className="flex-none w-1 cursor-col-resize hover:bg-brand/40 focus-visible:bg-brand/60 focus-visible:outline-none active:bg-brand/60 transition-colors z-10" {...sidebar.handleProps} />
+        </>)}
 
         {/* Tab area */}
         <div className="flex flex-col flex-1 overflow-hidden min-w-0">
-
-          {/* Tab strip */}
-          <div className="flex-none flex items-center border-b border-surface-border bg-surface-raised/50 overflow-x-auto">
-            {(tabs.length > MAX_VISIBLE_TABS ? tabs.slice(0, MAX_VISIBLE_TABS - 1) : tabs).map((tab) => (
-              <TabButton
-                key={tab.id}
-                tab={tab}
-                active={tab.id === activeTabId}
-                onClick={() => setActiveTab(tab.id)}
-                onClose={() => closeTab(tab.id)}
-              />
-            ))}
-            {/* Overflow menu for 8+ tabs */}
-            {tabs.length > MAX_VISIBLE_TABS && (() => {
-              const hiddenTabs = tabs.slice(MAX_VISIBLE_TABS - 1)
-              return (
-                <div
-                  ref={overflowRef}
-                  className="relative flex-none"
-                  onBlur={(e) => {
-                    if (!overflowRef.current?.contains(e.relatedTarget as Node | null)) setOverflowOpen(false)
-                  }}
-                >
-                  <button
-                    className={`flex items-center gap-1 px-3 py-2 text-xs border-r border-surface-border/50 transition-colors ${
-                      hiddenTabs.some((t) => t.id === activeTabId)
-                        ? 'bg-surface text-gray-100 border-b-2 border-b-brand'
-                        : 'bg-surface-raised/30 text-gray-500 hover:text-gray-200 hover:bg-surface-raised/60'
-                    }`}
-                    onClick={() => setOverflowOpen((o) => !o)}
-                    aria-label={`${hiddenTabs.length} more tabs`}
-                  >
-                    +{hiddenTabs.length} more
-                  </button>
-                  {overflowOpen && (
-                    <div className="menu absolute left-0 top-full mt-0.5 min-w-48 z-30 max-h-64 overflow-y-auto">
-                      {hiddenTabs.map((tab) => {
-                        const Icon = tab.type === 'dataset' ? Database : Layers
-                        return (
-                          <button
-                            key={tab.id}
-                            className={`menu-item ${tab.id === activeTabId ? 'text-brand' : ''}`}
-                            onClick={() => { setActiveTab(tab.id); setOverflowOpen(false) }}
-                          >
-                            <Icon size={12} aria-hidden />
-                            <span className="truncate">{tab.title}</span>
-                          </button>
-                        )
-                      })}
-                    </div>
-                  )}
-                </div>
-              )
-            })()}
-            {/* New tab shortcut buttons */}
-            <div className="flex items-center gap-1 ml-1 px-2 border-l border-surface-border/50 flex-none">
-              <button
-                className="icon-btn h-6 w-6"
-                onClick={handleNewWorkflow}
-                title="New workflow tab"
-              >
-                <Plus size={12} aria-hidden />
-              </button>
-            </div>
-
-            {/* Empty state hint when no tabs are open */}
-            {tabs.length === 0 && (
-              <div className="flex items-center gap-3 px-4 py-2 text-xs text-gray-600">
-                <span>Open a workflow or dataset from the sidebar →</span>
-              </div>
-            )}
-          </div>
-
           {/* Tab content */}
           <div className="flex-1 overflow-hidden">
             {!activeTab && (
@@ -428,8 +415,18 @@ export function WorkspaceView({ projectId, initialTab, onBack }: Props) {
         onImportDataset={handleImportDataset}
         onConnectSQL={() => setConnectDialogOpen(true)}
         onImportWorkflow={handleImportWorkflow}
-        onCloseTab={() => { if (activeTabId) closeTab(activeTabId) }}
+        onOpenSample={onOpenSample ? () => onOpenSample().catch((err: unknown) => toast.error(err instanceof Error ? err.message : String(err))) : undefined}
+        onCloseTab={() => { if (activeTabId) requestCloseTab(activeTabId) }}
       />
+      {confirmClose && (
+        <ConfirmDialog
+          title={`Close "${confirmClose.title}"?`}
+          body="This tab has unsaved step changes. Closing it discards them."
+          confirmLabel="Discard and close"
+          onConfirm={() => { closeTab(confirmClose.id); setConfirmClose(null) }}
+          onCancel={() => setConfirmClose(null)}
+        />
+      )}
     </div>
   )
 }
@@ -439,40 +436,43 @@ export function WorkspaceView({ projectId, initialTab, onBack }: Props) {
 function TabButton({
   tab,
   active,
+  unsaved,
   onClick,
   onClose,
 }: {
   tab: Tab
   active: boolean
+  unsaved: boolean
   onClick: () => void
   onClose: () => void
 }) {
   const Icon = tab.type === 'dataset' ? Database : Layers
   const iconCls = tab.type === 'dataset' ? 'text-info' : 'text-brand'
   const tabClasses = active
-    ? 'bg-surface text-gray-100 border-b-2 border-b-brand'
-    : 'bg-surface-raised/30 text-gray-500 hover:text-gray-200 hover:bg-surface-raised/60'
+    ? 'bg-surface text-gray-100 shadow-[inset_0_-2px_0_0] shadow-brand'
+    : 'text-gray-400 hover:text-gray-100 hover:bg-surface-overlay/50'
 
   return (
     <div
-      className={`group flex min-w-0 max-w-[180px] flex-none items-center border-r border-surface-border/50 text-xs font-medium transition-colors ${tabClasses}`}
+      className={`group flex min-w-0 max-w-[200px] flex-none items-stretch border-r border-surface-border/50 text-xs font-medium transition-colors ${tabClasses}`}
       onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); onClose() } }}
     >
       <button
         type="button"
         role="tab"
         aria-selected={active}
-        className="flex min-w-0 flex-1 items-center gap-1.5 px-3 py-2 text-left"
+        className="flex h-full min-w-0 flex-1 items-center gap-1.5 px-3 text-left"
         onClick={onClick}
-        title="Click to focus · Middle-click tab to close"
+        title={unsaved ? `${tab.title} (unsaved step changes)` : `${tab.title} · middle-click to close`}
       >
         <Icon size={12} className={`${iconCls} flex-none`} aria-hidden />
         <span className="truncate flex-1">{tab.title}</span>
+        {unsaved && <span className="h-1.5 w-1.5 flex-none rounded-full bg-warning" aria-label="unsaved changes" />}
       </button>
       <button
         type="button"
         aria-label={`Close ${tab.title}`}
-        className="mr-1 flex h-4 w-4 flex-none items-center justify-center rounded opacity-0 transition-opacity hover:bg-surface-overlay focus:opacity-100 group-hover:opacity-100"
+        className={`mr-1 flex h-5 w-5 flex-none items-center justify-center rounded transition-opacity hover:bg-surface-overlay focus-visible:opacity-100 group-hover:opacity-100 ${active ? 'opacity-100' : 'opacity-0'}`}
         onClick={(e) => { e.stopPropagation(); onClose() }}
       >
         <X size={10} aria-hidden />
@@ -491,10 +491,10 @@ function EmptyWorkspace({
   onConnectSQL: () => void
 }) {
   return (
-    <div className="flex flex-col items-center justify-center h-full gap-6 text-gray-600 px-8">
+    <div className="flex flex-col items-center justify-center h-full gap-6 text-gray-500 px-8">
       <div className="text-center max-w-xs">
         <p className="text-sm font-semibold text-gray-400 mb-1">Nothing open yet</p>
-        <p className="text-xs text-gray-600">
+        <p className="text-xs text-gray-500">
           Select a workflow or dataset from the sidebar, or start fresh below.
         </p>
       </div>
@@ -538,6 +538,7 @@ function CommandPalette({
   onImportDataset,
   onConnectSQL,
   onImportWorkflow,
+  onOpenSample,
   onCloseTab,
 }: {
   open: boolean
@@ -551,6 +552,7 @@ function CommandPalette({
   onImportDataset: () => void | Promise<void>
   onConnectSQL: () => void
   onImportWorkflow: () => void | Promise<void>
+  onOpenSample?: () => void | Promise<void>
   onCloseTab: () => void
 }) {
   const [query, setQuery] = useState('')
@@ -592,11 +594,20 @@ function CommandPalette({
       tone: 'text-info',
       run: onConnectSQL,
     },
+    ...(onOpenSample ? [{
+      id: 'open-sample',
+      label: 'Open sample project',
+      meta: 'Monthly orders: a guided tour of workflows, reruns and drift',
+      keywords: 'sample demo example tutorial walkthrough orders learn',
+      Icon: GraduationCap,
+      tone: 'text-brand',
+      run: onOpenSample,
+    } satisfies CommandItem] : []),
     {
       id: 'import-workflow',
-      label: 'Import workflow',
-      meta: 'Load a saved workflow JSON',
-      keywords: 'json recipe workflow import',
+      label: 'Import workflow recipe',
+      meta: 'Load a YAML recipe into this project',
+      keywords: 'yaml json recipe workflow import',
       Icon: FileDown,
       tone: 'text-brand',
       run: onImportWorkflow,
@@ -647,21 +658,23 @@ function CommandPalette({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/45 px-4 pt-[12vh] backdrop-blur-sm" onMouseDown={onClose}>
-      <div className="w-full max-w-2xl overflow-hidden rounded-lg border border-surface-border bg-surface-raised shadow-2xl shadow-black/50" onMouseDown={(e) => e.stopPropagation()}>
+    <Dialog open onClose={onClose} title="Command palette" hideTitle placement="top" className="w-full max-w-2xl overflow-hidden">
+      <div>
         <div className="relative border-b border-surface-border">
-          <Search size={15} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-gray-600" aria-hidden />
+          <Search size={15} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-gray-500" aria-hidden />
           <input
             ref={inputRef}
-            className="h-11 w-full bg-transparent pl-10 pr-4 font-mono text-sm text-gray-100 outline-none placeholder:text-gray-700"
+            aria-label="Search workflows, datasets and actions"
+            role="combobox"
+            aria-expanded
+            aria-controls="command-results"
+            aria-activedescendant={filtered[activeIndex] ? `command-${filtered[activeIndex].id}` : undefined}
+            className="h-11 w-full bg-transparent pl-10 pr-4 text-sm text-gray-100 outline-none placeholder:text-gray-500"
             placeholder="Open dataset, workflow, or action..."
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === 'Escape') {
-                event.preventDefault()
-                onClose()
-              } else if (event.key === 'ArrowDown') {
+              if (event.key === 'ArrowDown') {
                 event.preventDefault()
                 setActiveIndex((idx) => Math.min(idx + 1, filtered.length - 1))
               } else if (event.key === 'ArrowUp') {
@@ -674,15 +687,20 @@ function CommandPalette({
             }}
           />
         </div>
-        <div className="max-h-[55vh] overflow-y-auto p-1.5">
+        <div id="command-results" role="listbox" className="max-h-[55vh] overflow-y-auto p-1.5">
           {filtered.length === 0 ? (
-            <div className="px-3 py-8 text-center text-xs text-gray-600">No commands or resources match.</div>
+            <div className="px-3 py-8 text-center text-xs text-gray-500">No commands or resources match.</div>
           ) : (
             filtered.map((item, index) => {
               const Icon = item.Icon
               return (
                 <button
                   key={item.id}
+                  id={`command-${item.id}`}
+                  role="option"
+                  aria-selected={index === activeIndex}
+                  tabIndex={-1}
+                  data-focus-skip
                   className={`flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left transition-colors ${
                     index === activeIndex ? 'bg-surface-overlay text-gray-100' : 'text-gray-400 hover:bg-surface-overlay/70 hover:text-gray-100'
                   }`}
@@ -692,14 +710,14 @@ function CommandPalette({
                   <Icon size={15} className={`flex-none ${item.tone}`} aria-hidden />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium">{item.label}</span>
-                    <span className="block truncate text-2xs text-gray-600">{item.meta}</span>
+                    <span className="block truncate text-2xs text-gray-500">{item.meta}</span>
                   </span>
                 </button>
               )
             })
           )}
         </div>
-        <div className="flex items-center gap-2 border-t border-surface-border bg-surface/70 px-3 py-2 text-2xs text-gray-600">
+        <div className="flex items-center gap-2 border-t border-surface-border bg-surface/70 px-3 py-2 text-2xs text-gray-500">
           <span className="kbd">Enter</span>
           Run
           <span className="kbd ml-2">↑↓</span>
@@ -708,6 +726,6 @@ function CommandPalette({
           Close
         </div>
       </div>
-    </div>
+    </Dialog>
   )
 }

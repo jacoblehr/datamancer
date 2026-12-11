@@ -3,8 +3,8 @@ import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight } from 'lucide-r
 import type { Run } from '../types'
 
 /** Matched columns and drift since the previous successful run. */
-export function RunSummary({ run }: { run: Run }) {
-  const [open, setOpen] = useState(false)
+export function RunSummary({ run, defaultOpen = false }: { run: Run; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen)
   if (run.status !== 'succeeded') return null
   const refs = Object.entries(run.referenceInputs ?? {})
   const mappings = [run.binding, ...refs.map(([, ref]) => ref.binding)].flatMap((b) => b?.columnMappings ?? [])
@@ -13,19 +13,19 @@ export function RunSummary({ run }: { run: Run }) {
   const compared = Boolean(run.previousRunId)
   const withoutBaseline = refs.filter(([, ref]) => !ref.compared).map(([name]) => name)
   return (
-    <div className="border-t border-surface-border px-4 py-2 text-xs">
+    <div className="px-3 py-2 text-xs">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         {mappings.length > 0 && (
           <span className="text-gray-400">Matched {matched}/{mappings.length} columns</span>
         )}
-        {!compared && <span className="text-gray-500">First run — nothing to compare yet</span>}
+        {!compared && <span className="text-gray-400">First run — nothing to compare yet</span>}
         {compared && withoutBaseline.length === 0 && drift.length === 0 && (
           <span className="inline-flex items-center gap-1 text-success">
             <CheckCircle2 size={12} aria-hidden /> No input drift detected since the previous run
           </span>
         )}
         {compared && withoutBaseline.length > 0 && (
-          <span className="text-gray-500">No baseline for: {withoutBaseline.join(', ')}</span>
+          <span className="text-gray-400">No baseline for: {withoutBaseline.join(', ')}</span>
         )}
         {drift.length > 0 && (
           <button

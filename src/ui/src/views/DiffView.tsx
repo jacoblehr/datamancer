@@ -69,7 +69,7 @@ export function DiffView({ diff, column }: Props) {
                 <th className="text-left px-3 py-2 text-gray-400 font-medium w-6">#</th>
                 {filteredColumns.map((c) => (
                   <th key={`b-${c}`} className="text-left px-3 py-2 text-gray-400 font-medium">
-                    {c} <span className="text-gray-600">(before)</span>
+                    {c} <span className="text-gray-500">(before)</span>
                   </th>
                 ))}
                 {filteredColumns.map((c) => (
@@ -90,10 +90,10 @@ export function DiffView({ diff, column }: Props) {
                     key={i}
                     className={rowChanged ? 'bg-warning/5 border-b border-surface-border/30' : 'border-b border-surface-border/20'}
                   >
-                    <td className="px-3 py-1 text-gray-600">{i + 1}</td>
+                    <td className="px-3 py-1 text-gray-500">{i + 1}</td>
                     {filteredColumns.map((c) => (
                       <td key={`b-${c}`} className="px-3 py-1 text-gray-400">
-                        {beforeRow[c] != null ? String(beforeRow[c]) : <span className="text-gray-600 italic">null</span>}
+                        {beforeRow[c] != null ? String(beforeRow[c]) : <span className="text-gray-500 italic">null</span>}
                       </td>
                     ))}
                     {filteredColumns.map((c) => {
@@ -105,7 +105,7 @@ export function DiffView({ diff, column }: Props) {
                           key={`a-${c}`}
                           className={`px-3 py-1 ${changed ? 'text-success font-medium' : 'text-gray-400'}`}
                         >
-                          {afterRow[c] != null ? String(afterRow[c]) : <span className="text-gray-600 italic">null</span>}
+                          {afterRow[c] != null ? String(afterRow[c]) : <span className="text-gray-500 italic">null</span>}
                         </td>
                       )
                     })}

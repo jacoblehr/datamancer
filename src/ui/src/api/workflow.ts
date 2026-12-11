@@ -1,5 +1,5 @@
 import { api } from './index'
-import type { ColumnContract, ColumnMapping, DatasetSource, InputBinding, Run, Workflow, WorkflowStep } from '../types'
+import type { ColumnContract, ColumnMapping, DatasetSource, InputBinding, MaterializeResult, Run, StepCursor, Workflow, WorkflowStep } from '../types'
 
 export const workflowApi = {
   list(): Promise<Workflow[]> {
@@ -41,6 +41,26 @@ export const workflowApi = {
   /** Replace an input contract's columns (names, types, required, aliases). */
   updateContractSchema(workflowId: string, contractId: string, schema: ColumnContract[]): Promise<Workflow> {
     return api('PUT', `/workflows/${workflowId}/contracts/${contractId}/schema`, { schema })
+  },
+
+  /**
+   * Materialize the data a workflow produces from an input at a step cursor:
+   * the raw input, the input to a step, the output of a step, or the output
+   * of every enabled step. Earlier steps come from the step cache.
+   */
+  materialize(workflowId: string, datasetId: string, cursor: StepCursor, references?: Record<string, string>): Promise<MaterializeResult> {
+    return api('POST', `/workflows/${workflowId}/materialize`, {
+      datasetId,
+      ...(references && Object.keys(references).length ? { references } : {}),
+      ...(cursor.kind === 'before' ? { beforeStepId: cursor.stepId } : {}),
+      ...(cursor.kind === 'through' ? { throughStepId: cursor.stepId } : {}),
+      ...(cursor.kind === 'end' ? { throughStepId: 'end' } : {}),
+    })
+  },
+
+  /** Remember the datasets selected for the workflow's inputs (not a recipe change). */
+  selectInputs(workflowId: string, inputs: Record<string, string>): Promise<Workflow> {
+    return api('PUT', `/workflows/${workflowId}/inputs`, { inputs })
   },
 
   listRuns(workflowId: string): Promise<Run[]> {

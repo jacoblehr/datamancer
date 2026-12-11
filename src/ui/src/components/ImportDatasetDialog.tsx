@@ -3,6 +3,7 @@ import { open as openDialog } from '@tauri-apps/plugin-dialog'
 import { CheckCircle2, ChevronDown, Database, FileUp, Loader2, Server, Table2, X, XCircle } from 'lucide-react'
 import type { DatasetSource, DatasetSourceType } from '../types'
 import { importApi } from '../api/import'
+import { Dialog } from './Dialog'
 import { createRequestTracker, getAutoSelectedTable, withTimeout } from './requestTracking'
 
 type SQLSourceType = Extract<DatasetSourceType, 'sqlite' | 'mysql' | 'postgres'>
@@ -81,14 +82,6 @@ export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onD
     connectionKeyRef.current = nextKey
   }, [connectionValue, open, sourceType])
 
-  useEffect(() => {
-    if (!open) return
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose, open])
 
   // Auto-detect tables whenever the active connection string changes
   useEffect(() => {
@@ -210,15 +203,15 @@ export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onD
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 px-4 py-6 backdrop-blur-sm" onMouseDown={onClose}>
-      <form className="panel max-h-[calc(100vh-3rem)] w-full max-w-lg overflow-y-auto shadow-2xl shadow-black/40" onMouseDown={(e) => e.stopPropagation()} onSubmit={submit}>
+    <Dialog open onClose={onClose} title="Connect SQL dataset" hideTitle className="max-h-[calc(100vh-3rem)] w-full max-w-lg overflow-y-auto">
+      <form onSubmit={submit}>
         <div className="flex items-center gap-3 border-b border-surface-border px-4 py-3">
           <span className="flex h-8 w-8 flex-none items-center justify-center rounded-lg border border-info/25 bg-info/10 text-info">
             <Database size={16} aria-hidden />
           </span>
           <div className="min-w-0 flex-1">
-            <h2 className="text-sm font-semibold text-gray-100">Connect SQL dataset</h2>
-            <p className="text-2xs text-gray-600">Import a table or query result as a Refinery dataset.</p>
+            <p className="text-sm font-semibold text-gray-100" aria-hidden>Connect SQL dataset</p>
+            <p className="text-2xs text-gray-500">Import a table or query result as a Refinery dataset.</p>
           </div>
           <button type="button" className="icon-btn h-7 w-7 flex-none" onClick={onClose} aria-label="Close connector dialog">
             <X size={14} aria-hidden />
@@ -245,7 +238,7 @@ export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onD
                     {type.value === 'sqlite' ? <FileUp size={13} aria-hidden /> : <Server size={13} aria-hidden />}
                     {type.label}
                   </span>
-                  <span className="break-words text-2xs text-gray-600">{type.hint}</span>
+                  <span className="break-words text-2xs text-gray-500">{type.hint}</span>
                 </button>
               ))}
             </div>
@@ -340,7 +333,7 @@ export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onD
                     aria-haspopup="listbox"
                     aria-expanded={tableDropdownOpen}
                   >
-                    <span className="min-w-0 truncate">{table || <span className="text-gray-600">Select a table…</span>}</span>
+                    <span className="min-w-0 truncate">{table || <span className="text-gray-500">Select a table…</span>}</span>
                     <ChevronDown size={13} className={`flex-none text-gray-500 transition-transform ${tableDropdownOpen ? 'rotate-180' : ''}`} aria-hidden />
                   </button>
                   {tableDropdownOpen && (
@@ -417,6 +410,6 @@ export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onD
           </button>
         </div>
       </form>
-    </div>
+    </Dialog>
   )
 }

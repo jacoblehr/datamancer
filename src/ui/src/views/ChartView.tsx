@@ -88,8 +88,11 @@ export function ChartView({ datasetId }: Props) {
   const [expandedChart, setExpandedChart] = useState<string | null>(null)
   const [collapsed, setCollapsed] = useState<Set<SectionId>>(loadCollapsed)
 
+  const [profileError, setProfileError] = useState<string | null>(null)
   useEffect(() => {
-    if (datasetId && !profile) profileDataset(datasetId)
+    if (!datasetId || profile) return
+    setProfileError(null)
+    profileDataset(datasetId).catch((err: unknown) => setProfileError(err instanceof Error ? err.message : String(err)))
   }, [datasetId, profile, profileDataset])
 
   const allCols = useMemo(() => profile?.columnProfiles ?? [], [profile])
@@ -124,8 +127,8 @@ export function ChartView({ datasetId }: Props) {
 
   if (!profile) {
     return (
-      <div className="flex items-center justify-center h-full text-gray-400 text-sm">
-        Loading charts…
+      <div className="flex items-center justify-center h-full text-gray-400 text-sm" role={profileError ? 'alert' : 'status'}>
+        {profileError ? `Could not profile this data: ${profileError}` : 'Profiling the data for charts…'}
       </div>
     )
   }
@@ -159,9 +162,9 @@ export function ChartView({ datasetId }: Props) {
   if (chartableCols.length === 0) {
     return (
       <div className="flex h-full flex-col items-center justify-center text-gray-500 text-sm">
-        <BarChart3 size={30} className="mb-3 text-gray-600" aria-hidden />
+        <BarChart3 size={30} className="mb-3 text-gray-500" aria-hidden />
         <p className="font-medium text-gray-400">No distribution data available</p>
-        <p className="mt-1 text-xs text-gray-600">Open the <span className="text-gray-400 font-medium">Profile</span> tab and run profiling to generate charts.</p>
+        <p className="mt-1 text-xs text-gray-400">None of the columns has values to chart yet.</p>
       </div>
     )
   }
@@ -279,7 +282,7 @@ export function ChartView({ datasetId }: Props) {
 
       {hasNoResults ? (
         <div className="flex flex-col items-center justify-center py-16 text-gray-500 text-sm gap-2">
-          <BarChart3 size={28} className="text-gray-600" aria-hidden />
+          <BarChart3 size={28} className="text-gray-500" aria-hidden />
           <span className="font-medium text-gray-400">No columns match the current filter</span>
           <button
             onClick={() => { setSearchQuery(''); setTypeFilter('all') }}
@@ -632,7 +635,7 @@ function CategoricalChart({
   return (
     <ChartCard col={col} isExpanded={isExpanded} onToggleExpand={onToggleExpand}>
       {allBins.length > MAX_ITEMS && (
-        <p className="text-2xs text-gray-600 mb-2">Top {MAX_ITEMS} of {allBins.length} values</p>
+        <p className="text-2xs text-gray-500 mb-2">Top {MAX_ITEMS} of {allBins.length} values</p>
       )}
       <ResponsiveContainer width="100%" height={Math.max(120, data.length * 22)}>
         <BarChart layout="vertical" data={data} margin={{ top: 4, right: 52, bottom: 4, left: 0 }}>
@@ -709,7 +712,7 @@ function DateAreaChart({
           <span>To <span className="text-gray-300 font-mono">{dateMax}</span></span>
         )}
         {data.length > 0 && (
-          <span>{data.length.toLocaleString()} <span className="text-gray-600">{granularity === 'year' ? 'years' : granularity === 'month' ? 'months' : 'days'}</span></span>
+          <span>{data.length.toLocaleString()} <span className="text-gray-500">{granularity === 'year' ? 'years' : granularity === 'month' ? 'months' : 'days'}</span></span>
         )}
         {peak.count > 0 && (
           <span>Peak <span className="text-warning font-mono">{peak.name}</span> ({peak.count.toLocaleString()})</span>
@@ -721,7 +724,7 @@ function DateAreaChart({
   return (
     <ChartCard col={col} isExpanded={isExpanded} onToggleExpand={onToggleExpand} extra={extra}>
       {data.length === 0 ? (
-        <div className="flex items-center justify-center text-2xs text-gray-600 py-8">
+        <div className="flex items-center justify-center text-2xs text-gray-500 py-8">
           No date distribution — re-profile after parsing dates
         </div>
       ) : (
@@ -898,7 +901,7 @@ function BoxPlotStrip({ col }: { col: ColumnProfile }) {
   const pct = (v: number) => `${Math.max(0, Math.min(100, ((v - p5) / range) * 100)).toFixed(2)}%`
   return (
     <div>
-      <p className="text-2xs text-gray-600 mb-1.5">IQR box plot</p>
+      <p className="text-2xs text-gray-500 mb-1.5">IQR box plot</p>
       <div className="relative h-5 flex items-center">
         {/* Whisker line */}
         <div className="absolute inset-y-0 left-0 right-0 flex items-center">
@@ -915,7 +918,7 @@ function BoxPlotStrip({ col }: { col: ColumnProfile }) {
         <div className="absolute h-3/5 w-px bg-gray-500" style={{ left: pct(p5) }} />
         <div className="absolute h-3/5 w-px bg-gray-500" style={{ left: pct(p95) }} />
       </div>
-      <div className="flex justify-between text-2xs text-gray-600 mt-1 tabular-nums">
+      <div className="flex justify-between text-2xs text-gray-500 mt-1 tabular-nums">
         <span>P5 {p5.toFixed(2)}</span>
         <span>Q1 {q1.toFixed(2)}</span>
         <span>Q3 {q3.toFixed(2)}</span>
@@ -959,7 +962,7 @@ function BooleanChart({
                 />
               </div>
               <span className="text-xs text-gray-400 w-12 text-right tabular-nums">{pct.toFixed(1)}%</span>
-              <span className="text-xs text-gray-600 tabular-nums">({d.count.toLocaleString()})</span>
+              <span className="text-xs text-gray-500 tabular-nums">({d.count.toLocaleString()})</span>
             </div>
           )
         })}

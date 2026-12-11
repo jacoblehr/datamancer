@@ -18,7 +18,7 @@ export function IssueList({ issues, onApplyFix }: Props) {
       <div className="panel-soft flex flex-col items-center justify-center py-12 text-gray-500 text-sm">
         <CheckCircle2 size={28} className="mb-2 text-success" aria-hidden />
         <p className="font-medium text-gray-400">No issues found</p>
-        <p className="mt-1 text-xs text-gray-600">The current profile did not flag data quality problems.</p>
+        <p className="mt-1 text-xs text-gray-500">The current profile did not flag data quality problems.</p>
       </div>
     )
   }

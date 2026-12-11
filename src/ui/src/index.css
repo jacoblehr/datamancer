@@ -89,7 +89,7 @@
   /* Form fields */
   .field-input {
     @apply bg-surface-overlay border border-surface-border rounded-md px-2.5 py-1.5 text-xs text-gray-200 w-full
-      placeholder:text-gray-600 focus:outline-none focus:border-brand/60 focus:ring-1 focus:ring-brand/20 transition-colors;
+      placeholder:text-gray-500 focus:outline-none focus:border-brand/60 focus:ring-1 focus:ring-brand/20 transition-colors;
   }
   .field-input-mono {
     @apply field-input font-mono;

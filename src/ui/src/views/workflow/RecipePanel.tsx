@@ -1,0 +1,131 @@
+import { useState } from 'react'
+import { save as saveDialog } from '@tauri-apps/plugin-dialog'
+import { Check, Copy, FileDown, Terminal } from 'lucide-react'
+import { workflowApi } from '../../api/workflow'
+import { useToast } from '../../components/ToastProvider'
+import { EXIT_CODES, headlessCommand } from './headlessCommand'
+import type { Dataset, Workflow } from '../../types'
+
+interface Props {
+  workflow: Workflow
+  primary: Dataset | undefined
+  references: ReadonlyArray<readonly [string, Dataset | undefined]>
+  onCopied?: () => void
+}
+
+const recipeKey = (id: string) => `recipe-path:${id}`
+
+function fileName(path: string) {
+  return path.split(/[\\/]/).pop() ?? path
+}
+
+function slug(name: string) {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'workflow'
+}
+
+/**
+ * The workflow as a portable YAML recipe, and the exact command that runs it
+ * unattended (cron, CI) with the same engine and column matching.
+ */
+export function RecipePanel({ workflow, primary, references, onCopied }: Props) {
+  const toast = useToast()
+  const [recipePath, setRecipePath] = useState(() => {
+    try { return localStorage.getItem(recipeKey(workflow.id)) ?? '' } catch { return '' }
+  })
+  const [outPath, setOutPath] = useState('clean.csv')
+  const [failOnDrift, setFailOnDrift] = useState(true)
+  const [copied, setCopied] = useState(false)
+
+  async function exportRecipe() {
+    const path = await saveDialog({
+      defaultPath: recipePath || `${slug(workflow.name)}.recipe.yaml`,
+      filters: [{ name: 'Workflow recipe', extensions: ['yaml', 'yml'] }],
+    })
+    if (!path) return
+    if (!/\.ya?ml$/i.test(path)) {
+      toast.error('Choose a recipe filename ending in .yaml or .yml.')
+      return
+    }
+    try {
+      await workflowApi.exportWorkflow(workflow.id, path)
+      setRecipePath(path)
+      try { localStorage.setItem(recipeKey(workflow.id), path) } catch { /* ignore */ }
+      toast.success(`Recipe saved to ${fileName(path)}`)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  const sourcePath = (d: Dataset | undefined, fallback: string) => d?.source?.filePath || fallback
+  const command = headlessCommand({
+    recipePath: recipePath || `${slug(workflow.name)}.recipe.yaml`,
+    primaryPath: sourcePath(primary, 'next-month.csv'),
+    references: references.map(([name, d]) => [name, sourcePath(d, `${name}.csv`)] as const),
+    outPath,
+    failOnDrift,
+  })
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(command)
+      setCopied(true)
+      onCopied?.()
+      setTimeout(() => setCopied(false), 1500)
+    } catch {
+      toast.error('Could not copy to the clipboard')
+    }
+  }
+
+  return (
+    <div className="space-y-4 p-3 text-xs">
+      <section className="space-y-2" aria-labelledby="recipe-file">
+        <h3 id="recipe-file" className="text-xs font-semibold uppercase tracking-wider text-gray-400">Recipe file</h3>
+        <p className="text-gray-400">
+          A readable YAML file with this workflow's steps and input contract. Commit it to version control, or import it
+          into another project.
+        </p>
+        <button type="button" className="btn-ghost w-full border border-surface-border text-xs" onClick={exportRecipe}>
+          <FileDown size={13} aria-hidden /> {recipePath ? 'Save recipe again…' : 'Export recipe…'}
+        </button>
+        {recipePath && <p className="truncate font-mono text-gray-400" title={recipePath}>{recipePath}</p>}
+      </section>
+
+      <section className="space-y-2" aria-labelledby="run-headless">
+        <h3 id="run-headless" className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-gray-400">
+          <Terminal size={12} aria-hidden /> Run headless
+        </h3>
+        <p className="text-gray-400">Run next month's file from a terminal, cron or CI. Uses the same engine and column matching as the app.</p>
+        {!recipePath && <p className="text-warning">Export the recipe first; the command refers to it.</p>}
+        <label className="block space-y-1">
+          <span className="text-gray-300">Output file</span>
+          <input className="field-input-mono" value={outPath} onChange={(e) => setOutPath(e.target.value)} />
+        </label>
+        <label className="flex items-start gap-2 text-gray-300">
+          <input type="checkbox" className="mt-0.5" checked={failOnDrift} onChange={(e) => setFailOnDrift(e.target.checked)} />
+          <span>Refuse to write output when inputs drift (<code className="font-mono">--fail-on-drift</code>)</span>
+        </label>
+        <div>
+          <div className="mb-1 flex items-center">
+            <span className="text-gray-300">Command</span>
+            <button type="button" className="btn-ghost ml-auto px-2 py-0.5 text-xs" onClick={copy}>
+              {copied ? <Check size={12} className="text-success" aria-hidden /> : <Copy size={12} aria-hidden />}
+              {copied ? 'Copied' : 'Copy'}
+            </button>
+          </div>
+          <pre className="overflow-x-auto rounded-md border border-surface-border bg-surface p-2 font-mono text-xs leading-relaxed text-gray-200">{command}</pre>
+        </div>
+        <table className="w-full">
+          <caption className="sr-only">Exit codes</caption>
+          <tbody>
+            {EXIT_CODES.map(([code, meaning]) => (
+              <tr key={code} className="align-top">
+                <td className="w-8 py-0.5 font-mono text-gray-200">{code}</td>
+                <td className="py-0.5 text-gray-400">{meaning}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+    </div>
+  )
+}

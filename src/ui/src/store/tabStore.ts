@@ -11,24 +11,50 @@ export interface Tab {
   title: string
 }
 
-interface TabState {
+interface Session {
   tabs: Tab[]
   activeTabId: string | null
+}
 
+interface TabState {
+  /** Project whose tabs are shown. */
+  projectId: string | null
+  tabs: Tab[]
+  activeTabId: string | null
+  /** Saved tab sessions of other projects, restored when switching back. */
+  sessions: Record<string, Session>
+  /** Tabs with unsaved edits (not persisted). */
+  dirty: Record<string, boolean>
+  /** Show a project's tabs, keeping the current project's tabs for later. */
+  switchProject: (projectId: string) => void
   /** Open a tab (or focus it if already open). */
   openTab: (tab: Tab) => void
   closeTab: (id: string) => void
   setActiveTab: (id: string) => void
   updateTabTitle: (id: string, title: string) => void
+  setDirty: (id: string, dirty: boolean) => void
+  /** Drop tabs whose resource no longer exists. */
+  pruneTabs: (keep: (tab: Tab) => boolean) => void
   closeAll: () => void
 }
 
 export const useTabStore = create<TabState>()(
   persist(
     (set) => ({
+      projectId: null,
       tabs: [],
       activeTabId: null,
-
+      sessions: {},
+      dirty: {},
+      switchProject: (projectId) =>
+        set((s) => {
+          if (s.projectId === projectId) return {}
+          const sessions = { ...s.sessions }
+          if (s.projectId) sessions[s.projectId] = { tabs: s.tabs, activeTabId: s.activeTabId }
+          const restored = sessions[projectId] ?? { tabs: [], activeTabId: null }
+          delete sessions[projectId]
+          return { projectId, tabs: restored.tabs, activeTabId: restored.activeTabId, sessions, dirty: {} }
+        }),
       openTab: (tab) =>
         set((s) => {
           const existing = s.tabs.find((t) => t.id === tab.id)
@@ -38,7 +64,6 @@ export const useTabStore = create<TabState>()(
           }
           return { tabs: [...s.tabs, tab], activeTabId: tab.id }
         }),
-
       closeTab: (id) =>
         set((s) => {
           const idx = s.tabs.findIndex((t) => t.id === id)
@@ -48,22 +73,38 @@ export const useTabStore = create<TabState>()(
             // Prefer the tab to the left, then right, then null.
             nextActive = remaining[Math.max(0, idx - 1)]?.id ?? null
           }
-          return { tabs: remaining, activeTabId: nextActive }
+          const dirty = { ...s.dirty }
+          delete dirty[id]
+          return { tabs: remaining, activeTabId: nextActive, dirty }
         }),
-
       setActiveTab: (id) => set({ activeTabId: id }),
-
       updateTabTitle: (id, title) =>
         set((s) => ({
           tabs: s.tabs.map((t) => (t.id === id ? { ...t, title } : t)),
         })),
-
-      closeAll: () => set({ tabs: [], activeTabId: null }),
+      setDirty: (id, dirty) =>
+        set((s) => (Boolean(s.dirty[id]) === dirty ? {} : { dirty: { ...s.dirty, [id]: dirty } })),
+      pruneTabs: (keep) =>
+        set((s) => {
+          const tabs = s.tabs.filter(keep)
+          if (tabs.length === s.tabs.length) return {}
+          const activeTabId = tabs.some((t) => t.id === s.activeTabId) ? s.activeTabId : tabs[0]?.id ?? null
+          return { tabs, activeTabId }
+        }),
+      closeAll: () => set({ tabs: [], activeTabId: null, dirty: {} }),
     }),
     {
       name: 'refinery-tabs',
-      // Only persist the tab list and active ID — not actions.
-      partialize: (state) => ({ tabs: state.tabs, activeTabId: state.activeTabId }),
+      version: 2,
+      // Persist tab lists only — not actions or unsaved-edit flags.
+      partialize: (state) => ({
+        projectId: state.projectId,
+        tabs: state.tabs,
+        activeTabId: state.activeTabId,
+        sessions: state.sessions,
+      }),
+      // Version 1 kept one global tab list without a project; start fresh.
+      migrate: () => ({ projectId: null, tabs: [], activeTabId: null, sessions: {} }),
     },
   ),
 )

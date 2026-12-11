@@ -1,0 +1,112 @@
+import { useEffect, useId, useRef, type ReactNode } from 'react'
+
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+/** The focusable elements inside a container, in tab order. */
+export function focusableIn(container: HTMLElement): HTMLElement[] {
+  return [...container.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => !el.hasAttribute('data-focus-skip'))
+}
+
+interface DialogProps {
+  open: boolean
+  onClose: () => void
+  /** Accessible name; rendered as the heading unless `hideTitle`. */
+  title: string
+  hideTitle?: boolean
+  description?: string
+  children: ReactNode
+  /** Panel classes (width, padding). */
+  className?: string
+  /** Align to the top of the screen (palettes) instead of the centre. */
+  placement?: 'center' | 'top'
+}
+
+/**
+ * Modal dialog: role="dialog" with aria-modal, traps Tab focus inside, closes
+ * on Escape or a backdrop click, and returns focus to the opener on close.
+ */
+export function Dialog({ open, onClose, title, hideTitle, description, children, className = 'w-full max-w-md p-4', placement = 'center' }: DialogProps) {
+  const panelRef = useRef<HTMLDivElement>(null)
+  const titleId = useId()
+  const descriptionId = useId()
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+
+  useEffect(() => {
+    if (!open) return
+    const opener = document.activeElement as HTMLElement | null
+    const panel = panelRef.current
+    // Focus the first field (or button) once the dialog is in the DOM.
+    const timer = window.setTimeout(() => {
+      if (!panel || panel.contains(document.activeElement)) return
+      const first = focusableIn(panel)[0]
+      ;(first ?? panel).focus()
+    }, 0)
+    function onKey(e: KeyboardEvent) {
+      if (!panel) return
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        onCloseRef.current()
+        return
+      }
+      if (e.key !== 'Tab') return
+      const items = focusableIn(panel)
+      if (items.length === 0) { e.preventDefault(); return }
+      const first = items[0]
+      const last = items[items.length - 1]
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus() }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
+    }
+    document.addEventListener('keydown', onKey, true)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('keydown', onKey, true)
+      opener?.focus?.()
+    }
+  }, [open])
+
+  if (!open) return null
+  return (
+    <div
+      className={`fixed inset-0 z-50 flex justify-center bg-black/50 px-4 backdrop-blur-sm ${placement === 'top' ? 'items-start pt-[12vh]' : 'items-center'}`}
+      onMouseDown={onClose}
+    >
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={description ? descriptionId : undefined}
+        tabIndex={-1}
+        className={`rounded-lg border border-surface-border bg-surface-raised shadow-2xl shadow-black/50 outline-none ${className}`}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <h2 id={titleId} className={hideTitle ? 'sr-only' : 'text-sm font-semibold text-gray-100'}>{title}</h2>
+        {description && <p id={descriptionId} className="mt-1 text-xs text-gray-400">{description}</p>}
+        {children}
+      </div>
+    </div>
+  )
+}
+
+interface ConfirmProps {
+  title: string
+  body: string
+  confirmLabel: string
+  onConfirm: () => void
+  onCancel: () => void
+  danger?: boolean
+}
+
+/** A yes/no question in a modal dialog. */
+export function ConfirmDialog({ title, body, confirmLabel, onConfirm, onCancel, danger = true }: ConfirmProps) {
+  return (
+    <Dialog open onClose={onCancel} title={title} description={body}>
+      <div className="mt-4 flex justify-end gap-2">
+        <button type="button" className="btn-ghost border border-surface-border px-3 py-1 text-xs" onClick={onCancel}>Cancel</button>
+        <button type="button" className={`${danger ? 'btn-danger' : 'btn-primary'} px-3 py-1 text-xs`} onClick={onConfirm}>{confirmLabel}</button>
+      </div>
+    </Dialog>
+  )
+}

@@ -229,7 +229,7 @@ export function ColumnInspector({ profile, issues, onClose, onApplyFix }: Props)
                     <p className="text-gray-300 leading-tight">{issue.message}</p>
                   </div>
                   {issue.sampleValues && issue.sampleValues.length > 0 && (
-                    <p className="text-gray-600 ml-[19px] truncate">
+                    <p className="text-gray-500 ml-[19px] truncate">
                       e.g.{' '}
                       {issue.sampleValues.slice(0, 3).map((v, i) => (
                         <span key={i} className="font-mono bg-surface-border/50 px-1 rounded mx-0.5">{v}</span>
@@ -272,7 +272,7 @@ function Stat({ label, value, warn }: { label: string; value: string; warn?: boo
 function MiniStat({ label, value }: { label: string; value: string | number }) {
   return (
     <div className="rounded border border-surface-border/50 bg-surface px-2 py-1.5 text-center">
-      <p className="text-2xs text-gray-600 mb-0.5">{label}</p>
+      <p className="text-2xs text-gray-500 mb-0.5">{label}</p>
       <p className="text-2xs font-mono text-gray-300">{value}</p>
     </div>
   )

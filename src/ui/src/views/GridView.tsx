@@ -27,7 +27,7 @@ import { useDatasetStore } from '../store/datasetStore'
 import { useToast } from '../components/ToastProvider'
 import { ColumnInspector } from '../components/ColumnInspector'
 import { useIncrementalRows } from '../hooks/useIncrementalRows'
-import type { ColumnProfile } from '../types'
+import type { ColumnProfile, TransformSpec } from '../types'
 import { DATA_COLUMN_WIDTH, DEFAULT_PAGE_SIZE, NULL_KEY, PAGE_SIZE_OPTIONS, ROW_HEADER_WIDTH, type ColumnFilterState, type CompiledColumnFilter, type FilterDraft, type FilterPopupState, type GridRow, type SortDir } from './grid/model'
 import { compareValues, formatTsvCell, isActiveColumnFilter, matchesCondition, valueKey, valueLabel } from './grid/utils'
 import { ColumnHeader, MemoGridCell, MemoSelectableRowHeaderCell, MemoVirtualRow } from './grid/cells'
@@ -36,9 +36,13 @@ import { ExportButton, FilterPopout } from './grid/controls'
 interface Props {
   datasetId: string
   onExport?: (format: 'csv' | 'xlsx' | 'parquet') => void
+  /** Hide the title block when the surrounding view already names the data. */
+  compact?: boolean
+  /** Turn a profile issue's suggested fix into a workflow step. */
+  onApplyFix?: (spec: TransformSpec) => void
 }
 
-export function GridView({ datasetId, onExport }: Props) {
+export function GridView({ datasetId, onExport, compact = false, onApplyFix }: Props) {
   const {
     datasets,
     profiles,
@@ -421,7 +425,7 @@ export function GridView({ datasetId, onExport }: Props) {
       <div className="flex h-full items-center justify-center px-1">
         <button
           type="button"
-          className="inline-flex h-7 w-7 items-center justify-center rounded text-gray-600 hover:bg-surface-overlay hover:text-gray-300"
+          className="inline-flex h-7 w-7 items-center justify-center rounded text-gray-500 hover:bg-surface-overlay hover:text-gray-300"
           onClick={toggleAllVisibleRows}
           aria-label={allVisibleRowsSelected ? 'Clear row selection' : 'Select visible rows'}
           title={allVisibleRowsSelected ? 'Clear row selection' : 'Select visible rows'}
@@ -522,7 +526,7 @@ export function GridView({ datasetId, onExport }: Props) {
     <div className="flex h-full overflow-hidden">
       <div className="relative flex flex-1 flex-col overflow-hidden">
         <div className="flex flex-none items-center gap-3 border-b border-surface-border bg-surface-raised/45 px-4 py-2.5">
-          <div className="flex min-w-0 flex-1 items-center gap-3">
+          <div className={`min-w-0 flex-1 items-center gap-3 ${compact ? 'hidden' : 'flex'}`}>
             <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md border border-surface-border bg-surface text-brand">
               <TableProperties size={16} aria-hidden />
             </span>
@@ -531,7 +535,7 @@ export function GridView({ datasetId, onExport }: Props) {
                 <p className="truncate text-sm font-semibold text-gray-100">{dataset?.name ?? 'Dataset'}</p>
                 {isLive && <span className="live-dot" aria-hidden />}
               </div>
-              <p className="text-2xs text-gray-600">
+              <p className="text-xs text-gray-400">
                 {total.toLocaleString()} rows / {(dataset?.columns.length ?? 0).toLocaleString()} columns
                 {loading && visibleRows.length > 0 && (
                   <span className="ml-1 text-brand/70">/ {visibleRows.length.toLocaleString()} loaded</span>
@@ -543,8 +547,8 @@ export function GridView({ datasetId, onExport }: Props) {
             </div>
           </div>
 
-          <div className="relative hidden flex-shrink-0 items-center md:flex">
-            <Search size={12} className="pointer-events-none absolute left-2.5 text-gray-600" aria-hidden />
+          <div className={`relative flex-shrink-0 items-center ${compact ? 'flex' : 'hidden md:flex'}`}>
+            <Search size={12} className="pointer-events-none absolute left-2.5 text-gray-500" aria-hidden />
             <input
               ref={filterInputRef}
               className="field-input h-7 w-40 py-0 pl-7 pr-6 text-xs"
@@ -560,7 +564,7 @@ export function GridView({ datasetId, onExport }: Props) {
             )}
           </div>
 
-          <div className="hidden flex-shrink-0 items-center gap-2 text-xs text-gray-600 lg:flex">
+          <div className={`min-w-0 flex-shrink items-center gap-2 text-xs text-gray-400 ${compact ? 'flex flex-1' : 'hidden lg:flex'}`}>
             {sortCol && (
               <span className="inline-flex items-center gap-1 rounded-md border border-brand/20 bg-brand/10 px-2 py-0.5 text-brand">
                 {sortDir === 'asc' ? <ArrowUp size={10} aria-hidden /> : <ArrowDown size={10} aria-hidden />}
@@ -595,7 +599,7 @@ export function GridView({ datasetId, onExport }: Props) {
               </span>
             )}
             {!sortCol && activeColumnFilterCount === 0 && selectedRows.size === 0 && !selectedCellId && (
-              <span className="text-gray-600">Use header filters or double-click a cell to edit</span>
+              <span className="truncate text-gray-400">Filter and sort apply to the loaded rows</span>
             )}
           </div>
         </div>
@@ -662,9 +666,9 @@ export function GridView({ datasetId, onExport }: Props) {
 
         {!loading && visibleRows.length === 0 && (
           <div className="flex h-full flex-col items-center justify-center text-sm">
-            <Columns3 size={30} className="mb-3 text-gray-600" aria-hidden />
+            <Columns3 size={30} className="mb-3 text-gray-500" aria-hidden />
             <p className="font-medium text-gray-400">No rows to display</p>
-            <p className="mt-1 text-xs text-gray-600">
+            <p className="mt-1 text-xs text-gray-500">
               {dataset ? `${dataset.columns.length} columns were detected.` : 'Dataset metadata is still loading.'}
             </p>
           </div>
@@ -672,7 +676,7 @@ export function GridView({ datasetId, onExport }: Props) {
 
         {!loading && visibleRows.length > 0 && processedRows.length === 0 && (
           <div className="flex h-full flex-col items-center justify-center text-sm">
-            <Search size={28} className="mb-3 text-gray-600" aria-hidden />
+            <Search size={28} className="mb-3 text-gray-500" aria-hidden />
             <p className="font-medium text-gray-400">No rows match the current filters</p>
             <button className="mt-2 text-xs text-brand hover:underline" onClick={() => { setFilterQuery(''); clearAllColumnFilters() }}>
               Clear filters
@@ -824,7 +828,7 @@ export function GridView({ datasetId, onExport }: Props) {
               ? `${processedRows.length.toLocaleString()} of ${visibleRows.length.toLocaleString()} rows match filters`
               : `Rows ${showingFrom}-${showingTo} of ${total.toLocaleString()}`}
             {totalPages > 1 && !isFiltered && (
-              <span className="ml-2 inline-flex items-center gap-1 text-gray-600">
+              <span className="ml-2 inline-flex items-center gap-1 text-gray-500">
                 /
                 <form
                   className="inline-flex items-center gap-1"
@@ -851,9 +855,9 @@ export function GridView({ datasetId, onExport }: Props) {
                 </form>
               </span>
             )}
-            {totalPages === 1 && !isFiltered && <span className="text-gray-600"> / page 1 of 1</span>}
+            {totalPages === 1 && !isFiltered && <span className="text-gray-500"> / page 1 of 1</span>}
           </span>
-          <label className="hidden items-center gap-1 text-gray-600 md:flex">
+          <label className="hidden items-center gap-1 text-gray-500 md:flex">
             <span>Rows</span>
             <select
               className="h-6 rounded border border-surface-border/60 bg-surface px-1 text-xs text-gray-300 focus:border-brand/50 focus:outline-none"
@@ -884,7 +888,12 @@ export function GridView({ datasetId, onExport }: Props) {
 
       {activeColProfile && (
         <aside className="w-64 flex-shrink-0 border-l border-surface-border bg-surface-raised">
-          <ColumnInspector profile={activeColProfile} onClose={() => setActiveColumn(null)} />
+          <ColumnInspector
+            profile={activeColProfile}
+            issues={profile?.issues.filter((issue) => issue.column === activeColProfile.name)}
+            onApplyFix={onApplyFix}
+            onClose={() => setActiveColumn(null)}
+          />
         </aside>
       )}
     </div>

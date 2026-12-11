@@ -3,6 +3,8 @@ import { open as openDialog } from '@tauri-apps/plugin-dialog'
 import {
   ArrowRight,
   Boxes,
+  GraduationCap,
+  Loader2,
   Plus,
   Search,
   Sparkles,
@@ -15,14 +17,15 @@ import type { Project } from '../types'
 
 interface Props {
   onOpenProject: (projectId: string) => void
-  onNewProject: () => void
+  onNewProject: () => Promise<void>
   onImportFileToNewProject: (filePath: string) => Promise<void>
+  onOpenSample: () => Promise<void>
 }
 
 /**
  * Home screen — list of projects (workspaces), create or import to start.
  */
-export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject }: Props) {
+export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject, onOpenSample }: Props) {
   const { projects, loadProjects, deleteProject } = useProjectStore()
   const toast = useToast()
   const [dragging, setDragging] = useState(false)
@@ -30,6 +33,26 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
   const [importError, setImportError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [sampleLoading, setSampleLoading] = useState(false)
+
+  async function openSample() {
+    setSampleLoading(true)
+    try {
+      await onOpenSample()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err))
+    } finally {
+      setSampleLoading(false)
+    }
+  }
+
+  async function newProject() {
+    try {
+      await onNewProject()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err))
+    }
+  }
   const dragDepthRef = useRef(0)
 
   async function handleDeleteProject(e: React.MouseEvent, projectId: string, _projectName: string) {
@@ -105,9 +128,9 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
               Local-first
             </div>
             <h1 className="mt-3 text-4xl font-bold text-gray-100 tracking-tight">Refinery</h1>
-            <p className="text-gray-500 mt-2 text-sm max-w-md">Organise your data workflows into projects. Import, clean, and export — all in one place.</p>
+            <p className="text-gray-400 mt-2 text-sm max-w-md">Clean a messy export once, save the steps as a workflow, and rerun it on next month's file in seconds.</p>
           </div>
-          <button className="btn-ghost border border-surface-border bg-surface-raised/60 text-xs flex-shrink-0" onClick={() => onNewProject()}>
+          <button className="btn-ghost border border-surface-border bg-surface-raised/60 text-xs flex-shrink-0" onClick={() => void newProject()}>
             <Plus size={14} aria-hidden />
             New project
           </button>
@@ -146,10 +169,10 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
           <p className="text-base text-gray-200 font-semibold">
             {dragging ? 'Drop to create a project' : 'Drop a CSV, XLSX, JSON, or Parquet file here'}
           </p>
-          <p className="text-xs text-gray-500 mt-1.5">Refinery will create a new project and workflow from the imported file.</p>
+          <p className="text-xs text-gray-400 mt-1.5">Refinery creates a project and a workflow that uses this file as its input.</p>
           <div className="mt-4 flex justify-center gap-2">
             {['CSV', 'XLSX', 'JSON', 'Parquet'].map((format) => (
-              <span key={format} className="rounded-full border border-surface-border bg-surface px-2.5 py-1 text-2xs font-semibold text-gray-500">
+              <span key={format} className="rounded-full border border-surface-border bg-surface px-2.5 py-1 text-xs font-medium text-gray-400">
                 {format}
               </span>
             ))}
@@ -165,6 +188,24 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
         )}
       </div>
 
+      {/* Sample project */}
+      <section className="mt-4 w-full max-w-3xl panel-soft flex flex-wrap items-center gap-4 p-4" aria-labelledby="sample-heading">
+        <span className="flex h-10 w-10 flex-none items-center justify-center rounded-lg border border-brand/30 bg-brand/10 text-brand">
+          <GraduationCap size={20} aria-hidden />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 id="sample-heading" className="text-sm font-semibold text-gray-100">New here? Open the sample project</h2>
+          <p className="mt-0.5 text-xs text-gray-400">
+            A messy monthly orders export with a 12-step cleanup workflow, a price list to join, and next month's file to
+            show renamed columns and drift. A short checklist walks you through it.
+          </p>
+        </div>
+        <button className="btn-primary text-xs" onClick={() => void openSample()} disabled={sampleLoading}>
+          {sampleLoading ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <GraduationCap size={14} aria-hidden />}
+          {sampleLoading ? 'Setting up…' : 'Open sample'}
+        </button>
+      </section>
+
       {importError && (
         <div className="mt-3 w-full max-w-3xl bg-danger/10 border border-danger/30 rounded-lg px-3 py-2 text-xs text-danger">
           {importError}
@@ -176,13 +217,13 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-500">Projects</h2>
-            <p className="mt-1 text-xs text-gray-600">
+            <p className="mt-1 text-xs text-gray-500">
               {projects.length === 0 ? 'Nothing saved yet' : `${projects.length} project${projects.length === 1 ? '' : 's'}`}
             </p>
           </div>
           <div className="flex items-center gap-2">
             <label className="relative block">
-              <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-600" aria-hidden />
+              <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-500" aria-hidden />
               <input
                 className="field-input w-48 pl-8"
                 value={query}
@@ -190,7 +231,7 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
                 placeholder="Search projects"
               />
             </label>
-            <button className="btn-primary text-xs px-3 py-1.5" onClick={() => onNewProject()}>
+            <button className="btn-primary text-xs px-3 py-1.5" onClick={() => void newProject()}>
               <Plus size={14} aria-hidden />
               New
             </button>
@@ -199,13 +240,13 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
 
         {projects.length === 0 ? (
           <div className="panel-soft py-10 text-center">
-            <Boxes size={28} className="mx-auto mb-3 text-gray-600" aria-hidden />
+            <Boxes size={28} className="mx-auto mb-3 text-gray-500" aria-hidden />
             <p className="text-gray-400 text-sm font-medium">No projects yet</p>
-            <p className="text-xs text-gray-600 mt-1.5">Drop a file above or create a blank project to get started.</p>
+            <p className="text-xs text-gray-500 mt-1.5">Drop a file above or create a blank project to get started.</p>
           </div>
         ) : filtered.length === 0 ? (
           <div className="panel-soft py-10 text-center">
-            <Search size={26} className="mx-auto mb-3 text-gray-600" aria-hidden />
+            <Search size={26} className="mx-auto mb-3 text-gray-500" aria-hidden />
             <p className="text-gray-400 text-sm font-medium">No matching projects</p>
             <button className="btn-ghost mt-3 text-xs" onClick={() => setQuery('')}>Clear search</button>
           </div>
@@ -285,18 +326,21 @@ function ProjectCard({
               <Boxes size={16} aria-hidden />
             </span>
             <div className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-semibold text-gray-100 group-hover:text-white transition-colors">{project.name}</span>
-              <p className="mt-1.5 text-2xs text-gray-600">
+              <span className="flex items-center gap-2">
+                <span className="block truncate text-sm font-semibold text-gray-100 group-hover:text-white transition-colors">{project.name}</span>
+                {project.sample && <span className="badge-info flex-none">Sample</span>}
+              </span>
+              <p className="mt-1.5 text-2xs text-gray-500">
                 Updated {formatRelativeTime(project.updatedAt)}
               </p>
             </div>
-            <ArrowRight size={15} className="flex-none text-gray-600 transition-all mt-0.5 group-hover:translate-x-0.5 group-hover:text-brand" aria-hidden />
+            <ArrowRight size={15} className="flex-none text-gray-500 transition-all mt-0.5 group-hover:translate-x-0.5 group-hover:text-brand" aria-hidden />
           </div>
         </button>
         <button
           type="button"
           aria-label={`Delete ${project.name}`}
-          className="absolute top-2 right-2 flex h-6 w-6 items-center justify-center rounded text-gray-700 opacity-0 transition-opacity hover:bg-danger/20 hover:text-danger focus:opacity-100 group-hover:opacity-100"
+          className="absolute top-2 right-2 flex h-6 w-6 items-center justify-center rounded text-gray-500 opacity-0 transition-opacity hover:bg-danger/20 hover:text-danger focus:opacity-100 group-hover:opacity-100"
           onClick={onDeleteRequest}
         >
           <Trash2 size={12} aria-hidden />

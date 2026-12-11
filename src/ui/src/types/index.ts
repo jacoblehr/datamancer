@@ -29,6 +29,8 @@ export interface Dataset {
   rowCount: number
   createdAt: string
   sourceId?: string
+  /** Where the dataset was imported from (file path or database query). */
+  source?: DatasetSource
   meta?: Record<string, string>
 }
 
@@ -76,8 +78,15 @@ export interface ColumnContract {
   aliases?: string[]
   type: ColumnType
   required: boolean
+  /** Drift checks: '' tracks values and statistics, 'stats' skips value tracking (free text), 'ignore' skips the column. */
+  drift?: DriftPolicy
   role?: string
 }
+
+export type DriftPolicy = '' | 'stats' | 'ignore'
+
+/** Key of the primary input in Workflow.selectedInputs. */
+export const SELECTED_PRIMARY_INPUT = '_primary'
 
 export interface SchemaFingerprint {
   names: string[]
@@ -99,6 +108,26 @@ export interface OutputContract {
   schema: ColumnContract[]
 }
 
+/**
+ * Where in a workflow to look at the data: the raw input, the input to a step
+ * (what its preview runs on), the output of a step, or the final result.
+ */
+export type StepCursor =
+  | { kind: 'input' }
+  | { kind: 'before'; stepId: string }
+  | { kind: 'through'; stepId: string }
+  | { kind: 'end' }
+
+export interface MaterializeResult {
+  dataset: Dataset
+  /** Enabled steps applied to reach the cursor. */
+  applied: number
+  /** Enabled steps in the workflow. */
+  total: number
+  /** The input was mapped through the workflow's input contract first. */
+  bound: boolean
+}
+
 export interface Workflow {
   id: string
   projectId?: string
@@ -107,6 +136,8 @@ export interface Workflow {
   inputContracts: InputContract[]
   steps: WorkflowStep[]
   outputContracts: OutputContract[]
+  /** Datasets last selected for each input (primary under SELECTED_PRIMARY_INPUT). */
+  selectedInputs?: Record<string, string>
   createdAt: string
   updatedAt: string
 }
@@ -117,6 +148,8 @@ export interface Project {
   id: string
   name: string
   directory: string
+  /** Sample pack ID when the project was installed from a sample. */
+  sample?: string
   createdAt: string
   updatedAt: string
 }
@@ -387,5 +420,25 @@ export interface Run {
   referenceInputs?: Record<string, RunReferenceInput>
   /** Changes since the previous successful run of this workflow. */
   drift?: DriftWarning[]
+  /** What each executed step did: rows in/out and values that became empty. */
+  stepMetrics?: StepMetrics[]
   previousRunId?: string
+}
+
+export interface StepMetrics {
+  stepId: string
+  name: string
+  op: string
+  rowsIn: number
+  rowsOut: number
+  /** Per column: values present before the step and empty after it. */
+  newNulls?: Record<string, number>
+}
+
+export interface SampleProject {
+  project: Project
+  workflows: Workflow[]
+  datasets: Dataset[]
+  /** Directory holding the sample's data files. */
+  dir: string
 }

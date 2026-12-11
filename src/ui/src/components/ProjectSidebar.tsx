@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { ImportDatasetDialog } from './ImportDatasetDialog'
 import { StorageStatus } from './StorageStatus'
+import { useWorkflowStore } from '../store/workflowStore'
 import { useToast } from './ToastProvider'
 import { useProjectStore } from '../store/projectStore'
 import { useDatasetStore } from '../store/datasetStore'
@@ -138,7 +139,9 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
     onOpenTab({ id: ds.id, type: 'dataset', resourceId: ds.id, title: ds.name })
   }
 
-  const sortedWorkflows = [...projectWorkflows].sort(
+  // The open workflow's steps change without reloading the project list.
+  const liveWorkflow = useWorkflowStore((s) => s.activeWorkflow)
+  const sortedWorkflows = projectWorkflows.map((wf) => (wf.id === liveWorkflow?.id ? liveWorkflow : wf)).sort(
     (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
   )
   const sortedDatasets = [...projectDatasets].sort(
@@ -156,14 +159,14 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
     <div className="flex flex-col h-full text-xs select-none">
       {/* Project name */}
       <div className="px-3 py-3 border-b border-surface-border">
-        <p className="text-2xs text-gray-600 uppercase tracking-wider font-semibold mb-0.5">Project</p>
+        <p className="text-2xs text-gray-500 uppercase tracking-wider font-semibold mb-0.5">Project</p>
         <p className="text-gray-200 font-semibold truncate">{activeProject?.name ?? '…'}</p>
       </div>
 
       {/* Search */}
       <div className="px-3 py-2 border-b border-surface-border">
         <div className="relative flex items-center">
-          <Search size={10} className="absolute left-2 text-gray-600 pointer-events-none" aria-hidden />
+          <Search size={10} className="absolute left-2 text-gray-500 pointer-events-none" aria-hidden />
           <input
             type="search"
             className="w-full h-6 pl-5 pr-6 text-xs bg-surface border border-surface-border/60 rounded text-gray-300 placeholder-gray-700 focus:outline-none focus:border-brand/50 focus:ring-1 focus:ring-brand/20"
@@ -174,7 +177,7 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
           />
           {searchQuery && (
             <button
-              className="absolute right-1 top-1/2 -translate-y-1/2 text-gray-600 hover:text-gray-300 p-0.5"
+              className="absolute right-1 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-300 p-0.5"
               onClick={() => setSearchQuery('')}
               aria-label="Clear search"
             >
@@ -225,7 +228,7 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
                   label={wf.name}
                   active={activeTabId === wf.id}
                   onClick={() => openWorkflow(wf)}
-                  meta={`${(wf.steps ?? []).length} steps`}
+                  meta={`${(wf.steps ?? []).length} step${(wf.steps ?? []).length === 1 ? '' : 's'}`}
                   confirmingDelete={confirmDeleteWfId === wf.id}
                   onDeleteRequest={(e) => { e.stopPropagation(); setConfirmDeleteWfId(wf.id) }}
                   onConfirmDelete={() => handleDeleteWorkflow(wf.id, wf.name)}
@@ -345,9 +348,9 @@ function SectionHeader({
         className="flex flex-1 items-center gap-1.5 text-left"
         aria-expanded={open}
       >
-        <span className="flex-none text-gray-600">{icon}</span>
+        <span className="flex-none text-gray-500">{icon}</span>
         <span className="flex-1 font-semibold text-2xs uppercase tracking-wider">{label}</span>
-        <span className="text-2xs text-gray-700 tabular-nums">{count}</span>
+        <span className="text-2xs text-gray-500 tabular-nums">{count}</span>
       </button>
       {action && (
         <span
@@ -421,14 +424,16 @@ function SidebarItem({
         title={label}
       >
         {icon}
-        <span className="flex-1 truncate text-xs">{label}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-xs">{label}</span>
+          {meta && <span className="block truncate text-xs tabular-nums text-gray-500">{meta}</span>}
+        </span>
       </button>
-      {meta && <span className="flex-none text-2xs tabular-nums text-gray-700 group-hover:hidden">{meta}</span>}
       {onDeleteRequest && (
         <button
           type="button"
           aria-label={`Delete ${label}`}
-          className="mr-1.5 flex h-5 w-5 flex-none items-center justify-center rounded text-gray-600 opacity-0 pointer-events-none transition-colors hover:bg-danger/20 hover:text-danger focus:opacity-100 focus:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto group-hover:opacity-100 group-hover:pointer-events-auto"
+          className="mr-1.5 flex h-5 w-5 flex-none items-center justify-center rounded text-gray-500 opacity-0 pointer-events-none transition-colors hover:bg-danger/20 hover:text-danger focus:opacity-100 focus:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto group-hover:opacity-100 group-hover:pointer-events-auto"
           onClick={onDeleteRequest}
         >
           <Trash2 size={11} aria-hidden />
@@ -449,8 +454,8 @@ function EmptyState({
 }) {
   return (
     <div className="flex flex-col items-center gap-1 px-3 py-4 text-center">
-      <span className="text-gray-700">{icon}</span>
-      <p className="text-2xs text-gray-600">{label}</p>
+      <span className="text-gray-500">{icon}</span>
+      <p className="text-2xs text-gray-500">{label}</p>
       {action}
     </div>
   )
