@@ -142,12 +142,12 @@ the data directory works.
 
 ## Phase 6 — Headless runner and packaging
 
-- [ ] Recipe file format (YAML) as the single source of truth for steps + input contract.
-- [ ] Command-line runner: `refinery run recipe.yaml --input march.csv --out clean.csv`.
+- [x] Recipe file format (YAML, `workflow.v2`) as the single source of truth for steps + input contract (columns, types, required, aliases).
+- [x] Command-line runner (`refinery-backend run --recipe … --input … --out … [--data-dir] [--fail-on-drift]`; exit 2 = needs mapping review, 3 = drift): `refinery run recipe.yaml --input march.csv --out clean.csv`.
       It uses the same engine and column-matching rules, and exits with a non-zero code when
       a match needs approval.
-- [ ] Package for one primary OS first, then add signing and auto-update.
-- [ ] Graceful sidecar lifecycle (shutdown, crash reporting, restart).
+- [x] Package for Linux: `npm run build` produces a `.deb` (app + backend, desktop entry, icons). Still open: signing and auto-update (need release keys and an update server), and other OSes.
+- [x] Graceful sidecar lifecycle: the backend stops gracefully when the app exits (stdin closes) or on SIGTERM; the shell restarts it after a crash (backoff, max 3 per 5 min) and the UI shows a banner.
 
 **Done when:** the same recipe gives the same output from the desktop app and from cron/CI,
 and there is an installable signed build for the primary OS.

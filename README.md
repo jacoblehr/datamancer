@@ -17,6 +17,19 @@ Import CSV/XLSX/JSON/Parquet or database tables, profile and clean them step-by-
 
 ---
 
+## Headless runs
+
+A workflow exported as a recipe (`workflow.v2` YAML) runs without the desktop app, with the same engine and column-matching rules:
+
+```bash
+refinery-backend run --recipe examples/monthly-customers.recipe.yaml \
+  --input examples/monthly-customers-next.csv --out clean.csv [--fail-on-drift]
+```
+
+It keeps its own data directory (`~/.refinery-cli`, or `--data-dir`) so the captured contract, drift baseline and step cache persist between scheduled runs. Exit codes: `0` success, `1` failure, `2` the input's columns need a mapping decision, `3` the input changed since the previous run (with `--fail-on-drift`).
+
+Back up and restore: the app's sidebar writes a backup archive; `refinery-backend restore <archive>` restores it into an empty data directory (`REFINERY_DATA_DIR`, default `~/.refinery`) while the app is closed.
+
 ## Architecture
 
 ```

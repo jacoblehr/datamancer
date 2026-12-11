@@ -29,7 +29,9 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": [
+      "deb"
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -37,6 +39,18 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "externalBin": ["binaries/refinery-backend"]
+    "externalBin": [
+      "binaries/refinery-backend"
+    ],
+    "category": "Utility",
+    "shortDescription": "Local workbench for recurring CSV/XLSX cleanup",
+    "longDescription": "Refinery imports spreadsheets and data exports, cleans them with repeatable steps, checks each new month's file against the expected columns, and exports the result.",
+    "license": "MIT",
+    "publisher": "Jake Lehr",
+    "linux": {
+      "deb": {
+        "section": "utils"
+      }
+    }
   }
 }
