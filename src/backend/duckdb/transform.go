@@ -153,9 +153,12 @@ SELECT %s FROM ranked WHERE %s = 1 ORDER BY %s`, index, source, index, partition
 		if !ok {
 			return "", fmt.Errorf("column %q not found", name)
 		}
-		// Go formats typed numeric values differently from DuckDB's VARCHAR
-		// cast. Retain the Go path rather than silently changing string values.
-		if column.Type != domain.ColumnTypeString && column.Type != domain.ColumnTypeUnknown {
+		// Go applies cell operations to fmt.Sprint text. That matches DuckDB's
+		// VARCHAR cast for integers and booleans; floats, decimals and dates
+		// print differently, so they keep the Go path.
+		switch column.Type {
+		case domain.ColumnTypeString, domain.ColumnTypeUnknown, domain.ColumnTypeInteger, domain.ColumnTypeBoolean:
+		default:
 			return "", ErrUnsupportedTransform
 		}
 		value := "coalesce(CAST(" + quoteIdent(name) + " AS VARCHAR), '')"
