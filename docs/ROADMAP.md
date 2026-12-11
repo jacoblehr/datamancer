@@ -98,14 +98,15 @@ browser cannot drive the backend. SQL nodes cannot read arbitrary local files.
       for derived expressions the compiler cannot translate). Binding, profiling and export are
       snapshot-only, the store holds metadata only, and inline cell editing is removed (datasets are
       immutable). Go only reads bounded preview pages.
-- [ ] Full-dataset preview summary for order-sensitive steps (sort, dedup, filter): row-count
+- [x] Full-dataset preview summary for order-sensitive steps (sort, dedup, filter): row-count
       and diff statistics across the whole dataset, not just the first-N preview.
-- [ ] **Join/union step**: bring in a second named input contract (the multi-input model,
+- [x] **Join/union step** with a reference dataset (`join` inner/left on key columns, `union` by
+      name). Still open: a second *recurring* input contract per run (multi-contract runs). Original note: bring in a second named input contract (the multi-input model,
       without a general graph).
-- [ ] **SQL step**: user SQL against the current table, run in `duckdb.OpenSandbox`
+- [x] **SQL step**: user SQL against the table `input`, run in a per-step sandbox DuckDB file (no file/network access); replaces the in-memory `duckdb.OpenSandbox`
       (replaces Deno scripting as the escape hatch).
-- [ ] **Step caching**: cache key = input snapshot + step spec, for incremental re-runs.
-- [ ] Split `handlers.go` into per-feature files and `GridView.tsx` into a data hook,
+- [x] **Step caching**: cache key = input dataset + step definition (binding and transforms; SQL steps uncached).
+- [x] Split `handlers.go` into per-feature files and `GridView.tsx` into `views/grid/` modules (a data hook remains a possible follow-up). Originally: split `GridView.tsx` into a data hook,
       virtual table and toolbar.
 
 **Done when:** every supported step has one SQL implementation, there is one tested runner, and
