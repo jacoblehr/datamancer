@@ -65,6 +65,31 @@ func Open(path string) (*Store, error) {
 	return &Store{db: db, tempDir: tempDir}, nil
 }
 
+// OpenSandbox opens a private in-memory DuckDB for user-authored SQL.
+//
+// External access is disabled and the configuration locked, so queries cannot
+// read or write local files (read_csv, read_text, COPY, ATTACH), install or
+// load extensions, or re-enable access. The instance shares nothing with the
+// application's own engine, so user SQL cannot see or modify app tables.
+// Spilling to the private temp directory still works: DuckDB's own temp files
+// are not governed by enable_external_access.
+func OpenSandbox() (*Store, error) {
+	s, err := Open("")
+	if err != nil {
+		return nil, err
+	}
+	for _, setting := range []string{
+		"SET enable_external_access = false",
+		"SET lock_configuration = true",
+	} {
+		if _, err := s.db.Exec(setting); err != nil {
+			s.Close()
+			return nil, fmt.Errorf("duckdb: configure sandbox: %w", err)
+		}
+	}
+	return s, nil
+}
+
 // Close shuts down DuckDB and removes its private spill directory.
 func (s *Store) Close() error {
 	err := s.db.Close()
