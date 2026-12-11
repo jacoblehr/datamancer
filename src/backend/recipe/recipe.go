@@ -1,42 +1,43 @@
-// Package recipe handles YAML serialization and deserialization of Workflows.
-// The recipe format is the human-readable, version-controlled representation
-// of a workflow — suitable for git, manual editing, and sharing.
+// Package recipe handles YAML serialization of Workflows: the human-readable,
+// version-controllable form of a workflow (its input contract and steps),
+// used by the desktop app's import/export and by the headless runner.
 //
-// Example recipe (per technical spec §27):
+// Example (workflow.v2):
 //
-//	version: workflow.v1
-//	name: Clean Customers
+//	version: workflow.v2
+//	name: Clean customers
 //	inputs:
-//	  - id: customers
-//	    kind: table
-//	    required: true
+//	  - id: main
+//	    name: customers
+//	    columns:
+//	      - name: email
+//	        type: string
+//	        required: true
+//	        aliases: [mail, e_mail]
+//	      - name: amount
+//	        type: float
 //	steps:
-//	  - id: import_customers
-//	    type: import
-//	    source: input.customers
-//	  - id: normalize_email
-//	    type: transform.column
+//	  - id: trim
+//	    type: transform
 //	    column: email
-//	    operation: lower_trim
-//	    output_mode: replace
-//	  - id: domain
-//	    type: transform.derived_column
-//	    output_column: domain
-//	    expression: extract_domain(email)
-//	  - id: export_clean
-//	    type: export
-//	    format: xlsx
+//	    op: trim
+//	  - id: active
+//	    type: transform
+//	    op: filter_rows
+//	    params:
+//	      expression: status == "active"
 package recipe
 
 import (
 	"fmt"
+	"sort"
 
 	"refinery/src/backend/domain"
 
 	"gopkg.in/yaml.v3"
 )
 
-const schemaVersion = "workflow.v1"
+const schemaVersion = "workflow.v2"
 
 // Recipe is the YAML-serializable form of a Workflow.
 type Recipe struct {
@@ -47,11 +48,21 @@ type Recipe struct {
 	Outputs []OutputSpec `yaml:"outputs,omitempty"`
 }
 
-// InputSpec describes a workflow input in the recipe.
+// InputSpec is a workflow input contract. Without columns, the first run
+// captures them from its input.
 type InputSpec struct {
-	ID       string `yaml:"id"`
-	Kind     string `yaml:"kind,omitempty"` // table, file, etc.
-	Required bool   `yaml:"required,omitempty"`
+	ID       string       `yaml:"id"`
+	Name     string       `yaml:"name,omitempty"`
+	Required bool         `yaml:"required,omitempty"`
+	Columns  []ColumnSpec `yaml:"columns,omitempty"`
+}
+
+// ColumnSpec is one expected input column.
+type ColumnSpec struct {
+	Name     string   `yaml:"name"`
+	Type     string   `yaml:"type,omitempty"`
+	Required bool     `yaml:"required,omitempty"`
+	Aliases  []string `yaml:"aliases,omitempty"`
 }
 
 // OutputSpec describes a workflow output in the recipe.
@@ -78,14 +89,17 @@ func Marshal(wf *domain.Workflow) (string, error) {
 	}
 
 	for _, ic := range wf.InputContracts {
-		r.Inputs = append(r.Inputs, InputSpec{
-			ID:       ic.ID,
-			Kind:     "table",
-			Required: ic.Required,
-		})
+		input := InputSpec{ID: ic.ID, Name: ic.Name, Required: ic.Required}
+		for _, c := range ic.Schema {
+			input.Columns = append(input.Columns, ColumnSpec{Name: c.Name, Type: string(c.Type), Required: c.Required, Aliases: c.Aliases})
+		}
+		r.Inputs = append(r.Inputs, input)
 	}
 
-	for _, step := range wf.Steps {
+	// Steps in execution order.
+	steps := append([]domain.WorkflowStep(nil), wf.Steps...)
+	sort.SliceStable(steps, func(i, j int) bool { return steps[i].Position < steps[j].Position })
+	for _, step := range steps {
 		spec := StepSpec{
 			ID:   step.ID,
 			Type: string(step.Type),
@@ -130,11 +144,16 @@ func Unmarshal(yamlStr string) (*domain.Workflow, error) {
 	wf := &domain.Workflow{Name: r.Name}
 
 	for _, inp := range r.Inputs {
-		wf.InputContracts = append(wf.InputContracts, domain.InputContract{
-			ID:       inp.ID,
-			Name:     inp.ID,
-			Required: inp.Required,
-		})
+		name := inp.Name
+		if name == "" {
+			name = inp.ID
+		}
+		contract := domain.InputContract{ID: inp.ID, Name: name, Required: inp.Required}
+		for _, c := range inp.Columns {
+			contract.Schema = append(contract.Schema, domain.ColumnContract{
+				Name: c.Name, Type: domain.ColumnType(c.Type), Required: c.Required, Aliases: c.Aliases})
+		}
+		wf.InputContracts = append(wf.InputContracts, contract)
 	}
 
 	for i, s := range r.Steps {

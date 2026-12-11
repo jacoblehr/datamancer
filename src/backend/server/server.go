@@ -272,7 +272,11 @@ func (s *Server) restoreDataset(ctx context.Context, id string) error {
 //
 // There is deliberately no CORS support: the webview reaches HTTP only through
 // the Rust proxy (no Origin), so no browser origin needs cross-origin access.
-func (s *Server) Start() error {
+func (s *Server) Start() error { return s.Serve(context.Background()) }
+
+// Serve is Start, shutting down gracefully when ctx is cancelled: in-flight
+// requests get operationTimeout to finish.
+func (s *Server) Serve(ctx context.Context) error {
 	token, err := newAuthToken()
 	if err != nil {
 		return err
@@ -287,7 +291,25 @@ func (s *Server) Start() error {
 
 	// Authenticate before admission so unauthenticated requests cannot
 	// occupy operation budget slots.
-	return http.Serve(ln, withLocalAuth(token, port, withOperationBudget(s.mux)))
+	srv := &http.Server{Handler: withLocalAuth(token, port, withOperationBudget(s.mux)), ReadHeaderTimeout: 30 * time.Second}
+	done := make(chan error, 1)
+	go func() { done <- srv.Serve(ln) }()
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		shutdown, cancel := context.WithTimeout(context.Background(), operationTimeout)
+		defer cancel()
+		return srv.Shutdown(shutdown)
+	}
+}
+
+// Close releases the DuckDB engine (removing its spill directory).
+func (s *Server) Close() error {
+	if s.duckDB != nil {
+		return s.duckDB.Close()
+	}
+	return nil
 }
 
 // writeJSON marshals v to JSON, then writes the response.

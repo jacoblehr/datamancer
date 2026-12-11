@@ -1,0 +1,41 @@
+package recipe
+
+import (
+	"strings"
+	"testing"
+
+	"refinery/src/backend/domain"
+)
+
+func TestRecipeRoundTripKeepsContractAndStepOrder(t *testing.T) {
+	wf := &domain.Workflow{Name: "Clean", InputContracts: []domain.InputContract{{ID: "main", Name: "customers", Required: true,
+		Schema: []domain.ColumnContract{{Name: "email", Type: domain.ColumnTypeString, Required: true, Aliases: []string{"mail"}}}}},
+		Steps: []domain.WorkflowStep{
+			{ID: "second", Type: domain.StepTypeTransform, Enabled: true, Position: 1, Config: domain.StepConfig{"op": "lowercase", "column": "email"}},
+			{ID: "first", Type: domain.StepTypeTransform, Enabled: false, Position: 0, Config: domain.StepConfig{"op": "filter_rows", "params": map[string]any{"expression": `email != ""`}}},
+		}}
+	text, err := Marshal(wf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(text, "version: workflow.v2") || strings.Index(text, "id: first") > strings.Index(text, "id: second") {
+		t.Fatalf("recipe:\n%s", text)
+	}
+	got, err := Unmarshal(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := got.InputContracts[0]
+	if c.Name != "customers" || len(c.Schema) != 1 || c.Schema[0].Aliases[0] != "mail" || !c.Schema[0].Required || c.Schema[0].Type != domain.ColumnTypeString {
+		t.Fatalf("contract: %+v", c)
+	}
+	if got.Steps[0].ID != "first" || got.Steps[0].Enabled || got.Steps[0].Position != 0 || got.Steps[1].Config["column"] != "email" {
+		t.Fatalf("steps: %+v", got.Steps)
+	}
+	if params, ok := got.Steps[0].Config["params"].(map[string]any); !ok || params["expression"] != `email != ""` {
+		t.Fatalf("nested params: %#v", got.Steps[0].Config["params"])
+	}
+	if _, err := Unmarshal("version: workflow.v1\nname: old\n"); err == nil {
+		t.Fatal("old version accepted")
+	}
+}

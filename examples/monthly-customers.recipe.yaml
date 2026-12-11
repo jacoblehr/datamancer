@@ -1,0 +1,30 @@
+# Clean the monthly customer export:
+#   refinery-backend run --recipe examples/monthly-customers.recipe.yaml \
+#     --input examples/monthly-customers.csv --out clean.csv
+version: workflow.v2
+name: Monthly customers
+inputs:
+  - id: main
+    name: customers
+    required: true
+    columns:
+      - name: name
+        type: string
+        required: true
+        aliases: [customer_name]
+      - name: email
+        type: string
+        required: true
+      - name: region
+        type: string
+steps:
+  - id: trim-name
+    type: transform
+    name: Trim names
+    column: name
+    op: trim
+  - id: valid-email
+    type: transform
+    name: Drop invalid emails
+    column: email
+    op: validate_email

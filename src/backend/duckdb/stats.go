@@ -23,7 +23,10 @@ func (s *Store) InputStats(ctx context.Context, path string, columns []domain.Co
 		if err := s.db.QueryRowContext(ctx, "SELECT count(*) - count("+v+"), count(DISTINCT "+v+") FROM "+source).Scan(&c.Nulls, &c.Distinct); err != nil {
 			return nil, fmt.Errorf("duckdb: input stats %q: %w", column.Name, err)
 		}
-		if c.Distinct <= domain.EnumValueLimit {
+		// A category set: few values that repeat (at most half as many distinct
+		// values as rows). Identifier-like columns never qualify, so new IDs
+		// or names are not reported as new categories.
+		if c.Distinct <= domain.EnumValueLimit && c.Distinct*2 <= stats.Rows-c.Nulls {
 			values, err := s.strings(ctx, "SELECT DISTINCT CAST("+v+" AS VARCHAR) AS value FROM "+source+" WHERE "+v+" IS NOT NULL ORDER BY value")
 			if err != nil {
 				return nil, err

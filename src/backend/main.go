@@ -1,14 +1,23 @@
-// Refinery backend sidecar entry point.
-// Starts an HTTP IPC server on a random port and prints "PORT=<n>" to stdout
-// so the Tauri shell can discover and proxy to it.
+// Refinery backend.
+//
+//	refinery-backend                 serve the desktop app: an authenticated HTTP
+//	                                 IPC server on a random loopback port; prints
+//	                                 TOKEN=<hex> and PORT=<n> for the Tauri shell
+//	refinery-backend run ...         run a recipe headlessly (see runCommand)
+//	refinery-backend restore <file>  restore a backup into the data directory
 package main
 
 import (
 	"context"
+	"errors"
+	"flag"
 	"fmt"
 	"log"
+	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"syscall"
 
 	"refinery/src/backend/backup"
 	"refinery/src/backend/events"
@@ -17,7 +26,19 @@ import (
 	"refinery/src/backend/store"
 )
 
+// Exit codes of the run command.
+const (
+	exitOK          = 0
+	exitFailed      = 1
+	exitNeedsReview = 2 // the input's columns need a mapping decision
+	exitDrift       = 3 // --fail-on-drift and the input changed since the last run
+	exitUsage       = 64
+)
+
 func main() {
+	if len(os.Args) >= 2 && os.Args[1] == "run" {
+		os.Exit(runCommand(os.Args[2:]))
+	}
 	dataDir, err := resolveDataDir()
 	if err != nil {
 		log.Fatalf("refinery-backend: resolve data dir: %v", err)
@@ -31,36 +52,120 @@ func main() {
 		log.Printf("refinery-backend: restored %s into %s", os.Args[2], dataDir)
 		return
 	}
-	if err := os.MkdirAll(dataDir, 0700); err != nil {
-		log.Fatalf("refinery-backend: create data dir: %v", err)
+	if len(os.Args) > 1 {
+		fmt.Fprintf(os.Stderr, "usage: refinery-backend [run ... | restore <archive>]\n")
+		os.Exit(exitUsage)
 	}
 
-	dbPath := filepath.Join(dataDir, "refinery.db")
-	st, err := store.Open(dbPath)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	srv, closeAll, err := open(dataDir)
 	if err != nil {
-		log.Fatalf("refinery-backend: open store: %v", err)
+		log.Fatalf("refinery-backend: %v", err)
 	}
-	defer st.Close()
-
-	hub := events.New()
-
-	sched := scheduler.New()
-
-	srv := server.New(st, hub, sched)
+	defer closeAll()
 	go func() {
 		// Reclaim disk from superseded run intermediates and orphaned files.
-		if result, err := srv.CollectGarbage(context.Background()); err != nil {
+		if result, err := srv.CollectGarbage(ctx); err != nil {
 			log.Printf("refinery-backend: garbage collection: %v", err)
 		} else if result.DeletedDatasets+result.DeletedFiles > 0 {
 			log.Printf("refinery-backend: garbage collection freed %d bytes (%d datasets, %d files)",
 				result.FreedBytes, result.DeletedDatasets, result.DeletedFiles)
 		}
 	}()
-	log.Printf("refinery-backend: starting, db=%s", dbPath)
-
-	if err := srv.Start(); err != nil {
-		log.Fatalf("refinery-backend: serve: %v", err)
+	log.Printf("refinery-backend: starting, data=%s", dataDir)
+	if err := srv.Serve(ctx); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		log.Printf("refinery-backend: serve: %v", err)
+		closeAll()
+		os.Exit(1)
 	}
+	log.Printf("refinery-backend: stopped")
+}
+
+// open opens the data directory's store and a server over it.
+func open(dataDir string) (*server.Server, func(), error) {
+	if err := os.MkdirAll(dataDir, 0700); err != nil {
+		return nil, nil, fmt.Errorf("create data dir: %w", err)
+	}
+	st, err := store.Open(filepath.Join(dataDir, "refinery.db"))
+	if err != nil {
+		return nil, nil, fmt.Errorf("open store: %w", err)
+	}
+	srv := server.New(st, events.New(), scheduler.New())
+	closed := false
+	return srv, func() {
+		if !closed {
+			closed = true
+			_ = srv.Close()
+			_ = st.Close()
+		}
+	}, nil
+}
+
+// runCommand implements:
+//
+//	refinery-backend run --recipe r.yaml --input march.csv --out clean.csv
+//	                     [--data-dir DIR] [--fail-on-drift]
+//
+// It keeps its own data directory (default ~/.refinery-cli, never the desktop
+// app's) so the contract captured by the first run, the drift baseline and
+// the step cache persist between scheduled runs.
+func runCommand(args []string) int {
+	flags := flag.NewFlagSet("run", flag.ContinueOnError)
+	recipePath := flags.String("recipe", "", "workflow recipe (YAML, workflow.v2)")
+	input := flags.String("input", "", "input file (CSV, Parquet, XLSX or JSON)")
+	output := flags.String("out", "", "output file (.csv, .xlsx or .parquet)")
+	dataDir := flags.String("data-dir", "", "data directory (default ~/.refinery-cli)")
+	failOnDrift := flags.Bool("fail-on-drift", false, "exit 3 if the input changed since the previous run")
+	if err := flags.Parse(args); err != nil || *recipePath == "" || *input == "" || *output == "" {
+		fmt.Fprintln(os.Stderr, "usage: refinery-backend run --recipe FILE --input FILE --out FILE [--data-dir DIR] [--fail-on-drift]")
+		return exitUsage
+	}
+	if *dataDir == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "refinery: cannot determine home directory:", err)
+			return exitFailed
+		}
+		*dataDir = filepath.Join(home, ".refinery-cli")
+	}
+	text, err := os.ReadFile(*recipePath)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "refinery:", err)
+		return exitFailed
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	srv, closeAll, err := open(*dataDir)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "refinery:", err)
+		return exitFailed
+	}
+	defer closeAll()
+	result, err := srv.RunHeadless(ctx, string(text), *input, *output)
+	if result != nil && result.Run != nil {
+		for _, w := range result.Run.Drift {
+			column := w.Column
+			if column == "" {
+				column = "dataset"
+			}
+			fmt.Fprintf(os.Stderr, "refinery: drift: %s: %s\n", column, w.Message)
+		}
+	}
+	switch {
+	case server.IsBindingNotReady(err):
+		fmt.Fprintln(os.Stderr, "refinery:", err)
+		return exitNeedsReview
+	case err != nil:
+		fmt.Fprintln(os.Stderr, "refinery:", err)
+		return exitFailed
+	}
+	run := result.Run
+	fmt.Fprintf(os.Stderr, "refinery: %d rows in → %d rows out → %s\n", run.Metrics.RowsIn, run.Metrics.RowsOut, result.Output)
+	if *failOnDrift && len(run.Drift) > 0 {
+		return exitDrift
+	}
+	return exitOK
 }
 
 // resolveDataDir returns the application data directory.

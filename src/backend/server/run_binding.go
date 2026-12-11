@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -35,6 +36,10 @@ func (s *Server) ensureInputContract(wf *domain.Workflow, ds *domain.Dataset, in
 }
 
 // compileRun compiles the workflow's saved steps, the only execution model.
+// ErrBindingNotReady means a run's input could not be matched to its contract
+// without a human decision (review) or at all (blocked).
+var ErrBindingNotReady = errors.New("input binding not ready")
+
 func (s *Server) compileRun(wf *domain.Workflow) ([]workflow.PlannedStep, error) {
 	return workflow.Compile(wf)
 }
@@ -66,9 +71,9 @@ func (s *Server) prepareRunInput(ctx context.Context, run *domain.Run, wf *domai
 	run.Binding = &resolved
 	if resolved.Status != domain.BindingStatusReady {
 		if len(resolved.Problems) > 0 {
-			return nil, fmt.Errorf("schema binding blocked: %s", strings.Join(resolved.Problems, "; "))
+			return nil, fmt.Errorf("%w: schema binding blocked: %s", ErrBindingNotReady, strings.Join(resolved.Problems, "; "))
 		}
-		return nil, fmt.Errorf("schema binding needs review; approve the proposed column mappings before running")
+		return nil, fmt.Errorf("%w: schema binding needs review; approve the proposed column mappings before running", ErrBindingNotReady)
 	}
 	if raw.SnapshotPath == "" || s.duckDB == nil {
 		return nil, fmt.Errorf("dataset %q has no snapshot", raw.ID)

@@ -83,8 +83,9 @@ type ColumnStats struct {
 	Type     ColumnType `json:"type"`
 	Nulls    int64      `json:"nulls"`
 	Distinct int64      `json:"distinct"`
-	// Values lists every distinct value (as text) when Distinct is at most
-	// EnumValueLimit, so new categories can be detected.
+	// Values lists every distinct value (as text) for category-like columns:
+	// at most EnumValueLimit values, each appearing at least twice on average.
+	// New categories are reported as drift.
 	Values []string `json:"values,omitempty"`
 	// Numeric columns only.
 	Mean   *float64 `json:"mean,omitempty"`
