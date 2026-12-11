@@ -35,34 +35,6 @@ func TestApplyRefreshesColumnMetadata(t *testing.T) {
 	}
 }
 
-func TestPreviewCountsDerivedColumnAsChanged(t *testing.T) {
-	ds := dataset([]domain.Column{
-		{Name: "first", Type: domain.ColumnTypeString},
-		{Name: "last", Type: domain.ColumnTypeString},
-	}, []domain.Row{
-		{"first": "Ada", "last": "Lovelace"},
-		{"first": "Grace", "last": "Hopper"},
-	})
-
-	diff, err := Preview(ds, domain.TransformSpec{
-		Op:           domain.OpDerived,
-		OutputColumn: "full_name",
-		Params: map[string]interface{}{
-			"expression": "first",
-		},
-	}, 100)
-	if err != nil {
-		t.Fatalf("Preview() error = %v", err)
-	}
-
-	if diff.Summary.ChangedRows != 2 {
-		t.Fatalf("changed rows = %d, want 2", diff.Summary.ChangedRows)
-	}
-	if got := diff.After.Rows[0]["full_name"]; got != "Ada" {
-		t.Fatalf("derived value = %#v, want Ada", got)
-	}
-}
-
 func TestApplyRejectsMissingColumns(t *testing.T) {
 	ds := dataset([]domain.Column{
 		{Name: "name", Type: domain.ColumnTypeString},

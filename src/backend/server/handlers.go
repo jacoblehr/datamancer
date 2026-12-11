@@ -19,7 +19,7 @@ import (
 	"refinery/src/backend/recipe"
 	"refinery/src/backend/scheduler"
 	"refinery/src/backend/store"
-	"refinery/src/backend/transform"
+	"refinery/src/backend/duckdb"
 
 	"github.com/google/uuid"
 )
@@ -622,14 +622,28 @@ func (s *Server) handleTransformPreview(w http.ResponseWriter, r *http.Request) 
 	if rows <= 0 || rows > 1000 {
 		rows = 100
 	}
-	ds, err := s.loadDataset(r.Context(), req.DatasetID, rows)
+	ds, err := s.bindingDataset(r.Context(), req.DatasetID)
 	if err != nil {
 		s.datasetError(w, err)
 		return
 	}
-	diff, err := transform.Preview(ds, req.Spec, rows)
+	if err := materializationShape(ds, rows); err != nil {
+		s.datasetError(w, err)
+		return
+	}
+	// The real transform runs over the whole snapshot; only the first rows of
+	// input and result, and full-data counts, come back.
+	diff, err := s.duckDB.Preview(r.Context(), ds, req.Spec, rows, maxGoValueBytes)
+	if errors.Is(err, duckdb.ErrPageTooLarge) {
+		writeError(w, http.StatusRequestEntityTooLarge, "preview page exceeds 16 MiB of cell values; preview fewer rows")
+		return
+	}
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			s.datasetError(w, err)
+		} else {
+			writeError(w, http.StatusBadRequest, err.Error())
+		}
 		return
 	}
 	writeJSON(w, http.StatusOK, diff)

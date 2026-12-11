@@ -18,39 +18,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// DiffResult summarises the changes made by applying a transform.
-type DiffResult struct {
-	Before  *domain.Dataset    `json:"before"`
-	After   *domain.Dataset    `json:"after"`
-	Summary domain.DiffSummary `json:"summary"`
-}
-
-// Preview applies spec to a dataset (up to previewRows rows) and returns a DiffResult.
-// The original dataset is NOT modified.
-func Preview(ds *domain.Dataset, spec domain.TransformSpec, previewRows int) (*DiffResult, error) {
-	rows := ds.Rows
-	if previewRows > 0 && len(rows) > previewRows {
-		rows = rows[:previewRows]
-	}
-	preview := &domain.Dataset{
-		ID:        ds.ID,
-		Name:      ds.Name,
-		Columns:   ds.Columns,
-		Rows:      copyRows(rows),
-		RowCount:  int64(len(rows)),
-		CreatedAt: ds.CreatedAt,
-	}
-	after, err := Apply(preview, spec)
-	if err != nil {
-		return nil, err
-	}
-	return &DiffResult{
-		Before:  preview,
-		After:   after,
-		Summary: diffSummary(preview, after),
-	}, nil
-}
-
 // Apply applies spec to ds and returns a new Dataset.
 // The input dataset is never mutated.
 // If spec.Columns is non-empty, the same op is applied to each column in-place
@@ -556,31 +523,6 @@ func buildColumns(rows []domain.Row, existing []domain.Column, outputCol, _ stri
 	return columns
 }
 
-func diffSummary(before, after *domain.Dataset) domain.DiffSummary {
-	var changed int64
-	for i := range before.Rows {
-		if i >= len(after.Rows) {
-			break
-		}
-		rowChanged := false
-		for k, bv := range before.Rows[i] {
-			av := after.Rows[i][k]
-			if fmt.Sprint(bv) != fmt.Sprint(av) {
-				changed++
-				rowChanged = true
-				break
-			}
-		}
-		if !rowChanged && hasAddedValue(before.Rows[i], after.Rows[i]) {
-			changed++
-		}
-	}
-	return domain.DiffSummary{
-		TotalRows:   before.RowCount,
-		ChangedRows: changed,
-	}
-}
-
 func describeColumn(name string, rows []domain.Row) domain.Column {
 	col := domain.Column{Name: name}
 	unique := make(map[string]struct{})
@@ -662,15 +604,6 @@ func appendIfMissing(slice []string, s string) []string {
 		}
 	}
 	return append(slice, s)
-}
-
-func hasAddedValue(before, after domain.Row) bool {
-	for k, av := range after {
-		if _, ok := before[k]; !ok && av != nil && fmt.Sprint(av) != "" {
-			return true
-		}
-	}
-	return false
 }
 
 // ── Row-level operations ──────────────────────────────────────────────────────

@@ -40,9 +40,6 @@ func TestUnknownOperationFailsEvenWithNoRows(t *testing.T) {
 	if _, err := transform.Apply(ds, spec); err == nil {
 		t.Fatal("unknown transform succeeded on empty data")
 	}
-	if _, err := transform.Preview(ds, spec, 100); err == nil {
-		t.Fatal("unknown transform preview succeeded on empty data")
-	}
 	wf := &domain.Workflow{Steps: []domain.WorkflowStep{{Type: domain.StepTypeTransform, Enabled: true, Config: domain.StepConfig{"column": "name", "op": "not-real"}}}}
 	if _, err := Compile(wf); err == nil {
 		t.Fatal("unknown transform compiled")
