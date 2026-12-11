@@ -4,7 +4,7 @@ package transform
 import (
 	"encoding/json"
 	"fmt"
-	"net/url"
+	"math"
 	"regexp"
 	"sort"
 	"strconv"
@@ -315,11 +315,7 @@ func applyOp(op domain.TransformOp, value string, params map[string]interface{},
 		return string(out), nil
 
 	case domain.OpValidateURL:
-		if value == "" {
-			return nil, nil
-		}
-		u, err := url.ParseRequestURI(value)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		if value == "" || !urlPattern.MatchString(value) {
 			return nil, nil
 		}
 		return value, nil
@@ -441,22 +437,29 @@ func dateOutputFormat(params map[string]interface{}) string {
 	return "2006-01-02"
 }
 
+// parseNumber trims the value, removes thousands separators (commas) and
+// accepts only plain decimal/exponent syntax (NumberPattern). Hex, NaN, Inf,
+// underscores and out-of-range values are null. duckdb.TransformSQL applies
+// the same rule.
 func parseNumber(value string) interface{} {
-	value = strings.TrimSpace(value)
-	value = strings.ReplaceAll(value, ",", "")
-	if value == "" {
+	value = strings.ReplaceAll(strings.TrimSpace(value), ",", "")
+	if !numberPattern.MatchString(value) {
 		return nil
 	}
-	if f, err := strconv.ParseFloat(value, 64); err == nil {
-		return f
+	f, err := strconv.ParseFloat(value, 64)
+	if err != nil || math.IsInf(f, 0) {
+		return nil
 	}
-	return nil
+	return f
 }
+
+// CurrencySymbols are removed, with commas, before parse_currency parses a number.
+const CurrencySymbols = "$€£¥"
 
 func parseCurrency(value string) interface{} {
 	// Strip common currency symbols and separators
 	stripped := strings.Map(func(r rune) rune {
-		if r == '$' || r == '€' || r == '£' || r == '¥' || r == ',' {
+		if r == ',' || strings.ContainsRune(CurrencySymbols, r) {
 			return -1
 		}
 		return r
@@ -892,6 +895,14 @@ func isTruthy(v interface{}) bool {
 const NumberPattern = `^[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?$`
 
 var numberPattern = regexp.MustCompile(NumberPattern)
+
+// URLPattern defines validate_url (shared with duckdb.TransformSQL): an
+// http/https scheme in any case, optional user info, a host or bracketed IPv6
+// address, an optional port, and an optional path/query/fragment, with no
+// whitespace or control characters anywhere.
+const URLPattern = `^(?i:https?)://([^\x00-\x20\x7f\p{Z}/?#@]+@)?(\[[0-9A-Fa-f:.]+\]|[^\x00-\x20\x7f\p{Z}/?#@:\[\]]+)(:[0-9]{1,5})?([/?#][^\x00-\x20\x7f\p{Z}]*)?$`
+
+var urlPattern = regexp.MustCompile(URLPattern)
 
 // Sort classes, in ascending order.
 const (

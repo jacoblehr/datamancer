@@ -250,6 +250,14 @@ SELECT %s FROM indexed ORDER BY %s %s, %s %s, %s %s, %s ASC`,
 		class, direction, number, direction, text, direction, index), nil
 }
 
+// parseNumberSQL mirrors transform's parseNumber: trim, drop commas, accept
+// NumberPattern only, and null out-of-range values.
+func parseNumberSQL(value string) string {
+	cleaned := "replace(" + unicodeTrim(value) + ", ',', '')"
+	parsed := "TRY_CAST(" + cleaned + " AS DOUBLE)"
+	return "CASE WHEN regexp_full_match(" + cleaned + ", " + quoteLiteral(transform.NumberPattern) + ") AND isfinite(" + parsed + ") THEN " + parsed + " END"
+}
+
 // unicodeTrim matches strings.TrimSpace, not DuckDB's ASCII-space-only trim.
 func unicodeTrim(value string) string {
 	return "regexp_replace(" + value + ", " + quoteLiteral(`^[\t\n\v\f\r\x{0085}\p{Z}]+|[\t\n\v\f\r\x{0085}\p{Z}]+$`) + ", '', 'g')"
@@ -300,6 +308,13 @@ func cellSQL(value string, spec domain.TransformSpec) (string, error) {
 		return "CASE WHEN regexp_full_match(" + value + ", " + quoteLiteral(pattern) + ") THEN " + value + " ELSE NULL END", nil
 	case domain.OpExtractDomain:
 		return "CASE WHEN strpos(" + value + ", '@') > 0 THEN substr(" + value + ", strpos(" + value + ", '@') + 1) ELSE NULL END", nil
+	case domain.OpParseNumber:
+		return parseNumberSQL(value), nil
+	case domain.OpParseCurrency:
+		stripped := "regexp_replace(" + unicodeTrim(value) + ", " + quoteLiteral("["+regexp.QuoteMeta(transform.CurrencySymbols)+",]") + ", '', 'g')"
+		return parseNumberSQL(stripped), nil
+	case domain.OpValidateURL:
+		return "CASE WHEN regexp_full_match(" + value + ", " + quoteLiteral(transform.URLPattern) + ") THEN " + value + " END", nil
 	case domain.OpTitleCase:
 		// strings.Fields, then upper-case each word's first rune and lower-case
 		// the rest, joined by single spaces.

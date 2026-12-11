@@ -18,14 +18,14 @@ var textOpValues = []any{
 	"abc123def456", "no digits", "user@example.com", "2024-01-02", "a\nb", "ﬁne ﬂow", "İstanbul ılık", "123",
 }
 
-func textOpsFixture(t *testing.T) (*Store, string, *domain.Dataset) {
+func textOpsFixture(t *testing.T, values []any) (*Store, string, *domain.Dataset) {
 	t.Helper()
 	s := openTestStore(t)
 	ctx := t.Context()
 	if err := s.ExecSQL(ctx, `CREATE TABLE input (v VARCHAR, n BIGINT)`); err != nil {
 		t.Fatal(err)
 	}
-	for i, v := range textOpValues {
+	for i, v := range values {
 		if _, err := s.DB().ExecContext(ctx, "INSERT INTO input VALUES (?, ?)", v, i*1111-5000); err != nil {
 			t.Fatal(err)
 		}
@@ -75,7 +75,7 @@ func assertSQLMatchesGo(t *testing.T, s *Store, path string, ds *domain.Dataset,
 }
 
 func TestTextOpsAgreeWithGo(t *testing.T) {
-	s, path, ds := textOpsFixture(t)
+	s, path, ds := textOpsFixture(t, textOpValues)
 	specs := []domain.TransformSpec{
 		{Column: "v", Op: domain.OpTitleCase},
 		{Column: "n", Op: domain.OpTitleCase},
@@ -104,5 +104,30 @@ func TestTextOpsAgreeWithGo(t *testing.T) {
 	invalid := domain.TransformSpec{Column: "v", Op: domain.OpExtractRegex, Params: map[string]any{"pattern": "("}}
 	if _, err := TransformSQL(path, ds.Columns, invalid, ds.RowCount); !errors.Is(err, ErrUnsupportedTransform) {
 		t.Fatalf("invalid pattern should use the Go path: %v", err)
+	}
+}
+
+var parseValues = []any{
+	nil, "", "12", " 12.50 ", "1,234.5", "1, 234", "-0", "+.5", "5.", ".", "-", "1e3", "1E-2", "1e400", "-1e400",
+	"1e-400", "5e-324", "0x10", "0x1p4", "inf", "NaN", "1_000", "12abc", "\u00a012\u2003", "$1,234.56", "€ 9,99",
+	"£-3", "¥1e2", "$$5", "USD 5", "5$", "1.7976931348623157e308", "00012",
+	"http://example.com", "HTTPS://Example.com:8080/a/b?q=1#frag", "https://user:pw@host/path", "http://[::1]:80/",
+	"ftp://example.com", "http://", "http:///path", "http://exa mple.com", "http://host/a b", "https://host/\u00a0x",
+	"http://host:123456", "http://@host", "http://host?x", "http://ho#st", "https://例え.jp/パス", "//example.com",
+	"http://host/\x7f", "https://host:/x",
+}
+
+func TestParseAndURLOpsAgreeWithGo(t *testing.T) {
+	s, path, ds := textOpsFixture(t, parseValues)
+	for _, spec := range []domain.TransformSpec{
+		{Column: "v", Op: domain.OpParseNumber},
+		{Column: "v", Op: domain.OpParseCurrency},
+		{Column: "v", Op: domain.OpValidateURL},
+		{Column: "n", Op: domain.OpParseNumber, OutputColumn: "num"},
+		{Column: "n", Op: domain.OpParseCurrency},
+	} {
+		t.Run(fmt.Sprintf("%s/%s", spec.Op, spec.Column), func(t *testing.T) {
+			assertSQLMatchesGo(t, s, path, ds, spec)
+		})
 	}
 }
