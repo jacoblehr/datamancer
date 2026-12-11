@@ -101,7 +101,7 @@ browser cannot drive the backend. SQL nodes cannot read arbitrary local files.
 - [x] Full-dataset preview summary for order-sensitive steps (sort, dedup, filter): row-count
       and diff statistics across the whole dataset, not just the first-N preview.
 - [x] **Join/union step** with a reference dataset (`join` inner/left on key columns, `union` by
-      name). Still open: a second *recurring* input contract per run (multi-contract runs). Original note: bring in a second named input contract (the multi-input model,
+      name), including *recurring* reference inputs: `params.input` names a second workflow input with its own captured contract, bound on every run (CLI: `--input NAME=FILE`). Original note: bring in a second named input contract (the multi-input model,
       without a general graph).
 - [x] **SQL step**: user SQL against the table `input`, run in a per-step sandbox DuckDB file (no file/network access); replaces the in-memory `duckdb.OpenSandbox`
       (replaces Deno scripting as the escape hatch).
@@ -154,6 +154,6 @@ and there is an installable signed build for the primary OS.
 
 ## Later / unscheduled
 
-- Multi-input/merge model (multiple inputs are disabled until one is defined).
-- Replace mutable inline cell edits with persistent, replayable steps.
+- ~~Multi-input/merge model~~ — done: one primary input plus reference inputs for join/union.
+- ~~Replace mutable inline cell edits~~ — inline edits removed (datasets are immutable); a dedicated "edit cell" step type could be added.
 - Re-evaluate scripting, HTTP enrichment and charts once the core loop is stable.
