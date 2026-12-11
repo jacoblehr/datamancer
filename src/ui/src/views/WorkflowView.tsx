@@ -327,6 +327,30 @@ export function WorkflowView({ workflowId }: Props) {
     return created
   }
 
+  /**
+   * Adds steps right after the point the data view shows (the start for the
+   * input, the end for the result), in order, then shows their result.
+   */
+  async function insertStepsAtCursor(drafts: { name: string; config: Record<string, unknown> }[]) {
+    if (drafts.length === 0) return
+    const sorted = [...steps].sort((a, b) => a.position - b.position)
+    let index = cursor.kind === 'input' ? 0
+      : cursor.kind === 'end' ? sorted.length
+      : sorted.findIndex((s) => s.id === cursor.stepId) + (cursor.kind === 'through' ? 1 : 0)
+    let last: WorkflowStep | null = null
+    for (const draft of drafts) {
+      const created = await addStep({ type: 'transform', enabled: true, ...draft })
+      await reorderStep(created.id, index)
+      index++
+      last = created
+    }
+    if (last) {
+      setActiveStep(last)
+      setCursor({ kind: 'through', stepId: last.id })
+    }
+    toast.success(`Added ${drafts.length} step${drafts.length === 1 ? '' : 's'}`)
+  }
+
   /** From ProfileView "Apply fix": add a pre-configured step and open it. */
   async function handleApplyFix(spec: TransformSpec) {
     await addNewStep({
@@ -469,7 +493,7 @@ export function WorkflowView({ workflowId }: Props) {
     } else if (mode === 'chart') {
       body = <ChartView datasetId={displayDatasetId} />
     } else {
-      body = <GridView datasetId={displayDatasetId} compact onApplyFix={handleApplyFix} />
+      body = <GridView datasetId={displayDatasetId} compact onApplyFix={handleApplyFix} onMakeSteps={insertStepsAtCursor} />
     }
     return (
       <div className="flex h-full min-h-0 flex-col">

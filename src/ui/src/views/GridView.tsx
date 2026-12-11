@@ -22,12 +22,14 @@ import {
   Square,
   CheckSquare,
   MinusSquare,
+  Plus,
 } from 'lucide-react'
 import { useDatasetStore } from '../store/datasetStore'
 import { useToast } from '../components/ToastProvider'
 import { ColumnInspector } from '../components/ColumnInspector'
 import { useIncrementalRows } from '../hooks/useIncrementalRows'
 import type { ColumnProfile, TransformSpec } from '../types'
+import { gridToSteps, type StepDraft } from './grid/toSteps'
 import { DATA_COLUMN_WIDTH, DEFAULT_PAGE_SIZE, NULL_KEY, PAGE_SIZE_OPTIONS, ROW_HEADER_WIDTH, type ColumnFilterState, type CompiledColumnFilter, type FilterDraft, type FilterPopupState, type GridRow, type SortDir } from './grid/model'
 import { compareValues, formatTsvCell, isActiveColumnFilter, matchesCondition, valueKey, valueLabel } from './grid/utils'
 import { ColumnHeader, MemoGridCell, MemoSelectableRowHeaderCell, MemoVirtualRow } from './grid/cells'
@@ -40,9 +42,11 @@ interface Props {
   compact?: boolean
   /** Turn a profile issue's suggested fix into a workflow step. */
   onApplyFix?: (spec: TransformSpec) => void
+  /** Turn the current filters and sort into workflow steps. */
+  onMakeSteps?: (steps: StepDraft[]) => void | Promise<void>
 }
 
-export function GridView({ datasetId, onExport, compact = false, onApplyFix }: Props) {
+export function GridView({ datasetId, onExport, compact = false, onApplyFix, onMakeSteps }: Props) {
   const {
     datasets,
     profiles,
@@ -597,6 +601,22 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix }: P
               <span className="rounded-md border border-info/20 bg-info/10 px-2.5 py-0.5 font-mono text-info">
                 {selectedCellId.split('::')[1]}
               </span>
+            )}
+            {onMakeSteps && (sortCol || activeColumnFilterCount > 0) && (
+              <button
+                type="button"
+                className="inline-flex flex-none items-center gap-1 rounded-md border border-brand/40 bg-brand/15 px-2.5 py-0.5 text-brand hover:bg-brand/25"
+                title="Add steps that apply this filter and sort on every run"
+                onClick={async () => {
+                  const steps = gridToSteps(Object.fromEntries(Object.entries(columnFilters).filter(([, f]) => isActiveColumnFilter(f))), sortCol, sortDir)
+                  await onMakeSteps(steps)
+                  clearAllColumnFilters()
+                  setSortCol(null)
+                  setSortDir('asc')
+                }}
+              >
+                <Plus size={10} aria-hidden /> Make this a step
+              </button>
             )}
             {!sortCol && activeColumnFilterCount === 0 && selectedRows.size === 0 && !selectedCellId && (
               <span className="truncate text-gray-400">Filter and sort apply to the loaded rows</span>
