@@ -6,6 +6,7 @@ import { useDatasetStore } from './store/datasetStore'
 import type { Tab } from './store/tabStore'
 import { useBackendEvents } from './hooks/useBackendEvents'
 import { ToastProvider } from './components/ToastProvider'
+import { BackendStatusBanner } from './components/BackendStatusBanner'
 
 type Screen = 'home' | 'workspace'
 
@@ -50,6 +51,7 @@ export default function App() {
 
   return (
     <ToastProvider>
+      <BackendStatusBanner />
       <div className="h-full flex flex-col overflow-hidden">
         {screen === 'home' && (
           <HomeView

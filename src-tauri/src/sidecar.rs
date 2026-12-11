@@ -1,5 +1,9 @@
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
 use serde::Serialize;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
+use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
 
 /// How to reach the Go backend: its loopback port and the per-launch token it
@@ -10,22 +14,107 @@ pub struct BackendConnection {
     pub token: String,
 }
 
-/// Starts the Go backend sidecar and waits for it to report its token and port
-/// on stdout, a pipe only this process reads.
+/// The running backend's connection, replaced when the backend restarts.
+/// `None` while it is down or restarting.
+#[derive(Default)]
+pub struct Backend(pub Mutex<Option<BackendConnection>>);
+
+impl Backend {
+    pub fn current(&self) -> Result<BackendConnection, String> {
+        self.0
+            .lock()
+            .map_err(|_| "backend state poisoned".to_string())?
+            .clone()
+            .ok_or_else(|| "the backend is restarting; try again in a moment".to_string())
+    }
+}
+
+/// Restart policy after an unexpected backend exit.
+const MAX_RESTARTS: u32 = 3;
+const RESTART_WINDOW: Duration = Duration::from_secs(300);
+
+/// Starts the Go backend sidecar, waits for its handshake, and supervises it:
+/// if the backend exits, the frontend is told ("backend://exited") and the
+/// backend is restarted with backoff, at most MAX_RESTARTS times per
+/// RESTART_WINDOW ("backend://restarted" or "backend://failed").
+///
+/// The backend shuts itself down gracefully when its stdin closes, which
+/// happens when this process exits, so it is never orphaned.
 pub fn start(app: AppHandle) -> Result<(), Box<dyn std::error::Error>> {
-    let sidecar_cmd = app
+    let (connection, rx, child) = spawn(&app)?;
+    app.manage(Backend(Mutex::new(Some(connection))));
+    supervise(app, rx, child);
+    Ok(())
+}
+
+type Events = tauri::async_runtime::Receiver<CommandEvent>;
+
+fn spawn(app: &AppHandle) -> Result<(BackendConnection, Events, CommandChild), String> {
+    let (mut rx, child) = app
         .shell()
         .sidecar("refinery-backend")
-        .map_err(|e| format!("sidecar not found: {e}"))?;
-
-    let (mut rx, _child) = sidecar_cmd
+        .map_err(|e| format!("sidecar not found: {e}"))?
         .spawn()
         .map_err(|e| format!("sidecar spawn failed: {e}"))?;
-
     let connection = wait_for_connection(&mut rx)?;
+    Ok((connection, rx, child))
+}
 
-    app.manage(connection);
-    Ok(())
+fn supervise(app: AppHandle, mut rx: Events, child: CommandChild) {
+    tauri::async_runtime::spawn(async move {
+        // Owning the child keeps its stdin pipe open for the app's lifetime.
+        let mut _child = child;
+        let mut restarts: Vec<Instant> = Vec::new();
+        loop {
+            let exit = loop {
+                match rx.recv().await {
+                    Some(CommandEvent::Stderr(line)) => {
+                        eprintln!("[backend] {}", String::from_utf8_lossy(&line));
+                    }
+                    Some(CommandEvent::Terminated(payload)) => break format!("{:?}", payload.code),
+                    Some(CommandEvent::Error(e)) => break e,
+                    Some(_) => {}
+                    None => break "event stream closed".to_string(),
+                }
+            };
+            eprintln!("[backend] exited: {exit}");
+            if let Ok(mut current) = app.state::<Backend>().0.lock() {
+                *current = None;
+            }
+            let _ = app.emit("backend://exited", exit.clone());
+
+            let now = Instant::now();
+            restarts.retain(|t| now.duration_since(*t) < RESTART_WINDOW);
+            if restarts.len() as u32 >= MAX_RESTARTS {
+                let _ = app.emit(
+                    "backend://failed",
+                    format!("the backend stopped {MAX_RESTARTS} times in a row ({exit}); restart Refinery"),
+                );
+                return;
+            }
+            restarts.push(now);
+            tokio::time::sleep(Duration::from_secs(1u64 << restarts.len())).await;
+            let handle = app.clone();
+            match tauri::async_runtime::spawn_blocking(move || spawn(&handle)).await {
+                Ok(Ok((connection, next_rx, next_child))) => {
+                    if let Ok(mut current) = app.state::<Backend>().0.lock() {
+                        *current = Some(connection);
+                    }
+                    rx = next_rx;
+                    _child = next_child;
+                    let _ = app.emit("backend://restarted", ());
+                }
+                Ok(Err(e)) => {
+                    let _ = app.emit("backend://failed", format!("could not restart the backend: {e}"));
+                    return;
+                }
+                Err(e) => {
+                    let _ = app.emit("backend://failed", format!("could not restart the backend: {e}"));
+                    return;
+                }
+            }
+        }
+    });
 }
 
 /// Accumulates the startup handshake. The backend prints `TOKEN=<hex>` and
@@ -59,11 +148,7 @@ impl Handshake {
     }
 }
 
-fn wait_for_connection(
-    rx: &mut tauri::async_runtime::Receiver<tauri_plugin_shell::process::CommandEvent>,
-) -> Result<BackendConnection, String> {
-    use tauri_plugin_shell::process::CommandEvent;
-
+fn wait_for_connection(rx: &mut Events) -> Result<BackendConnection, String> {
     // Poll with a hard timeout of 10 seconds.
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
     let mut handshake = Handshake::default();

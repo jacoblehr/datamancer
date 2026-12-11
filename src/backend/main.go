@@ -12,6 +12,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
@@ -59,6 +60,7 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	ctx = stopWithParent(ctx)
 	srv, closeAll, err := open(dataDir)
 	if err != nil {
 		log.Fatalf("refinery-backend: %v", err)
@@ -80,6 +82,24 @@ func main() {
 		os.Exit(1)
 	}
 	log.Printf("refinery-backend: stopped")
+}
+
+// stopWithParent cancels ctx when stdin reaches end of file, if stdin is a
+// pipe. The desktop shell spawns the backend with a piped stdin that closes
+// when the app exits (cleanly or not), so the backend then shuts down
+// gracefully instead of being orphaned.
+func stopWithParent(ctx context.Context) context.Context {
+	info, err := os.Stdin.Stat()
+	if err != nil || info.Mode()&os.ModeNamedPipe == 0 {
+		return ctx
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	go func() {
+		_, _ = io.Copy(io.Discard, os.Stdin)
+		log.Printf("refinery-backend: parent closed stdin; shutting down")
+		cancel()
+	}()
+	return ctx
 }
 
 // open opens the data directory's store and a server over it.

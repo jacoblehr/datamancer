@@ -2,7 +2,7 @@ use reqwest::Method;
 use serde_json::Value;
 use tauri::State;
 
-use crate::sidecar::BackendConnection;
+use crate::sidecar::{Backend, BackendConnection};
 
 /// Return the backend port and auth token. Used by the frontend to open a
 /// direct WebSocket connection, which cannot go through `invoke_backend`.
@@ -10,9 +10,9 @@ use crate::sidecar::BackendConnection;
 /// set headers on WebSocket handshakes.
 #[tauri::command]
 pub async fn get_backend_connection(
-    backend: State<'_, BackendConnection>,
+    backend: State<'_, Backend>,
 ) -> Result<BackendConnection, String> {
-    Ok(backend.inner().clone())
+    backend.current()
 }
 
 /// Proxies a request to the Go backend, adding the launch token.
@@ -24,9 +24,10 @@ pub async fn invoke_backend(
     method: String,
     path: String,
     body: Option<Value>,
-    backend: State<'_, BackendConnection>,
+    backend: State<'_, Backend>,
 ) -> Result<Value, String> {
     validate_backend_path(&path)?;
+    let backend = backend.current()?;
 
     let url = format!("http://127.0.0.1:{}{}", backend.port, path);
     let method = match method.to_uppercase().as_str() {
