@@ -1,0 +1,176 @@
+import { useState } from 'react'
+import {
+  ArrowUp,
+  ArrowDown,
+  Search,
+  X,
+  Check,
+  Square,
+  CheckSquare,
+  MinusSquare,
+  Download,
+} from 'lucide-react'
+import { VALUE_LIST_LIMIT, type FilterDraft, type FilterPopupState, type SortDir } from './model'
+
+export interface FilterPopoutProps {
+  state: FilterPopupState
+  draft: FilterDraft
+  options: Array<{ key: string; label: string; count: number }>
+  totalOptionCount: number
+  sortDir: SortDir | null
+  onDraftChange: (draft: FilterDraft) => void
+  onSort: (dir: SortDir) => void
+  onApply: () => void
+  onClear: () => void
+  onClose: () => void
+}
+
+export function ExportButton({ onExport }: { onExport: (format: 'csv' | 'xlsx' | 'parquet') => void }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div
+      className="relative"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false)
+      }}
+    >
+      <button
+        className="icon-btn h-7 w-7"
+        title="Export dataset"
+        aria-label="Export dataset"
+        onClick={() => setOpen((o) => !o)}
+      >
+        <Download size={14} aria-hidden />
+      </button>
+      {open && (
+        <div className="menu absolute right-0 top-full mt-1 min-w-32 z-20">
+          {(['csv', 'xlsx', 'parquet'] as const).map((fmt) => (
+            <button
+              key={fmt}
+              className="menu-item"
+              onClick={() => { setOpen(false); onExport(fmt) }}
+            >
+              {fmt.toUpperCase()}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function FilterPopout({ state, draft, options, totalOptionCount, sortDir, onDraftChange, onSort, onApply, onClear, onClose }: FilterPopoutProps) {
+  const visibleOptions = options.slice(0, VALUE_LIST_LIMIT)
+  const visibleKeys = visibleOptions.map((option) => option.key)
+  const visibleSelectedCount = visibleKeys.filter((key) => draft.selected.has(key)).length
+  const allVisibleSelected = visibleKeys.length > 0 && visibleSelectedCount === visibleKeys.length
+  const someVisibleSelected = visibleSelectedCount > 0 && !allVisibleSelected
+
+  const setSelected = (selected: Set<string>) => onDraftChange({ ...draft, selected })
+  const toggleVisible = () => {
+    const next = new Set(draft.selected)
+    if (allVisibleSelected) {
+      for (const key of visibleKeys) next.delete(key)
+    } else {
+      for (const key of visibleKeys) next.add(key)
+    }
+    setSelected(next)
+  }
+
+  return (
+    <div
+      data-filter-popout="true"
+      className="fixed z-50 w-[300px] overflow-hidden rounded-lg border border-surface-border bg-surface-raised shadow-2xl shadow-black/50"
+      style={{ left: state.left, top: state.top }}
+    >
+      <div className="flex items-center justify-between border-b border-surface-border px-3 py-2">
+        <div className="min-w-0">
+          <p className="truncate font-mono text-xs font-semibold text-gray-200">{state.column}</p>
+          <p className="text-2xs text-gray-600">{draft.selected.size.toLocaleString()} selected</p>
+        </div>
+        <button className="icon-btn h-6 w-6" onClick={onClose} aria-label="Close filter">
+          <X size={12} aria-hidden />
+        </button>
+      </div>
+
+      <div className="border-b border-surface-border/60 p-2">
+        <button className="menu-item rounded-md" onClick={() => onSort('asc')}>
+          <ArrowUp size={12} aria-hidden />
+          Sort ascending
+          {sortDir === 'asc' && <Check size={12} className="ml-auto text-brand" aria-hidden />}
+        </button>
+        <button className="menu-item rounded-md" onClick={() => onSort('desc')}>
+          <ArrowDown size={12} aria-hidden />
+          Sort descending
+          {sortDir === 'desc' && <Check size={12} className="ml-auto text-brand" aria-hidden />}
+        </button>
+      </div>
+
+      <div className="space-y-2 border-b border-surface-border/60 p-2">
+        <label className="block text-2xs font-medium uppercase text-gray-600">Condition</label>
+        <input
+          className="field-input h-7 py-0 font-mono text-2xs"
+          placeholder="contains text, >10, != blank"
+          value={draft.condition}
+          onChange={(event) => onDraftChange({ ...draft, condition: event.target.value })}
+        />
+      </div>
+
+      <div className="p-2">
+        <div className="relative mb-2">
+          <Search size={11} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-gray-600" aria-hidden />
+          <input
+            className="field-input h-7 py-0 pl-6 pr-2 text-2xs"
+            placeholder="Search values..."
+            value={draft.search}
+            onChange={(event) => onDraftChange({ ...draft, search: event.target.value })}
+            autoFocus
+          />
+        </div>
+
+        <button className="mb-1 flex w-full items-center gap-2 rounded px-1.5 py-1 text-left text-xs text-gray-300 hover:bg-surface-overlay" onClick={toggleVisible}>
+          {allVisibleSelected ? <CheckSquare size={13} aria-hidden /> : someVisibleSelected ? <MinusSquare size={13} aria-hidden /> : <Square size={13} aria-hidden />}
+          <span className="flex-1">Select all shown</span>
+          <span className="text-2xs text-gray-600">{visibleOptions.length.toLocaleString()}</span>
+        </button>
+
+        <div className="max-h-52 overflow-y-auto rounded border border-surface-border/50 bg-surface/50 p-1">
+          {visibleOptions.length === 0 ? (
+            <p className="px-2 py-4 text-center text-xs text-gray-600">No values found</p>
+          ) : (
+            visibleOptions.map((option) => {
+              const selected = draft.selected.has(option.key)
+              return (
+                <button
+                  key={option.key}
+                  className="flex w-full items-center gap-2 rounded px-1.5 py-1 text-left text-xs text-gray-300 hover:bg-surface-overlay"
+                  onClick={() => {
+                    const next = new Set(draft.selected)
+                    if (selected) next.delete(option.key)
+                    else next.add(option.key)
+                    setSelected(next)
+                  }}
+                >
+                  {selected ? <CheckSquare size={13} aria-hidden /> : <Square size={13} aria-hidden />}
+                  <span className="min-w-0 flex-1 truncate font-mono">{option.label}</span>
+                  <span className="text-2xs tabular-nums text-gray-600">{option.count}</span>
+                </button>
+              )
+            })
+          )}
+        </div>
+        {options.length > VALUE_LIST_LIMIT && (
+          <p className="mt-1 text-2xs text-gray-600">{VALUE_LIST_LIMIT.toLocaleString()} of {totalOptionCount.toLocaleString()} values shown</p>
+        )}
+      </div>
+
+      <div className="flex items-center justify-between border-t border-surface-border bg-surface/70 px-3 py-2">
+        <button className="text-xs text-gray-500 hover:text-gray-300" onClick={onClear}>Clear</button>
+        <div className="flex items-center gap-2">
+          <button className="btn-ghost px-2 py-1 text-xs" onClick={onClose}>Cancel</button>
+          <button className="btn-primary px-2.5 py-1 text-xs" onClick={onApply}>Apply</button>
+        </div>
+      </div>
+    </div>
+  )
+}

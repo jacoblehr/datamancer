@@ -1,0 +1,48 @@
+import type { Row } from '../../types'
+
+export const DEFAULT_PAGE_SIZE = 100
+
+export const PAGE_SIZE_OPTIONS = [50, 100, 250, 500, 1000] as const
+
+export const ROW_HEADER_WIDTH = 76
+
+export const DATA_COLUMN_WIDTH = 156
+
+export const NULL_KEY = '__REFINERY_NULL__'
+
+export const VALUE_LIST_LIMIT = 250
+
+export type SortDir = 'asc' | 'desc'
+
+export interface ColumnFilterState {
+  selected: string[] | null
+  condition: string
+}
+
+export interface CompiledColumnFilter {
+  column: string
+  selected: Set<string> | null
+  condition: string
+}
+
+export interface FilterDraft {
+  column: string
+  search: string
+  selected: Set<string>
+  condition: string
+}
+
+export interface FilterPopupState {
+  column: string
+  left: number
+  top: number
+}
+
+export type GridRow = Row & {
+  __rowIndex: number
+}
+
+// ── MemoVirtualRow ────────────────────────────────────────────────────────────
+// A memoised table row that only re-renders when its own data or active-cell
+// state changes.  During scroll the vast majority of rows have no active state,
+// so they bail out immediately without calling flexRender on every cell.
