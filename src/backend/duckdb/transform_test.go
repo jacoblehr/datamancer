@@ -77,9 +77,6 @@ func TestSnapshotTransformsAgreeWithGo(t *testing.T) {
 			}
 		})
 	}
-	if _, err := TransformSQL(path, ds.Columns, domain.TransformSpec{Column: "name", Op: domain.OpParseDate}, ds.RowCount); !errors.Is(err, ErrUnsupportedTransform) {
-		t.Fatalf("unsupported: %v", err)
-	}
 }
 
 // TestCaseMappingMatchesGo pins the premise behind goUpper: for every Unicode

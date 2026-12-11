@@ -154,16 +154,7 @@ SELECT %s FROM ranked WHERE %s = 1 ORDER BY %s`, index, source, index, partition
 		if !ok {
 			return "", fmt.Errorf("column %q not found", name)
 		}
-		// Go applies cell operations to fmt.Sprint text. That matches DuckDB's
-		// VARCHAR cast for integers and booleans; floats, decimals and dates
-		// print differently, so they keep the Go path.
-		switch column.Type {
-		case domain.ColumnTypeString, domain.ColumnTypeUnknown, domain.ColumnTypeInteger, domain.ColumnTypeBoolean:
-		default:
-			return "", ErrUnsupportedTransform
-		}
-		value := "coalesce(CAST(" + quoteIdent(name) + " AS VARCHAR), '')"
-		expression, err := cellSQL(value, spec)
+		expression, err := cellExpression(name, column, spec)
 		if err != nil {
 			return "", err
 		}
@@ -248,6 +239,33 @@ func sortSQL(source string, columns []domain.Column, byName map[string]domain.Co
 SELECT %s FROM indexed ORDER BY %s %s, %s %s, %s %s, %s ASC`,
 		index, source, strings.Join(selected, ", "),
 		class, direction, number, direction, text, direction, index), nil
+}
+
+// cellExpression computes a cell operation for one column. Go applies cell
+// operations to fmt.Sprint text, which equals DuckDB's VARCHAR cast for text,
+// integer and boolean columns, so those use native SQL. Floats, decimals,
+// dates and JSON print differently, and parse_date/parse_json have no native
+// equivalent: those call transform.Cell through a cell UDF.
+func cellExpression(name string, column domain.Column, spec domain.TransformSpec) (string, error) {
+	if pattern, _ := spec.Params["pattern"].(string); pattern != "" &&
+		(spec.Op == domain.OpExtractRegex || spec.Op == domain.OpValidateRegex) {
+		if _, err := regexp.Compile(pattern); err != nil {
+			return "", ErrUnsupportedTransform // Go reports invalid patterns.
+		}
+	}
+	if err := transform.ValidateOperation(spec.Op); err != nil {
+		return "", err
+	}
+	native := spec.Op != domain.OpParseDate && spec.Op != domain.OpParseJSON
+	switch column.Type {
+	case domain.ColumnTypeString, domain.ColumnTypeUnknown, domain.ColumnTypeInteger, domain.ColumnTypeBoolean:
+	default:
+		native = false
+	}
+	if !native {
+		return cellUDFSQL(spec, name)
+	}
+	return cellSQL("coalesce(CAST("+quoteIdent(name)+" AS VARCHAR), '')", spec)
 }
 
 // parseNumberSQL mirrors transform's parseNumber: trim, drop commas, accept

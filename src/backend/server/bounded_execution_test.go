@@ -150,13 +150,23 @@ func TestLargeUnsupportedTransformFailsExplicitly(t *testing.T) {
 	dir := t.TempDir()
 	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
 	ds := largeCSV(t, s, dir)
-	body, _ := json.Marshal(map[string]any{"datasetId": ds.ID, "spec": domain.TransformSpec{Column: "name", Op: domain.OpParseDate}})
+	// parse_date runs through the cell UDF: disk-backed, no Go row limit.
+	var parsed domain.Dataset
+	lifecycleRequest(t, s, http.MethodPost, "/transform/commit", map[string]any{
+		"datasetId": ds.ID, "stepId": "parse", "spec": domain.TransformSpec{Column: "name", Op: domain.OpParseDate},
+	}, &parsed)
+	if parsed.RowCount != maxGoRows+1 || parsed.SnapshotPath == "" {
+		t.Fatalf("parse_date should stay disk-backed: %+v", parsed)
+	}
+	// DSL split has no SQL path, so it needs the bounded Go path.
+	unsupported := domain.TransformSpec{Op: domain.OpDerived, OutputColumn: "first", Params: map[string]any{"expression": `split(name, " ")`}}
+	body, _ := json.Marshal(map[string]any{"datasetId": ds.ID, "spec": unsupported})
 	recorder := httptest.NewRecorder()
 	s.mux.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/transform/commit", bytes.NewReader(body)))
 	if recorder.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("status %d: %s", recorder.Code, recorder.Body.String())
 	}
-	wf := &domain.Workflow{ID: "unsupported-large", Steps: []domain.WorkflowStep{{ID: "parse", Type: domain.StepTypeTransform, Enabled: true, Config: domain.StepConfig{"column": "name", "op": "parse_date"}}}}
+	wf := &domain.Workflow{ID: "unsupported-large", Steps: []domain.WorkflowStep{{ID: "parse", Type: domain.StepTypeTransform, Enabled: true, Config: domain.StepConfig{"op": "derived", "outputColumn": "first", "params": map[string]any{"expression": `split(name, " ")`}}}}}
 	if err := s.store.SaveWorkflow(wf); err != nil {
 		t.Fatal(err)
 	}

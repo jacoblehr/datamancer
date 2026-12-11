@@ -1,7 +1,6 @@
 package duckdb
 
 import (
-	"errors"
 	"fmt"
 	"path/filepath"
 	"testing"
@@ -69,12 +68,6 @@ func TestTypedCellTransformsAgreeWithGo(t *testing.T) {
 					t.Fatalf("SQL %s\n Go %s", jsonText(got.Rows), jsonText(want.Rows))
 				}
 			})
-		}
-	}
-	for _, typ := range []domain.ColumnType{domain.ColumnTypeFloat, domain.ColumnTypeDate, domain.ColumnTypeJSON} {
-		columns := []domain.Column{{Name: "x", Type: typ}}
-		if _, err := TransformSQL(path, columns, domain.TransformSpec{Column: "x", Op: domain.OpTrim}, 1); !errors.Is(err, ErrUnsupportedTransform) {
-			t.Errorf("%s cell transform should use the Go path: %v", typ, err)
 		}
 	}
 }

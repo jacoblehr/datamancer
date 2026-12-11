@@ -111,9 +111,7 @@ func Apply(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, erro
 
 	for i, row := range newRows {
 		for _, targetCol := range targets {
-			raw := row[targetCol]
-			str, _ := toString(raw)
-			result, err := applyOp(spec.Op, str, spec.Params, row)
+			result, err := Cell(spec.Op, row[targetCol], spec.Params)
 			if err != nil {
 				return nil, fmt.Errorf("transform: row %d, column %q: %w", i, targetCol, err)
 			}
@@ -202,6 +200,15 @@ func hasColumn(columns []domain.Column, name string) bool {
 		}
 	}
 	return false
+}
+
+// Cell applies a single-cell operation to a raw value, exactly as Apply does
+// for each targeted cell: nil becomes "", other values their fmt.Sprint text.
+// The DuckDB path calls it through a scalar UDF for operations it has no
+// native SQL for, so both paths share one implementation.
+func Cell(op domain.TransformOp, raw interface{}, params map[string]interface{}) (interface{}, error) {
+	str, _ := toString(raw)
+	return applyOp(op, str, params, nil)
 }
 
 func applyOp(op domain.TransformOp, value string, params map[string]interface{}, row domain.Row) (interface{}, error) {
