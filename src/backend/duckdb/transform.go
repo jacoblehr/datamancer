@@ -188,6 +188,15 @@ func unicodeTrim(value string) string {
 	return "regexp_replace(" + value + ", " + quoteLiteral(`^[\t\n\v\f\r\x{0085}\p{Z}]+|[\t\n\v\f\r\x{0085}\p{Z}]+$`) + ", '', 'g')"
 }
 
+// goUpper matches strings.ToUpper. DuckDB and Go both map case one rune at a
+// time and agree on every code point except U+00DF (ß), which DuckDB maps to
+// U+1E9E (ẞ) while Go leaves it unchanged; see TestCaseMappingMatchesGo. So
+// uppercase the segments between each ß and rejoin them. lower() needs no
+// adjustment.
+func goUpper(value string) string {
+	return "array_to_string(list_transform(string_split(" + value + ", 'ß'), segment -> upper(segment)), 'ß')"
+}
+
 func cellSQL(value string, spec domain.TransformSpec) (string, error) {
 	text := func(key string) string { result, _ := spec.Params[key].(string); return result }
 	switch spec.Op {
@@ -196,7 +205,7 @@ func cellSQL(value string, spec domain.TransformSpec) (string, error) {
 	case domain.OpLowerCase:
 		return "lower(" + value + ")", nil
 	case domain.OpUpperCase:
-		return "upper(" + value + ")", nil
+		return goUpper(value), nil
 	case domain.OpReplace:
 		if text("from") == "" {
 			return value, nil

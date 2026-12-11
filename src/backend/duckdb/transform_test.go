@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"refinery/src/backend/domain"
@@ -23,6 +24,7 @@ func TestSnapshotTransformsAgreeWithGo(t *testing.T) {
 		{nil, "invalid", "no", "a|b"},
 		{"Bob", nil, "unknown", "a"},
 		{"Carol", "carol@example.com", "true", "a"},
+		{"straße ẞ İstanbul ΟΔΟΣ ǅemal áB\u0300 ß", "Ärger@Bücher.de", "On", "ß"},
 	}
 	for _, row := range values {
 		if _, err := s.DB().ExecContext(ctx, "INSERT INTO input VALUES (?, ?, ?, ?)", row...); err != nil {
@@ -41,6 +43,8 @@ func TestSnapshotTransformsAgreeWithGo(t *testing.T) {
 		{Column: "name", Op: domain.OpTrim},
 		{Column: "email", Op: domain.OpLowerCase},
 		{Column: "email", Op: domain.OpUpperCase, OutputColumn: "upper_email"},
+		{Column: "name", Op: domain.OpLowerCase},
+		{Columns: []string{"name", "grp"}, Op: domain.OpUpperCase},
 		{Column: "name", Op: domain.OpReplace, Params: map[string]any{"from": "o", "to": "' quote"}},
 		{Column: "name", Op: domain.OpFill, Params: map[string]any{"value": "missing"}},
 		{Column: "grp", Op: domain.OpMapEnum, Params: map[string]any{"mapping": map[string]any{"a": "renamed", "a|b": nil}}},
@@ -73,12 +77,44 @@ func TestSnapshotTransformsAgreeWithGo(t *testing.T) {
 			}
 		})
 	}
-	nonASCII, err := s.HasNonASCII(ctx, path, []string{"name"})
-	if err != nil || !nonASCII {
-		t.Fatalf("Unicode case guard: %t, %v", nonASCII, err)
-	}
 	if _, err := TransformSQL(path, ds.Columns, domain.TransformSpec{Column: "name", Op: domain.OpParseDate}, ds.RowCount); !errors.Is(err, ErrUnsupportedTransform) {
 		t.Fatalf("unsupported: %v", err)
+	}
+}
+
+// TestCaseMappingMatchesGo pins the premise behind goUpper: for every Unicode
+// code point, DuckDB lower() equals strings.ToLower and DuckDB upper() equals
+// strings.ToUpper except for U+00DF. A DuckDB upgrade that changes case
+// tables fails here instead of silently changing recipe output.
+func TestCaseMappingMatchesGo(t *testing.T) {
+	s := openTestStore(t)
+	rows, err := s.DB().QueryContext(t.Context(), `SELECT i, lower(chr(i::INTEGER)), upper(chr(i::INTEGER))
+FROM range(1, 1114112) r(i) WHERE i < 55296 OR i > 57343`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	checked := 0
+	for rows.Next() {
+		var code int64
+		var lower, upper string
+		if err := rows.Scan(&code, &lower, &upper); err != nil {
+			t.Fatal(err)
+		}
+		r := string(rune(code))
+		if lower != strings.ToLower(r) {
+			t.Errorf("lower(U+%04X) = %q, Go %q", code, lower, strings.ToLower(r))
+		}
+		if code != 0xDF && upper != strings.ToUpper(r) {
+			t.Errorf("upper(U+%04X) = %q, Go %q", code, upper, strings.ToUpper(r))
+		}
+		checked++
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if checked < 1_000_000 {
+		t.Fatalf("checked only %d code points", checked)
 	}
 }
 

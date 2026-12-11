@@ -74,19 +74,3 @@ func (s *Store) snapshotBytes(ctx context.Context, path string, columns []domain
 	err := s.db.QueryRowContext(ctx, "SELECT coalesce(sum("+strings.Join(terms, "+")+"), 0)::BIGINT FROM "+source, args...).Scan(&size)
 	return size, err
 }
-
-// Case conversion differs between Go and DuckDB for a few Unicode characters.
-// Only use SQL case conversion on ASCII inputs; otherwise retain the bounded Go
-// path rather than changing a recipe's behavior based on file size.
-func (s *Store) HasNonASCII(ctx context.Context, path string, columns []string) (bool, error) {
-	terms := []string{}
-	for _, column := range columns {
-		terms = append(terms, "regexp_matches(CAST("+quoteIdent(column)+" AS VARCHAR), "+quoteLiteral(`[^\x00-\x7F]`)+")")
-	}
-	if len(terms) == 0 {
-		return false, nil
-	}
-	var found bool
-	err := s.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM "+SnapshotSource(path)+" WHERE "+strings.Join(terms, " OR ")+" LIMIT 1)").Scan(&found)
-	return found, err
-}

@@ -102,19 +102,6 @@ func (s *Server) sqlDataset(ctx context.Context, input *domain.Dataset, query st
 func (s *Server) applyDatasetTransform(ctx context.Context, input *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, error) {
 	if input.SnapshotPath != "" && s.duckDB != nil {
 		query, err := duckdb.TransformSQL(input.SnapshotPath, input.Columns, spec, input.RowCount)
-		if err == nil && (spec.Op == domain.OpLowerCase || spec.Op == domain.OpUpperCase) {
-			columns := spec.Columns
-			if len(columns) == 0 {
-				columns = []string{spec.Column}
-			}
-			nonASCII, probeErr := s.duckDB.HasNonASCII(ctx, input.SnapshotPath, columns)
-			if probeErr != nil {
-				return nil, probeErr
-			}
-			if nonASCII {
-				err = duckdb.ErrUnsupportedTransform
-			}
-		}
 		if err == nil {
 			return s.sqlDataset(ctx, input, query)
 		}
