@@ -30,6 +30,15 @@ interface Props {
   activeRunStepId?: string | null
   /** What each step did in the latest run, keyed by step.id. */
   metrics?: Record<string, StepMetrics>
+  /** Move a step to an index in the ordered list (drag and drop). */
+  onMove?: (stepId: string, index: number) => void
+  /** Add a new step right after this one. */
+  onInsertAfter?: (stepId: string) => void
+}
+
+/** Backend index for dropping the step at `from` into the gap before `gap` (0…n). */
+export function dropIndex(from: number, gap: number): number {
+  return gap > from ? gap - 1 : gap
 }
 
 /**
@@ -37,12 +46,41 @@ interface Props {
  * Each step can be enabled/disabled, reordered, or removed.
  * Accepts optional runActivity to show live execution state.
  */
-export function StepStack({ steps, activeStepId, onSelect, onToggle, onRemove, onReorder, onAdd, onRename, runActivity, activeRunStepId, metrics }: Props) {
+export function StepStack({ steps, activeStepId, onSelect, onToggle, onRemove, onReorder, onAdd, onRename, runActivity, activeRunStepId, metrics, onMove, onInsertAfter }: Props) {
   const sorted = [...steps].sort((a, b) => a.position - b.position)
   const enabledCount = sorted.filter((step) => step.enabled).length
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [renameValue, setRenameValue] = useState('')
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null)
+  const [dragFrom, setDragFrom] = useState<number | null>(null)
+  const [dropGap, setDropGap] = useState<number | null>(null)
+
+  function dragProps(idx: number) {
+    if (!onMove || renamingId) return {}
+    return {
+      draggable: true,
+      onDragStart: (e: React.DragEvent) => {
+        setDragFrom(idx)
+        e.dataTransfer.effectAllowed = 'move'
+        e.dataTransfer.setData('text/plain', sorted[idx].id)
+      },
+      onDragOver: (e: React.DragEvent) => {
+        if (dragFrom === null) return
+        e.preventDefault()
+        const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
+        setDropGap(e.clientY < rect.top + rect.height / 2 ? idx : idx + 1)
+      },
+      onDrop: (e: React.DragEvent) => {
+        e.preventDefault()
+        if (dragFrom !== null && dropGap !== null && dropGap !== dragFrom && dropGap !== dragFrom + 1) {
+          onMove(sorted[dragFrom].id, dropIndex(dragFrom, dropGap))
+        }
+        setDragFrom(null)
+        setDropGap(null)
+      },
+      onDragEnd: () => { setDragFrom(null); setDropGap(null) },
+    }
+  }
 
   return (
     <div className="p-3 flex flex-col gap-1.5">
@@ -81,8 +119,17 @@ export function StepStack({ steps, activeStepId, onSelect, onToggle, onRemove, o
             <div className="step-divider absolute top-5 bottom-5" aria-hidden />
           )}
           {sorted.map((step, idx) => (
-            <StepRow
+            <div
               key={step.id}
+              {...dragProps(idx)}
+              className={clsx(
+                'relative',
+                dragFrom === idx && 'opacity-40',
+                dropGap === idx && dragFrom !== null && 'before:absolute before:-top-1 before:inset-x-1 before:h-0.5 before:rounded before:bg-brand',
+                dropGap === idx + 1 && idx === sorted.length - 1 && dragFrom !== null && 'after:absolute after:-bottom-1 after:inset-x-1 after:h-0.5 after:rounded after:bg-brand',
+              )}
+            >
+            <StepRow
               step={step}
               index={idx}
               total={sorted.length}
@@ -109,7 +156,9 @@ export function StepStack({ steps, activeStepId, onSelect, onToggle, onRemove, o
               }}
               onCancelRename={() => { setRenamingId(null); setRenameValue('') }}
               onRenameValueChange={setRenameValue}
+              onInsertAfter={onInsertAfter}
             />
+            </div>
           ))}
         </div>
       )}
@@ -149,6 +198,7 @@ function StepRow({
   onCommitRename,
   onCancelRename,
   onRenameValueChange,
+  onInsertAfter,
 }: {
   step: WorkflowStep
   index: number
@@ -170,6 +220,7 @@ function StepRow({
   onCommitRename: () => void
   onCancelRename: () => void
   onRenameValueChange: (value: string) => void
+  onInsertAfter?: (stepId: string) => void
 }) {
   const Icon = Settings2
   const summary = describeStep(step)
@@ -278,6 +329,15 @@ function StepRow({
           active ? 'mt-1.5 flex justify-end border-t border-brand/20 pt-1.5' : 'hidden',
         )}
       >
+        {onInsertAfter && (
+          <button
+            className="icon-btn mr-auto h-6 w-auto gap-1 px-1.5 text-xs"
+            title="Insert a new step after this one"
+            onClick={(e) => { e.stopPropagation(); onInsertAfter(step.id) }}
+          >
+            <Plus size={12} aria-hidden /> Insert after
+          </button>
+        )}
         {renamingId !== step.id && (
           <button
             className="icon-btn h-6 w-6 flex-none"

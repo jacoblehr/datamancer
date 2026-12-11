@@ -324,6 +324,7 @@ export function WorkflowView({ workflowId }: Props) {
     setActiveStep(created)
     setCursor({ kind: 'through', stepId: created.id })
     setMode('transform')
+    return created
   }
 
   /** From ProfileView "Apply fix": add a pre-configured step and open it. */
@@ -737,7 +738,7 @@ export function WorkflowView({ workflowId }: Props) {
         activeRunStepId={runStream.activeStepId}
         metrics={stepMetrics}
         onSelect={selectStep}
-        onAdd={() => addNewStep({ name: 'New step', config: {} })}
+        onAdd={() => { void addNewStep({ name: 'New step', config: {} }) }}
         onRemove={(id) => removeStep(id)}
         onReorder={(id, dir) => {
           const sorted = [...steps].sort((a, b) => a.position - b.position)
@@ -746,6 +747,11 @@ export function WorkflowView({ workflowId }: Props) {
           if (swapIdx < 0 || swapIdx >= sorted.length) return
           reorderStep(id, sorted[swapIdx].position)
         }}
+        onMove={(id, index) => guard(() => { void reorderStep(id, index) })}
+        onInsertAfter={(id) => guard(() => {
+          const index = [...steps].sort((a, b) => a.position - b.position).findIndex((s) => s.id === id)
+          void addNewStep({ name: 'New step', config: {} }).then((created) => reorderStep(created.id, index + 1))
+        })}
         onToggle={(stepId, enabled) => updateStep(stepId, { enabled })}
         onRename={(stepId, name) => updateStep(stepId, { name })}
       />
