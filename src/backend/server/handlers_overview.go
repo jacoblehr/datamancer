@@ -1,0 +1,106 @@
+package server
+
+import (
+	"net/http"
+	"slices"
+	"time"
+
+	"refinery/src/backend/domain"
+)
+
+// RunBrief is the latest run of a workflow, for overviews.
+type RunBrief struct {
+	ID        string           `json:"id"`
+	Status    domain.RunStatus `json:"status"`
+	StartedAt time.Time        `json:"startedAt"`
+	RowsOut   int64            `json:"rowsOut"`
+	Drift     int              `json:"drift"`
+	Emptied   int64            `json:"emptied"`
+	Error     string           `json:"error,omitempty"`
+	// Input is the name of the primary input dataset (or file).
+	Input string `json:"input,omitempty"`
+}
+
+// WorkflowHealth is one workflow in a project overview.
+type WorkflowHealth struct {
+	ID      string    `json:"id"`
+	Name    string    `json:"name"`
+	Steps   int       `json:"steps"`
+	LastRun *RunBrief `json:"lastRun,omitempty"`
+	Runs    int       `json:"runs"`
+}
+
+// ProjectOverview summarises a project's workflows and their latest runs.
+type ProjectOverview struct {
+	ProjectID string           `json:"projectId"`
+	Datasets  int              `json:"datasets"`
+	Workflows []WorkflowHealth `json:"workflows"`
+}
+
+func (s *Server) projectOverview(projectID string) (ProjectOverview, error) {
+	out := ProjectOverview{ProjectID: projectID, Workflows: []WorkflowHealth{}}
+	datasets, err := s.store.ListDatasetsByProject(projectID)
+	if err != nil {
+		return out, err
+	}
+	out.Datasets = len(slices.DeleteFunc(datasets, derivedDataset))
+	workflows, err := s.store.ListWorkflowsByProject(projectID)
+	if err != nil {
+		return out, err
+	}
+	for _, wf := range workflows {
+		health := WorkflowHealth{ID: wf.ID, Name: wf.Name, Steps: len(wf.Steps)}
+		runs, err := s.store.ListRuns(wf.ID) // newest first
+		if err != nil {
+			return out, err
+		}
+		health.Runs = len(runs)
+		if len(runs) > 0 {
+			health.LastRun = s.runBrief(runs[0], wf)
+		}
+		out.Workflows = append(out.Workflows, health)
+	}
+	return out, nil
+}
+
+func (s *Server) runBrief(run *domain.Run, wf *domain.Workflow) *RunBrief {
+	brief := &RunBrief{ID: run.ID, Status: run.Status, StartedAt: run.StartedAt, RowsOut: run.Metrics.RowsOut, Drift: len(run.Drift), Error: run.Error}
+	for _, m := range run.StepMetrics {
+		brief.Emptied += m.EmptiedValues()
+	}
+	if id := run.InputFiles[primaryInputKey(wf)]; id != "" {
+		if ds, err := s.store.GetDataset(id); err == nil {
+			brief.Input = ds.Name
+		}
+	}
+	return brief
+}
+
+// handleProjectOverviews returns an overview of every project.
+func (s *Server) handleProjectOverviews(w http.ResponseWriter, r *http.Request) {
+	projects, err := s.store.ListProjects()
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	overviews := make([]ProjectOverview, 0, len(projects))
+	for _, p := range projects {
+		o, err := s.projectOverview(p.ID)
+		if err != nil {
+			s.internalError(w, err)
+			return
+		}
+		overviews = append(overviews, o)
+	}
+	writeJSON(w, http.StatusOK, overviews)
+}
+
+// handleProjectOverview returns one project's overview.
+func (s *Server) handleProjectOverview(w http.ResponseWriter, r *http.Request) {
+	o, err := s.projectOverview(r.PathValue("id"))
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, o)
+}

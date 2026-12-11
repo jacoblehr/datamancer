@@ -13,7 +13,10 @@ import {
 } from 'lucide-react'
 import { useProjectStore } from '../store/projectStore'
 import { useToast } from '../components/ToastProvider'
-import type { Project } from '../types'
+import type { Project, ProjectOverview } from '../types'
+import { formatRelativeTime } from '../lib/format'
+import { RunHealth } from '../components/RunHealth'
+import { projectApi } from '../api/project'
 
 interface Props {
   onOpenProject: (projectId: string) => void
@@ -71,8 +74,12 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
     }
   }
 
+  const [overviews, setOverviews] = useState<Record<string, ProjectOverview>>({})
   useEffect(() => {
     loadProjects()
+    projectApi.overviews()
+      .then((list) => setOverviews(Object.fromEntries(list.map((o) => [o.projectId, o]))))
+      .catch(() => { /* cards fall back to name and date */ })
   }, [loadProjects])
 
   const sorted = [...projects].sort(
@@ -196,7 +203,7 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
         <div className="min-w-0 flex-1">
           <h2 id="sample-heading" className="text-sm font-semibold text-gray-100">New here? Open the sample project</h2>
           <p className="mt-0.5 text-xs text-gray-400">
-            A messy monthly orders export with a 13-step cleanup workflow, a price list to join, and next month's file to
+            A messy monthly orders export with a 12-step cleanup workflow, a price list to join, and next month's file to
             show renamed columns and drift. A short checklist walks you through it.
           </p>
         </div>
@@ -256,6 +263,7 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
               <ProjectCard
                 key={p.id}
                 project={p}
+                overview={overviews[p.id]}
                 onClick={() => onOpenProject(p.id)}
                 onDeleteRequest={(e) => handleDeleteProject(e, p.id, p.name)}
                 confirmingDelete={deletingId === p.id}
@@ -270,27 +278,10 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
   )
 }
 
-function formatRelativeTime(value: string) {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return 'recently'
-  const diff = Date.now() - date.getTime()
-  const seconds = Math.floor(diff / 1000)
-  if (seconds < 60) return 'just now'
-  const minutes = Math.floor(seconds / 60)
-  if (minutes < 60) return `${minutes}m ago`
-  const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours}h ago`
-  const days = Math.floor(hours / 24)
-  if (days < 7) return `${days}d ago`
-  const weeks = Math.floor(days / 7)
-  if (weeks < 5) return `${weeks}w ago`
-  const months = Math.floor(days / 30)
-  if (months < 12) return `${months}mo ago`
-  return `${Math.floor(months / 12)}y ago`
-}
 
 function ProjectCard({
   project,
+  overview,
   onClick,
   onDeleteRequest,
   confirmingDelete,
@@ -298,6 +289,7 @@ function ProjectCard({
   onCancelDelete,
 }: {
   project: Project
+  overview?: ProjectOverview
   onClick: () => void
   onDeleteRequest: (e: React.MouseEvent) => void
   confirmingDelete: boolean
@@ -330,9 +322,14 @@ function ProjectCard({
                 <span className="block truncate text-sm font-semibold text-gray-100 group-hover:text-white transition-colors">{project.name}</span>
                 {project.sample && <span className="badge-info flex-none">Sample</span>}
               </span>
-              <p className="mt-1.5 text-2xs text-gray-500">
-                Updated {formatRelativeTime(project.updatedAt)}
+              <p className="mt-1 text-xs text-gray-400">
+                {overview
+                  ? `${overview.workflows.length} workflow${overview.workflows.length === 1 ? '' : 's'} · ${overview.datasets} dataset${overview.datasets === 1 ? '' : 's'} · updated ${formatRelativeTime(project.updatedAt)}`
+                  : `Updated ${formatRelativeTime(project.updatedAt)}`}
               </p>
+              {latestRun(overview) && (
+                <div className="mt-1.5"><RunHealth run={latestRun(overview)} compact /></div>
+              )}
             </div>
             <ArrowRight size={15} className="flex-none text-gray-500 transition-all mt-0.5 group-hover:translate-x-0.5 group-hover:text-brand" aria-hidden />
           </div>
@@ -349,4 +346,12 @@ function ProjectCard({
       )}
     </li>
   )
+}
+
+/** The most recent run across a project's workflows. */
+function latestRun(overview?: ProjectOverview) {
+  return overview?.workflows
+    .map((w) => w.lastRun)
+    .filter((r) => r !== undefined)
+    .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0]
 }

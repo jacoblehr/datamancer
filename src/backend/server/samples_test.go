@@ -70,6 +70,20 @@ func TestInstallOrdersSampleRunsLikeTheWalkthrough(t *testing.T) {
 		t.Fatalf("cursor before the join: %+v", before)
 	}
 
+	var overview ProjectOverview
+	lifecycleRequest(t, s, http.MethodGet, "/projects/"+installed.Project.ID+"/overview", nil, &overview)
+	if overview.Datasets != 5 || len(overview.Workflows) != 1 || overview.Workflows[0].LastRun == nil {
+		t.Fatalf("overview: %+v", overview)
+	}
+	if last := overview.Workflows[0].LastRun; last.Status != domain.RunStatusSucceeded || last.RowsOut != 30 || last.Emptied == 0 || last.Input != "orders-2025-01.csv" {
+		t.Fatalf("last run: %+v", last)
+	}
+	var all []ProjectOverview
+	lifecycleRequest(t, s, http.MethodGet, "/projects/overview", nil, &all)
+	if len(all) != 1 {
+		t.Fatalf("overviews: %d", len(all))
+	}
+
 	var again SampleProject
 	lifecycleRequest(t, s, http.MethodPost, "/samples/orders", nil, &again)
 	if again.Project.ID == installed.Project.ID {

@@ -27,7 +27,8 @@ import { workflowApi } from '../api/workflow'
 import { projectApi } from '../api/project'
 import { useResizable } from '../hooks/useResizable'
 import { ConfirmDialog, Dialog } from '../components/Dialog'
-import type { Dataset, DatasetSource, Workflow as WorkflowType } from '../types'
+import type { Dataset, DatasetSource, ProjectOverview, Workflow as WorkflowType, WorkflowHealth } from '../types'
+import { RunHealth } from '../components/RunHealth'
 import type { Tab } from '../store/tabStore'
 
 interface Props {
@@ -375,6 +376,8 @@ export function WorkspaceView({ projectId, initialTab, onBack, onOpenSample }: P
           <div className="flex-1 overflow-hidden">
             {!activeTab && (
               <EmptyWorkspace
+                projectId={projectId}
+                onOpenWorkflow={(wf) => openTab({ id: wf.id, type: 'workflow', resourceId: wf.id, title: wf.name })}
                 onNewWorkflow={handleNewWorkflow}
                 onImportDataset={handleImportDataset}
                 onConnectSQL={() => setConnectDialogOpen(true)}
@@ -482,35 +485,77 @@ function TabButton({
 }
 
 function EmptyWorkspace({
+  projectId,
+  onOpenWorkflow,
   onNewWorkflow,
   onImportDataset,
   onConnectSQL,
 }: {
+  projectId: string
+  onOpenWorkflow: (workflow: WorkflowHealth) => void
   onNewWorkflow: () => void
   onImportDataset: () => void
   onConnectSQL: () => void
 }) {
+  const [overview, setOverview] = useState<ProjectOverview | null>(null)
+  useEffect(() => {
+    let current = true
+    projectApi.overview(projectId).then((o) => { if (current) setOverview(o) }).catch(() => {})
+    return () => { current = false }
+  }, [projectId])
+  const workflows = overview?.workflows ?? []
   return (
-    <div className="flex flex-col items-center justify-center h-full gap-6 text-gray-500 px-8">
-      <div className="text-center max-w-xs">
-        <p className="text-sm font-semibold text-gray-400 mb-1">Nothing open yet</p>
-        <p className="text-xs text-gray-500">
-          Select a workflow or dataset from the sidebar, or start fresh below.
-        </p>
-      </div>
-      <div className="flex flex-wrap justify-center gap-3">
-        <button className="btn-ghost border border-surface-border text-xs px-3 py-2" onClick={onNewWorkflow}>
-          <Layers size={14} className="text-brand" aria-hidden />
-          New workflow
-        </button>
-        <button className="btn-ghost border border-surface-border text-xs px-3 py-2" onClick={onImportDataset}>
-          <UploadCloud size={14} className="text-info" aria-hidden />
-          Import dataset
-        </button>
-        <button className="btn-ghost border border-surface-border text-xs px-3 py-2" onClick={onConnectSQL}>
-          <Database size={14} className="text-info" aria-hidden />
-          Connect SQL
-        </button>
+    <div className="h-full overflow-y-auto px-8 py-8">
+      <div className="mx-auto max-w-4xl">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <h2 className="text-sm font-semibold text-gray-100">Project overview</h2>
+            <p className="text-xs text-gray-400">Each workflow's latest run. Open one to run next month's file.</p>
+          </div>
+          <button className="btn-primary px-3 py-1.5 text-xs" onClick={onNewWorkflow}>
+            <Layers size={14} aria-hidden /> New workflow
+          </button>
+          <button className="btn-ghost border border-surface-border px-3 py-1.5 text-xs" onClick={onImportDataset}>
+            <UploadCloud size={14} className="text-info" aria-hidden /> Import dataset
+          </button>
+          <button className="btn-ghost border border-surface-border px-3 py-1.5 text-xs" onClick={onConnectSQL}>
+            <Database size={14} className="text-info" aria-hidden /> Connect SQL
+          </button>
+        </div>
+        {overview && workflows.length === 0 && (
+          <div className="panel-soft mt-6 py-10 text-center">
+            <Layers size={24} className="mx-auto mb-2 text-gray-500" aria-hidden />
+            <p className="text-sm text-gray-300">No workflows yet</p>
+            <p className="mt-1 text-xs text-gray-400">Create one, or open a dataset from the sidebar and choose “New workflow from this data”.</p>
+          </div>
+        )}
+        {workflows.length > 0 && (
+          <table className="mt-6 w-full text-sm">
+            <thead className="text-left text-xs text-gray-400">
+              <tr className="border-b border-surface-border">
+                <th className="py-2 pr-3 font-medium">Workflow</th>
+                <th className="py-2 pr-3 font-medium">Last input</th>
+                <th className="py-2 pr-3 font-medium">Last run</th>
+                <th className="py-2 text-right font-medium">Rows out</th>
+              </tr>
+            </thead>
+            <tbody>
+              {workflows.map((wf) => (
+                <tr key={wf.id} className="border-b border-surface-border/60 hover:bg-surface-overlay/40">
+                  <td className="py-2 pr-3">
+                    <button className="text-left font-medium text-gray-100 hover:text-brand" onClick={() => onOpenWorkflow(wf)}>
+                      {wf.name}
+                    </button>
+                    <span className="block text-xs text-gray-400">{wf.steps} step{wf.steps === 1 ? '' : 's'} · {wf.runs} run{wf.runs === 1 ? '' : 's'}</span>
+                  </td>
+                  <td className="py-2 pr-3 text-xs text-gray-300">{wf.lastRun?.input ?? '—'}</td>
+                  <td className="py-2 pr-3"><RunHealth run={wf.lastRun} /></td>
+                  <td className="py-2 text-right tabular-nums text-gray-300">{wf.lastRun?.status === 'succeeded' ? wf.lastRun.rowsOut.toLocaleString() : '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
     </div>
   )

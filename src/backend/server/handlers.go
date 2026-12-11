@@ -66,6 +66,8 @@ func (s *Server) registerRoutes() {
 
 	// Projects
 	s.mux.HandleFunc("GET /projects", s.handleListProjects)
+	s.mux.HandleFunc("GET /projects/overview", s.handleProjectOverviews)
+	s.mux.HandleFunc("GET /projects/{id}/overview", s.handleProjectOverview)
 	s.mux.HandleFunc("POST /projects", s.handleCreateProject)
 	s.mux.HandleFunc("GET /projects/{id}", s.handleGetProject)
 	s.mux.HandleFunc("PUT /projects/{id}", s.handleUpdateProject)

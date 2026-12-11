@@ -466,3 +466,29 @@ export interface ColumnStats {
   min?: number
   max?: number
 }
+
+/** The latest run of a workflow, for project overviews. */
+export interface RunBrief {
+  id: string
+  status: RunStatus
+  startedAt: string
+  rowsOut: number
+  drift: number
+  emptied: number
+  error?: string
+  input?: string
+}
+
+export interface WorkflowHealth {
+  id: string
+  name: string
+  steps: number
+  runs: number
+  lastRun?: RunBrief
+}
+
+export interface ProjectOverview {
+  projectId: string
+  datasets: number
+  workflows: WorkflowHealth[]
+}

@@ -14,7 +14,7 @@ Import CSV/XLSX/JSON/Parquet or database tables, profile and clean them step-by-
 
 ## Try it
 
-Open the app and click **Open sample** on the home screen. It sets up a messy monthly orders export, a 13-step
+Open the app and click **Open sample** on the home screen. It sets up a messy monthly orders export, a 12-step
 cleanup workflow, a price list to join, and next month's file, with a short guided checklist. The same files and a
 command-line walkthrough are in [`examples/sample-orders`](examples/sample-orders/README.md).
 
