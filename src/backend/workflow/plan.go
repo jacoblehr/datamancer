@@ -17,7 +17,7 @@ type PlannedStep struct {
 }
 
 // Compile validates the entire supported plan before any transform is applied.
-// Equal positions retain saved array order for compatibility with old recipes.
+// Steps with equal positions keep their saved array order.
 func Compile(wf *domain.Workflow) ([]PlannedStep, error) {
 	if len(wf.InputContracts) > 1 {
 		return nil, fmt.Errorf("multiple input contracts are not supported; use one input contract")

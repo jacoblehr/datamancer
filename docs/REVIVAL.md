@@ -30,7 +30,7 @@ Default data directory: `~/.refinery`, overridable with `REFINERY_DATA_DIR`.
 - `refinery.db`: metadata, workflows, runs, profiles, and materialized dataset rows.
 - `datasets/<hashed-id>.parquet`: captured CSV/Parquet inputs, canonical bound inputs, and disk-backed transform results, read lazily by DuckDB.
 
-Stop the app, then back up **the entire directory**, not just the SQLite file (WAL side files may also be present). Preserve snapshot paths when relocating an existing installation; automatic relocation is not implemented yet. Existing metadata-only datasets without snapshots are restored from their original source once and persisted when possible. If their source has already disappeared, that data cannot be recovered.
+Stop the app, then back up **the entire directory**, not just the SQLite file (WAL side files may also be present). Preserve snapshot paths when relocating an existing installation; automatic relocation is not implemented yet. The metadata schema is versioned (`PRAGMA user_version`) with no migrations: a data directory from another version is refused at startup, so move it aside to start fresh. Datasets are restored only from their snapshot or stored rows, never re-read from the original source file.
 
 Private snapshot directories/files use restrictive permissions on systems that support them. Row loading fails on missing snapshots instead of falling back to possibly changed source files.
 
@@ -130,7 +130,7 @@ Contracts (required/optional fields, types, aliases) are currently editable thro
 | Undo cache | Up to five minutes, 20 entries / approximately 128 MiB weighted content; evicts older/expired entries |
 | Preview / grid page | Up to 1,000 rows plus cell/value budgets; oversized pages fail rather than flooding the frontend |
 
-DuckDB's `memory_limit` is **not a process RSS ceiling**. Go objects, drivers, parsing, serialization, concurrent background work and library allocations add overhead. Limits are cooperative safeguards, not an OS-level memory/security sandbox. SQLite legacy row blobs are checked before full restoration. Oversized or unsupported fallback work returns HTTP 413 / a failed run instead of loading all rows. CSV/XLSX/SQL fallback readers enforce row/cell/value budgets; CSV and XLSX iterate rows rather than collecting every record first.
+DuckDB's `memory_limit` is **not a process RSS ceiling**. Go objects, drivers, parsing, serialization, concurrent background work and library allocations add overhead. Limits are cooperative safeguards, not an OS-level memory/security sandbox. Stored SQLite row blobs are size-checked before restoration. Oversized or unsupported fallback work returns HTTP 413 / a failed run instead of loading all rows. CSV/XLSX/SQL fallback readers enforce row/cell/value budgets; CSV and XLSX iterate rows rather than collecting every record first.
 
 The 1 GB spill limit does **not** cap durable snapshots, exports, or total application disk usage. Each persisted step can create another full snapshot. Graceful DuckDB close removes its spill directory; abrupt process termination can leave temporary directories. Snapshot quotas, cleanup and graceful sidecar lifecycle management remain release-hardening work.
 

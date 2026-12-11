@@ -19,7 +19,6 @@ import (
 	"refinery/src/backend/domain"
 	"refinery/src/backend/duckdb"
 	"refinery/src/backend/events"
-	"refinery/src/backend/importer"
 	"refinery/src/backend/scheduler"
 	"refinery/src/backend/store"
 )
@@ -275,9 +274,10 @@ func (s *Server) getSnapshot(datasetID, stepID string) (*domain.Dataset, bool) {
 	return &copy, true
 }
 
-// restoreDataset restores captured data, never silently replacing a snapshot
-// with a newer source file. Legacy metadata-only imports are upgraded on first
-// successful access; a missing/corrupt snapshot is an error, not an empty table.
+// restoreDataset restores captured data: a Parquet snapshot, or materialized
+// rows stored in SQLite. Datasets are never re-read from their (possibly
+// changed) source file; missing or incomplete data is an error, not an empty
+// table.
 func (s *Server) restoreDataset(ctx context.Context, id string) error {
 	if s.store == nil {
 		return fmt.Errorf("%w: %q", store.ErrDatasetNotFound, id)
@@ -310,27 +310,10 @@ func (s *Server) restoreDataset(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	if int64(len(meta.Rows)) == meta.RowCount {
-		s.cacheDataset(meta)
-		return nil
+	if int64(len(meta.Rows)) != meta.RowCount {
+		return fmt.Errorf("dataset %q has %d of %d persisted rows", id, len(meta.Rows), meta.RowCount)
 	}
-	if meta.Source.Type == "" {
-		return fmt.Errorf("dataset %q has no persisted rows or source", id)
-	}
-	ds, err := importer.ImportSource(ctx, meta.Source)
-	if err != nil {
-		return fmt.Errorf("restore legacy dataset %q: %w", id, err)
-	}
-	ds.ID = meta.ID
-	ds.ProjectID = meta.ProjectID
-	ds.Source = meta.Source
-	ds.CreatedAt = meta.CreatedAt
-	ds.SourceID = meta.SourceID
-	ds.Meta = meta.Meta
-	if err := s.persistDataset(ds); err != nil {
-		return err
-	}
-	s.cacheDataset(ds)
+	s.cacheDataset(meta)
 	return nil
 }
 

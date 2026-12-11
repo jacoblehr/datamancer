@@ -36,9 +36,7 @@ func (s *Server) ensureInputContract(wf *domain.Workflow, ds *domain.Dataset, in
 	return &wf.InputContracts[0], nil
 }
 
-// compileRun compiles the saved steps. Saved steps are the only execution
-// model: legacy rows in the nodes/edges tables (from the removed graph engine)
-// are inert and never executed.
+// compileRun compiles the workflow's saved steps, the only execution model.
 func (s *Server) compileRun(wf *domain.Workflow) ([]workflow.PlannedStep, error) {
 	return workflow.Compile(wf)
 }

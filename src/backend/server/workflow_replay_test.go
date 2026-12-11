@@ -78,7 +78,7 @@ func replayRun(t *testing.T, s *Server, workflowID, key, datasetID string, appro
 		wantEvent = "run.failed"
 	}
 	waitForServerCondition(t, 5*time.Second, func() bool {
-		events, err := s.store.ListEvents(run.ID)
+		events, err := s.store.ListExecutionEvents(run.ID)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -45,9 +45,9 @@ func Open(dbPath string) (*Store, error) {
 		return nil, fmt.Errorf("store: configure WAL: %w", err)
 	}
 	s := &Store{db: db, dbPath: dbPath}
-	if err := s.migrate(); err != nil {
+	if err := s.initSchema(); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("store: migrate: %w", err)
+		return nil, fmt.Errorf("store: %w", err)
 	}
 	return s, nil
 }
@@ -61,154 +61,100 @@ func (s *Store) DatasetSnapshotPath(id string) string {
 	return filepath.Join(filepath.Dir(s.dbPath), "datasets", fmt.Sprintf("%x.parquet", sha256.Sum256([]byte(id))))
 }
 
-// migrate creates tables if they don't exist.
-func (s *Store) migrate() error {
-	stmts := []string{
-		// Projects
-		`CREATE TABLE IF NOT EXISTS projects (
-			id         TEXT PRIMARY KEY,
-			name       TEXT NOT NULL,
-			directory  TEXT NOT NULL UNIQUE,
-			data       TEXT NOT NULL,
-			created_at TEXT NOT NULL,
-			updated_at TEXT NOT NULL
-		)`,
-		// Workflows
-		`CREATE TABLE IF NOT EXISTS workflows (
-			id         TEXT PRIMARY KEY,
-			project_id TEXT,
-			name       TEXT NOT NULL,
-			version    INTEGER NOT NULL DEFAULT 1,
-			data       TEXT NOT NULL,
-			created_at TEXT NOT NULL,
-			updated_at TEXT NOT NULL
-		)`,
-		// Workflow versions (recipe snapshots)
-		`CREATE TABLE IF NOT EXISTS workflow_versions (
-			id          TEXT PRIMARY KEY,
-			workflow_id TEXT NOT NULL,
-			version     INTEGER NOT NULL,
-			recipe_yaml TEXT NOT NULL,
-			created_at  TEXT NOT NULL
-		)`,
-		// DAG nodes
-		`CREATE TABLE IF NOT EXISTS nodes (
-			id          TEXT PRIMARY KEY,
-			workflow_id TEXT NOT NULL,
-			type        TEXT NOT NULL,
-			name        TEXT NOT NULL,
-			runtime     TEXT NOT NULL,
-			spec_json   TEXT,
-			state       TEXT NOT NULL DEFAULT 'idle',
-			cache_key   TEXT,
-			created_at  TEXT NOT NULL,
-			updated_at  TEXT NOT NULL
-		)`,
-		// DAG edges
-		`CREATE TABLE IF NOT EXISTS edges (
-			from_node_id TEXT NOT NULL,
-			to_node_id   TEXT NOT NULL,
-			kind         TEXT NOT NULL DEFAULT 'data',
-			PRIMARY KEY (from_node_id, to_node_id)
-		)`,
-		// Artifacts
-		`CREATE TABLE IF NOT EXISTS artifacts (
-			id               TEXT PRIMARY KEY,
-			kind             TEXT NOT NULL,
-			storage_uri      TEXT NOT NULL,
-			schema_json      TEXT,
-			content_hash     TEXT,
-			created_by_node  TEXT,
-			run_id           TEXT,
-			workflow_id      TEXT,
-			name             TEXT,
-			data             TEXT,
-			created_at       TEXT NOT NULL
-		)`,
-		// Execution runs (expanded from old runs table)
-		`CREATE TABLE IF NOT EXISTS runs (
-			id          TEXT PRIMARY KEY,
-			workflow_id TEXT NOT NULL,
-			node_id     TEXT,
-			status      TEXT NOT NULL,
-			cache_hit   INTEGER NOT NULL DEFAULT 0,
-			data        TEXT NOT NULL,
-			started_at  TEXT NOT NULL,
-			finished_at TEXT,
-			log_uri     TEXT
-		)`,
-		// Execution events (log entries per run)
-		`CREATE TABLE IF NOT EXISTS execution_events (
-			id         TEXT PRIMARY KEY,
-			run_id     TEXT NOT NULL,
-			type       TEXT NOT NULL,
-			payload    TEXT NOT NULL,
-			created_at TEXT NOT NULL
-		)`,
-		// Input contracts
-		`CREATE TABLE IF NOT EXISTS input_contracts (
-			id          TEXT PRIMARY KEY,
-			workflow_id TEXT NOT NULL,
-			name        TEXT NOT NULL,
-			data        TEXT NOT NULL,
-			created_at  TEXT NOT NULL
-		)`,
-		// Binding profiles (history of matched inputs)
-		`CREATE TABLE IF NOT EXISTS binding_profiles (
-			id          TEXT PRIMARY KEY,
-			workflow_id TEXT NOT NULL,
-			contract_id TEXT NOT NULL,
-			data        TEXT NOT NULL,
-			created_at  TEXT NOT NULL
-		)`,
-		// Column mappings
-		`CREATE TABLE IF NOT EXISTS column_mappings (
-			id               TEXT PRIMARY KEY,
-			binding_id       TEXT NOT NULL,
-			logical_name     TEXT NOT NULL,
-			physical_name    TEXT NOT NULL,
-			confidence       REAL NOT NULL DEFAULT 0,
-			created_at       TEXT NOT NULL
-		)`,
-		// Dataset profiles
-		`CREATE TABLE IF NOT EXISTS profiles (
-			id         TEXT PRIMARY KEY,
-			dataset_id TEXT NOT NULL,
-			data       TEXT NOT NULL,
-			created_at TEXT NOT NULL
-		)`,
-		// Indexes
-		// Dataset metadata (persists imported datasets across restarts)
-		`CREATE TABLE IF NOT EXISTS datasets (
-			id         TEXT PRIMARY KEY,
-			project_id TEXT,
-			name       TEXT NOT NULL,
-			data       TEXT NOT NULL,
-			created_at TEXT NOT NULL,
-			updated_at TEXT NOT NULL
-		)`,
-		`CREATE INDEX IF NOT EXISTS idx_datasets_project ON datasets(project_id)`,
-		`CREATE INDEX IF NOT EXISTS idx_workflows_project ON workflows(project_id)`,
-		`CREATE INDEX IF NOT EXISTS idx_runs_workflow ON runs(workflow_id)`,
-		`CREATE INDEX IF NOT EXISTS idx_runs_node ON runs(node_id)`,
-		`CREATE INDEX IF NOT EXISTS idx_nodes_workflow ON nodes(workflow_id)`,
-		`CREATE INDEX IF NOT EXISTS idx_events_run ON execution_events(run_id)`,
-		`CREATE INDEX IF NOT EXISTS idx_artifacts_workflow ON artifacts(workflow_id)`,
-		`CREATE INDEX IF NOT EXISTS idx_artifacts_run ON artifacts(run_id)`,
-	}
-	for _, stmt := range stmts {
-		if _, err := s.db.Exec(stmt); err != nil {
-			return fmt.Errorf("migrate stmt %q: %w", stmt[:min(40, len(stmt))], err)
-		}
-	}
-	return nil
+// SchemaVersion identifies the metadata schema. There are no migrations:
+// databases from other versions are refused rather than partially read.
+const SchemaVersion = 1
+
+// ErrUnsupportedSchema means the data directory was written by a different
+// Refinery version.
+var ErrUnsupportedSchema = errors.New("unsupported metadata schema")
+
+var schema = []string{
+	`CREATE TABLE projects (
+		id         TEXT PRIMARY KEY,
+		name       TEXT NOT NULL,
+		directory  TEXT NOT NULL UNIQUE,
+		data       TEXT NOT NULL,
+		created_at TEXT NOT NULL,
+		updated_at TEXT NOT NULL
+	)`,
+	`CREATE TABLE workflows (
+		id         TEXT PRIMARY KEY,
+		project_id TEXT,
+		name       TEXT NOT NULL,
+		version    INTEGER NOT NULL DEFAULT 1,
+		data       TEXT NOT NULL,
+		created_at TEXT NOT NULL,
+		updated_at TEXT NOT NULL
+	)`,
+	`CREATE TABLE runs (
+		id          TEXT PRIMARY KEY,
+		workflow_id TEXT NOT NULL,
+		status      TEXT NOT NULL,
+		data        TEXT NOT NULL,
+		started_at  TEXT NOT NULL,
+		finished_at TEXT
+	)`,
+	`CREATE TABLE execution_events (
+		id         TEXT PRIMARY KEY,
+		run_id     TEXT NOT NULL,
+		type       TEXT NOT NULL,
+		payload    TEXT NOT NULL,
+		created_at TEXT NOT NULL
+	)`,
+	`CREATE TABLE profiles (
+		id         TEXT PRIMARY KEY,
+		dataset_id TEXT NOT NULL,
+		data       TEXT NOT NULL,
+		created_at TEXT NOT NULL
+	)`,
+	`CREATE TABLE datasets (
+		id         TEXT PRIMARY KEY,
+		project_id TEXT,
+		name       TEXT NOT NULL,
+		data       TEXT NOT NULL,
+		created_at TEXT NOT NULL,
+		updated_at TEXT NOT NULL
+	)`,
+	`CREATE INDEX idx_datasets_project ON datasets(project_id)`,
+	`CREATE INDEX idx_workflows_project ON workflows(project_id)`,
+	`CREATE INDEX idx_runs_workflow ON runs(workflow_id)`,
+	`CREATE INDEX idx_events_run ON execution_events(run_id)`,
 }
 
-func min(a, b int) int {
-	if a < b {
-		return a
+// initSchema creates the schema in an empty database, or verifies that an
+// existing one was created with SchemaVersion.
+func (s *Store) initSchema() error {
+	var version, tables int
+	if err := s.db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
+		return fmt.Errorf("read schema version: %w", err)
 	}
-	return b
+	if err := s.db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'table'`).Scan(&tables); err != nil {
+		return fmt.Errorf("inspect schema: %w", err)
+	}
+	if tables > 0 {
+		if version != SchemaVersion {
+			return fmt.Errorf("%w: %s has version %d, this build uses %d; move the data directory aside to start fresh",
+				ErrUnsupportedSchema, s.dbPath, version, SchemaVersion)
+		}
+		return nil
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() //nolint:errcheck
+	for _, stmt := range schema {
+		if _, err := tx.Exec(stmt); err != nil {
+			return fmt.Errorf("create schema: %w", err)
+		}
+	}
+	// PRAGMA takes no bind parameters; TestSchemaVersionStamp keeps this
+	// literal equal to SchemaVersion.
+	if _, err := tx.Exec(`PRAGMA user_version = 1`); err != nil {
+		return fmt.Errorf("stamp schema version: %w", err)
+	}
+	return tx.Commit()
 }
 
 // ── Workflows ─────────────────────────────────────────────────────────────────
@@ -305,29 +251,18 @@ func (s *Store) ListWorkflowsByProject(projectID string) ([]*domain.Workflow, er
 	return result, rows.Err()
 }
 
-// DeleteWorkflow removes a workflow and all of its associated data:
-// execution_events, runs, edges (on nodes belonging to this workflow), and nodes.
+// DeleteWorkflow removes a workflow with its runs and their execution events.
 func (s *Store) DeleteWorkflow(id string) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback() //nolint:errcheck
-	// Execution events for every run in this workflow.
 	if _, err := tx.Exec(
 		`DELETE FROM execution_events WHERE run_id IN (SELECT id FROM runs WHERE workflow_id = ?)`, id); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(`DELETE FROM runs WHERE workflow_id = ?`, id); err != nil {
-		return err
-	}
-	// Edges that connect nodes belonging to this workflow.
-	if _, err := tx.Exec(
-		`DELETE FROM edges WHERE from_node_id IN (SELECT id FROM nodes WHERE workflow_id = ?)
-		    OR to_node_id IN (SELECT id FROM nodes WHERE workflow_id = ?)`, id, id); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(`DELETE FROM nodes WHERE workflow_id = ?`, id); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(`DELETE FROM workflows WHERE id = ?`, id); err != nil {
@@ -625,107 +560,6 @@ func (s *Store) DeleteProject(id string) error {
 	}
 	_, err = s.db.Exec(`DELETE FROM projects WHERE id = ?`, id)
 	return err
-}
-
-// ── Execution Events ──────────────────────────────────────────────────────────
-
-// SaveEvent appends an execution event (log entry) for a run.
-func (s *Store) SaveEvent(runID, eventType string, payload any) error {
-	data, err := json.Marshal(payload)
-	if err != nil {
-		return err
-	}
-	_, err = s.db.Exec(
-		`INSERT INTO execution_events (id, run_id, type, payload, created_at) VALUES (?, ?, ?, ?, ?)`,
-		uuid.New().String(), runID, eventType, string(data), time.Now().Format(time.RFC3339),
-	)
-	return err
-}
-
-// ListEvents returns all events for a run, oldest first.
-func (s *Store) ListEvents(runID string) ([]map[string]any, error) {
-	rows, err := s.db.Query(
-		`SELECT type, payload, created_at FROM execution_events WHERE run_id = ? ORDER BY created_at ASC`,
-		runID,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	result := make([]map[string]any, 0)
-	for rows.Next() {
-		var evType, payload, createdAt string
-		if err := rows.Scan(&evType, &payload, &createdAt); err != nil {
-			return nil, err
-		}
-		var p any
-		_ = json.Unmarshal([]byte(payload), &p)
-		result = append(result, map[string]any{
-			"type":      evType,
-			"payload":   p,
-			"createdAt": createdAt,
-		})
-	}
-	return result, rows.Err()
-}
-
-// ── Binding Profiles ──────────────────────────────────────────────────────────
-
-// SaveBindingProfile stores a completed binding for future drift comparison.
-func (s *Store) SaveBindingProfile(workflowID, contractID string, profile any) error {
-	data, err := json.Marshal(profile)
-	if err != nil {
-		return err
-	}
-	_, err = s.db.Exec(
-		`INSERT INTO binding_profiles (id, workflow_id, contract_id, data, created_at) VALUES (?, ?, ?, ?, ?)`,
-		uuid.New().String(), workflowID, contractID, string(data), time.Now().Format(time.RFC3339),
-	)
-	return err
-}
-
-// GetLatestBindingProfile returns the most recent binding profile for a workflow+contract.
-func (s *Store) GetLatestBindingProfile(workflowID, contractID string) (map[string]any, error) {
-	row := s.db.QueryRow(
-		`SELECT data FROM binding_profiles WHERE workflow_id = ? AND contract_id = ? ORDER BY created_at DESC LIMIT 1`,
-		workflowID, contractID,
-	)
-	var raw string
-	if err := row.Scan(&raw); err != nil {
-		if err == sql.ErrNoRows {
-			return nil, nil // no history yet
-		}
-		return nil, err
-	}
-	var m map[string]any
-	return m, json.Unmarshal([]byte(raw), &m)
-}
-
-// ── Workflow Versions ─────────────────────────────────────────────────────────
-
-// SaveWorkflowVersion saves a YAML recipe snapshot for a workflow version.
-func (s *Store) SaveWorkflowVersion(workflowID string, version int, recipeYAML string) error {
-	_, err := s.db.Exec(
-		`INSERT OR IGNORE INTO workflow_versions (id, workflow_id, version, recipe_yaml, created_at) VALUES (?, ?, ?, ?, ?)`,
-		uuid.New().String(), workflowID, version, recipeYAML, time.Now().Format(time.RFC3339),
-	)
-	return err
-}
-
-// GetWorkflowVersion retrieves a specific YAML recipe snapshot.
-func (s *Store) GetWorkflowVersion(workflowID string, version int) (string, error) {
-	row := s.db.QueryRow(
-		`SELECT recipe_yaml FROM workflow_versions WHERE workflow_id = ? AND version = ?`,
-		workflowID, version,
-	)
-	var yaml string
-	if err := row.Scan(&yaml); err != nil {
-		if err == sql.ErrNoRows {
-			return "", fmt.Errorf("store: version %d of workflow %q not found", version, workflowID)
-		}
-		return "", err
-	}
-	return yaml, nil
 }
 
 // ── Execution Events ──────────────────────────────────────────────────────────
