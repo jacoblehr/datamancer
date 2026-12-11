@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -29,8 +30,32 @@ type Store struct {
 	countCache sync.Map // tableName (string) → int64; invalidated on writes
 }
 
-// Open opens (or creates) the DuckDB database at path.
-func Open(path string) (*Store, error) {
+// Open opens (or creates) the DuckDB database at path, spilling to a private
+// directory under the system temporary directory.
+func Open(path string) (*Store, error) { return OpenIn(path, "") }
+
+// SweepTempRoot removes everything in tempRoot. Call it before any store
+// uses tempRoot: spill directories left by an abrupt termination are
+// otherwise never cleaned up.
+func SweepTempRoot(tempRoot string) error {
+	entries, err := os.ReadDir(tempRoot)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if err := os.RemoveAll(filepath.Join(tempRoot, e.Name())); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// OpenIn is Open with spill directories created under tempRoot ("" = the
+// system temporary directory).
+func OpenIn(path, tempRoot string) (*Store, error) {
 	db, err := sql.Open("duckdb", path)
 	if err != nil {
 		return nil, fmt.Errorf("duckdb: open %q: %w", path, err)
@@ -43,7 +68,13 @@ func Open(path string) (*Store, error) {
 	// the shared engine budget. DuckDB can spill blocking operators to disk.
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
-	tempDir, err := os.MkdirTemp("", "refinery-duckdb-")
+	if tempRoot != "" {
+		if err := os.MkdirAll(tempRoot, 0700); err != nil {
+			db.Close()
+			return nil, err
+		}
+	}
+	tempDir, err := os.MkdirTemp(tempRoot, "refinery-duckdb-")
 	if err != nil {
 		db.Close()
 		return nil, err

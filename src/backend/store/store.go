@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"refinery/src/backend/domain"
@@ -56,7 +57,50 @@ func (s *Store) Close() error { return s.db.Close() }
 // DatasetSnapshotPath returns a private snapshot location beside the metadata DB.
 // Hashing IDs keeps caller-supplied dataset IDs out of filesystem paths.
 func (s *Store) DatasetSnapshotPath(id string) string {
-	return filepath.Join(filepath.Dir(s.dbPath), "datasets", fmt.Sprintf("%x.parquet", sha256.Sum256([]byte(id))))
+	return filepath.Join(s.Dir(), "datasets", fmt.Sprintf("%x.parquet", sha256.Sum256([]byte(id))))
+}
+
+// timeLayout is fixed-width UTC with nanoseconds, so stored timestamps sort
+// correctly as text (ORDER BY started_at etc.) even for events in the same second.
+const timeLayout = "2006-01-02T15:04:05.000000000Z"
+
+func sortable(t time.Time) string { return t.UTC().Format(timeLayout) }
+
+// DB exposes the metadata database (for backups).
+func (s *Store) DB() *sql.DB { return s.db }
+
+// DBPath is the metadata database file.
+func (s *Store) DBPath() string { return s.dbPath }
+
+// Dir is the data directory holding the database and dataset snapshots.
+func (s *Store) Dir() string { return filepath.Dir(s.dbPath) }
+
+// Snapshot paths inside the data directory are stored relative to it, so the
+// directory can be moved or restored elsewhere.
+func (s *Store) relativePath(path string) string {
+	if path == "" || !filepath.IsAbs(path) {
+		return path
+	}
+	if rel, err := filepath.Rel(s.Dir(), path); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return filepath.ToSlash(rel)
+	}
+	return path
+}
+
+func (s *Store) absolutePath(path string) string {
+	if path == "" || filepath.IsAbs(path) {
+		return path
+	}
+	return filepath.Join(s.Dir(), filepath.FromSlash(path))
+}
+
+func (s *Store) decodeDataset(data string) (*domain.Dataset, error) {
+	var ds domain.Dataset
+	if err := json.Unmarshal([]byte(data), &ds); err != nil {
+		return nil, err
+	}
+	ds.SnapshotPath = s.absolutePath(ds.SnapshotPath)
+	return &ds, nil
 }
 
 // SchemaVersion identifies the metadata schema. There are no migrations:
@@ -183,7 +227,7 @@ func (s *Store) SaveWorkflow(wf *domain.Workflow) error {
 			data=excluded.data,
 			updated_at=excluded.updated_at`,
 		wf.ID, projectID, wf.Name, wf.Version, string(data),
-		wf.CreatedAt.Format(time.RFC3339), wf.UpdatedAt.Format(time.RFC3339),
+		sortable(wf.CreatedAt), sortable(wf.UpdatedAt),
 	)
 	return err
 }
@@ -282,7 +326,7 @@ func (s *Store) SaveRun(run *domain.Run) error {
 	}
 	finishedAt := ""
 	if run.FinishedAt != nil {
-		finishedAt = run.FinishedAt.Format(time.RFC3339)
+		finishedAt = sortable(*run.FinishedAt)
 	}
 	_, err = s.db.Exec(`
 		INSERT INTO runs (id, workflow_id, status, data, started_at, finished_at)
@@ -292,7 +336,7 @@ func (s *Store) SaveRun(run *domain.Run) error {
 			data=excluded.data,
 			finished_at=excluded.finished_at`,
 		run.ID, run.WorkflowID, string(run.Status), string(data),
-		run.StartedAt.Format(time.RFC3339), finishedAt,
+		sortable(run.StartedAt), finishedAt,
 	)
 	return err
 }
@@ -346,7 +390,7 @@ func (s *Store) SaveProfile(p *domain.Profile) error {
 	}
 	_, err = s.db.Exec(
 		`INSERT OR REPLACE INTO profiles (id, dataset_id, data, created_at) VALUES (?, ?, ?, ?)`,
-		id, p.DatasetID, string(data), time.Now().Format(time.RFC3339),
+		id, p.DatasetID, string(data), sortable(time.Now()),
 	)
 	return err
 }
@@ -381,6 +425,7 @@ func (s *Store) SaveDataset(ds *domain.Dataset) error {
 	}
 	meta := *ds
 	meta.Rows = nil
+	meta.SnapshotPath = s.relativePath(ds.SnapshotPath)
 	data, err := json.Marshal(&meta)
 	if err != nil {
 		return err
@@ -395,7 +440,7 @@ func (s *Store) SaveDataset(ds *domain.Dataset) error {
 			data=excluded.data,
 			updated_at=excluded.updated_at`,
 		ds.ID, projectID, ds.Name, string(data),
-		ds.CreatedAt.Format(time.RFC3339), now.Format(time.RFC3339),
+		sortable(ds.CreatedAt), sortable(now),
 	)
 	return err
 }
@@ -409,11 +454,7 @@ func (s *Store) GetDataset(id string) (*domain.Dataset, error) {
 		}
 		return nil, err
 	}
-	var ds domain.Dataset
-	if err := json.Unmarshal([]byte(data), &ds); err != nil {
-		return nil, err
-	}
-	return &ds, nil
+	return s.decodeDataset(data)
 }
 
 // ListDatasetsByProject returns all dataset metadata for a project, newest first.
@@ -432,11 +473,55 @@ func (s *Store) ListDatasetsByProject(projectID string) ([]*domain.Dataset, erro
 		if err := rows.Scan(&data); err != nil {
 			return nil, err
 		}
-		var ds domain.Dataset
-		if err := json.Unmarshal([]byte(data), &ds); err != nil {
+		ds, err := s.decodeDataset(data)
+		if err != nil {
 			return nil, err
 		}
-		result = append(result, &ds)
+		result = append(result, ds)
+	}
+	return result, rows.Err()
+}
+
+// ListAllDatasets returns metadata of every dataset.
+func (s *Store) ListAllDatasets() ([]*domain.Dataset, error) {
+	rows, err := s.db.Query(`SELECT data FROM datasets ORDER BY created_at`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var result []*domain.Dataset
+	for rows.Next() {
+		var data string
+		if err := rows.Scan(&data); err != nil {
+			return nil, err
+		}
+		ds, err := s.decodeDataset(data)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, ds)
+	}
+	return result, rows.Err()
+}
+
+// ListAllRuns returns every run, newest first.
+func (s *Store) ListAllRuns() ([]*domain.Run, error) {
+	rows, err := s.db.Query(`SELECT data FROM runs ORDER BY started_at DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var result []*domain.Run
+	for rows.Next() {
+		var data string
+		if err := rows.Scan(&data); err != nil {
+			return nil, err
+		}
+		var run domain.Run
+		if err := json.Unmarshal([]byte(data), &run); err != nil {
+			return nil, err
+		}
+		result = append(result, &run)
 	}
 	return result, rows.Err()
 }
@@ -479,7 +564,7 @@ func (s *Store) SaveProject(p *domain.Project) error {
 		ON CONFLICT(id) DO UPDATE SET
 			name=excluded.name, data=excluded.data, updated_at=excluded.updated_at`,
 		p.ID, p.Name, p.Directory, string(data),
-		p.CreatedAt.Format(time.RFC3339), p.UpdatedAt.Format(time.RFC3339),
+		sortable(p.CreatedAt), sortable(p.UpdatedAt),
 	)
 	return err
 }
@@ -546,7 +631,7 @@ func (s *Store) DeleteProject(id string) error {
 func (s *Store) SaveExecutionEvent(runID, eventType, payload string) error {
 	_, err := s.db.Exec(
 		`INSERT INTO execution_events (id, run_id, type, payload, created_at) VALUES (?, ?, ?, ?, ?)`,
-		uuid.New().String(), runID, eventType, payload, time.Now().Format(time.RFC3339))
+		uuid.New().String(), runID, eventType, payload, sortable(time.Now()))
 	return err
 }
 

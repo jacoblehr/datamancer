@@ -113,6 +113,11 @@ func (s *Server) executeRun(ctx context.Context, run *domain.Run, wf *domain.Wor
 		s.failRun(run, err.Error())
 		return err
 	}
+	s.tagRunProduced(current, run)
+	if err := s.persistDataset(current); err != nil {
+		s.failRun(run, err.Error())
+		return err
+	}
 	s.cacheDataset(current)
 	run.InputDatasetID = current.ID
 	if err := s.recordInputDrift(ctx, run, current); err != nil {
@@ -139,11 +144,13 @@ func (s *Server) executeRun(ctx context.Context, run *domain.Run, wf *domain.Wor
 			return fmt.Errorf("step %q: %w", planned.Step.Name, err)
 		}
 		newDS.ProjectID = wf.ProjectID
+		s.tagRunProduced(newDS, run)
 		if err := s.persistDataset(newDS); err != nil {
 			s.failRun(run, err.Error())
 			return err
 		}
 		s.cacheDataset(newDS)
+		run.StepDatasetIDs = append(run.StepDatasetIDs, newDS.ID)
 		current = newDS
 	}
 	current.ProjectID = wf.ProjectID
@@ -273,4 +280,17 @@ func (s *Server) previousSuccessfulRun(run *domain.Run) (*domain.Run, error) {
 		}
 	}
 	return nil, nil
+}
+
+// tagRunProduced marks a dataset created during run as run-produced, which
+// makes it eligible for garbage collection once no run references it.
+// Datasets reused from the step cache keep their original provenance.
+func (s *Server) tagRunProduced(ds *domain.Dataset, run *domain.Run) {
+	if ds.Meta[producedByMeta] != "" || ds.CreatedAt.Before(run.StartedAt) {
+		return
+	}
+	if ds.Meta == nil {
+		ds.Meta = map[string]string{}
+	}
+	ds.Meta[producedByMeta] = producedByRun
 }

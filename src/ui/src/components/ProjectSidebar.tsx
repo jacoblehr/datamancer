@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react'
 import { ImportDatasetDialog } from './ImportDatasetDialog'
+import { StorageStatus } from './StorageStatus'
 import { useToast } from './ToastProvider'
 import { useProjectStore } from '../store/projectStore'
 import { useDatasetStore } from '../store/datasetStore'
@@ -301,6 +302,7 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
           </div>
         )}
       </div>
+      <StorageStatus />
       <ImportDatasetDialog
         open={connectDialogOpen}
         onClose={() => setConnectDialogOpen(false)}

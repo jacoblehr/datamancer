@@ -11,16 +11,18 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/google/uuid"
 	"refinery/src/backend/domain"
 	"refinery/src/backend/duckdb"
 	"refinery/src/backend/events"
 	"refinery/src/backend/scheduler"
 	"refinery/src/backend/store"
+
+	"github.com/google/uuid"
 )
 
 // maxDatasetCacheSize bounds the dataset metadata cache and its DuckDB views.
@@ -56,7 +58,16 @@ type Server struct {
 
 // New creates a Server wired to the given store, event hub, and scheduler.
 func New(st *store.Store, hub *events.Hub, sched *scheduler.Scheduler) *Server {
-	dk, dkErr := duckdb.Open("")
+	// Spill directories live under the data directory and are swept at
+	// startup (one backend per data directory, as with its SQLite database).
+	tempRoot := ""
+	if st != nil {
+		tempRoot = filepath.Join(st.Dir(), "tmp")
+		if err := duckdb.SweepTempRoot(tempRoot); err != nil {
+			log.Printf("server: clean temporary directory: %v", err)
+		}
+	}
+	dk, dkErr := duckdb.OpenIn("", tempRoot)
 	if dkErr != nil {
 		log.Printf("server: open duckdb (large-file support disabled): %v", dkErr)
 	}

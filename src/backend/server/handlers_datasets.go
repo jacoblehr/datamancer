@@ -2,8 +2,8 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"strconv"
 
@@ -35,10 +35,20 @@ func (s *Server) handleGetDataset(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDeleteDataset(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	// Accept delete even if not currently in memory (persisted but evicted).
-	s.removeDataset(id)
-	if err := s.store.DeleteDataset(id); err != nil {
-		log.Printf("handleDeleteDataset: delete from store: %v", err)
+	meta, err := s.store.GetDataset(id)
+	if errors.Is(err, store.ErrDatasetNotFound) {
+		s.removeDataset(id)
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	// Metadata, cached view and snapshot file all go.
+	if _, err := s.deleteDataset(meta); err != nil {
+		s.internalError(w, err)
+		return
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

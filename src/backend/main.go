@@ -4,11 +4,13 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"os"
 	"path/filepath"
 
+	"refinery/src/backend/backup"
 	"refinery/src/backend/events"
 	"refinery/src/backend/scheduler"
 	"refinery/src/backend/server"
@@ -19,6 +21,15 @@ func main() {
 	dataDir, err := resolveDataDir()
 	if err != nil {
 		log.Fatalf("refinery-backend: resolve data dir: %v", err)
+	}
+	// refinery-backend restore <archive>: restore a backup into the (empty)
+	// data directory, then exit. Run while the app is closed.
+	if len(os.Args) == 3 && os.Args[1] == "restore" {
+		if err := backup.Restore(os.Args[2], dataDir); err != nil {
+			log.Fatalf("refinery-backend: %v", err)
+		}
+		log.Printf("refinery-backend: restored %s into %s", os.Args[2], dataDir)
+		return
 	}
 	if err := os.MkdirAll(dataDir, 0700); err != nil {
 		log.Fatalf("refinery-backend: create data dir: %v", err)
@@ -36,6 +47,15 @@ func main() {
 	sched := scheduler.New()
 
 	srv := server.New(st, hub, sched)
+	go func() {
+		// Reclaim disk from superseded run intermediates and orphaned files.
+		if result, err := srv.CollectGarbage(context.Background()); err != nil {
+			log.Printf("refinery-backend: garbage collection: %v", err)
+		} else if result.DeletedDatasets+result.DeletedFiles > 0 {
+			log.Printf("refinery-backend: garbage collection freed %d bytes (%d datasets, %d files)",
+				result.FreedBytes, result.DeletedDatasets, result.DeletedFiles)
+		}
+	}()
 	log.Printf("refinery-backend: starting, db=%s", dbPath)
 
 	if err := srv.Start(); err != nil {
