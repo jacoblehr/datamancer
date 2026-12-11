@@ -90,7 +90,9 @@ browser cannot drive the backend. SQL nodes cannot read arbitrary local files.
       with no migrations, unused tables/methods removed, no re-import from original sources.
 - [ ] HUGEINT columns lose precision in snapshots: Parquet has no 128-bit integer, so DuckDB
       writes them as DOUBLE. Store them as DECIMAL(38,0) or VARCHAR at capture time.
-- [ ] Exact full-dataset profiling in SQL, replacing the first-N sample for supported types.
+- [x] Exact full-dataset profiling: shared `profiler.ColumnSummary` definitions computed in SQL for
+      snapshots and in Go for row datasets, finished by one shared step. Sampling removed. Also fixed
+      nondeterministic ties, null handling, zero snapshot null/unique counts and candidate keys.
 - [ ] Retire the Go fallback (and its 50,000-row limit) for every supported operation. Keep
       only explicit, labeled exceptions.
 - [ ] Full-dataset preview summary for order-sensitive steps (sort, dedup, filter): row-count

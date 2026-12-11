@@ -136,11 +136,11 @@ The 1 GB spill limit does **not** cap durable snapshots, exports, or total appli
 
 ### Profiling scope
 
-Large datasets use a clearly labeled **first-N sample**, normally up to 1,000 rows, rather than an unbounded full Go profile. API responses include `sampled`, `sampleRows`, and `totalRows`; the UI warns that every statistic, issue, duplicate count and candidate key describes the sample only. First rows are not a representative/random sample and cannot establish full-file quality. Even previews/samples can fail if individual values or schemas exceed budgets. Exact full-dataset SQL profiling remains outstanding.
+Profiles cover **every row**. Snapshot-backed datasets are profiled in DuckDB (`duckdb.ProfileSnapshot`); only aggregates, top values and small samples reach Go. Datasets held as rows use the Go summarizer. Both compute the same `profiler.ColumnSummary` definitions, and one shared step (`profiler.Finish`) derives types, patterns, distributions and issues. A parity test requires identical profiles from both engines.
 
 ### Verification added
 
-Integration tests process **50,001 rows**—above the Go fallback cap—through commit, profile sampling, CSV/XLSX/Parquet export, Parquet reimport, and schema-bound workflow execution, asserting cached datasets contain no materialized row arrays. Tests also cover explicit unsupported-operation failure, cancellation preserving exports, spill cleanup, byte-limited pages, weighted caches, undo after view eviction, and request admission budgets. An active-query deadline test checks interruption and subsequent connection usability.
+Integration tests process **50,001 rows**—above the Go fallback cap—through commit, exact profiling, CSV/XLSX/Parquet export, Parquet reimport, and schema-bound workflow execution, asserting cached datasets contain no materialized row arrays. Tests also cover explicit unsupported-operation failure, cancellation preserving exports, spill cleanup, byte-limited pages, weighted caches, undo after view eviction, and request admission budgets. An active-query deadline test checks interruption and subsequent connection usability.
 
 ### Still outstanding
 
@@ -148,7 +148,7 @@ Integration tests process **50,001 rows**—above the Go fallback cap—through 
 - Preview samples are not global equivalence guarantees: sorting/filtering/deduplication across a larger full file may differ from a first-N-row preview. A workflow-level full-data preview/diff contract is still needed.
 - Statistical drift (null-rate/distribution/enum changes) is not yet compared across runs; this slice enforces schema names and types.
 - Define an explicit multi-input/merge model before re-enabling multiple inputs.
-- Derived steps with expressions the DSL compiler rejects still use the bounded Go path. Exact full-data profiling is outstanding.
+- Derived steps with expressions the DSL compiler rejects still use the bounded Go path.
 - Replace mutable inline cell edits with persistent, replayable steps.
 
 ## Milestone 3: usable local release
