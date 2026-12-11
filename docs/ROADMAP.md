@@ -88,8 +88,8 @@ browser cannot drive the backend. SQL nodes cannot read arbitrary local files.
     their result type is only known per row.
 - [x] Dropped legacy data support (data deleted): schema stamped `PRAGMA user_version = 1`
       with no migrations, unused tables/methods removed, no re-import from original sources.
-- [ ] HUGEINT columns lose precision in snapshots: Parquet has no 128-bit integer, so DuckDB
-      writes them as DOUBLE. Store them as DECIMAL(38,0) or VARCHAR at capture time.
+- [x] HUGEINT columns lose precision in snapshots: Parquet has no 128-bit integer, so DuckDB
+      wrote them as DOUBLE. Fixed: stored as BIGINT/UBIGINT when every value fits, else exact text.
 - [x] Exact full-dataset profiling: shared `profiler.ColumnSummary` definitions computed in SQL for
       snapshots and in Go for row datasets, finished by one shared step. Sampling removed. Also fixed
       nondeterministic ties, null handling, zero snapshot null/unique counts and candidate keys.
