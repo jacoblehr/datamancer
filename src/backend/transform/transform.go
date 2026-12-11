@@ -127,7 +127,7 @@ func ValidateOperation(op domain.TransformOp) error {
 		domain.OpValidateEmail, domain.OpValidateURL, domain.OpValidateRegex,
 		domain.OpDerived, domain.OpFilterRows, domain.OpDedupRows, domain.OpSortRows, domain.OpSliceRows,
 		domain.OpSQL, domain.OpJoin, domain.OpUnion,
-		domain.OpSelectColumns, domain.OpRenameColumns, domain.OpCast, domain.OpAggregate:
+		domain.OpSelectColumns, domain.OpRenameColumns, domain.OpCast, domain.OpAggregate, domain.OpAssert:
 		return nil
 	case "":
 		return fmt.Errorf("transform: op is required")
@@ -617,7 +617,7 @@ func appendIfMissing(slice []string, s string) []string {
 // rows; they run only in DuckDB.
 func ShapeOp(op domain.TransformOp) bool {
 	switch op {
-	case domain.OpSelectColumns, domain.OpRenameColumns, domain.OpCast, domain.OpAggregate:
+	case domain.OpSelectColumns, domain.OpRenameColumns, domain.OpCast, domain.OpAggregate, domain.OpAssert:
 		return true
 	}
 	return false

@@ -15,6 +15,7 @@ import (
 
 	"refinery/src/backend/binding"
 	"refinery/src/backend/domain"
+	"refinery/src/backend/duckdb"
 	"refinery/src/backend/recipe"
 	"refinery/src/backend/workflow"
 )
@@ -144,3 +145,8 @@ func (s *Server) RunHeadlessInputs(ctx context.Context, recipeYAML string, input
 
 // IsBindingNotReady reports whether err means the input needs a mapping decision.
 func IsBindingNotReady(err error) bool { return errors.Is(err, ErrBindingNotReady) }
+
+// IsCheckFailed reports whether a run failed on a data-quality check step.
+func IsCheckFailed(err error) bool {
+	return err != nil && strings.Contains(err.Error(), duckdb.CheckFailedPrefix)
+}

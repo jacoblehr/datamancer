@@ -196,7 +196,7 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
         <div className="min-w-0 flex-1">
           <h2 id="sample-heading" className="text-sm font-semibold text-gray-100">New here? Open the sample project</h2>
           <p className="mt-0.5 text-xs text-gray-400">
-            A messy monthly orders export with a 12-step cleanup workflow, a price list to join, and next month's file to
+            A messy monthly orders export with a 13-step cleanup workflow, a price list to join, and next month's file to
             show renamed columns and drift. A short checklist walks you through it.
           </p>
         </div>

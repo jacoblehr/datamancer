@@ -28,6 +28,7 @@ const OP_GROUPS: OpGroup[] = [
   { label: 'Rows',     ops: ['filter_rows', 'dedup_rows', 'sort_rows', 'slice_rows'] },
   { label: 'Columns',  ops: ['select_columns', 'rename_columns', 'cast'] },
   { label: 'Summarise', ops: ['aggregate'] },
+  { label: 'Checks',   ops: ['assert'] },
   { label: 'Combine', ops: ['join', 'union'] },
   { label: 'Advanced', ops: ['map_enum', 'derived', 'sql'] },
 ]
@@ -38,7 +39,7 @@ function groupForOp(op: TransformOp): string {
 
 function isRowOp(op: TransformOp): boolean {
   // Whole-table operations: no column picker or output column.
-  return ['filter_rows', 'dedup_rows', 'sort_rows', 'slice_rows', 'sql', 'join', 'union', 'select_columns', 'rename_columns', 'aggregate'].includes(op)
+  return ['filter_rows', 'dedup_rows', 'sort_rows', 'slice_rows', 'sql', 'join', 'union', 'select_columns', 'rename_columns', 'aggregate', 'assert'].includes(op)
 }
 
 /** Whole-table operations that still use the column picker (for keys, the kept columns, or groups). */
@@ -195,6 +196,11 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
     ? aggregations.length > 0 && aggregations.every((a) => a.fn === 'count' || a.column)
     : op === 'cast'
     ? columns.length > 0 && Boolean(params.type)
+    : op === 'assert'
+    ? (params.check === 'unique' ? Boolean(params.columns)
+      : params.check === 'not_null' ? Boolean(params.column)
+      : params.check === 'row_count' ? Boolean(params.min || params.max)
+      : false)
     : isRowOp(op)
     ? true  // row ops are always previewable (expression is optional for filter_rows)
     : columns.length > 0
@@ -782,6 +788,62 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
           </Field>
         )}
 
+        {op === 'assert' && (
+          <>
+            <Field label="Check">
+              <select className="field-input text-xs" value={params.check ?? ''} onChange={(e) => updateParam('check', e.target.value)}>
+                <option value="">Choose a check…</option>
+                <option value="unique">Values are unique (no duplicate keys)</option>
+                <option value="not_null">A column is filled in</option>
+                <option value="row_count">Row count is within a range</option>
+              </select>
+            </Field>
+            {params.check === 'unique' && (
+              <Field label="Key columns">
+                <div className="max-h-40 space-y-0.5 overflow-y-auto rounded border border-surface-border p-1.5">
+                  {allCols.map((c) => {
+                    const keys = (params.columns ?? '').split(',').filter(Boolean)
+                    return (
+                      <label key={c.name} className="flex items-center gap-2 text-xs text-gray-200">
+                        <input
+                          type="checkbox"
+                          checked={keys.includes(c.name)}
+                          onChange={(e) => updateParam('columns', (e.target.checked ? [...keys, c.name] : keys.filter((k) => k !== c.name)).join(','))}
+                        />
+                        <span className="font-mono">{c.name}</span>
+                      </label>
+                    )
+                  })}
+                </div>
+              </Field>
+            )}
+            {params.check === 'not_null' && (
+              <>
+                <Field label="Column">
+                  <select className="field-input text-xs" value={params.column ?? ''} onChange={(e) => updateParam('column', e.target.value)}>
+                    <option value="">Select column…</option>
+                    {allCols.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
+                  </select>
+                </Field>
+                <Field label="Filled in at least (%)">
+                  <input className="field-input" inputMode="decimal" placeholder="100" value={params.minPercent ?? ''} onChange={(e) => updateParam('minPercent', e.target.value)} />
+                </Field>
+              </>
+            )}
+            {params.check === 'row_count' && (
+              <div className="grid grid-cols-2 gap-2">
+                <Field label="At least">
+                  <input className="field-input" inputMode="numeric" value={params.min ?? ''} onChange={(e) => updateParam('min', e.target.value)} />
+                </Field>
+                <Field label="At most">
+                  <input className="field-input" inputMode="numeric" value={params.max ?? ''} onChange={(e) => updateParam('max', e.target.value)} />
+                </Field>
+              </div>
+            )}
+            <p className="text-xs text-gray-400">The preview fails with the check's message when the data does not pass.</p>
+          </>
+        )}
+
         {op === 'cast' && (
           <Field label="New type">
             <select className="field-input text-xs" value={params.type ?? ''} onChange={(e) => updateParam('type', e.target.value)}>
@@ -1161,6 +1223,9 @@ function buildParams(op: TransformOp, params: Record<string, string>, enumPairs:
   for (const [key, value] of Object.entries(params)) {
     if (value !== '') out[key] = value
   }
+  if (op === 'assert' && typeof out.columns === 'string') {
+    out.columns = out.columns.split(',').filter(Boolean)
+  }
   if (op === 'split' && typeof out.index === 'string') {
     const parsed = Number(out.index)
     if (Number.isFinite(parsed)) out.index = parsed
@@ -1242,6 +1307,7 @@ function operationHint(op: TransformOp) {
     rename_columns: 'Give columns new names; the column order stays the same.',
     cast: 'Convert columns to another type.',
     aggregate: 'Group rows and compute counts, sums, averages, minimums or maximums.',
+    assert: 'Leave the data unchanged, but stop the run (exit 3 headless) when a check is not met.',
   }
   return hints[op]
 }

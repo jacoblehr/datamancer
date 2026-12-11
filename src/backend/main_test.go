@@ -120,3 +120,34 @@ steps:
 		t.Fatalf("reference drift replaced the accepted export: %q, %v", got, err)
 	}
 }
+
+// A failed check step exits 3 and leaves the previous export untouched.
+func TestRunCommandFailedCheckExits3(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, text string) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	recipe := write("recipe.yaml", `version: workflow.v2
+name: Checked orders
+steps:
+  - {id: unique-ids, type: transform, op: assert, params: {check: unique, columns: [id]}}
+`)
+	out := filepath.Join(dir, "out.csv")
+	args := func(input string) []string {
+		return []string{"--recipe", recipe, "--input", input, "--out", out, "--data-dir", filepath.Join(dir, "data")}
+	}
+	if code := runCommand(args(write("good.csv", "id\n1\n2\n"))); code != 0 {
+		t.Fatalf("good input: exit %d", code)
+	}
+	if code := runCommand(args(write("dupes.csv", "id\n1\n1\n"))); code != 3 {
+		t.Fatalf("duplicate ids: exit %d, want 3", code)
+	}
+	if got, err := os.ReadFile(out); err != nil || string(got) != "id\n1\n2\n" {
+		t.Fatalf("failed check replaced the export: %q %v", got, err)
+	}
+}

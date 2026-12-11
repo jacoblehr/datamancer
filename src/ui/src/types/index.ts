@@ -187,6 +187,7 @@ export type TransformOp =
   | 'rename_columns'
   | 'cast'
   | 'aggregate'
+  | 'assert'
 
 export interface TransformSpec {
   /** Source column name. Used for 'derived' op and single-column transforms. */

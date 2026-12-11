@@ -14,7 +14,7 @@ Import CSV/XLSX/JSON/Parquet or database tables, profile and clean them step-by-
 
 ## Try it
 
-Open the app and click **Open sample** on the home screen. It sets up a messy monthly orders export, a 12-step
+Open the app and click **Open sample** on the home screen. It sets up a messy monthly orders export, a 13-step
 cleanup workflow, a price list to join, and next month's file, with a short guided checklist. The same files and a
 command-line walkthrough are in [`examples/sample-orders`](examples/sample-orders/README.md).
 
@@ -29,7 +29,7 @@ refinery-backend run --recipe examples/monthly-customers.recipe.yaml \
 
 It keeps its own data directory (`~/.refinery-cli`, or `--data-dir`) so contracts, drift baselines and the step cache persist between runs. Supply the primary file as `--input FILE` and each named reference as `--input NAME=FILE`, for example `--input prices=prices.csv`.
 
-Exit codes: `0` success, `1` failure, `2` an input needs a mapping decision (add a contract alias to the recipe for subsequent unattended runs), `3` `--fail-on-drift` detected drift in a primary or reference input. Exit `3` leaves the destination untouched and records the rejected attempt without advancing the baseline. Without the flag, drift is reported but does not block export.
+Exit codes: `0` success, `1` failure, `2` an input needs a mapping decision (add a contract alias to the recipe for subsequent unattended runs), `3` `--fail-on-drift` detected drift in a primary or reference input, or a check step failed. Exit `3` leaves the destination untouched and records the rejected attempt without advancing the baseline. Without the flag, drift is reported but does not block export.
 
 Back up and restore: the app's sidebar writes a backup archive; `refinery-backend restore <archive>` restores it into an empty data directory (`REFINERY_DATA_DIR`, default `~/.refinery`) while the app is closed.
 

@@ -75,6 +75,10 @@ const (
 	OpRenameColumns TransformOp = "rename_columns" // params.mapping {old: new}
 	OpCast          TransformOp = "cast"           // column(s), params.type
 	OpAggregate     TransformOp = "aggregate"      // params.groupBy, params.aggregations [{column, fn, as}]
+
+	// OpAssert passes data through unchanged and fails the run when a
+	// data-quality check is violated (params.check: unique|not_null|row_count).
+	OpAssert TransformOp = "assert"
 )
 
 // DerivedColumnSpec describes a computed column built from an expression.

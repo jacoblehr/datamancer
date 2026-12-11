@@ -33,7 +33,7 @@ const (
 	exitOK          = 0
 	exitFailed      = 1
 	exitNeedsReview = 2 // the input's columns need a mapping decision
-	exitDrift       = 3 // --fail-on-drift rejected the input before export
+	exitDrift       = 3 // --fail-on-drift rejected the input, or a check step failed; nothing was exported
 	exitUsage       = 64
 )
 
@@ -181,6 +181,9 @@ func runCommand(args []string) int {
 	case server.IsBindingNotReady(err):
 		fmt.Fprintln(os.Stderr, "refinery:", err)
 		return exitNeedsReview
+	case server.IsCheckFailed(err):
+		fmt.Fprintln(os.Stderr, "refinery:", err)
+		return exitDrift
 	case errors.Is(err, server.ErrInputDrift):
 		fmt.Fprintln(os.Stderr, "refinery:", err)
 		return exitDrift

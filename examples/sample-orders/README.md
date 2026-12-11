@@ -13,8 +13,8 @@ A small, deliberately messy dataset that exercises the whole recurring loop:
 
 Recipes:
 
-- `monthly-orders.recipe.yaml` has 12 steps: trim, lowercase, validate email, `map_enum` regions, strip the `USD` suffix,
-  parse the currency, parse dates, remove test orders, dedupe on `order_id`, join the price list, and sort.
+- `monthly-orders.recipe.yaml` has 13 steps: trim, lowercase, validate email, `map_enum` regions, strip the `USD` suffix,
+  parse the currency, parse dates, remove test orders, dedupe on `order_id`, check `order_id` is unique, join the price list, and sort.
 - `regional-summary.recipe.yaml` keeps paid orders and uses a SQL step to roll revenue up by region and category.
   Feed it the output of the first recipe.
 

@@ -27,5 +27,5 @@ export const EXIT_CODES: ReadonlyArray<readonly [number, string]> = [
   [0, 'Success: output written'],
   [1, 'Failure (bad recipe, unreadable file, step error)'],
   [2, 'An input needs a column-mapping decision: add aliases to the contract for unattended runs'],
-  [3, 'Input drift detected with --fail-on-drift: output left untouched'],
+  [3, 'Input drift with --fail-on-drift, or a check step failed: output left untouched'],
 ]

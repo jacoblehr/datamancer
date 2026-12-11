@@ -35,6 +35,7 @@ export const OP_LABELS: Record<TransformOp, string> = {
   rename_columns: 'Rename columns',
   cast: 'Change type (blank if unconvertible)',
   aggregate: 'Group and summarise',
+  assert: 'Check (fail the run if not met)',
 }
 
 export function opLabel(op: string): string {
@@ -130,6 +131,16 @@ export function describeConfig(config: Config | undefined): string {
       return `Rename ${pairs.length} columns`
     }
     case 'cast': return `Convert ${cols || '…'} to ${str(params.type) || '…'}${into}`
+    case 'assert': {
+      if (params.check === 'unique') return `Check ${names(list(params.columns)) || '…'} ${list(params.columns).length > 1 ? 'are' : 'is'} unique`
+      if (params.check === 'not_null') return `Check ${str(params.column) || '…'} is ${str(params.minPercent) || '100'}% filled in`
+      if (params.check === 'row_count') {
+        const min = str(params.min), max = str(params.max)
+        if (min && max) return `Check ${min}–${max} rows`
+        return min ? `Check at least ${min} rows` : max ? `Check at most ${max} rows` : 'Check row count'
+      }
+      return 'Check the data'
+    }
     case 'aggregate': {
       const by = list(params.groupBy)
       const aggs = Array.isArray(params.aggregations) ? params.aggregations.length : 0

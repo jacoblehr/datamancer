@@ -140,6 +140,8 @@ func transformSQL(path string, columns []domain.Column, spec domain.TransformSpe
 		return renameColumnsSQL(source, columns, byName, spec)
 	case domain.OpAggregate:
 		return aggregateSQL(source, byName, spec)
+	case domain.OpAssert:
+		return assertSQL(source, byName, spec)
 	}
 	if spec.Op == domain.OpDedupRows {
 		keys := []string{}

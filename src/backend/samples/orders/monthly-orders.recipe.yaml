@@ -83,6 +83,11 @@ steps:
     name: Remove re-exported duplicates
     op: dedup_rows
     params: {columns: [order_id], keep: first}
+  - id: check-unique
+    type: transform
+    name: Order IDs are unique
+    op: assert
+    params: {check: unique, columns: [order_id]}
   - id: add-prices
     type: transform
     name: Join price list
