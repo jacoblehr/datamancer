@@ -22,7 +22,7 @@ const OP_GROUPS: OpGroup[] = [
   { label: 'Extract',  ops: ['extract_domain', 'extract_regex'] },
   { label: 'Validate', ops: ['validate_email', 'validate_url', 'validate_regex'] },
   { label: 'Row',      ops: ['filter_rows', 'dedup_rows', 'sort_rows', 'slice_rows'] },
-  { label: 'Advanced', ops: ['map_enum', 'derived'] },
+  { label: 'Advanced', ops: ['map_enum', 'derived', 'sql'] },
 ]
 
 function groupForOp(op: TransformOp): string {
@@ -30,7 +30,8 @@ function groupForOp(op: TransformOp): string {
 }
 
 function isRowOp(op: TransformOp): boolean {
-  return ['filter_rows', 'dedup_rows', 'sort_rows', 'slice_rows'].includes(op)
+  // Whole-table operations: no column picker or output column.
+  return ['filter_rows', 'dedup_rows', 'sort_rows', 'slice_rows', 'sql'].includes(op)
 }
 
 // ─── Enum pair type ───────────────────────────────────────────────────────────
@@ -96,6 +97,9 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
   const dataset = datasets[datasetId]
 
   function makeSpec(): TransformSpec {
+    if (op === 'sql') {
+      return { column: '', op, params: buildParams(op, params, enumPairs) }
+    }
     if (op === 'derived') {
       return { column: '', op, params: buildParams(op, params, enumPairs), outputColumn: outputColumn || undefined }
     }
@@ -121,7 +125,9 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
     onSpecChange?.(spec)
   }, [spec, onSpecChange])
 
-  const canPreview = op === 'derived'
+  const canPreview = op === 'sql'
+    ? Boolean(params.query?.trim())
+    : op === 'derived'
     ? Boolean(params.expression?.trim() && outputColumn.trim())
     : isRowOp(op)
     ? true  // row ops are always previewable (expression is optional for filter_rows)
@@ -509,6 +515,19 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
               placeholder="e.g. name"
             />
             <p className="mt-1 text-2xs text-gray-700">Extract a top-level key from each JSON object.</p>
+          </Field>
+        )}
+
+        {op === 'sql' && (
+          <Field label="SQL query">
+            <textarea
+              className="field-input-mono min-h-28"
+              value={params.query ?? ''}
+              onChange={(e) => updateParam('query', e.target.value)}
+              placeholder={'SELECT name, lower(email) AS email\nFROM input\nWHERE email IS NOT NULL'}
+              spellCheck={false}
+            />
+            <p className="mt-1 text-2xs text-gray-700">One SELECT over the table <code>input</code>. Runs in an isolated sandbox with no file or network access.</p>
           </Field>
         )}
 
@@ -1021,6 +1040,7 @@ function operationHint(op: TransformOp) {
     dedup_rows: 'Remove duplicate rows, keeping the first or last occurrence.',
     sort_rows: 'Sort all rows by a column value (ascending or descending).',
     slice_rows: 'Keep a contiguous range of rows by position.',
+    sql: 'Run a SQL SELECT over the current table (named input).',
   }
   return hints[op]
 }

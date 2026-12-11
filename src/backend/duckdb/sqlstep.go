@@ -1,0 +1,117 @@
+package duckdb
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/google/uuid"
+
+	"refinery/src/backend/domain"
+)
+
+// SQL steps run user-written SQL in an isolated DuckDB:
+//
+//  1. A new sandbox database file is created in this store's private temp
+//     directory, and the input snapshot is copied into its table "input".
+//  2. External access (files, COPY, ATTACH, extensions) is disabled and the
+//     configuration locked.
+//  3. The user's single SELECT runs into the table "result"; the sandbox is
+//     closed.
+//  4. The main engine attaches the sandbox file read-only, so the result can
+//     be snapshotted like any other relation, then detaches and deletes it.
+//
+// The user's SQL can therefore read only the input and cannot touch files,
+// other databases or the application's own tables.
+
+// TransformRelation returns a query for spec's result over input, plus a
+// cleanup to call once the query is no longer needed.
+func (s *Store) TransformRelation(ctx context.Context, input *domain.Dataset, spec domain.TransformSpec) (string, func(), error) {
+	if spec.Op == domain.OpSQL {
+		query, _ := spec.Params["query"].(string)
+		return s.sqlStepRelation(ctx, input.SnapshotPath, query)
+	}
+	query, err := s.TransformQuery(ctx, input.SnapshotPath, input.Columns, spec, input.RowCount)
+	return query, func() {}, err
+}
+
+// CheckSQLStep validates a SQL step's query: one SELECT (or WITH … SELECT)
+// statement; a single trailing semicolon is allowed.
+func CheckSQLStep(query string) (string, error) {
+	q := strings.TrimSpace(query)
+	q = strings.TrimSpace(strings.TrimSuffix(q, ";"))
+	if q == "" {
+		return "", fmt.Errorf("sql step: query is required")
+	}
+	lower := strings.ToLower(q)
+	if !strings.HasPrefix(lower, "select") && !strings.HasPrefix(lower, "with") {
+		return "", fmt.Errorf("sql step: query must be a SELECT statement")
+	}
+	if strings.Contains(q, ";") {
+		return "", fmt.Errorf("sql step: query must be a single statement")
+	}
+	return q, nil
+}
+
+func (s *Store) sqlStepRelation(ctx context.Context, inputPath, query string) (string, func(), error) {
+	q, err := CheckSQLStep(query)
+	if err != nil {
+		return "", nil, err
+	}
+	id := strings.ReplaceAll(uuid.New().String(), "-", "_")
+	dir := filepath.Join(s.tempDir, "sqlstep_"+id)
+	if err := os.MkdirAll(filepath.Join(dir, "spill"), 0700); err != nil {
+		return "", nil, err
+	}
+	file := filepath.Join(dir, "sandbox.duckdb")
+	alias := "sqlstep_" + id
+	attached := false
+	cleanup := func() {
+		if attached {
+			_ = s.ExecSQL(context.Background(), "DETACH "+quoteIdent(alias))
+		}
+		_ = os.RemoveAll(dir)
+	}
+	if err := runSandbox(ctx, file, filepath.Join(dir, "spill"), inputPath, q); err != nil {
+		cleanup()
+		return "", nil, err
+	}
+	if err := s.ExecSQL(ctx, "ATTACH "+quoteLiteral(file)+" AS "+quoteIdent(alias)+" (READ_ONLY)"); err != nil {
+		cleanup()
+		return "", nil, fmt.Errorf("sql step: %w", err)
+	}
+	attached = true
+	return "SELECT * FROM " + quoteIdent(alias) + ".result", cleanup, nil
+}
+
+func runSandbox(ctx context.Context, file, spill, inputPath, query string) error {
+	db, err := sql.Open("duckdb", file)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	setup := []string{
+		"SET memory_limit = '256MB'",
+		"SET threads = 2",
+		"SET temp_directory = " + quoteLiteral(spill),
+		"SET max_temp_directory_size = '1GB'",
+		"SET autoinstall_known_extensions = false",
+		"SET autoload_known_extensions = false",
+		"CREATE TABLE input AS SELECT * FROM " + SnapshotSource(inputPath),
+		"SET enable_external_access = false",
+		"SET lock_configuration = true",
+	}
+	for _, stmt := range setup {
+		if _, err := db.ExecContext(ctx, stmt); err != nil {
+			return fmt.Errorf("sql step sandbox: %w", err)
+		}
+	}
+	if _, err := db.ExecContext(ctx, "CREATE TABLE result AS "+query); err != nil {
+		return fmt.Errorf("sql step: %w", err)
+	}
+	return db.Close()
+}

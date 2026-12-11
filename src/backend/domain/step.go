@@ -58,6 +58,10 @@ const (
 	OpDedupRows  TransformOp = "dedup_rows"
 	OpSortRows   TransformOp = "sort_rows"
 	OpSliceRows  TransformOp = "slice_rows"
+
+	// OpSQL runs a user-written SELECT over the table "input" in an isolated
+	// DuckDB sandbox (params.query).
+	OpSQL TransformOp = "sql"
 )
 
 // DerivedColumnSpec describes a computed column built from an expression.

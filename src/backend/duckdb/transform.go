@@ -126,6 +126,8 @@ func transformSQL(path string, columns []domain.Column, spec domain.TransformSpe
 		return fmt.Sprintf("SELECT * FROM %s LIMIT %d OFFSET %d", source, end-start, start), nil
 	}
 	switch spec.Op {
+	case domain.OpSQL:
+		return "", fmt.Errorf("transform: sql steps run in a sandbox; use Store.TransformRelation")
 	case domain.OpSortRows:
 		return sortSQL(source, columns, byName, spec)
 	case domain.OpFilterRows:

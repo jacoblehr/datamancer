@@ -105,10 +105,11 @@ func (s *Server) applyDatasetTransform(ctx context.Context, input *domain.Datase
 	if input.SnapshotPath == "" || s.duckDB == nil {
 		return nil, fmt.Errorf("dataset %q has no snapshot", input.ID)
 	}
-	query, err := s.duckDB.TransformQuery(ctx, input.SnapshotPath, input.Columns, spec, input.RowCount)
+	query, cleanup, err := s.duckDB.TransformRelation(ctx, input, spec)
 	if err != nil {
 		return nil, err
 	}
+	defer cleanup()
 	return s.sqlDataset(ctx, input, query)
 }
 

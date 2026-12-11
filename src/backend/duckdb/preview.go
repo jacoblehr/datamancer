@@ -22,7 +22,7 @@ type PreviewResult struct {
 // for cell operations and derived columns, false for row operations.
 func rowAligned(op domain.TransformOp) bool {
 	switch op {
-	case domain.OpFilterRows, domain.OpDedupRows, domain.OpSortRows, domain.OpSliceRows:
+	case domain.OpFilterRows, domain.OpDedupRows, domain.OpSortRows, domain.OpSliceRows, domain.OpSQL:
 		return false
 	}
 	return true
@@ -34,10 +34,11 @@ func rowAligned(op domain.TransformOp) bool {
 // not a transform of the input's first rows. Pages larger than maxBytes of
 // cell text are refused with ErrPageTooLarge.
 func (s *Store) Preview(ctx context.Context, input *domain.Dataset, spec domain.TransformSpec, limit int, maxBytes int64) (*PreviewResult, error) {
-	query, err := s.TransformQuery(ctx, input.SnapshotPath, input.Columns, spec, input.RowCount)
+	query, cleanup, err := s.TransformRelation(ctx, input, spec)
 	if err != nil {
 		return nil, err
 	}
+	defer cleanup()
 	view := "preview_" + strings.ReplaceAll(uuid.New().String(), "-", "_")
 	if err := s.CreateViewAs(ctx, view, query); err != nil {
 		return nil, fmt.Errorf("transform: %w", err)
