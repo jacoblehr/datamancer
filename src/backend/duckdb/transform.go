@@ -89,8 +89,13 @@ func TransformSQL(path string, columns []domain.Column, spec domain.TransformSpe
 		}
 		return fmt.Sprintf("SELECT * FROM %s LIMIT %d OFFSET %d", source, end-start, start), nil
 	}
-	if spec.Op == domain.OpSortRows {
+	switch spec.Op {
+	case domain.OpSortRows:
 		return sortSQL(source, columns, byName, spec)
+	case domain.OpFilterRows:
+		return filterSQL(source, byName, spec)
+	case domain.OpDerived:
+		return derivedSQL(source, columns, byName, spec)
 	}
 	if spec.Op == domain.OpDedupRows {
 		keys := []string{}

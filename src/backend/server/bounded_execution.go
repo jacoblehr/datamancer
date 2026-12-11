@@ -103,7 +103,13 @@ func (s *Server) applyDatasetTransform(ctx context.Context, input *domain.Datase
 	if input.SnapshotPath != "" && s.duckDB != nil {
 		query, err := duckdb.TransformSQL(input.SnapshotPath, input.Columns, spec, input.RowCount)
 		if err == nil {
-			return s.sqlDataset(ctx, input, query)
+			result, execErr := s.sqlDataset(ctx, input, query)
+			// Generated SQL raises GoFallbackMarker for rare values whose Go
+			// semantics it does not reproduce; rerun on the bounded Go path.
+			if !duckdb.IsGoFallback(execErr) {
+				return result, execErr
+			}
+			err = duckdb.ErrUnsupportedTransform
 		}
 		if !errors.Is(err, duckdb.ErrUnsupportedTransform) {
 			return nil, err
