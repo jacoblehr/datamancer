@@ -53,6 +53,14 @@ function dispatch(event: BackendEvent) {
 
 const BASE_RECONNECT_DELAY_MS = 1_000
 const MAX_RECONNECT_DELAY_MS = 30_000
+// Must match events.Protocol and tokenSubprotocolPrefix in the Go backend.
+const EVENTS_PROTOCOL = 'refinery.events'
+const TOKEN_PROTOCOL_PREFIX = 'refinery.token.'
+
+interface BackendConnection {
+  port: number
+  token: string
+}
 const MAX_RECONNECT_ATTEMPTS = 10
 
 export function useBackendEvents() {
@@ -76,10 +84,15 @@ export function useBackendEvents() {
       clearReconnectTimer()
 
       try {
-        const port = await invoke<number>('get_backend_port')
+        const { port, token } = await invoke<BackendConnection>('get_backend_connection')
         if (unmountedRef.current) return
 
-        const ws = new WebSocket(`ws://127.0.0.1:${port}/events`)
+        // Browsers cannot set headers on WebSocket handshakes, so the launch
+        // token travels as a subprotocol; the backend selects EVENTS_PROTOCOL.
+        const ws = new WebSocket(`ws://127.0.0.1:${port}/events`, [
+          EVENTS_PROTOCOL,
+          `${TOKEN_PROTOCOL_PREFIX}${token}`,
+        ])
         wsRef.current = ws
 
         ws.onopen = () => {

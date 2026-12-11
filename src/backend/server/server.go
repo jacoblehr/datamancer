@@ -72,8 +72,12 @@ func New(st *store.Store, hub *events.Hub, sched *scheduler.Scheduler) *Server {
 		log.Printf("server: open duckdb (large-file support disabled): %v", dkErr)
 	}
 
-	if dk != nil {
-		reg.Register(string(domain.RuntimeDuckDB), runtimepkg.NewDuckDBAdapter(dk))
+	// User-authored SQL nodes run in a separate sandboxed engine: no local file
+	// access and no visibility of the app's own dataset tables in dk.
+	if sandbox, err := duckdb.OpenSandbox(); err != nil {
+		log.Printf("server: open duckdb sandbox (SQL nodes disabled): %v", err)
+	} else {
+		reg.Register(string(domain.RuntimeDuckDB), runtimepkg.NewDuckDBAdapter(sandbox))
 	}
 
 	s := &Server{
@@ -347,45 +351,27 @@ func (s *Server) restoreDataset(ctx context.Context, id string) error {
 	return nil
 }
 
-// Start binds to a random available port, prints the port to stdout, and serves.
+// Start binds to a random loopback port, prints the launch token and port to
+// stdout for the Tauri shell, and serves authenticated requests only.
+//
+// There is deliberately no CORS support: the webview reaches HTTP only through
+// the Rust proxy (no Origin), so no browser origin needs cross-origin access.
 func (s *Server) Start() error {
+	token, err := newAuthToken()
+	if err != nil {
+		return err
+	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return fmt.Errorf("server: listen: %w", err)
 	}
 	port := ln.Addr().(*net.TCPAddr).Port
-	// Signal port to Tauri sidecar driver.
-	fmt.Fprintf(os.Stdout, "PORT=%d\n", port)
+	// TOKEN must precede PORT: the Tauri driver treats PORT as "ready".
+	fmt.Fprintf(os.Stdout, "TOKEN=%s\nPORT=%d\n", token, port)
 
-	return http.Serve(ln, corsMiddleware(withOperationBudget(s.mux)))
-}
-
-// isTrustedOrigin reports whether origin is an allowed CORS origin.
-func isTrustedOrigin(origin string) bool {
-	return origin == "tauri://localhost" ||
-		strings.HasPrefix(origin, "http://localhost:")
-}
-
-// corsMiddleware sets CORS headers only for trusted origins and blocks
-// untrusted preflight requests with 403.
-func corsMiddleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		origin := r.Header.Get("Origin")
-		if origin != "" && isTrustedOrigin(origin) {
-			w.Header().Set("Access-Control-Allow-Origin", origin)
-			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
-		}
-		if r.Method == http.MethodOptions {
-			if origin == "" || !isTrustedOrigin(origin) {
-				w.WriteHeader(http.StatusForbidden)
-				return
-			}
-			w.WriteHeader(http.StatusNoContent)
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
+	// Authenticate before admission so unauthenticated requests cannot
+	// occupy operation budget slots.
+	return http.Serve(ln, withLocalAuth(token, port, withOperationBudget(s.mux)))
 }
 
 // writeJSON marshals v to JSON, then writes the response.

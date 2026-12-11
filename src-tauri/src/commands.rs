@@ -1,15 +1,21 @@
+use reqwest::Method;
 use serde_json::Value;
 use tauri::State;
 
-use crate::sidecar::BackendPort;
+use crate::sidecar::BackendConnection;
 
-/// Return the port on which the Go backend is listening.
-/// Used by the frontend to open a direct WebSocket connection.
+/// Return the backend port and auth token. Used by the frontend to open a
+/// direct WebSocket connection, which cannot go through `invoke_backend`.
+/// The token is presented as a WebSocket subprotocol because browsers cannot
+/// set headers on WebSocket handshakes.
 #[tauri::command]
-pub async fn get_backend_port(port: State<'_, BackendPort>) -> Result<u16, String> {
-    Ok(port.0)
+pub async fn get_backend_connection(
+    backend: State<'_, BackendConnection>,
+) -> Result<BackendConnection, String> {
+    Ok(backend.inner().clone())
 }
 
+/// Proxies a request to the Go backend, adding the launch token.
 ///
 /// Called from the frontend via `invoke("invoke_backend", { method, path, body })`.
 /// Returns the raw JSON response from the backend.
@@ -18,50 +24,28 @@ pub async fn invoke_backend(
     method: String,
     path: String,
     body: Option<Value>,
-    port: State<'_, BackendPort>,
+    backend: State<'_, BackendConnection>,
 ) -> Result<Value, String> {
     validate_backend_path(&path)?;
 
-    let base = format!("http://127.0.0.1:{}", port.0);
-    let url = format!("{}{}", base, path);
-
-    let client = reqwest::Client::new();
-    let req = match method.to_uppercase().as_str() {
-        "GET" => client.get(&url),
-        "POST" => {
-            let b = client.post(&url);
-            if let Some(json) = body {
-                b.json(&json)
-            } else {
-                b
-            }
-        }
-        "PUT" => {
-            let b = client.put(&url);
-            if let Some(json) = body {
-                b.json(&json)
-            } else {
-                b
-            }
-        }
-        "PATCH" => {
-            let b = client.patch(&url);
-            if let Some(json) = body {
-                b.json(&json)
-            } else {
-                b
-            }
-        }
-        "DELETE" => {
-            let b = client.delete(&url);
-            if let Some(json) = body {
-                b.json(&json)
-            } else {
-                b
-            }
-        }
+    let url = format!("http://127.0.0.1:{}{}", backend.port, path);
+    let method = match method.to_uppercase().as_str() {
+        "GET" => Method::GET,
+        "POST" => Method::POST,
+        "PUT" => Method::PUT,
+        "PATCH" => Method::PATCH,
+        "DELETE" => Method::DELETE,
         other => return Err(format!("unsupported method: {other}")),
     };
+
+    let mut req = reqwest::Client::new()
+        .request(method.clone(), &url)
+        .bearer_auth(&backend.token);
+    if method != Method::GET {
+        if let Some(json) = body {
+            req = req.json(&json);
+        }
+    }
 
     let resp = req
         .send()

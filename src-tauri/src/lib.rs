@@ -13,7 +13,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::invoke_backend,
-            commands::get_backend_port,
+            commands::get_backend_connection,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Refinery");

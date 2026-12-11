@@ -19,7 +19,6 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
-	"strings"
 	"sync"
 
 	"github.com/gorilla/websocket"
@@ -68,11 +67,17 @@ type client struct {
 	send chan []byte
 }
 
+// Protocol is the WebSocket subprotocol the event stream negotiates. Clients
+// offer it alongside their authentication subprotocol; browsers require the
+// server to select one of the offered protocols.
+const Protocol = "refinery.events"
+
 // New creates a new Hub ready to accept connections.
 func New() *Hub {
 	return &Hub{
 		clients: make(map[*client]struct{}),
 		upgrader: websocket.Upgrader{
+			Subprotocols: []string{Protocol},
 			CheckOrigin: func(r *http.Request) bool {
 				return isTrustedOrigin(r.Header.Get("Origin"))
 			},
@@ -80,9 +85,19 @@ func New() *Hub {
 	}
 }
 
+// trustedOrigins are the Tauri webview origins (macOS/Linux, Windows) and the
+// Vite dev server from tauri.conf.json devUrl. Other local ports are not
+// trusted: any local web page could otherwise open the stream.
+var trustedOrigins = map[string]bool{
+	"tauri://localhost":       true,
+	"http://tauri.localhost":  true,
+	"https://tauri.localhost": true,
+	"http://localhost:5173":   true,
+	"http://127.0.0.1:5173":   true,
+}
+
 func isTrustedOrigin(origin string) bool {
-	return origin == "tauri://localhost" ||
-		strings.HasPrefix(origin, "http://localhost:")
+	return trustedOrigins[origin]
 }
 
 // ServeHTTP upgrades an HTTP connection to WebSocket and registers the client.

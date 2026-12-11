@@ -16,7 +16,9 @@ func TestHubWebSocketOriginPolicy(t *testing.T) {
 		wantAccept bool
 	}{
 		{name: "tauri", origin: "tauri://localhost", wantAccept: true},
+		{name: "tauri windows", origin: "http://tauri.localhost", wantAccept: true},
 		{name: "localhost dev", origin: "http://localhost:5173", wantAccept: true},
+		{name: "other localhost port", origin: "http://localhost:8080", wantAccept: false},
 		{name: "evil", origin: "https://evil.example.com", wantAccept: false},
 		{name: "missing", origin: "", wantAccept: false},
 	}
