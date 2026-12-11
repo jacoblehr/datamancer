@@ -35,3 +35,7 @@ Thumbs.db
 # Environment
 .env
 .env.local
+
+# Generated Tauri sidecar binaries (built by scripts/build-sidecar.mjs)
+src-tauri/binaries/*
+!src-tauri/binaries/.gitkeep
