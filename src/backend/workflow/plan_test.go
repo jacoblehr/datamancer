@@ -45,3 +45,30 @@ func TestUnknownOperationFailsEvenWithNoRows(t *testing.T) {
 		t.Fatal("unknown transform compiled")
 	}
 }
+
+func TestJoinStepsNeedADatasetOrInput(t *testing.T) {
+	step := func(params map[string]any) *domain.Workflow {
+		return &domain.Workflow{Steps: []domain.WorkflowStep{{Type: domain.StepTypeTransform, Enabled: true, Name: "j",
+			Config: domain.StepConfig{"op": "join", "params": params}}}}
+	}
+	if _, err := Compile(step(map[string]any{"on": "k"})); err == nil {
+		t.Fatal("join without dataset or input compiled")
+	}
+	for _, params := range []map[string]any{{"dataset": "d"}, {"input": "prices"}, {"dataset": "d", "input": "prices"}} {
+		if _, err := Compile(step(params)); err != nil {
+			t.Fatalf("%v: %v", params, err)
+		}
+	}
+	wf := step(map[string]any{"input": "prices"})
+	wf.InputContracts = []domain.InputContract{{ID: "main"}, {ID: "prices"}}
+	if _, err := Compile(wf); err != nil {
+		t.Fatalf("primary plus reference input: %v", err)
+	}
+	wf.InputContracts = append(wf.InputContracts, domain.InputContract{ID: "stray"})
+	if _, err := Compile(wf); err == nil {
+		t.Fatal("two primary inputs compiled")
+	}
+	if refs := ReferencedInputs(wf); !refs["prices"] || len(refs) != 1 {
+		t.Fatalf("referenced inputs: %v", refs)
+	}
+}

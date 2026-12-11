@@ -628,6 +628,18 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange }: P
                 ))}
               </select>
             </Field>
+            <Field label="Or: a new file on every run">
+              <input
+                className="field-input-mono"
+                value={params.input ?? ''}
+                onChange={(e) => updateParam('input', e.target.value.trim())}
+                placeholder="input name, e.g. prices"
+              />
+              <p className="mt-1 text-2xs text-gray-700">
+                Names a second workflow input (with its own captured columns). Workflow runs take its file
+                each time; leave empty to always use the dataset above. Preview uses the dataset above.
+              </p>
+            </Field>
             {op === 'join' && (
               <>
                 <Field label="Key column">

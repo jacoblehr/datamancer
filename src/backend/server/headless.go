@@ -39,15 +39,18 @@ func RecipeWorkflowID(name string) string {
 // stored workflow's (runs and history are kept). Errors wrapping
 // ErrBindingNotReady mean the input needs a mapping decision.
 func (s *Server) RunHeadless(ctx context.Context, recipeYAML, inputPath, outputPath string) (*HeadlessResult, error) {
+	return s.RunHeadlessInputs(ctx, recipeYAML, map[string]string{"": inputPath}, outputPath)
+}
+
+// RunHeadlessInputs is RunHeadless with several inputs, keyed by recipe input
+// ID; the key "" means the primary input.
+func (s *Server) RunHeadlessInputs(ctx context.Context, recipeYAML string, inputPaths map[string]string, outputPath string) (*HeadlessResult, error) {
 	wf, err := recipe.Unmarshal(recipeYAML)
 	if err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(wf.Name) == "" {
 		return nil, fmt.Errorf("recipe: name is required")
-	}
-	if len(wf.InputContracts) > 1 {
-		return nil, fmt.Errorf("recipe: exactly one input is supported")
 	}
 	for _, contract := range wf.InputContracts {
 		if len(contract.Schema) > 0 {
@@ -73,29 +76,41 @@ func (s *Server) RunHeadless(ctx context.Context, recipeYAML, inputPath, outputP
 			}
 		}
 	}
-	// An input without columns is captured from the first file it sees.
-	if len(wf.InputContracts) == 1 && len(wf.InputContracts[0].Schema) == 0 {
-		wf.InputContracts = nil
+	// Inputs without columns are captured from the first file they see.
+	refs := workflow.ReferencedInputs(wf)
+	primaryKey := "main"
+	var declared []domain.InputContract
+	for _, contract := range wf.InputContracts {
+		if !refs[contract.ID] {
+			primaryKey = contract.ID
+		}
+		if len(contract.Schema) > 0 {
+			declared = append(declared, contract)
+		}
 	}
+	wf.InputContracts = declared
 	if err := s.store.SaveWorkflow(wf); err != nil {
 		return nil, err
 	}
 
-	absInput, err := filepath.Abs(inputPath)
-	if err != nil {
-		return nil, err
-	}
-	input, err := s.importDataset(ctx, domain.DatasetSource{Type: domain.DatasetSourceFile, FilePath: absInput}, "")
-	if err != nil {
-		return nil, fmt.Errorf("import %s: %w", inputPath, err)
-	}
-	key := "main"
-	if len(wf.InputContracts) == 1 {
-		key = wf.InputContracts[0].ID
+	files := map[string]string{}
+	for key, path := range inputPaths {
+		if key == "" {
+			key = primaryKey
+		}
+		absInput, err := filepath.Abs(path)
+		if err != nil {
+			return nil, err
+		}
+		input, err := s.importDataset(ctx, domain.DatasetSource{Type: domain.DatasetSourceFile, FilePath: absInput}, "")
+		if err != nil {
+			return nil, fmt.Errorf("import %s: %w", path, err)
+		}
+		files[key] = input.ID
 	}
 	run := &domain.Run{
 		ID: uuid.New().String(), WorkflowID: wf.ID, Status: domain.RunStatusRunning, Phase: domain.RunPhaseParse,
-		InputFiles: map[string]string{key: input.ID}, StartedAt: time.Now(),
+		InputFiles: files, StartedAt: time.Now(),
 	}
 	if err := s.store.SaveRun(run); err != nil {
 		return nil, err

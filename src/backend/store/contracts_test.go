@@ -23,12 +23,22 @@ func TestEnsureInputContractCapturesOnceWithoutOverwritingWorkflow(t *testing.T)
 		t.Fatal(err)
 	}
 	originalVersion := captured.Version
-	replacement := domain.InputContract{ID: "other", Schema: []domain.ColumnContract{{Name: "drifted_header", Required: true}}}
+	// The same input is never re-captured from a later, drifted file.
+	replacement := domain.InputContract{ID: "main", Schema: []domain.ColumnContract{{Name: "drifted_header", Required: true}}}
 	again, err := s.EnsureInputContract(wf.ID, replacement)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if again.Name != "Latest name" || again.Steps[0].ID != "keep-step" || again.InputContracts[0].ID != "main" || again.InputContracts[0].Schema[0].Name != "name" || again.Version != originalVersion {
+	if again.Name != "Latest name" || again.Steps[0].ID != "keep-step" || len(again.InputContracts) != 1 || again.InputContracts[0].Schema[0].Name != "name" || again.Version != originalVersion {
 		t.Fatalf("baseline was replaced or workflow changes lost: %+v", again)
+	}
+	// A different input (e.g. a join's reference input) is captured alongside.
+	reference := domain.InputContract{ID: "prices", Schema: []domain.ColumnContract{{Name: "sku", Required: true}}}
+	withReference, err := s.EnsureInputContract(wf.ID, reference)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(withReference.InputContracts) != 2 || withReference.InputContracts[0].Schema[0].Name != "name" || withReference.InputContracts[1].ID != "prices" {
+		t.Fatalf("reference input capture: %+v", withReference.InputContracts)
 	}
 }

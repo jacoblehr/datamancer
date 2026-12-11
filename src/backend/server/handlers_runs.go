@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -79,20 +78,12 @@ func (s *Server) executeRun(ctx context.Context, run *domain.Run, wf *domain.Wor
 	defer cancel()
 	now := time.Now()
 
-	// Multi-input execution needs an explicit merge model. Never silently choose
-	// an arbitrary input from Go map iteration order.
-	if len(run.InputFiles) != 1 {
-		err := errors.New("workflow runs currently require exactly one input")
-		s.failRun(run, err.Error())
-		return err
-	}
-
 	if _, err := s.compileRun(wf); err != nil {
 		s.failRun(run, err.Error())
 		return err
 	}
 	run.Phase = domain.RunPhaseValidate
-	current, err := s.prepareRunInput(ctx, run, wf)
+	current, references, err := s.prepareRunInputs(ctx, run, wf)
 	if err != nil {
 		if ctx.Err() != nil {
 			s.cancelRun(run, "cancelled")
@@ -134,7 +125,12 @@ func (s *Server) executeRun(ctx context.Context, run *domain.Run, wf *domain.Wor
 			s.cancelRun(run, "cancelled")
 			return ctx.Err()
 		}
-		newDS, err := s.applyDatasetTransform(ctx, current, planned.Spec)
+		spec, err := resolveInputs(planned.Spec, references)
+		if err != nil {
+			s.failRun(run, fmt.Sprintf("step %q: %s", planned.Step.Name, err))
+			return err
+		}
+		newDS, err := s.applyDatasetTransform(ctx, current, spec)
 		if err != nil {
 			if ctx.Err() != nil {
 				s.cancelRun(run, "cancelled or time budget exceeded")

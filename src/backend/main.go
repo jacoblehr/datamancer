@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 
 	"refinery/src/backend/backup"
@@ -124,8 +125,8 @@ func open(dataDir string) (*server.Server, func(), error) {
 
 // runCommand implements:
 //
-//	refinery-backend run --recipe r.yaml --input march.csv --out clean.csv
-//	                     [--data-dir DIR] [--fail-on-drift]
+//	refinery-backend run --recipe r.yaml --input march.csv [--input prices=p.csv]
+//	                     --out clean.csv [--data-dir DIR] [--fail-on-drift]
 //
 // It keeps its own data directory (default ~/.refinery-cli, never the desktop
 // app's) so the contract captured by the first run, the drift baseline and
@@ -133,12 +134,13 @@ func open(dataDir string) (*server.Server, func(), error) {
 func runCommand(args []string) int {
 	flags := flag.NewFlagSet("run", flag.ContinueOnError)
 	recipePath := flags.String("recipe", "", "workflow recipe (YAML, workflow.v2)")
-	input := flags.String("input", "", "input file (CSV, Parquet, XLSX or JSON)")
+	inputs := inputFlags{}
+	flags.Var(&inputs, "input", "input file (CSV, Parquet, XLSX or JSON); repeat as NAME=FILE for inputs used by join/union steps")
 	output := flags.String("out", "", "output file (.csv, .xlsx or .parquet)")
 	dataDir := flags.String("data-dir", "", "data directory (default ~/.refinery-cli)")
 	failOnDrift := flags.Bool("fail-on-drift", false, "exit 3 if the input changed since the previous run")
-	if err := flags.Parse(args); err != nil || *recipePath == "" || *input == "" || *output == "" {
-		fmt.Fprintln(os.Stderr, "usage: refinery-backend run --recipe FILE --input FILE --out FILE [--data-dir DIR] [--fail-on-drift]")
+	if err := flags.Parse(args); err != nil || *recipePath == "" || len(inputs) == 0 || *output == "" {
+		fmt.Fprintln(os.Stderr, "usage: refinery-backend run --recipe FILE --input FILE [--input NAME=FILE ...] --out FILE [--data-dir DIR] [--fail-on-drift]")
 		return exitUsage
 	}
 	if *dataDir == "" {
@@ -162,7 +164,7 @@ func runCommand(args []string) int {
 		return exitFailed
 	}
 	defer closeAll()
-	result, err := srv.RunHeadless(ctx, string(text), *input, *output)
+	result, err := srv.RunHeadlessInputs(ctx, string(text), inputs, *output)
 	if result != nil && result.Run != nil {
 		for _, w := range result.Run.Drift {
 			column := w.Column
@@ -186,6 +188,23 @@ func runCommand(args []string) int {
 		return exitDrift
 	}
 	return exitOK
+}
+
+// inputFlags collects --input FILE (the primary input) and --input NAME=FILE.
+type inputFlags map[string]string
+
+func (f inputFlags) String() string { return fmt.Sprint(map[string]string(f)) }
+
+func (f inputFlags) Set(value string) error {
+	key, path := "", value
+	if name, file, ok := strings.Cut(value, "="); ok && name != "" && !strings.ContainsAny(name, `/\.`) {
+		key, path = name, file
+	}
+	if _, dup := f[key]; dup {
+		return fmt.Errorf("input %q given twice", key)
+	}
+	f[key] = path
+	return nil
 }
 
 // resolveDataDir returns the application data directory.

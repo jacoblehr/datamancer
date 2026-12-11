@@ -132,7 +132,7 @@ func (s *Server) handleBind(w http.ResponseWriter, r *http.Request) {
 		s.datasetError(w, err)
 		return
 	}
-	contract, err := s.ensureInputContract(wf, ds, "main")
+	contract, err := s.ensureInputContract(wf, ds, "main", false)
 	if err != nil {
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 		return
