@@ -5,6 +5,9 @@ components), tested against the sample pack in [`examples/sample-orders`](../exa
 through the headless runner. This was a static review plus CLI runs; no live screenshots were captured. Before Phase 7
 starts, capture a baseline of each screen with the sample project loaded.
 
+> **Status:** every Phase 7 item below is implemented (see [ROADMAP.md](ROADMAP.md)); the findings are kept as the
+> rationale. Phases 8–9 track the remaining upgrades.
+
 **Bottom line:** the engine is now much stronger than the interface. Runs are safe, contracts are enforced, drift is
 detected, history is kept. The UI, though, still presents the workflow as a set of screens rather than as
 *the recurring loop* named in the roadmap. Three problems dominate. Step previews don't chain. The workflow screen

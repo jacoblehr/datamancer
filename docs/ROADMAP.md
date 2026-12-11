@@ -156,61 +156,54 @@ the data directory works.
 **Done when:** the same recipe gives the same output from the desktop app and from cron/CI,
 and there is an installable signed build for the primary OS.
 
-## Phase 7 — UX foundations (~2–3 weeks)
+## Phase 7 — UX foundations
 
-From the [design audit](DESIGN-AUDIT.md) (finding IDs `UX-n` refer to it). The engine is ahead of the interface:
-this phase makes the recurring loop visible and learnable. Items are in dependency order.
+From the [design audit](DESIGN-AUDIT.md) (finding IDs `UX-n` refer to it). The engine was ahead of the interface;
+this phase makes the recurring loop visible and learnable.
 
-- [ ] **Sample project in-app** (UX-24, UX-5) (~2 days). "Open sample project" on the home screen and in the command
-      palette. It copies `examples/sample-orders/*` into a project, imports the datasets, loads both recipes and opens
-      *Monthly orders* with January selected. A dismissible checklist (*Profile → Preview a step → Run → Swap in
-      February → Review drift*) ticks off from real events. Fix the drop-zone copy, which promises a workflow that is
-      never created.
-- [ ] **Step cursor: previews chain** (UX-1, UX-2) (~4–5 days). Add `POST /workflows/{id}/preview {upToStepId, spec?}`.
-      It runs the enabled steps before the selected one through the step cache, then previews the spec on that
-      intermediate.
-  - Selecting a step shows "Input to this step". Data, Profile and Charts follow the cursor, and a footer reads
-    "after step 4 of 11 · 30 rows".
-  - "Apply" becomes "Save step" and no longer persists datasets. Remove `/transform/commit` and `/transform/revert`,
-    and let GC delete orphaned commit datasets.
-- [ ] **Workflows remember their inputs** (UX-4) (~1 day). Persist the last primary and reference selections per
-      workflow server-side, falling back to the last successful run's inputs.
-- [ ] **YAML recipes in the UI** (UX-3, UX-25) (~1–2 days). "Import recipe…" and "Export recipe…" replace JSON, using
-      `GET/POST /workflows/{id}/recipe`. Import must set `projectId`, which `handleImportRecipe` currently drops.
-      A **Run headless** dialog shows the exact `refinery-backend run …` command for the workflow and its inputs,
-      with the exit-code table and a copy button.
-- [ ] **Workflow screen re-layout** (UX-8, UX-9, UX-10, UX-12) (~3–4 days), done together with splitting
-      `WorkflowView.tsx` (UX-23):
-  - Merge the workspace header and tab strip into one 40px row.
-  - Toolbar: `[name] [input chip ▾] ··· [Data|Profile|Charts] ··· [⋯] [▶ Run]`, with Run at the far right.
-  - Contract, History, Export data, Export recipe and Run headless move into a right-side inspector
-    (*Step · Contract · Runs*) or the `⋯` menu.
-  - A slim run bar (status, rows in → out, drift chip, View output) replaces the footer. Logs and artifacts move to
-    the Runs inspector.
-  - Each error appears once inline, plus at most one toast.
-- [ ] **Trust surfacing** (UX-14, UX-15, UX-17) (~3 days):
-  - Per-step parse failures, rows nulled and rows removed in `RunSummary` and history. Add an optional contract
-    threshold ("fail if > N parse failures") that the CLI enforces with exit 3.
-  - Drift on trimmed values; high-cardinality text skipped by default; per-column policies (*track values · stats
-    only · ignore*); **Accept as new baseline** from history.
-  - Operation labels state their effect: "Validate email (blank invalid)", "Remove rows where…".
-- [ ] **Close the data → workflow loop** (UX-6, UX-7, UX-11, UX-16) (~2 days):
-  - "New workflow from dataset" in the dataset explorer.
-  - Issue fixes wired in the explorer and the grid's column inspector.
-  - Unsaved-change guard on every navigation (mode switch, tab close, Esc).
-  - Open tabs survive project switches and restarts.
-  - Charts profile automatically.
-- [ ] **Design-system pass** (UX-18 – UX-22) (~3 days):
-  - 13px base, 11px minimum (`text-2xs` only for badges and kbd).
-  - AA-contrast muted-text tokens, plus a lint rule against `text-gray-600/700` on dark surfaces.
-  - Fix the undefined `.input` class (→ `field-input`). Bundle or drop the Inter / JetBrains Mono fonts.
-  - One `Dialog` primitive (role, aria-modal, focus trap and restore, Esc) for the palette and SQL dialog, a
-    `tablist` wrapper, and hover-only actions visible on `focus-within`.
-  - One `useResizable` hook with keyboard resizing. Remove the dead step-type icons.
+- [x] **Sample project in-app** (UX-24, UX-5). "Open sample" on the home screen and in the command palette:
+      `POST /samples/orders` extracts the embedded pack (kept identical to `examples/sample-orders` by a test) under
+      `<data>/samples`, imports it, and creates the workflow with its inputs selected. A checklist (*Profile → Step
+      through → Run → Next month → Review changes → Schedule*) ticks off from real actions. Dropping a file now
+      creates the project *and* a workflow that uses it, as the copy said.
+- [x] **Step cursor: previews chain** (UX-1, UX-2). `POST /workflows/{id}/materialize {beforeStepId|throughStepId}`
+      runs the enabled steps before or through a step through the step cache, mapping the input through the contract
+      when it matches. It compiles only the steps it applies, so a new unconfigured step does not block earlier
+      cursors. Results are tagged `producedBy=preview` and collected after an hour. The left panel is the
+      pipeline (Input → steps → Result); the data views follow the cursor, and the step editor previews on the
+      step's input. "Apply"/undo became **Save step**, and project dataset listings show imports only (`?all=true`
+      lists derived data). `/transform/commit` stays for API and tests; the UI no longer calls it.
+- [x] **Workflows remember their inputs** (UX-4). `PUT /workflows/{id}/inputs` stores `selectedInputs` (UI state,
+      not the recipe; the version is unchanged). Falls back to the latest successful run's inputs.
+- [x] **YAML recipes in the UI** (UX-3, UX-25). Import recipe (into the current project) and the Recipe panel's
+      export; the **Run headless** command builder shows the exact `refinery-backend run …` command, a
+      `--fail-on-drift` toggle and the exit codes.
+- [x] **Workflow screen re-layout** (UX-8, UX-9, UX-10, UX-12, UX-23). Workspace header and tabs in one 40px row
+      with a collapsible project sidebar. One 44px workflow toolbar with Run at the far right. Contract, Runs and
+      Recipe open in a resizable inspector. A slim run bar replaces the footer, and each error shows once. The
+      workflow view was split into `views/workflow/*` modules.
+- [x] **Trust surfacing** (UX-14, UX-15, UX-17):
+  - Runs record per-step metrics (rows in/out, values that became empty). The run bar, the Runs panel, the step
+    list chips and the CLI (`refinery: step "…": 6 value(s) became empty in amount`) report them.
+  - Drift compares trimmed values. Contract columns take a drift policy (`stats` = no value tracking for free
+    text, `ignore`), in the contract editor and as `columns[].drift` in recipes.
+  - Operation labels state their effect ("Validate email (blank invalid)", "Parse currency (blank if unreadable)").
+  - Dropped: "accept as new baseline". App runs never reject on drift, so every successful run already becomes the
+    baseline; CLI rejections keep the old one by design.
+  - Follow-up: an optional per-column threshold ("fail if more than N values are emptied") for unattended runs.
+- [x] **Close the data → workflow loop** (UX-6, UX-7, UX-11, UX-16). "New workflow from this data"; issue fixes in
+      the dataset explorer and the grid's column inspector create or extend a workflow. Unsaved step edits are guarded
+      on step, view and cursor changes and on tab close. Tabs are kept per project. Charts report profiling errors.
+- [x] **Design-system pass** (UX-18 – UX-22). Muted text meets WCAG AA (gray-500 lightened, gray-600/700 text
+      banned by `designTokens.test.ts`); 11px minimum type; system fonts; the undefined `.input` class is removed.
+      A shared `Dialog` (role, aria-modal, focus trap and return, Esc) is used by the palette, SQL dialog and
+      confirmations. One `useResizable` hook gives keyboard resizing for all panels.
+- [x] **Found on the way:** a second project could not be created (`projects.directory` is unique and the app
+      always sent `""`); the store now keeps a per-project placeholder.
 
 **Done when:** a new user can open the sample project, see each step's effect in sequence, run January then February,
-understand the drift report, and copy a working headless command, all without reading docs. The in-app walkthrough in
-`examples/sample-orders/README.md` shrinks to about 5 lines.
+understand the drift report, and copy a working headless command, all without reading docs. Verified end to end in a
+browser against the real backend.
 
 ## Phase 8 — Design upgrades (~2 weeks)
 

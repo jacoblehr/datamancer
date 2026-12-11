@@ -51,29 +51,27 @@ $R --recipe monthly-orders.recipe.yaml --input orders-2025-03-missing-sku.csv \
 Things to notice:
 
 - **Aliases.** February's `customer_email`/`quantity` never needed a mapping review. The contract lists them as aliases.
-- **The `USD` suffix trap.** Delete the `strip-currency-code` step and rerun January. Six amounts come out blank, yet the
-  run still "succeeds". This is gap UX-14 in [`docs/DESIGN-AUDIT.md`](../../docs/DESIGN-AUDIT.md): parse failures should
-  show in the run summary.
-- **Noisy drift.** February also reports `customer: 5 new value(s)` from the raw, untrimmed names. Free-text columns need
-  a per-column drift policy (roadmap item F-6).
+- **Emptied values are reported.** Each run prints lines like
+  `refinery: step "Blank out invalid emails": 11 value(s) became empty in email`. Delete the `strip-currency-code`
+  step and rerun January: the runner reports that `Parse amount as currency` emptied 8 amounts (the `"… USD"` rows).
+- **Drift is trimmed.** Values are compared after trimming whitespace, so padded customer names are not "new". February
+  reports the real changes: the new `coupon_code` column and the region values `Central` and `west`. To stop tracking
+  a free-text column's values, set `drift: stats` on it in the recipe (or `drift: ignore` to skip it).
 
-## 2. In-app walkthrough (manual until the sample project ships)
+## 2. In-app walkthrough
 
-The app can't import YAML recipes yet (audit item UX-3), so build the workflow by hand. The process takes about 10 minutes and
-touches every screen:
+On the home screen, click **Open sample**. Refinery creates a *Sample: monthly orders* project, imports these
+files, and opens the *Monthly orders* workflow with January and the price list already selected. A checklist in the
+left panel guides you through the loop, ticking off each step as you do it:
 
-1. **Home** → drop `orders-2025-01.csv`. A project named after the file opens on the dataset tab.
-2. **Dataset → Profile.** Look for the issue cards on `email` and `amount`, and the region values in the top-values chart.
-3. Sidebar → **New workflow** → "Monthly orders". Choose **Import file** → project dataset `orders-2025-01`.
-4. Add the steps from the recipe in order. For each step: pick the operation group, select the column, **Preview**, then
-   **Apply**. Useful previews:
-   - `parse_currency` on `amount` *before* adding the replace step: the diff shows the parse failures.
-   - `dedup_rows` on `order_id`: the full-dataset summary reports 3 rows removed.
-   - `join`: set **Or: a new file on every run** to `prices`. The left panel then shows a *Reference inputs* picker.
-     Import `price-list.csv` there.
-5. **Run** (Ctrl+Enter). The first run captures the input contract and reports "First run — nothing to compare yet".
-6. **Contract.** Add `customer_email` as an alias of `email` and `quantity` as an alias of `qty`.
-7. **Replace data** → import `orders-2025-02.csv`, set the `prices` reference to `price-list-2025-02.csv`, and run again.
-   The run summary lists the drift (new column, `Central`).
-8. **History.** Compare the two runs, reopen January's output, and re-export it.
-9. Replace data with `orders-2025-03-missing-sku.csv` and run. The binding review blocks on `sku`.
+1. **Profile the input:** the Profile tab shows invalid emails, region codes and `"USD"` amounts.
+2. **Step through the workflow:** click a step to see its preview on the data as it arrives there (for example,
+   *Parse amount* sees `85.50` because the previous step stripped `USD`).
+3. **Run it** (Ctrl+Enter). The first run becomes the baseline. The run bar shows rows in → out and emptied values.
+4. **Run next month's file:** set the input to `orders-2025-02.csv` and the prices to `price-list-2025-02.csv`, then
+   run again. The renamed columns map through the contract's aliases.
+5. **Review what changed:** **Runs** lists the drift and what each step did. **Contract** shows the aliases and
+   per-column drift settings.
+6. **Schedule it:** **Recipe** exports the YAML and builds the headless command from section 1.
+
+Then try `orders-2025-03-missing-sku.csv`: the run stops for a column review because `sku` is missing.
