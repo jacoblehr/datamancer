@@ -45,3 +45,24 @@ func TestDatasetSnapshotPathsCannotEscapeDirectory(t *testing.T) {
 		}
 	}
 }
+
+// App-created projects have no directory; any number of them must coexist.
+func TestProjectsWithoutDirectoryCoexist(t *testing.T) {
+	st, err := Open(filepath.Join(t.TempDir(), "refinery.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	for i := 0; i < 3; i++ {
+		if err := st.SaveProject(&domain.Project{Name: "Untitled"}); err != nil {
+			t.Fatalf("project %d: %v", i, err)
+		}
+	}
+	projects, err := st.ListProjects()
+	if err != nil || len(projects) != 3 {
+		t.Fatalf("projects: %d %v", len(projects), err)
+	}
+	if projects[0].Directory != "" {
+		t.Fatalf("placeholder leaked into the project: %q", projects[0].Directory)
+	}
+}

@@ -563,10 +563,20 @@ func (s *Store) SaveProject(p *domain.Project) error {
 		VALUES (?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			name=excluded.name, data=excluded.data, updated_at=excluded.updated_at`,
-		p.ID, p.Name, p.Directory, string(data),
+		p.ID, p.Name, projectDirectoryKey(p), string(data),
 		sortable(p.CreatedAt), sortable(p.UpdatedAt),
 	)
 	return err
+}
+
+// projectDirectoryKey is the value stored in the unique directory column.
+// Projects without a directory (all app-created projects) get a per-project
+// placeholder so any number of them can coexist.
+func projectDirectoryKey(p *domain.Project) string {
+	if p.Directory == "" {
+		return "project:" + p.ID
+	}
+	return p.Directory
 }
 
 func (s *Store) GetProject(id string) (*domain.Project, error) {
