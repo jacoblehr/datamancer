@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Run } from '../types'
 import { workflowApi } from '../api/workflow'
+import { FixSuggestions } from './FixSuggestions'
 
 export function CheckFailureDetails({ run, onOpen }: { run: Run; onOpen: (id: string, title: string) => void }) {
   const [sample, setSample] = useState<{ positions: number[]; datasetId: string } | null>(null)
@@ -18,5 +19,6 @@ export function CheckFailureDetails({ run, onOpen }: { run: Run; onOpen: (id: st
     {sample && <p className="text-gray-400">{sample.positions.length ? `Snapshot rows: ${sample.positions.join(', ')}` : 'No individual rows were identified.'} No cell values are shown.</p>}
     {error && <p className="text-danger" role="alert">{error}</p>}
     <button type="button" className="btn-ghost text-xs" onClick={() => onOpen(failure.snapshotId, 'Check input snapshot')}>Open the check’s input</button>
+    <FixSuggestions run={run} />
   </div>
 }

@@ -126,6 +126,17 @@ From a terminal: `refinery-backend generate --input FILE --ai claude --goal "rea
 
 Expressions (`derived` and `filter_rows` steps) are intentionally small: a value or one comparison (`==`, `!=`, `<`, `<=`, `>`, `>=`) between values, where a value is a literal, a column or a function call such as `lower(trim(email))`. There is no arithmetic and no `and`/`or`; nest `if(...)` or use separate steps. `refinery-backend steps --json` lists the functions.
 
+### Suggest a fix for a failed run
+
+When a run fails, **Suggest a fix** (under the failed run in **Runs**) explains the failure from what the run recorded: the failed check, rows in and out of every step, and values each step emptied. It reads no cell values, uses no model, and changes nothing until you add a step.
+
+- **Duplicate keys** (unique check): proposes removing duplicates by those columns before the check, and points at a join that grew the row count.
+- **Fill rate** (not-null check): names the step that emptied the column and how many values; also offers a placeholder fill, labelled as inventing data.
+- **Row count**: points at the step that removed or added the most rows.
+- **Other errors**: guidance for a missing column, a mapping decision or an emptied-values limit; nothing is invented for errors it doesn't recognise.
+
+A proposed step is added right before the step that failed. Run again to see whether it worked. Model-assisted fixes are not built.
+
 ### Recipe regression cases
 
 `refinery-backend test --recipe FILE --cases DIR` runs a recipe against case folders, each with a `case.json` (inputs, expected exit code, expected output CSV), and prints a row diff on failure. See `examples/sample-reconciliation/cases`.
@@ -230,6 +241,7 @@ src/
     main.go      Sidecar entry point (desktop, `run`, `test`, `restore`, `automate`)
     testcmd.go   `refinery-backend test`: recipe regression cases
     generate/    Draft recipes from an issue scan (no model)
+    diagnose/    Explain a failed run and propose fixes from its record
     assist/      Optional model providers (API, local, subscription CLI), key storage, refinement
     agent_cmds.go  `steps`, `schema`, `validate`, `inspect`, `generate`, `preview`
   ui/

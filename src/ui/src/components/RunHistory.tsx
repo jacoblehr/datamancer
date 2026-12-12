@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { AlertTriangle, Download, ExternalLink, FileText, GitCompare } from 'lucide-react'
 import { save as saveDialog } from '@tauri-apps/plugin-dialog'
 import { CheckFailureDetails } from './CheckFailureDetails'
+import { FixSuggestions } from './FixSuggestions'
 import { SnapshotReport } from './SnapshotReport'
 import { useToast } from './ToastProvider'
 import { RunComparisonDialog } from '../views/workflow/RunComparisonDialog'
@@ -141,6 +142,7 @@ export function RunHistory({ workflowId, refreshKey, onOpenDataset, onExportData
             {!run.provenance && run.status !== 'running' && <p className="mt-1 text-gray-400">Run provenance is unavailable.</p>}
             {run.checkFailure && <CheckFailureDetails run={run} onOpen={onOpenDataset} />}
             {run.status === 'failed' && !run.checkFailure && run.error && <p className="mt-1 text-gray-400 line-clamp-2" title={run.error}>{run.error}</p>}
+            {run.status === 'failed' && !run.checkFailure && <div className="mt-1 text-xs"><FixSuggestions run={run} /></div>}
             {drift.length > 0 && (
               <details className="mt-1">
                 <summary className="cursor-pointer text-warning">

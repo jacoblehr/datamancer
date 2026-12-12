@@ -6,8 +6,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"refinery/src/backend/catalog"
+	"refinery/src/backend/diagnose"
+	"refinery/src/backend/domain"
 	"refinery/src/backend/generate"
 )
 
@@ -54,5 +57,28 @@ func TestValidateRecipeAndCatalogEndpoints(t *testing.T) {
 	lifecycleRequest(t, s, http.MethodGet, "/catalog", nil, &cat)
 	if len(cat.Steps) != len(catalog.Steps()) || len(cat.Expressions.Functions) == 0 {
 		t.Fatalf("catalog: %d steps", len(cat.Steps))
+	}
+}
+
+func TestRunFixEndpointDiagnosesAFailedRunOnly(t *testing.T) {
+	s, _ := lifecycleServer(t, filepath.Join(t.TempDir(), "metadata.db"))
+	failed := &domain.Run{ID: "failed-run", WorkflowID: "gone", Status: domain.RunStatusFailed, StartedAt: time.Now(),
+		CheckFailure: &domain.RunCheckFailure{StepID: "check", StepName: "Unique id", Check: "unique", Columns: []string{"id"}, Summary: "check failed: 3 duplicate value(s) of id (expected 0)"}}
+	ok := &domain.Run{ID: "ok-run", WorkflowID: "gone", Status: domain.RunStatusSucceeded, StartedAt: time.Now()}
+	for _, run := range []*domain.Run{failed, ok} {
+		if err := s.store.SaveRun(run); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var diagnosis diagnose.Diagnosis
+	lifecycleRequest(t, s, http.MethodGet, "/runs/failed-run/fix", nil, &diagnosis)
+	if !strings.Contains(diagnosis.Summary, "uniqueness check") || len(diagnosis.Suggestions) == 0 || diagnosis.Suggestions[0].Title == "" {
+		t.Fatalf("diagnosis: %+v", diagnosis)
+	}
+	if code, _ := call(t, s, http.MethodGet, "/runs/ok-run/fix", nil); code != http.StatusConflict {
+		t.Errorf("a succeeded run: status %d, want 409", code)
+	}
+	if code, _ := call(t, s, http.MethodGet, "/runs/missing/fix", nil); code != http.StatusNotFound {
+		t.Errorf("a missing run: status %d, want 404", code)
 	}
 }

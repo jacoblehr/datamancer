@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"refinery/src/backend/catalog"
+	"refinery/src/backend/diagnose"
 	"refinery/src/backend/generate"
 )
 
@@ -50,4 +51,22 @@ func (s *Server) handleCatalog(w http.ResponseWriter, r *http.Request) {
 		"steps":       catalog.Steps(),
 		"expressions": catalog.Expressions(),
 	})
+}
+
+// handleRunFix explains a failed run and proposes fixes from what the run
+// recorded. It reads no cell values and changes nothing.
+func (s *Server) handleRunFix(w http.ResponseWriter, r *http.Request) {
+	run, err := s.store.GetRun(r.PathValue("id"))
+	if err != nil {
+		s.writeLookupError(w, err)
+		return
+	}
+	// The workflow only supplies step names; a deleted workflow still diagnoses.
+	wf, _ := s.store.GetWorkflow(run.WorkflowID)
+	diagnosis := diagnose.Diagnose(run, wf)
+	if diagnosis == nil {
+		writeError(w, http.StatusConflict, "this run did not fail")
+		return
+	}
+	writeJSON(w, http.StatusOK, diagnosis)
 }
