@@ -189,13 +189,18 @@ src/
     server/      HTTP IPC server
     events/      WebSocket event hub
     duckdb/      DuckDB SQL engine integration
-    main.go      Sidecar entry point
+    sqlident/    Identifier quoting for external SQL databases
+    datalock/    One-writer lock on the data directory
+    sysinfo/     Memory and disk budgets for the engine
+    main.go      Sidecar entry point (desktop, `run`, `test`, `restore`, `automate`)
+    testcmd.go   `refinery-backend test`: recipe regression cases
   ui/
     src/
       api/       IPC wrappers (one file per backend domain)
       store/     Zustand state stores
+      hooks/     Shared React hooks (run stream, step cursor, backend events)
       components/  Shared UI components
-      views/     Full-page views (Home, Project, Workflow, Profile, Chart, Diff, …)
+      views/     Full-page views (Home, Workspace, Workflow, Profile, Chart, Grid, …)
       types/     Shared TypeScript types
 src-tauri/
   src/
