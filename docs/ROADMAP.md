@@ -422,6 +422,8 @@ An optional assistant that proposes workflow steps from a dataset's schema and p
 ### Step 0 — Experiment (before any UI)
 - [ ] With a throwaway script, give 3–4 models the schema/profile of the four sample projects and ask for cleanup steps as `TransformSpec` JSON. Score: parses, passes `ValidateOperation`, preview succeeds, matches the sample recipe's intent.
 - [ ] Proceed only if a small local model and one hosted model both clear a threshold agreed beforehand. Record results in this section.
+- [ ] Also test the subscription route: run `claude -p` and `codex exec` non-interactively on the same tasks. Confirm each can run with tools disabled, in a scratch working directory, without reading the data directory, and that its output parses as steps. If a CLI cannot be restricted this way, drop it as a provider. Record the exact flags used and the vendor terms checked.
+  - Probe: `scripts/step0-cli-probe.sh` (synthetic data only; spends a little subscription quota). First single run, claude 2.1.282 and codex 0.157.0: both returned steps that parse and pass `validate`, and neither echoed a canary file. `claude` runs with `--tools "" --permission-mode dontAsk --no-session-persistence`. `codex exec` has no flag that removes its shell tool, so it relies on `--sandbox read-only` in a scratch directory, which still permits reads elsewhere on disk; treat codex as weaker isolation until that is resolved. One run per CLI is not a result: the threshold, the sample projects and vendor-terms check are still open.
 
 ### Step 1 — Agent-facing tool package (backend, no AI)
 - [x] A step catalog (`src/backend/catalog`): operations, parameters and examples, exposed as `refinery-backend steps --json`. Tests fail if the catalog and the engine's operation list disagree, if an example does not validate, or if a shipped example recipe fails validation.
@@ -435,12 +437,14 @@ An optional assistant that proposes workflow steps from a dataset's schema and p
 
 ### Step 2 — Provider layer (backend)
 - [ ] `Provider` interface with an OpenAI-compatible adapter (custom base URL) and an Anthropic adapter. Calls are made by the sidecar, never the webview.
+- [ ] A `cli` provider kind for users with a ChatGPT or Claude subscription. Subscriptions do not include API access, and Refinery never stores or reuses a vendor login token. It runs the user's own logged-in `claude` or `codex` command as a subprocess. Requirements: tools disabled and read-only, a scratch working directory with no access to the data directory, a timeout and an output size cap, and prompt-and-reply exchange only (no native tool calls; Refinery validates the returned steps and retries once). Settings detects the CLI on PATH, hides the option when absent, and "Test connection" sends no dataset data. A CLI provider counts as non-local for the local-only setting, and "What will be sent" shows the full prompt.
 - [ ] API keys stored in the OS keychain, never in SQLite, recipes, exports, backups or logs. Define the fallback when no keychain is available (for example, refuse to store and accept an environment variable).
 - [ ] Request timeouts, size caps, no automatic retries that resend data, and redacted error messages.
 - [ ] Settings screen with provider, model, base URL and a "Test connection" button that sends no dataset data.
 
 ### Step 3 — Assistant panel
 - [ ] "Suggest steps" on a dataset or column, plus "Explain this recipe" and "Suggest a fix" for a failed step or drift report. No open-ended chat in the first release.
+- [ ] **Generate a recipe.** From a file (or a dataset) and an optional one-line goal ("clean this for import into the CRM"), the assistant drafts a complete `workflow.v1` recipe: input contract, steps and checks. The same path serves the CLI as `refinery-backend generate --input FILE [--goal TEXT]`, which prints the draft and its validation report and never runs it. The draft must pass `validate`, then `preview` on the user's own file, before it is offered. It is saved as a new workflow or recipe version only on explicit accept, and a first run still goes through the normal contract capture and drift checks. A draft that cannot be made valid after one retry is reported as failed, not repaired silently. Add generated cases for `test --cases` only if the user opts in.
 - [ ] A "What will be sent" view before the first request per workflow, listing the exact payload. Sample-row sharing is a separate toggle that is off by default.
 - [ ] The model calls the Step 1 tools (catalog, inspect, validate, preview). Proposals that fail validation are retried once with the error, then shown as failed rather than silently dropped.
 - [ ] Proposals appear as a pending diff over the step list. The user accepts or rejects each step; accepted steps create a normal recipe version and can be restored from **Recipe → Versions**.
@@ -449,7 +453,9 @@ An optional assistant that proposes workflow steps from a dataset's schema and p
 ### Step 4 — Evaluation
 - [ ] A small fixed task set reusing the `test --cases` format, runnable against any configured provider, so prompt and model changes can be compared. Not part of the default CI run, which must not need a key or network.
 
-**Out of scope:** a hosted or proxied Refinery AI service; autonomous apply or run; sending row data by default; assistant-written plugins (Phase 16 stays parked); an MCP server (cheap to add over Step 1 later, only on demand).
+**Out of scope:** reusing subscription login tokens inside Refinery; a hosted or proxied Refinery AI service; autonomous apply or run; sending row data by default; assistant-written plugins (Phase 16 stays parked); an MCP server (cheap to add over Step 1 later, only on demand).
+
+**Done when (addition):** with a configured provider, a user can generate a draft recipe for a sample file from the app or CLI, see it validated and previewed, and accept it as a workflow; no draft is saved or run without that accept.
 
 **Done when:** with a local model configured, a user can ask for suggestions on the sample orders data, see exactly what was sent, preview and accept a valid proposal, and find it in recipe versions; with no provider configured the app is unchanged; no key appears in the database, backup archive or logs (tests); and an invalid or failed proposal never changes the recipe.
 
