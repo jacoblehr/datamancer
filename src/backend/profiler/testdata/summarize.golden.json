@@ -1,0 +1,255 @@
+[
+ {
+  "Name": "v",
+  "Nulls": 1,
+  "Distinct": 25,
+  "NonEmpty": 24,
+  "Integers": 6,
+  "Floats": 2,
+  "Bools": 2,
+  "Dates": 4,
+  "Emails": 1,
+  "URLs": 2,
+  "ISODates": 1,
+  "ISODateTimes": 1,
+  "SlashDates": 1,
+  "DashDates": 1,
+  "MixNumber": 8,
+  "MixDate": 3,
+  "MixBool": 2,
+  "MixOther": 11,
+  "Numbers": 8,
+  "NumMin": -2,
+  "NumMax": 1000,
+  "NumMean": 176.5625,
+  "NumStdDev": 337.3908561946367,
+  "P5": -0.95,
+  "Q1": 1.75,
+  "Median": 3.25,
+  "Q3": 103.75,
+  "P95": 789.9999999999997,
+  "Histogram": [
+   6,
+   0,
+   0,
+   0,
+   1,
+   0,
+   0,
+   0,
+   0,
+   1
+  ],
+  "TextMin": "-2",
+  "TextMax": "日本語",
+  "Top": [
+   {
+    "Value": "-2",
+    "Count": 1
+   },
+   {
+    "Value": "01/02/2024",
+    "Count": 1
+   },
+   {
+    "Value": "02-01-2024",
+    "Count": 1
+   },
+   {
+    "Value": "1",
+    "Count": 1
+   },
+   {
+    "Value": "1,000",
+    "Count": 1
+   },
+   {
+    "Value": "1e3",
+    "Count": 1
+   },
+   {
+    "Value": "2",
+    "Count": 1
+   },
+   {
+    "Value": "2024-01-02",
+    "Count": 1
+   },
+   {
+    "Value": "2024-01-02T10:11:12Z",
+    "Count": 1
+   },
+   {
+    "Value": "3",
+    "Count": 1
+   },
+   {
+    "Value": "3.5",
+    "Count": 1
+   },
+   {
+    "Value": "400",
+    "Count": 1
+   },
+   {
+    "Value": "5",
+    "Count": 1
+   },
+   {
+    "Value": "ABC",
+    "Count": 1
+   },
+   {
+    "Value": "Abc",
+    "Count": 1
+   },
+   {
+    "Value": "a@b.com",
+    "Count": 1
+   },
+   {
+    "Value": "abc",
+    "Count": 1
+   },
+   {
+    "Value": "bad@",
+    "Count": 1
+   },
+   {
+    "Value": "http://y",
+    "Count": 1
+   },
+   {
+    "Value": "https://x.org",
+    "Count": 1
+   }
+  ],
+  "LenMin": 1,
+  "LenMax": 20,
+  "LenMedian": 3,
+  "LenMean": 5.041666666666667,
+  "DateBins": [
+   {
+    "label": "2024-01-02",
+    "count": 2
+   }
+  ],
+  "BadEmails": 23,
+  "Whitespace": 1,
+  "BadEmailSample": [
+   "1",
+   "2",
+   "3",
+   "400",
+   " 5 "
+  ],
+  "Variants": 3,
+  "VariantSample": [
+   "ABC",
+   "Abc",
+   "abc"
+  ],
+  "Outliers": 0,
+  "OutlierSample": null
+ },
+ {
+  "Name": "w",
+  "Nulls": 0,
+  "Distinct": 9,
+  "NonEmpty": 26,
+  "Integers": 26,
+  "Floats": 0,
+  "Bools": 0,
+  "Dates": 0,
+  "Emails": 0,
+  "URLs": 0,
+  "ISODates": 0,
+  "ISODateTimes": 0,
+  "SlashDates": 0,
+  "DashDates": 0,
+  "MixNumber": 26,
+  "MixDate": 0,
+  "MixBool": 0,
+  "MixOther": 0,
+  "Numbers": 26,
+  "NumMin": 0,
+  "NumMax": 16,
+  "NumMean": 7.846153846153846,
+  "NumStdDev": 5.7089154816244525,
+  "P5": 0.25,
+  "Q1": 2,
+  "Median": 8,
+  "Q3": 13,
+  "P95": 16,
+  "Histogram": [
+   5,
+   3,
+   3,
+   0,
+   0,
+   6,
+   0,
+   0,
+   3,
+   6
+  ],
+  "TextMin": "0",
+  "TextMax": "9",
+  "Top": [
+   {
+    "Value": "1",
+    "Count": 3
+   },
+   {
+    "Value": "13",
+    "Count": 3
+   },
+   {
+    "Value": "15",
+    "Count": 3
+   },
+   {
+    "Value": "16",
+    "Count": 3
+   },
+   {
+    "Value": "2",
+    "Count": 3
+   },
+   {
+    "Value": "4",
+    "Count": 3
+   },
+   {
+    "Value": "8",
+    "Count": 3
+   },
+   {
+    "Value": "9",
+    "Count": 3
+   },
+   {
+    "Value": "0",
+    "Count": 2
+   }
+  ],
+  "LenMin": 1,
+  "LenMax": 2,
+  "LenMedian": 1,
+  "LenMean": 1.3461538461538463,
+  "DateBins": null,
+  "BadEmails": 26,
+  "Whitespace": 0,
+  "BadEmailSample": [
+   "0",
+   "1",
+   "4",
+   "9",
+   "16"
+  ],
+  "Variants": 0,
+  "VariantSample": null,
+  "Outliers": 0,
+  "OutlierSample": null
+ }
+]

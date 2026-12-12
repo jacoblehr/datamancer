@@ -94,8 +94,11 @@ func (s *Server) handleMaterialize(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, result)
 }
 
-func (s *Server) materialize(ctx context.Context, wf *domain.Workflow, datasetID string, references map[string]string, before, through string) (*MaterializeResult, error) {
-	started := time.Now()
+// previewPrefix selects the part of a workflow a preview applies: steps before
+// `before`, or through `through` ("end" means all of them). It returns the
+// prefix workflow to compile, the enabled steps to apply and the number of
+// enabled steps in the whole workflow.
+func previewPrefix(wf *domain.Workflow, before, through string) (applied *domain.Workflow, included map[string]bool, total int, err error) {
 	steps := append([]domain.WorkflowStep(nil), wf.Steps...)
 	sort.SliceStable(steps, func(i, j int) bool { return steps[i].Position < steps[j].Position })
 	// steps[:stop] are applied. The cursor may sit on a disabled or
@@ -108,13 +111,13 @@ func (s *Server) materialize(ctx context.Context, wf *domain.Workflow, datasetID
 	case target != "":
 		stop = slices.IndexFunc(steps, func(step domain.WorkflowStep) bool { return step.ID == target })
 		if stop < 0 {
-			return nil, fmt.Errorf("step %q is not in this workflow", target)
+			return nil, nil, 0, fmt.Errorf("step %q is not in this workflow", target)
 		}
 		if through != "" {
 			stop++
 		}
 	}
-	included := map[string]bool{}
+	included = map[string]bool{}
 	for _, step := range steps[:stop] {
 		if step.Enabled {
 			included[step.ID] = true
@@ -122,26 +125,34 @@ func (s *Server) materialize(ctx context.Context, wf *domain.Workflow, datasetID
 	}
 	// Compile only what is applied: a new, still unconfigured step at or after
 	// the cursor must not stop the user from seeing the data before it.
-	applied := *wf
-	applied.Steps = nil
-	total := 0
+	prefix := *wf
+	prefix.Steps = nil
 	for _, step := range wf.Steps {
 		if step.Enabled {
 			total++
 		}
 		if included[step.ID] {
-			applied.Steps = append(applied.Steps, step)
+			prefix.Steps = append(prefix.Steps, step)
 		}
 	}
 	// Reference inputs used only by later steps are not inputs of this prefix.
-	allRefs, prefixRefs := workflow.DeclaredReferenceInputs(wf), workflow.ReferencedInputs(&applied)
-	applied.InputContracts = nil
+	allRefs, prefixRefs := workflow.DeclaredReferenceInputs(wf), workflow.ReferencedInputs(&prefix)
+	prefix.InputContracts = nil
 	for _, contract := range wf.InputContracts {
 		if !allRefs[contract.ID] || prefixRefs[contract.ID] {
-			applied.InputContracts = append(applied.InputContracts, contract)
+			prefix.InputContracts = append(prefix.InputContracts, contract)
 		}
 	}
-	plan, err := workflow.Compile(&applied)
+	return &prefix, included, total, nil
+}
+
+func (s *Server) materialize(ctx context.Context, wf *domain.Workflow, datasetID string, references map[string]string, before, through string) (*MaterializeResult, error) {
+	started := time.Now()
+	applied, included, total, err := previewPrefix(wf, before, through)
+	if err != nil {
+		return nil, err
+	}
+	plan, err := workflow.Compile(applied)
 	if err != nil {
 		return nil, err
 	}
@@ -154,32 +165,9 @@ func (s *Server) materialize(ctx context.Context, wf *domain.Workflow, datasetID
 	if err != nil {
 		return nil, err
 	}
-	correctionRefs := map[string]bool{}
-	for _, step := range plan {
-		if step.Spec.Op == domain.OpApplyCorrections {
-			name, _ := step.Spec.Params["input"].(string)
-			correctionRefs[name] = true
-		}
-	}
-	if len(correctionRefs) > 0 && !bound && hasInputContract(wf, primaryInputKey(wf)) {
-		return nil, fmt.Errorf("apply_corrections: review the primary input schema before previewing")
-	}
-	refs := map[string]*domain.Dataset{}
-	for key, id := range references {
-		if id == "" {
-			continue
-		}
-		ref, err := s.bindingDataset(ctx, id)
-		if err != nil {
-			return nil, fmt.Errorf("reference input %q: %w", key, err)
-		}
-		var refBound bool
-		if refs[key], refBound, err = s.previewBind(ctx, wf, ref, key, started); err != nil {
-			return nil, fmt.Errorf("reference input %q: %w", key, err)
-		}
-		if correctionRefs[key] && !refBound {
-			return nil, fmt.Errorf("apply_corrections: reference input %q does not match its contract; review the selected dataset", key)
-		}
+	refs, err := s.previewReferences(ctx, wf, plan, bound, references, started)
+	if err != nil {
+		return nil, err
 	}
 
 	result := &MaterializeResult{Total: total, Bound: bound}
@@ -222,6 +210,40 @@ func (s *Server) materialize(ctx context.Context, wf *domain.Workflow, datasetID
 		result.CorrectionRowsChanged = &changed
 	}
 	return result, nil
+}
+
+// previewReferences binds each selected reference dataset to its contract. A
+// reference that an apply_corrections step reads must bind cleanly, as must
+// the primary input when it has a contract.
+func (s *Server) previewReferences(ctx context.Context, wf *domain.Workflow, plan []workflow.PlannedStep, primaryBound bool, references map[string]string, started time.Time) (map[string]*domain.Dataset, error) {
+	correctionRefs := map[string]bool{}
+	for _, step := range plan {
+		if step.Spec.Op == domain.OpApplyCorrections {
+			name, _ := step.Spec.Params["input"].(string)
+			correctionRefs[name] = true
+		}
+	}
+	if len(correctionRefs) > 0 && !primaryBound && hasInputContract(wf, primaryInputKey(wf)) {
+		return nil, fmt.Errorf("apply_corrections: review the primary input schema before previewing")
+	}
+	refs := map[string]*domain.Dataset{}
+	for key, id := range references {
+		if id == "" {
+			continue
+		}
+		ref, err := s.bindingDataset(ctx, id)
+		if err != nil {
+			return nil, fmt.Errorf("reference input %q: %w", key, err)
+		}
+		var refBound bool
+		if refs[key], refBound, err = s.previewBind(ctx, wf, ref, key, started); err != nil {
+			return nil, fmt.Errorf("reference input %q: %w", key, err)
+		}
+		if correctionRefs[key] && !refBound {
+			return nil, fmt.Errorf("apply_corrections: reference input %q does not match its contract; review the selected dataset", key)
+		}
+	}
+	return refs, nil
 }
 
 // previewBind maps an input through its contract when the workflow has one

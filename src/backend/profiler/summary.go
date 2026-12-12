@@ -184,11 +184,7 @@ func summarizeColumn(name string, rows []domain.Row) ColumnSummary {
 	var numbers []float64
 	var lengths []int
 	var dates []time.Time
-	type numbered struct {
-		raw string
-		f   float64
-	}
-	var numberRows []numbered
+	var numberRows []numberedValue
 	for _, row := range rows {
 		v := row[name]
 		if v == nil {
@@ -219,54 +215,10 @@ func summarizeColumn(name string, rows []domain.Row) ColumnSummary {
 			s.TextMax = value
 		}
 
-		f, isNumber := ParseNumber(value)
-		switch {
-		case isInteger(value):
-			s.Integers++
-		case isNumber:
-			s.Floats++
-		case isBool(value):
-			s.Bools++
-		case isTypedDate(value):
-			s.Dates++
-		}
-		isDate := reISODate.MatchString(value) || reSlash.MatchString(value) || reDash.MatchString(value)
-		switch {
-		case isNumber:
-			s.MixNumber++
-		case isDate:
-			s.MixDate++
-		case isBool(value):
-			s.MixBool++
-		default:
-			s.MixOther++
-		}
-		if reEmail.MatchString(value) {
-			s.Emails++
-		} else {
-			s.BadEmails++
-			if len(s.BadEmailSample) < SampleLimit {
-				s.BadEmailSample = append(s.BadEmailSample, raw)
-			}
-		}
-		if reURL.MatchString(value) {
-			s.URLs++
-		}
-		if reISODate.MatchString(value) {
-			s.ISODates++
-		}
-		if reDateTime.MatchString(value) {
-			s.ISODateTimes++
-		}
-		if reSlash.MatchString(value) {
-			s.SlashDates++
-		}
-		if reDash.MatchString(value) {
-			s.DashDates++
-		}
+		f, isNumber := s.countFormats(raw, value)
 		if isNumber {
 			numbers = append(numbers, f)
-			numberRows = append(numberRows, numbered{raw: raw, f: f})
+			numberRows = append(numberRows, numberedValue{raw: raw, f: f})
 		}
 		if t, ok := calendarDate(value); ok {
 			dates = append(dates, t)
@@ -275,6 +227,72 @@ func summarizeColumn(name string, rows []domain.Row) ColumnSummary {
 	s.Distinct = int64(len(distinct))
 	s.Top = topValues(freq)
 
+	s.addLengthStats(lengths)
+	s.addNumberStats(numbers, numberRows)
+
+	s.DateBins = dateBins(dates)
+	s.Variants, s.VariantSample = variants(variantGroups)
+	return s
+}
+
+// numberedValue is a numeric cell with its original text, for outlier samples.
+type numberedValue struct {
+	raw string
+	f   float64
+}
+
+// countFormats tallies which formats a non-empty cell matches (types, mixed
+// content, emails, URLs and date shapes) and returns its parsed number.
+func (s *ColumnSummary) countFormats(raw, value string) (float64, bool) {
+	f, isNumber := ParseNumber(value)
+	switch {
+	case isInteger(value):
+		s.Integers++
+	case isNumber:
+		s.Floats++
+	case isBool(value):
+		s.Bools++
+	case isTypedDate(value):
+		s.Dates++
+	}
+	isDate := reISODate.MatchString(value) || reSlash.MatchString(value) || reDash.MatchString(value)
+	switch {
+	case isNumber:
+		s.MixNumber++
+	case isDate:
+		s.MixDate++
+	case isBool(value):
+		s.MixBool++
+	default:
+		s.MixOther++
+	}
+	if reEmail.MatchString(value) {
+		s.Emails++
+	} else {
+		s.BadEmails++
+		if len(s.BadEmailSample) < SampleLimit {
+			s.BadEmailSample = append(s.BadEmailSample, raw)
+		}
+	}
+	if reURL.MatchString(value) {
+		s.URLs++
+	}
+	if reISODate.MatchString(value) {
+		s.ISODates++
+	}
+	if reDateTime.MatchString(value) {
+		s.ISODateTimes++
+	}
+	if reSlash.MatchString(value) {
+		s.SlashDates++
+	}
+	if reDash.MatchString(value) {
+		s.DashDates++
+	}
+	return f, isNumber
+}
+
+func (s *ColumnSummary) addLengthStats(lengths []int) {
 	if n := len(lengths); n > 0 {
 		sort.Ints(lengths)
 		sum := 0
@@ -288,7 +306,9 @@ func summarizeColumn(name string, rows []domain.Row) ColumnSummary {
 			s.LenMedian = lengths[n/2]
 		}
 	}
+}
 
+func (s *ColumnSummary) addNumberStats(numbers []float64, numberRows []numberedValue) {
 	if n := len(numbers); n > 0 {
 		s.Numbers = int64(n)
 		sorted := append([]float64(nil), numbers...)
@@ -319,10 +339,6 @@ func summarizeColumn(name string, rows []domain.Row) ColumnSummary {
 			}
 		}
 	}
-
-	s.DateBins = dateBins(dates)
-	s.Variants, s.VariantSample = variants(variantGroups)
-	return s
 }
 
 // quantile interpolates linearly between order statistics (R-7), matching
