@@ -25,6 +25,6 @@ describe('applyRunEvent', () => {
     for (let i = 0; i < MAX_LOG_LINES + 5; i++) state = applyRunEvent(state, 'r1', { message: `line ${i}` })
     expect(state.logs).toHaveLength(MAX_LOG_LINES)
     expect(state.logs[0]).toBe('line 5')
-    expect(state.logs.at(-1)).toBe(`line ${MAX_LOG_LINES + 4}`)
+    expect(state.logs[state.logs.length - 1]).toBe(`line ${MAX_LOG_LINES + 4}`)
   })
 })
