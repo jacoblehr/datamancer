@@ -14,16 +14,35 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - os: ubuntu-24.04
+            platform: linux-x64
+            arch: X64
+            bundle: deb
+            extension: deb
           - os: macos-15
             platform: macos-arm64
-            package: target/release/bundle/dmg/*.dmg
+            arch: ARM64
+            bundle: dmg
+            extension: dmg
           - os: windows-2025
             platform: windows-x64
-            package: target/release/bundle/nsis/*-setup.exe
+            arch: X64
+            bundle: nsis
+            extension: exe
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+      - name: Verify native architecture
+        shell: bash
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: test "$RUNNER_ARCH" = "$EXPECTED_ARCH"
+      - if: runner.os == 'Linux'
+        name: Install Tauri and package smoke dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev xvfb xauth x11-utils dbus-x11
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: go.mod
@@ -50,7 +69,49 @@ jobs:
       - run: npm run build
         env:
           CGO_ENABLED: '1'
-      - name: Run the built sidecar on sample data
+      - name: Stage installer and record candidate identity
+        id: candidate
+        shell: bash
+        env:
+          BUNDLE: ${{ matrix.bundle }}
+          EXTENSION: ${{ matrix.extension }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          installers=( "target/release/bundle/$BUNDLE"/*."$EXTENSION" )
+          if [[ ! ${installers[0]+present} || ${installers[1]+present} ]]; then
+            echo 'Expected exactly one candidate installer.' >&2
+            exit 1
+          fi
+          mkdir candidate
+          cp -- "${installers[0]}" candidate/
+          cd candidate
+          installer=${installers[0]##*/}
+          {
+            printf 'Commit: %s\nWorkflow run: %s (attempt %s)\nRunner: %s %s\n' \
+              "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$RUNNER_OS" "$RUNNER_ARCH"
+            case "$RUNNER_OS" in
+              Linux) grep '^PRETTY_NAME=' /etc/os-release; uname -r ;;
+              macOS) sw_vers ;;
+              Windows) powershell.exe -NoProfile -Command '[Environment]::OSVersion.VersionString' ;;
+            esac
+          } > BUILD-INFO.txt
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            shasum -a 256 -- "$installer" > SHA256SUMS
+          else
+            sha256sum -- "$installer" > SHA256SUMS
+          fi
+      - if: runner.os == 'Linux'
+        name: Install candidate and smoke-test packaged binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            sudo apt-get install -y "$PWD"/candidate/*.deb &&
+              bash scripts/smoke-linux-package.sh
+          } 2>&1 | tee candidate/smoke-linux.log
+      - if: runner.os != 'Linux'
+        name: Smoke-test built sidecar (not the installer)
         shell: bash
         run: |
           set -euo pipefail
@@ -59,10 +120,13 @@ jobs:
           sidecar=target/release/refinery-backend
           if [[ "$RUNNER_OS" == Windows ]]; then sidecar+=.exe; fi
           "$sidecar" run --recipe examples/monthly-customers.recipe.yaml \
-            --input examples/monthly-customers-next.csv --out "$work/clean.csv" --data-dir "$work/state"
+            --input examples/monthly-customers-next.csv --out "$work/clean.csv" --data-dir "$work/state" \
+            2>&1 | tee candidate/smoke-sidecar.log
           test "$(wc -l < "$work/clean.csv")" -gt 1
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+          echo 'Built sidecar produced a non-empty CSV.' | tee -a candidate/smoke-sidecar.log
+      - if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: refinery-${{ matrix.platform }}-candidate
-          path: ${{ matrix.package }}
+          path: candidate/
           if-no-files-found: error

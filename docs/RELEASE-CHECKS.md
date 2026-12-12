@@ -20,8 +20,33 @@ bash scripts/smoke-linux-package.sh "$scratch/usr/bin"
 rm -rf -- "$scratch"
 ```
 
-## macOS and Windows candidates
+## Candidate artifacts
 
-Run [Desktop bundle candidates](../.github/workflows/desktop-bundles.yml) manually in GitHub Actions. It builds natively on macOS ARM64 (`.dmg`) and Windows x64 (NSIS) and smoke-tests the built Go sidecar. For local native builds, install Xcode Command Line Tools on macOS; on Windows install the Visual Studio C++ build tools, WebView2 and MSYS2 UCRT64 GCC (put `C:\msys64\ucrt64\bin` on `PATH` and set `CGO_ENABLED=1`). Then run `npm ci` and `npm run build`.
+Run [Desktop bundle candidates](../.github/workflows/desktop-bundles.yml) manually in GitHub Actions on the commit under test. Download `refinery-linux-x64-candidate`, `refinery-macos-arm64-candidate`, and `refinery-windows-x64-candidate` from the **same** run and attempt. Each contains the native installer, `BUILD-INFO.txt`, `SHA256SUMS`, and its automated smoke log. Linux installs the staged `.deb` and tests the packaged CLI and startup; macOS and Windows test the build-tree sidecar only. Check the job result even if an artifact exists: candidates and logs are retained if a smoke check fails. These are not signed production releases.
 
-The candidate workflow does not install and launch those bundles. Before publishing, test installer and sidecar startup on each target, provision platform signing and macOS notarization credentials, and configure and test signed updates against a release endpoint. Do not publish credentials or unsigned candidates as production releases.
+For local native builds, install Xcode Command Line Tools on macOS; on Windows install the Visual Studio C++ build tools, WebView2 and MSYS2 UCRT64 GCC (put `C:\msys64\ucrt64\bin` on `PATH` and set `CGO_ENABLED=1`). Then run `npm ci` and `npm run build`.
+
+## Clean installed-app check
+
+Use a disposable VM or test account on each target with no prior Refinery install. Use only the synthetic sample. Record the tester OS version and architecture separately from the build runner's in `BUILD-INFO.txt`.
+
+| Target | Verify checksum from the downloaded artifact directory | Install and launch |
+| --- | --- | --- |
+| Linux x64 | `sha256sum -c SHA256SUMS` | `sudo apt install ./*.deb`; run `refinery` from the test user's shell. |
+| macOS ARM64 | `shasum -a 256 -c SHA256SUMS` | Mount the `.dmg`, copy `Refinery.app` to Applications, and run the executable named by `CFBundleExecutable` in the app's `Contents/Info.plist` from `Contents/MacOS/`. |
+| Windows x64 | `Get-ChildItem *-setup.exe \| Get-FileHash -Algorithm SHA256`; compare the installer hash to `SHA256SUMS` (case-insensitive). | Run the NSIS installer without launching at the end; launch the installed executable from PowerShell (find its path via the installed shortcut). |
+
+1. Set `REFINERY_DATA_DIR` to an absolute path in a new disposable directory **before** starting the installed app. Use `export REFINERY_DATA_DIR="$(mktemp -d)"` on Linux/macOS or `$env:REFINERY_DATA_DIR = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))).FullName` in PowerShell. Launch from that shell and verify `refinery.db` appears in that directory. If installer or OS trust policy blocks the test, record the blocker rather than disabling protections system-wide.
+2. Open **Home → More samples → Statement reconciliation** and install the sample. Run the January workflow with the default statement and ledger, open the result, and export it as CSV outside the data directory. Compare header, row order and values to [`jan.csv` in the sample walkthrough](../examples/sample-reconciliation/README.md#cli). Keep the exported CSV as evidence.
+3. Quit the app fully (including its sidecar), then relaunch the installed app in the same shell without changing `REFINERY_DATA_DIR`. Reopen the workflow and its existing January run **without rerunning or reinstalling the sample**. Export again and confirm the CSV is identical.
+4. Save the completed matrix below alongside the downloaded artifacts and synthetic exports. Mark each check `pass`, `fail`, or `blocked` and note the reason for anything other than `pass`. An automated startup check is not evidence that gallery, export, or relaunch worked.
+
+| Target | Tester OS/version | Installer SHA-256 | Clean install & launch | Sample run & export | Relaunch & re-export | Evidence / blocker |
+| --- | --- | --- | --- | --- | --- | --- |
+| Linux x64 | — | — | blocked | blocked | blocked | Clean installed-app test not yet recorded. |
+| macOS ARM64 | — | — | blocked | blocked | blocked | Native installed-app test not yet recorded. |
+| Windows x64 | — | — | blocked | blocked | blocked | Native installed-app test not yet recorded. |
+
+**Local preflight:** On Debian 13 x64, the bundle built, the staged installer checksum verified, and the extracted package passed the CLI and Xvfb startup smoke. This was not a clean installation or an interactive sample test and does not close any matrix entry.
+
+Public release still requires the [release-readiness gates](ROADMAP-PLAN.md#phase-10--release-readiness), including rollback rehearsal, signing/notarization, and staged update verification.
