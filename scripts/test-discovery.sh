@@ -24,7 +24,7 @@ case "${1:-}" in
     run_fuzz dsl FuzzParseValidateEval || status=1
     run_fuzz dsl FuzzComparisonOracle || status=1
     REFINERY_PROPERTY_RUNS=${REFINERY_PROPERTY_RUNS:-300} \
-      go test -count=1 -run '^TestGeneratedTransformParity$' ./src/backend/duckdb \
+      go test -count=1 -run '^(TestGeneratedTransformParity|TestGeneratedJoinUnionAggregateMatchReferenceModels)$' ./src/backend/duckdb \
       2>&1 | tee "$results/transform-parity.log" || status=1
     REFINERY_PROPERTY_RUNS=${REFINERY_PROPERTY_RUNS:-3000} \
       npm test --workspace=src/ui -- src/views/grid/model.property.test.ts src/views/grid/filters.property.test.ts \

@@ -22,7 +22,7 @@ ui-test:
 
 test-properties:
 	go test -count=1 ./src/backend/binding ./src/backend/dsl
-	go test -count=1 -run '^TestGeneratedTransformParity$' ./src/backend/duckdb
+	go test -count=1 -run '^(TestGeneratedTransformParity|TestGeneratedJoinUnionAggregateMatchReferenceModels)$' ./src/backend/duckdb
 	npm test --workspace=src/ui -- src/views/grid/model.property.test.ts src/views/grid/filters.property.test.ts
 
 test-fuzz:
