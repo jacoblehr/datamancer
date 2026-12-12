@@ -1,156 +1,54 @@
 import { create } from 'zustand'
 import { workflowApi } from '../api/workflow'
-import type { InputBinding, Workflow, WorkflowStep } from '../types'
+import type { Workflow, WorkflowStep } from '../types'
 
 interface WorkflowState {
-  workflows: Workflow[]
-  /** Workflows cached by ID — allows instant tab switching without re-fetching. */
-  loadedWorkflows: Record<string, Workflow>
-  activeWorkflow: Workflow | null
-  activeBinding: InputBinding | null
-  isLoading: boolean
-  error: string | null
-
-  // Actions
-  loadWorkflows: () => Promise<void>
+  byId: Record<string, Workflow>
+  acceptWorkflow: (wf: Workflow) => void
   loadWorkflow: (id: string) => Promise<void>
-  createWorkflow: (name: string) => Promise<Workflow>
-  updateWorkflow: (id: string, patch: Partial<Workflow>) => Promise<void>
-  deleteWorkflow: (id: string) => Promise<void>
-  setActiveWorkflow: (wf: Workflow | null) => void
-
-  addStep: (step: Partial<WorkflowStep>) => Promise<WorkflowStep>
-  removeStep: (stepId: string) => Promise<void>
-  reorderStep: (stepId: string, position: number) => Promise<void>
-  updateStep: (stepId: string, patch: Partial<WorkflowStep>) => Promise<void>
-
-  computeBinding: (datasetId: string) => Promise<InputBinding>
-  setBinding: (binding: InputBinding | null) => void
+  addStep: (id: string, step: Partial<WorkflowStep>) => Promise<WorkflowStep>
+  removeStep: (id: string, stepId: string) => Promise<void>
+  reorderStep: (id: string, stepId: string, position: number) => Promise<void>
+  updateStep: (id: string, stepId: string, patch: Partial<WorkflowStep>) => Promise<void>
 }
 
 export const useWorkflowStore = create<WorkflowState>((set, get) => ({
-  workflows: [],
-  loadedWorkflows: {},
-  activeWorkflow: null,
-  activeBinding: null,
-  isLoading: false,
-  error: null,
+  byId: {},
 
-  loadWorkflows: async () => {
-    set({ isLoading: true, error: null })
-    try {
-      const workflows = await workflowApi.list()
-      set({ workflows, isLoading: false })
-    } catch (e) {
-      set({ error: String(e), isLoading: false })
+  acceptWorkflow: (wf) => set((state) => {
+    const current = state.byId[wf.id]
+    // Input selection can change without a new recipe version.
+    if (current && (wf.version < current.version ||
+      (wf.version === current.version && Date.parse(wf.updatedAt) < Date.parse(current.updatedAt)))) {
+      return state
     }
-  },
+    return { byId: { ...state.byId, [wf.id]: wf } }
+  }),
 
   loadWorkflow: async (id) => {
-    // Serve from cache immediately; refresh in background.
-    const cached = get().loadedWorkflows[id]
-    if (cached) set({ activeWorkflow: cached })
     try {
-      const wf = await workflowApi.get(id)
-      set((s) => ({
-        activeWorkflow: wf,
-        loadedWorkflows: { ...s.loadedWorkflows, [wf.id]: wf },
-        isLoading: false,
-      }))
-    } catch (e) {
-      set({ error: String(e), isLoading: false })
+      get().acceptWorkflow(await workflowApi.get(id))
+    } catch {
+      // A background refresh failure should not discard a loaded workflow.
     }
   },
 
-  createWorkflow: async (name) => {
-    const wf = await workflowApi.create({
-      name,
-      steps: [],
-      inputContracts: [],
-      outputContracts: [],
-    })
-    set((s) => ({
-      workflows: [wf, ...s.workflows],
-      activeWorkflow: wf,
-      loadedWorkflows: { ...s.loadedWorkflows, [wf.id]: wf },
-    }))
-    return wf
+  addStep: async (id, step) => {
+    const added = await workflowApi.addStep(id, step)
+    await get().loadWorkflow(id)
+    return added
   },
 
-  updateWorkflow: async (id, patch) => {
-    const updated = await workflowApi.update(id, patch)
-    set((s) => ({
-      workflows: s.workflows.map((w) => (w.id === id ? updated : w)),
-      activeWorkflow: s.activeWorkflow?.id === id ? updated : s.activeWorkflow,
-      loadedWorkflows: { ...s.loadedWorkflows, [id]: updated },
-    }))
+  removeStep: async (id, stepId) => {
+    await workflowApi.removeStep(id, stepId)
+    await get().loadWorkflow(id)
   },
 
-  deleteWorkflow: async (id) => {
-    await workflowApi.delete(id)
-    set((s) => {
-      const { [id]: _, ...rest } = s.loadedWorkflows
-      return {
-        workflows: s.workflows.filter((w) => w.id !== id),
-        activeWorkflow: s.activeWorkflow?.id === id ? null : s.activeWorkflow,
-        loadedWorkflows: rest,
-      }
-    })
+  updateStep: async (id, stepId, patch) => {
+    get().acceptWorkflow(await workflowApi.updateStep(id, stepId, patch))
   },
 
-  setActiveWorkflow: (wf) => set({ activeWorkflow: wf, activeBinding: null }),
-
-  addStep: async (step) => {
-    const wf = get().activeWorkflow
-    if (!wf) throw new Error('No active workflow')
-    const newStep = await workflowApi.addStep(wf.id, step)
-    const updated = { ...wf, steps: [...wf.steps, newStep] }
-    set((s) => ({
-      activeWorkflow: updated,
-      loadedWorkflows: { ...s.loadedWorkflows, [wf.id]: updated },
-    }))
-    return newStep
+  reorderStep: async (id, stepId, position) => {
+    get().acceptWorkflow(await workflowApi.reorderStep(id, stepId, position))
   },
-
-  updateStep: async (stepId, patch) => {
-    const wf = get().activeWorkflow
-    if (!wf) return
-    const updated = await workflowApi.updateStep(wf.id, stepId, patch)
-    set((s) => ({
-      activeWorkflow: updated,
-      loadedWorkflows: { ...s.loadedWorkflows, [wf.id]: updated },
-    }))
-  },
-
-  removeStep: async (stepId) => {
-    const wf = get().activeWorkflow
-    if (!wf) return
-    await workflowApi.removeStep(wf.id, stepId)
-    const updated = { ...wf, steps: wf.steps.filter((s) => s.id !== stepId) }
-    set((s) => ({
-      activeWorkflow: updated,
-      loadedWorkflows: { ...s.loadedWorkflows, [wf.id]: updated },
-    }))
-  },
-
-  reorderStep: async (stepId, position) => {
-    const wf = get().activeWorkflow
-    if (!wf) return
-    const updated = await workflowApi.reorderStep(wf.id, stepId, position)
-    set((s) => ({
-      activeWorkflow: updated,
-      loadedWorkflows: { ...s.loadedWorkflows, [wf.id]: updated },
-    }))
-  },
-
-  computeBinding: async (datasetId) => {
-    const wf = get().activeWorkflow
-    if (!wf) throw new Error('No active workflow')
-    const binding = await workflowApi.bind(wf.id, datasetId)
-    set({ activeBinding: binding })
-    return binding
-  },
-
-  setBinding: (binding) => set({ activeBinding: binding }),
 }))
-

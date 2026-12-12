@@ -36,6 +36,13 @@ export interface Dataset {
 
 export type DatasetSourceType = 'file' | 'sqlite' | 'parquet' | 'mysql' | 'postgres'
 
+export interface ImportOptions {
+  sheet?: string
+  delimiter?: string
+  encoding?: string
+  headerRow?: number
+}
+
 export interface DatasetSource {
   type: DatasetSourceType
   filePath?: string
@@ -43,6 +50,7 @@ export interface DatasetSource {
   table?: string
   query?: string
   name?: string
+  import?: ImportOptions
 }
 
 export interface PagedRows {
@@ -128,6 +136,17 @@ export interface MaterializeResult {
   total: number
   /** The input was mapped through the workflow's input contract first. */
   bound: boolean
+  /** Full-snapshot count when this cursor ends on an apply_corrections step. */
+  correctionRowsChanged?: number
+}
+
+export interface CorrectionDraft {
+  stepId?: string
+  config: {
+    op: 'apply_corrections'
+    column: string
+    params: { input: string; key: string; value: string }
+  }
 }
 
 export interface Workflow {
@@ -424,6 +443,9 @@ export interface Run {
   phase: RunPhase
   inputFiles: Record<string, string>
   binding?: InputBinding
+  provenance?: { recipeSha256: string; engine: string; snapshots?: Record<string, string> }
+  replayedFrom?: string
+  checkFailure?: { stepId: string; stepName: string; check: string; summary: string; snapshotId: string }
   artifacts?: Artifact[]
   metrics: RunMetrics
   error?: string
@@ -455,9 +477,22 @@ export interface AutomationEvent {
   at: string
   file?: string
   runId?: string
-  status: 'succeeded' | 'failed' | 'needs_review' | 'drift' | 'check_failed' | 'skipped'
+  status: 'succeeded' | 'failed' | 'needs_review' | 'drift' | 'check_failed' | 'skipped' | 'queued' | 'running' | 'interrupted'
   message?: string
   output?: string
+}
+
+export interface AutomationJob {
+  id: string
+  state: 'queued' | 'running' | 'interrupted' | 'succeeded' | 'needs_review' | 'failed'
+  attempts: number
+  event: AutomationEvent
+}
+
+export interface InboxApproval {
+  runId: string
+  mappings: Record<string, ColumnMapping[]>
+  saveAliases: boolean
 }
 
 export type AutomationTrigger = 'watch' | 'schedule'
@@ -474,6 +509,7 @@ export interface Automation {
   failOnDrift?: boolean
   lastCheck: string
   history?: AutomationEvent[]
+  jobs?: AutomationJob[]
   nextRun?: string
   pending: number
 }

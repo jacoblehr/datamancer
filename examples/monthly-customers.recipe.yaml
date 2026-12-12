@@ -1,7 +1,7 @@
 # Clean the monthly customer export:
 #   refinery-backend run --recipe examples/monthly-customers.recipe.yaml \
 #     --input examples/monthly-customers.csv --out clean.csv
-version: workflow.v2
+version: workflow.v1
 name: Monthly customers
 inputs:
   - id: main

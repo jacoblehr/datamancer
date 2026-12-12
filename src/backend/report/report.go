@@ -75,6 +75,13 @@ th{color:#59636e;font-weight:600}td.n{text-align:right;font-variant-numeric:tabu
 <p>{{if eq (print .Run.Status) "succeeded"}}<span class="pill ok">Succeeded</span> {{num .Run.Metrics.RowsIn}} rows in → <strong>{{num .Run.Metrics.RowsOut}} rows out</strong>{{if .Output}} → <code>{{.Output}}</code>{{end}}
 {{else}}<span class="pill bad">{{.Run.Status}}</span> {{.Run.Error}}{{end}}</p>
 
+<h2>Run provenance</h2>
+{{with .Run.Provenance}}
+<p>Recipe SHA-256 <code>{{.RecipeSHA256}}</code><br>Engine <code>{{.Engine}}</code></p>
+{{if .Snapshots}}<ul>{{range $name, $id := .Snapshots}}<li>{{$name}} snapshot: <code>{{$id}}</code></li>{{end}}</ul>{{else}}<p class="meta">No input snapshots were recorded.</p>{{end}}
+{{else}}<p class="meta">Provenance unavailable for this run.</p>{{end}}
+{{if .Run.ReplayedFrom}}<p>Replay of <code>{{.Run.ReplayedFrom}}</code></p>{{end}}
+
 <h2>Inputs</h2>
 <table><tr><th>Input</th><th>Source</th><th class="n">Rows</th><th>Columns</th></tr>
 {{range .Inputs}}<tr><td>{{.Name}}</td><td><code>{{.Source}}</code></td><td class="n">{{num .Rows}}</td>

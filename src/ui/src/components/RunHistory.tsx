@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { AlertTriangle, Download, ExternalLink, FileText, GitCompare } from 'lucide-react'
 import { save as saveDialog } from '@tauri-apps/plugin-dialog'
+import { CheckFailureDetails } from './CheckFailureDetails'
+import { SnapshotReport } from './SnapshotReport'
 import { useToast } from './ToastProvider'
 import { RunComparisonDialog } from '../views/workflow/RunComparisonDialog'
 import { workflowApi } from '../api/workflow'
@@ -53,6 +55,21 @@ export function RunHistory({ workflowId, refreshKey, onOpenDataset, onExportData
   const [error, setError] = useState<string | null>(null)
   const [comparing, setComparing] = useState<[Run, Run] | null>(null)
   const toast = useToast()
+  const [replaying, setReplaying] = useState(false)
+  const [reportRun, setReportRun] = useState<string | null>(null)
+
+  async function replay(run: Run) {
+    setReplaying(true)
+    try {
+      const queued = await workflowApi.replayRun(run.id)
+      setRuns((list) => [queued, ...list.filter((item) => item.id !== queued.id)])
+      toast.success('Replay queued with its original recipe and inputs')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err))
+    } finally {
+      setReplaying(false)
+    }
+  }
 
   async function saveReport(run: Run) {
     const day = new Date(run.startedAt).toISOString().slice(0, 10)
@@ -73,6 +90,16 @@ export function RunHistory({ workflowId, refreshKey, onOpenDataset, onExportData
     return () => { current = false }
   }, [workflowId, refreshKey])
 
+  const live = runs.some((run) => run.status === 'running')
+  useEffect(() => {
+    if (!live) return
+    let active = true
+    const timer = window.setInterval(() => {
+      void workflowApi.listRuns(workflowId).then((list) => { if (active) setRuns(list) }).catch(() => {})
+    }, 1800)
+    return () => { active = false; window.clearInterval(timer) }
+  }, [live, workflowId])
+
   if (error) return <p className="text-xs text-danger">{error}</p>
   if (runs.length === 0) return <p className="text-xs text-gray-400">No runs yet. Run the workflow to start its history.</p>
   return (
@@ -88,12 +115,11 @@ export function RunHistory({ workflowId, refreshKey, onOpenDataset, onExportData
         const drift = run.drift ?? []
         const mapping = mappingSummary(run)
         const started = new Date(run.startedAt)
+        const statusClass = { succeeded: 'text-success', failed: 'text-danger' }[run.status as 'succeeded' | 'failed'] ?? 'text-gray-400'
         return (
           <li key={run.id} className="rounded-lg border border-surface-border bg-surface/50 p-2.5 text-xs">
             <div className="flex items-center gap-2">
-              <span className={run.status === 'succeeded' ? 'text-success' : run.status === 'failed' ? 'text-danger' : 'text-gray-400'}>
-                {run.status === 'succeeded' ? 'Succeeded' : run.status === 'failed' ? 'Failed' : run.status}
-              </span>
+              <span className={`capitalize ${statusClass}`}>{run.status}</span>
               <time className="ml-auto tabular-nums text-gray-400" dateTime={run.startedAt}>{started.toLocaleString()}</time>
             </div>
             {run.status === 'succeeded' && (
@@ -102,7 +128,10 @@ export function RunHistory({ workflowId, refreshKey, onOpenDataset, onExportData
                 {mapping.label && <span className="text-gray-400" title={mapping.details}> · {mapping.label}</span>}
               </p>
             )}
-            {run.status === 'failed' && run.error && <p className="mt-1 text-gray-400 line-clamp-2" title={run.error}>{run.error}</p>}
+            {run.replayedFrom && <p className="mt-1 text-gray-400">Replay of <code>{run.replayedFrom}</code></p>}
+            {!run.provenance && run.status !== 'running' && <p className="mt-1 text-gray-400">Run provenance is unavailable.</p>}
+            {run.checkFailure && <CheckFailureDetails run={run} onOpen={onOpenDataset} />}
+            {run.status === 'failed' && !run.checkFailure && run.error && <p className="mt-1 text-gray-400 line-clamp-2" title={run.error}>{run.error}</p>}
             {drift.length > 0 && (
               <details className="mt-1">
                 <summary className="cursor-pointer text-warning">
@@ -129,6 +158,14 @@ export function RunHistory({ workflowId, refreshKey, onOpenDataset, onExportData
               <button type="button" className="btn-ghost border border-surface-border px-2 py-0.5 text-xs" onClick={() => void saveReport(run)} title="Save a self-contained HTML report of this run">
                 <FileText size={11} aria-hidden /> Report
               </button>
+              {run.status === 'succeeded' && run.provenance && (
+                <button type="button" className="btn-ghost border border-surface-border px-2 py-0.5 text-xs" disabled={replaying}
+                  onClick={() => void replay(run)} title="Run the recorded recipe against its retained input snapshots">Replay this run</button>
+              )}
+              {output && run.status === 'succeeded' && (
+                <button type="button" className="btn-ghost border border-surface-border px-2 py-0.5 text-xs"
+                  onClick={() => setReportRun(reportRun === run.id ? null : run.id)}>Inline report</button>
+              )}
               {previous && (
                 <button type="button" className="btn-ghost border border-surface-border px-2 py-0.5 text-xs" onClick={() => setComparing([previous, run])}>
                   <GitCompare size={11} aria-hidden /> Compare with previous
@@ -145,6 +182,7 @@ export function RunHistory({ workflowId, refreshKey, onOpenDataset, onExportData
                 </>
               )}
             </div>
+            {reportRun === run.id && <SnapshotReport key={run.id} source={{ runId: run.id }} />}
           </li>
         )
       })}

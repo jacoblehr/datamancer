@@ -1,5 +1,5 @@
 import { api } from './index'
-import type { Automation, AutomationEvent, AutomationSettings, ColumnContract, ColumnMapping, DatasetSource, InputBinding, MaterializeResult, Run, StepCursor, Workflow, WorkflowStep, WorkflowVersion } from '../types'
+import type { Automation, AutomationEvent, AutomationJob, AutomationSettings, ColumnContract, ColumnMapping, CorrectionDraft, DatasetSource, InboxApproval, InputBinding, MaterializeResult, Run, StepCursor, Workflow, WorkflowStep, WorkflowVersion } from '../types'
 
 export const workflowApi = {
   list(): Promise<Workflow[]> {
@@ -59,6 +59,14 @@ export const workflowApi = {
     })
   },
 
+  previewCorrection(workflowId: string, datasetId: string, references: Record<string, string>, draftCorrection: CorrectionDraft): Promise<MaterializeResult> {
+    return api('POST', `/workflows/${workflowId}/materialize`, { datasetId, references, draftCorrection })
+  },
+
+  saveCorrection(workflowId: string, referenceId: string, draft: CorrectionDraft): Promise<Workflow> {
+    return api('POST', `/workflows/${workflowId}/corrections`, { referenceId, ...draft })
+  },
+
   /** Remember the datasets selected for the workflow's inputs (not a recipe change). */
   selectInputs(workflowId: string, inputs: Record<string, string>): Promise<Workflow> {
     return api('PUT', `/workflows/${workflowId}/inputs`, { inputs })
@@ -97,9 +105,17 @@ export const workflowApi = {
     return api('POST', '/export', { datasetId, target })
   },
 
-  /** Import a YAML recipe or a legacy JSON workflow with a new ID. */
+  /** Import a YAML recipe with a new workflow ID. */
   importWorkflow(filePath: string, projectId?: string): Promise<Workflow> {
     return api('POST', '/workflows/import', { filePath, ...(projectId ? { projectId } : {}) })
+  },
+
+  checkSample(runId: string): Promise<{ positions: number[]; datasetId: string }> {
+    return api('GET', `/runs/${runId}/check-sample`)
+  },
+
+  replayRun(runId: string): Promise<Run> {
+    return api('POST', `/runs/${runId}/replay`)
   },
 
   /** The workflow's watched folder / schedule, or null. */
@@ -115,9 +131,13 @@ export const workflowApi = {
     return api('DELETE', `/workflows/${workflowId}/automation`)
   },
 
-  /** Process the folder now: each new file, or the newest one again. */
+  /** Process settled files that have not been attempted. */
   runAutomationNow(workflowId: string): Promise<{ automation: Automation; events: AutomationEvent[] }> {
     return api('POST', `/workflows/${workflowId}/automation/run`)
+  },
+
+  retryAutomationJob(workflowId: string, jobId: string, approval?: InboxApproval): Promise<AutomationJob> {
+    return api('POST', `/workflows/${workflowId}/automation/jobs/${jobId}/retry`, approval)
   },
 
   /** Saved versions of the workflow's recipe, newest first. */
@@ -135,7 +155,7 @@ export const workflowApi = {
     return api('POST', `/workflows/${workflowId}/versions/${version}/restore`)
   },
 
-  /** Export a workflow as YAML for .yaml/.yml, or JSON for legacy callers. */
+  /** Export a workflow as a YAML recipe (.yaml or .yml). */
   exportWorkflow(id: string, outputPath: string): Promise<{ outputPath: string }> {
     return api('POST', `/workflows/${id}/export`, { outputPath })
   },

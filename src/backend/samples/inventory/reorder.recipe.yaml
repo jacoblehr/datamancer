@@ -5,7 +5,7 @@
 #     --input examples/sample-inventory/stock-2025-05.csv \
 #     --input suppliers=examples/sample-inventory/suppliers.csv \
 #     --out reorder-2025-05.csv --data-dir /tmp/refinery-inventory
-version: workflow.v2
+version: workflow.v1
 name: Reorder report (sample)
 inputs:
   - id: main

@@ -4,7 +4,7 @@
 #   refinery-backend run --recipe examples/sample-contacts/contacts.recipe.yaml \
 #     --input examples/sample-contacts/contacts-2025-q1.csv \
 #     --out contacts-clean.csv --data-dir /tmp/refinery-contacts
-version: workflow.v2
+version: workflow.v1
 name: Contact list cleanup (sample)
 inputs:
   - id: main

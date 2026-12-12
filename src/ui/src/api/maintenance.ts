@@ -14,13 +14,21 @@ export interface GCResult {
   freedBytes: number
 }
 
+export interface CleanupPlan {
+  token: string
+  bytes: number
+  items: { datasetId?: string; name: string; bytes: number }[]
+}
+
 export const maintenanceApi = {
   diskUsage(): Promise<DiskUsage> {
     return api('GET', '/maintenance/disk')
   },
-  /** Delete superseded run intermediates and orphaned snapshot files. */
-  collectGarbage(): Promise<GCResult> {
-    return api('POST', '/maintenance/gc')
+  previewCleanup(keepRecent: number): Promise<CleanupPlan> {
+    return api('POST', '/maintenance/retention', { keepRecent })
+  },
+  applyCleanup(keepRecent: number, token: string): Promise<GCResult> {
+    return api('POST', '/maintenance/retention', { keepRecent, token })
   },
   /** Archive the database and all snapshots to path (outside the data directory). */
   backup(path: string): Promise<{ path: string }> {

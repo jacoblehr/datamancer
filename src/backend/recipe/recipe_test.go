@@ -18,7 +18,7 @@ func TestRecipeRoundTripKeepsContractAndStepOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(text, "version: workflow.v2") || strings.Index(text, "id: first") > strings.Index(text, "id: second") {
+	if !strings.Contains(text, "version: workflow.v1") || strings.Index(text, "id: first") > strings.Index(text, "id: second") {
 		t.Fatalf("recipe:\n%s", text)
 	}
 	got, err := Unmarshal(text)
@@ -35,7 +35,7 @@ func TestRecipeRoundTripKeepsContractAndStepOrder(t *testing.T) {
 	if params, ok := got.Steps[0].Config["params"].(map[string]any); !ok || params["expression"] != `email != ""` {
 		t.Fatalf("nested params: %#v", got.Steps[0].Config["params"])
 	}
-	if _, err := Unmarshal("version: workflow.v1\nname: old\n"); err == nil {
-		t.Fatal("old version accepted")
+	if _, err := Unmarshal("version: workflow.v2\nname: old\n"); err == nil {
+		t.Fatal("unsupported version accepted")
 	}
 }

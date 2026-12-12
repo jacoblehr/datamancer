@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"refinery/src/backend/binding"
+	"refinery/src/backend/domain"
 	"refinery/src/backend/recipe"
 )
 
@@ -57,11 +58,6 @@ func (s *Server) handleRestoreVersion(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "version must be a number")
 		return
 	}
-	current, err := s.store.GetWorkflow(id)
-	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
-		return
-	}
 	old, err := s.store.GetWorkflowVersion(id, version)
 	if err != nil {
 		writeError(w, http.StatusNotFound, err.Error())
@@ -75,14 +71,11 @@ func (s *Server) handleRestoreVersion(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	current.Name = old.Name
-	current.Steps = old.Steps
-	current.InputContracts = old.InputContracts
-	current.OutputContracts = old.OutputContracts
-	current.Version++
-	if err := s.store.SaveWorkflow(current); err != nil {
-		s.internalError(w, err)
-		return
+	current := s.editRecipe(w, r, func(wf *domain.Workflow) error {
+		applyWorkflowRecipe(wf, old)
+		return nil
+	})
+	if current != nil {
+		writeJSON(w, http.StatusOK, current)
 	}
-	writeJSON(w, http.StatusOK, current)
 }

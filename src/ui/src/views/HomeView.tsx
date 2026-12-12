@@ -144,7 +144,7 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
               Local-first
             </div>
             <h1 className="mt-3 text-4xl font-bold text-gray-100 tracking-tight">Refinery</h1>
-            <p className="text-gray-400 mt-2 text-sm max-w-md">Clean a messy export once, save the steps as a workflow, and rerun it on next month's file in seconds.</p>
+            <p className="text-gray-400 mt-2 text-sm max-w-md">Explore, clean, and transform data from files or databases. Save your steps as a workflow to reuse on other datasets.</p>
           </div>
           <div className="flex flex-shrink-0 items-center gap-2">
           <label className="flex items-center gap-1.5 text-xs text-gray-400">

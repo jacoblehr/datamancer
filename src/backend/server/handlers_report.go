@@ -16,7 +16,9 @@ import (
 // exported file, if any.
 func (s *Server) RunReport(run *domain.Run, output string) ([]byte, error) {
 	name := run.WorkflowID
-	if wf, err := s.store.GetWorkflow(run.WorkflowID); err == nil {
+	if run.Provenance != nil {
+		name = run.Provenance.WorkflowName
+	} else if wf, err := s.store.GetWorkflow(run.WorkflowID); err == nil {
 		name = wf.Name
 	}
 	source := func(ref string) string {

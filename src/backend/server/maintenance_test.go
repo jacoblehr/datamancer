@@ -42,6 +42,14 @@ func TestGarbageCollectionKeepsHistoryAndRecentCache(t *testing.T) {
 		t.Fatal(err)
 	}
 	result, err := s.CollectGarbage(t.Context())
+	if err != nil || result.DeletedDatasets != 0 || result.DeletedFiles != 1 {
+		t.Fatalf("startup cleanup must not expire run intermediates: %+v %v", result, err)
+	}
+	plan, _, err := s.cleanup(t.Context(), keepRunsPerWorkflow, true, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, result, err = s.cleanup(t.Context(), keepRunsPerWorkflow, false, plan.Token)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +58,7 @@ func TestGarbageCollectionKeepsHistoryAndRecentCache(t *testing.T) {
 	if len(oldest.StepDatasetIDs) != 2 || exists(oldest.StepDatasetIDs[0]) {
 		t.Fatalf("oldest intermediate kept: %+v", oldest.StepDatasetIDs)
 	}
-	if result.DeletedDatasets != 1 || result.DeletedFiles != 1 || result.FreedBytes == 0 {
+	if result.DeletedDatasets != 1 || result.DeletedFiles != 0 || result.FreedBytes == 0 {
 		t.Fatalf("gc result: %+v", result)
 	}
 	for _, run := range runs {
@@ -145,7 +153,7 @@ func TestMaintenanceDefersWhileImportPublishesSnapshot(t *testing.T) {
 	unblock := time.AfterFunc(5*time.Second, func() { _ = conn.Close() })
 	defer unblock.Stop()
 	for _, req := range []*http.Request{
-		httptest.NewRequest(http.MethodPost, "/maintenance/gc", nil),
+		httptest.NewRequest(http.MethodPost, "/maintenance/retention", strings.NewReader(`{"keepRecent":2}`)),
 		httptest.NewRequest(http.MethodPost, "/maintenance/backup", strings.NewReader(fmt.Sprintf(`{"path":%q}`, filepath.Join(t.TempDir(), "backup.tar.gz")))),
 		httptest.NewRequest(http.MethodDelete, "/datasets/not-yet-published", nil),
 	} {
@@ -165,7 +173,9 @@ func TestMaintenanceDefersWhileImportPublishesSnapshot(t *testing.T) {
 	if got.ds.SnapshotPath != snapshot {
 		t.Fatalf("import snapshot = %q, want %q", got.ds.SnapshotPath, snapshot)
 	}
-	lifecycleRequest(t, s, http.MethodPost, "/maintenance/gc", nil, nil)
+	var preview cleanupPlan
+	lifecycleRequest(t, s, http.MethodPost, "/maintenance/retention", map[string]any{"keepRecent": 2}, &preview)
+	lifecycleRequest(t, s, http.MethodPost, "/maintenance/retention", map[string]any{"keepRecent": 2, "token": preview.Token}, nil)
 	page, err := s.loadDataset(t.Context(), got.ds.ID, 1)
 	if err != nil {
 		t.Fatal(err)

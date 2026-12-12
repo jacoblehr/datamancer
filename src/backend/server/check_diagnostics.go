@@ -1,0 +1,53 @@
+package server
+
+import (
+	"net/http"
+	"strings"
+
+	"refinery/src/backend/domain"
+	"refinery/src/backend/duckdb"
+)
+
+func checkFailure(step domain.WorkflowStep, datasetID string, spec domain.TransformSpec, err error) *domain.RunCheckFailure {
+	check, _ := spec.Params["check"].(string)
+	_, summary, _ := strings.Cut(err.Error(), duckdb.CheckFailedPrefix)
+	failure := &domain.RunCheckFailure{StepID: step.ID, StepName: step.Name, SnapshotID: datasetID, Check: check, Summary: summary}
+	if check == "not_null" {
+		if col, ok := spec.Params["column"].(string); ok {
+			failure.Columns = []string{col}
+		}
+	} else if check == "unique" {
+		switch keys := spec.Params["columns"].(type) {
+		case []string:
+			failure.Columns = keys
+		case []any:
+			for _, key := range keys {
+				if col, ok := key.(string); ok {
+					failure.Columns = append(failure.Columns, col)
+				}
+			}
+		}
+	}
+	return failure
+}
+
+func (s *Server) handleCheckSample(w http.ResponseWriter, r *http.Request) {
+	s.snapshotWork.RLock()
+	defer s.snapshotWork.RUnlock()
+	run, err := s.store.GetRun(r.PathValue("id"))
+	if err != nil || run.CheckFailure == nil {
+		writeError(w, http.StatusNotFound, "no failed check recorded for this run")
+		return
+	}
+	ds, err := s.store.GetDataset(run.CheckFailure.SnapshotID)
+	if err != nil || ds.SnapshotPath == "" || s.duckDB == nil {
+		writeError(w, http.StatusNotFound, "the check snapshot is unavailable")
+		return
+	}
+	positions, err := s.duckDB.CheckFailureRows(r.Context(), ds.SnapshotPath, *run.CheckFailure)
+	if err != nil {
+		writeError(w, http.StatusUnprocessableEntity, "cannot read the retained check snapshot")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"positions": positions, "datasetId": ds.ID})
+}

@@ -18,13 +18,21 @@ type File struct {
 	Key string
 }
 
+// FileVersionKey is the persisted identity used by both discovery and retry.
+func FileVersionKey(info os.FileInfo) string {
+	return fmt.Sprintf("%d:%d", info.ModTime().UnixNano(), info.Size())
+}
+
 // DefaultPattern matches the file types Refinery imports.
 const DefaultPattern = "*.{csv,tsv,xlsx,xls,json,parquet}"
 
 // MatchPattern reports whether name matches a glob pattern. Besides
 // filepath.Match syntax it accepts one {a,b,c} alternation, and matching is
-// case-insensitive (exports are often named .CSV).
+// case-insensitive (exports are often named .CSV). A blank pattern uses DefaultPattern.
 func MatchPattern(pattern, name string) (bool, error) {
+	if pattern == "" {
+		pattern = DefaultPattern
+	}
 	pattern, name = strings.ToLower(pattern), strings.ToLower(name)
 	if open := strings.Index(pattern, "{"); open >= 0 {
 		end := strings.Index(pattern[open:], "}")
@@ -62,9 +70,6 @@ func Scan(folder, pattern string, processed map[string]string, settle time.Durat
 
 // List returns every file in folder matching pattern, oldest first.
 func List(folder, pattern string) ([]File, error) {
-	if pattern == "" {
-		pattern = DefaultPattern
-	}
 	entries, err := os.ReadDir(folder)
 	if err != nil {
 		return nil, err
@@ -88,7 +93,7 @@ func List(folder, pattern string) ([]File, error) {
 		files = append(files, File{
 			Path:    filepath.Join(folder, e.Name()),
 			ModTime: info.ModTime(),
-			Key:     fmt.Sprintf("%d:%d", info.ModTime().UnixNano(), info.Size()),
+			Key:     FileVersionKey(info),
 		})
 	}
 	sort.Slice(files, func(i, j int) bool {

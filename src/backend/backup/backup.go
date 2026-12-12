@@ -16,6 +16,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"refinery/src/backend/datalock"
 )
 
 // DatabaseName is the metadata database's name inside an archive.
@@ -98,11 +100,23 @@ func Create(ctx context.Context, db *sql.DB, dataDir, dest string) error {
 	return os.Rename(partial, dest)
 }
 
-// Restore extracts an archive into dataDir, which must not exist or be empty.
-// Run it while no Refinery backend uses dataDir.
+// Restore extracts an archive into dataDir, which must not exist or contain
+// anything other than the writer lock file. It refuses to run alongside a
+// backend using the same data directory.
 func Restore(archivePath, dataDir string) error {
-	if entries, err := os.ReadDir(dataDir); err == nil && len(entries) > 0 {
-		return fmt.Errorf("restore: %s is not empty; restore into a new directory", dataDir)
+	lock, err := datalock.Acquire(dataDir)
+	if err != nil {
+		return fmt.Errorf("restore: %w", err)
+	}
+	defer lock.Close()
+	entries, err := os.ReadDir(dataDir)
+	if err != nil {
+		return fmt.Errorf("restore: read destination: %w", err)
+	}
+	for _, entry := range entries {
+		if entry.Name() != datalock.FileName {
+			return fmt.Errorf("restore: %s is not empty; restore into a new directory", dataDir)
+		}
 	}
 	file, err := os.Open(archivePath)
 	if err != nil {

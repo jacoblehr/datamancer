@@ -139,9 +139,12 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
     onOpenTab({ id: ds.id, type: 'dataset', resourceId: ds.id, title: ds.name })
   }
 
-  // The open workflow's steps change without reloading the project list.
-  const liveWorkflow = useWorkflowStore((s) => s.activeWorkflow)
-  const sortedWorkflows = projectWorkflows.map((wf) => (wf.id === liveWorkflow?.id ? liveWorkflow : wf)).sort(
+  // Workflow edits update the cache without reloading the project list.
+  const cachedWorkflows = useWorkflowStore((s) => s.byId)
+  const sortedWorkflows = projectWorkflows.map((wf) => {
+    const cached = cachedWorkflows[wf.id]
+    return cached && cached.version >= wf.version ? cached : wf
+  }).sort(
     (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
   )
   const sortedDatasets = [...projectDatasets].sort(

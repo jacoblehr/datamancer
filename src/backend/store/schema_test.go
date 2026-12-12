@@ -53,7 +53,7 @@ func TestOpenUpgradesVersion1(t *testing.T) {
 	}
 	// The version 1 schema: everything except the tables added since.
 	for _, stmt := range schema {
-		if stmt == workflowVersionsTable || stmt == automationsTable {
+		if stmt == workflowVersionsTable || stmt == automationsTable || stmt == automationJobsTable || stmt == automationJobsActivityIndex || stmt == reportTemplatesTable {
 			continue
 		}
 		if _, err := db.Exec(stmt); err != nil {

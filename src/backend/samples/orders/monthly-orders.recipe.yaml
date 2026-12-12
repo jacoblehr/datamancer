@@ -5,7 +5,7 @@
 #     --input examples/sample-orders/orders-2025-01.csv \
 #     --input prices=examples/sample-orders/price-list.csv \
 #     --out orders-clean-2025-01.csv --data-dir /tmp/refinery-demo
-version: workflow.v2
+version: workflow.v1
 name: Monthly orders (sample)
 inputs:
   - id: main

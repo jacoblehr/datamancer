@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -34,6 +36,22 @@ type GCResult struct {
 	FreedBytes      int64 `json:"freedBytes"`
 }
 
+type cleanupItem struct {
+	ID      string `json:"datasetId,omitempty"`
+	Name    string `json:"name"`
+	Bytes   int64  `json:"bytes"`
+	dataset *domain.Dataset
+	path    string
+}
+
+type cleanupPlan struct {
+	Token string        `json:"token"`
+	Items []cleanupItem `json:"items"`
+	Bytes int64         `json:"bytes"`
+}
+
+var errCleanupChanged = errors.New("cleanup candidates changed; preview them again before deleting")
+
 // collectGarbage deletes run-produced datasets no longer needed, and files in
 // the snapshot directory no dataset references.
 //
@@ -42,25 +60,40 @@ type GCResult struct {
 // keepRunsPerWorkflow runs (the step cache). Deleted: other run-produced
 // datasets, step-preview datasets older than previewKeepAge, and orphaned snapshot files (e.g. left by a crash).
 func (s *Server) collectGarbage(ctx context.Context) (GCResult, error) {
-	var result GCResult
-	if s.store == nil {
-		return result, nil
-	}
-	if !s.snapshotWork.TryLock() {
-		return result, errSnapshotBusy
-	}
-	defer s.snapshotWork.Unlock()
+	_, result, err := s.cleanup(ctx, keepRunsPerWorkflow, false, "")
+	return result, err
+}
+
+func (s *Server) buildCleanupPlan(ctx context.Context, keepRecent int) (cleanupPlan, error) {
+	plan := cleanupPlan{Items: []cleanupItem{}}
 	if err := ctx.Err(); err != nil {
-		return result, err
+		return plan, err
 	}
 	runs, err := s.store.ListAllRuns() // newest first
 	if err != nil {
-		return result, err
+		return plan, err
 	}
 	keep := map[string]bool{}
+	workflows, err := s.store.ListWorkflows()
+	if err != nil {
+		return plan, err
+	}
+	for _, wf := range workflows {
+		for _, id := range wf.SelectedInputs {
+			keep[id] = true
+		}
+	}
 	perWorkflow := map[string]int{}
 	for _, run := range runs {
 		keep[run.InputDatasetID] = true
+		if run.CheckFailure != nil {
+			keep[run.CheckFailure.SnapshotID] = true
+		}
+		if run.Provenance != nil {
+			for _, id := range run.Provenance.Snapshots {
+				keep[id] = true
+			}
+		}
 		for _, ref := range run.ReferenceInputs {
 			if ref != nil {
 				keep[ref.DatasetID] = true
@@ -72,7 +105,7 @@ func (s *Server) collectGarbage(ctx context.Context) (GCResult, error) {
 				keep[id] = true
 			}
 		}
-		if perWorkflow[run.WorkflowID] < keepRunsPerWorkflow {
+		if keepRecent < 0 || perWorkflow[run.WorkflowID] < keepRecent {
 			for _, id := range run.StepDatasetIDs {
 				keep[id] = true
 			}
@@ -81,22 +114,21 @@ func (s *Server) collectGarbage(ctx context.Context) (GCResult, error) {
 	}
 	datasets, err := s.store.ListAllDatasets()
 	if err != nil {
-		return result, err
+		return plan, err
 	}
 	referenced := map[string]bool{}
 	for _, ds := range datasets {
 		if ctx.Err() != nil {
-			return result, ctx.Err()
+			return plan, ctx.Err()
 		}
 		stalePreview := ds.Meta[producedByMeta] == producedByPreview && time.Since(ds.CreatedAt) > previewKeepAge
-		if (ds.Meta[producedByMeta] == producedByRun || stalePreview) && !keep[ds.ID] {
-			freed, err := s.deleteDataset(ds)
-			if err != nil {
-				return result, err
+		if (ds.Meta[producedByMeta] == producedByRun || stalePreview) && !keep[ds.ID] && ds.Meta["pinned"] != "true" {
+			item := cleanupItem{ID: ds.ID, Name: ds.Name, dataset: ds}
+			if info, err := os.Stat(ds.SnapshotPath); err == nil {
+				item.Bytes = info.Size()
 			}
-			result.DeletedDatasets++
-			result.FreedBytes += freed
-			continue
+			plan.Items = append(plan.Items, item)
+			plan.Bytes += item.Bytes
 		}
 		if ds.SnapshotPath != "" {
 			referenced[filepath.Clean(ds.SnapshotPath)] = true
@@ -104,11 +136,11 @@ func (s *Server) collectGarbage(ctx context.Context) (GCResult, error) {
 	}
 	files, err := os.ReadDir(filepath.Join(s.store.Dir(), "datasets"))
 	if err != nil && !os.IsNotExist(err) {
-		return result, err
+		return plan, err
 	}
 	for _, entry := range files {
 		if err := ctx.Err(); err != nil {
-			return result, err
+			return plan, err
 		}
 		path := filepath.Join(s.store.Dir(), "datasets", entry.Name())
 		info, err := entry.Info()
@@ -118,12 +150,50 @@ func (s *Server) collectGarbage(ctx context.Context) (GCResult, error) {
 		if strings.HasPrefix(entry.Name(), ".snapshot-") && time.Since(info.ModTime()) < orphanTempAge {
 			continue // possibly still being written
 		}
-		if err := os.Remove(path); err == nil {
+		plan.Items = append(plan.Items, cleanupItem{Name: entry.Name(), Bytes: info.Size(), path: path})
+		plan.Bytes += info.Size()
+	}
+	data, err := json.Marshal(plan.Items)
+	if err != nil {
+		return plan, err
+	}
+	plan.Token = fmt.Sprintf("%x", sha256.Sum256(data))
+	return plan, nil
+}
+
+func (s *Server) cleanup(ctx context.Context, keepRecent int, preview bool, token string) (cleanupPlan, GCResult, error) {
+	var result GCResult
+	if s.store == nil {
+		return cleanupPlan{}, result, nil
+	}
+	if !s.snapshotWork.TryLock() {
+		return cleanupPlan{}, result, errSnapshotBusy
+	}
+	defer s.snapshotWork.Unlock()
+	plan, err := s.buildCleanupPlan(ctx, keepRecent)
+	if err != nil || preview {
+		return plan, result, err
+	}
+	if token != "" && token != plan.Token {
+		return plan, result, errCleanupChanged
+	}
+	for _, item := range plan.Items {
+		if err := ctx.Err(); err != nil {
+			return plan, result, err
+		}
+		if item.dataset != nil {
+			freed, err := s.deleteDataset(item.dataset)
+			if err != nil {
+				return plan, result, err
+			}
+			result.DeletedDatasets++
+			result.FreedBytes += freed
+		} else if err := os.Remove(item.path); err == nil {
 			result.DeletedFiles++
-			result.FreedBytes += info.Size()
+			result.FreedBytes += item.Bytes
 		}
 	}
-	return result, nil
+	return plan, result, nil
 }
 
 // deleteDataset removes a dataset's metadata, cached view and snapshot file,
@@ -192,18 +262,36 @@ func (s *Server) handleDiskUsage(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, usage)
 }
 
-func (s *Server) handleGarbageCollect(w http.ResponseWriter, r *http.Request) {
-	result, err := s.collectGarbage(r.Context())
+func (s *Server) handleRetention(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		KeepRecent int    `json:"keepRecent"`
+		Token      string `json:"token"`
+	}
+	if err := readBody(w, r, &req); err != nil || req.KeepRecent < 0 || req.KeepRecent > 100 {
+		writeError(w, http.StatusBadRequest, "keepRecent must be between 0 and 100")
+		return
+	}
+	plan, result, err := s.cleanup(r.Context(), req.KeepRecent, req.Token == "", req.Token)
+	if errors.Is(err, errCleanupChanged) {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
 	if err != nil {
 		s.datasetError(w, err)
+		return
+	}
+	if req.Token == "" {
+		writeJSON(w, http.StatusOK, plan)
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
 }
 
-// CollectGarbage runs garbage collection, e.g. at startup.
+// CollectGarbage handles startup housekeeping without expiring saved run
+// intermediates. The user chooses which runs to retain in the cleanup preview.
 func (s *Server) CollectGarbage(ctx context.Context) (GCResult, error) {
-	return s.collectGarbage(ctx)
+	_, result, err := s.cleanup(ctx, -1, false, "")
+	return result, err
 }
 
 // handleBackup writes a consistent archive of the data directory (database

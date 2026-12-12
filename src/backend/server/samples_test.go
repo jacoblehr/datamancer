@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -124,7 +125,58 @@ func TestInstallGallerySamplesRun(t *testing.T) {
 	var packs []map[string]any
 	s, _ := lifecycleServer(t, filepath.Join(t.TempDir(), "metadata.db"))
 	lifecycleRequest(t, s, http.MethodGet, "/samples", nil, &packs)
-	if len(packs) != 3 || packs[0]["id"] != "orders" || packs[1]["summary"] == "" {
+	if len(packs) != 4 || packs[0]["id"] != "orders" || packs[1]["summary"] == "" || packs[3]["id"] != "reconciliation" {
 		t.Fatalf("gallery: %+v", packs)
+	}
+}
+
+func TestReconciliationGalleryRecipeParity(t *testing.T) {
+	dir := t.TempDir()
+	desktop, _ := lifecycleServer(t, filepath.Join(t.TempDir(), "metadata.db"))
+	headless, _ := lifecycleServer(t, filepath.Join(t.TempDir(), "metadata.db"))
+	read := func(path string) string {
+		t.Helper()
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	var installed SampleProject
+	lifecycleRequest(t, desktop, http.MethodPost, "/samples/reconciliation", nil, &installed)
+	if installed.Project.Sample != "reconciliation" || len(installed.Workflows) != 1 || len(installed.Datasets) != 3 {
+		t.Fatalf("installed: %+v", installed)
+	}
+	ids := make(map[string]string)
+	for _, ds := range installed.Datasets {
+		ids[ds.Name] = ds.ID
+	}
+	wf := installed.Workflows[0]
+	main, ledger := wf.SelectedInputs[domain.SelectedPrimaryInput], wf.SelectedInputs["ledger"]
+	if main == "" || main != ids["statement-2025-01.csv"] || ledger == "" || ledger != ids["ledger.csv"] {
+		t.Fatalf("selected %v, datasets %v", wf.SelectedInputs, ids)
+	}
+	var run domain.Run
+	lifecycleRequest(t, desktop, http.MethodPost, "/workflows/"+wf.ID+"/run", map[string]any{"inputFiles": map[string]string{"main": main, "ledger": ledger}}, &run)
+	waitForServerCondition(t, operationTimeout, func() bool {
+		lifecycleRequest(t, desktop, http.MethodGet, "/runs/"+run.ID, nil, &run)
+		return run.Status == domain.RunStatusSucceeded || run.Status == domain.RunStatusFailed
+	})
+	if run.Status != domain.RunStatusSucceeded || len(run.Artifacts) != 1 {
+		t.Fatalf("run: %+v", run)
+	}
+	desktopOut, cliOut := filepath.Join(dir, "desktop.csv"), filepath.Join(dir, "cli.csv")
+	lifecycleRequest(t, desktop, http.MethodPost, "/export", map[string]any{"datasetId": run.Artifacts[0].Meta["datasetId"], "outputPath": desktopOut}, nil)
+	recipePath := filepath.Join(dir, "reconciliation.recipe.yaml")
+	lifecycleRequest(t, desktop, http.MethodPost, "/workflows/"+wf.ID+"/export", map[string]string{"outputPath": recipePath}, nil)
+	fixtures := filepath.Join("..", "..", "..", "examples", "sample-reconciliation")
+	if _, err := headless.RunHeadlessInputs(t.Context(), read(recipePath), map[string]string{
+		"": filepath.Join(fixtures, "statement-2025-01.csv"), "ledger": filepath.Join(fixtures, "ledger.csv"),
+	}, cliOut, HeadlessOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	const want = "transaction_id,statement_minor,ledger_minor,status\nTX-A,-1250,-1250,matched\nTX-B,200,,missing_in_ledger\nTX-C,450,400,amount_mismatch\n"
+	if gui, cli := read(desktopOut), read(cliOut); gui != want || cli != want {
+		t.Fatalf("desktop %q, CLI %q, want %q", gui, cli, want)
 	}
 }

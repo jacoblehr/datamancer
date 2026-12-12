@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-const headlessRecipe = `version: workflow.v2
+const headlessRecipe = `version: workflow.v1
 name: Monthly customers
 inputs:
   - id: main
@@ -60,10 +60,10 @@ func TestRunHeadlessAppliesRecipeAndKeepsHistory(t *testing.T) {
 	}
 	for name, bad := range map[string]string{
 		"bad yaml":     "version: [",
-		"old version":  "version: workflow.v1\nname: x\n",
-		"no name":      "version: workflow.v2\n",
-		"bad contract": "version: workflow.v2\nname: x\ninputs: [{id: main, columns: [{name: a}, {name: A}]}]\n",
-		"bad step":     "version: workflow.v2\nname: x\nsteps: [{id: s, type: transform, op: nope}]\n",
+		"unsupported version":  "version: workflow.v2\nname: x\n",
+		"no name":      "version: workflow.v1\n",
+		"bad contract": "version: workflow.v1\nname: x\ninputs: [{id: main, columns: [{name: a}, {name: A}]}]\n",
+		"bad step":     "version: workflow.v1\nname: x\nsteps: [{id: s, type: transform, op: nope}]\n",
 	} {
 		if _, err := s.RunHeadless(t.Context(), bad, m1, out); err == nil {
 			t.Errorf("%s accepted", name)
@@ -81,7 +81,7 @@ func TestRunHeadlessEnforcesEmptiedLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	recipe := func(limit string) string {
-		return `version: workflow.v2
+		return `version: workflow.v1
 name: Limits
 inputs:
   - id: main

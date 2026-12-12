@@ -86,6 +86,7 @@ func (s *Server) executeRun(ctx context.Context, run *domain.Run, wf *domain.Wor
 
 type runOptions struct {
 	failOnDrift       bool
+	snapshotsOnly     bool
 	referenceBindings map[string]domain.InputBinding
 }
 
@@ -100,13 +101,21 @@ func (s *Server) executeRunWithOptions(ctx context.Context, run *domain.Run, wf 
 		return err
 	}
 	now := time.Now()
+	if err := captureRunProvenance(run, wf); err != nil {
+		_ = s.failRun(run, err.Error())
+		return err
+	}
 
 	if _, err := s.compileRun(wf); err != nil {
 		s.failRun(run, err.Error())
 		return err
 	}
 	run.Phase = domain.RunPhaseValidate
-	current, references, err := s.prepareRunInputs(ctx, run, wf, options.referenceBindings)
+	current, references, err := s.prepareRunInputs(ctx, run, wf, options.referenceBindings, options.snapshotsOnly || run.ReplayedFrom != "")
+	if captureErr := captureRunProvenance(run, wf); captureErr != nil {
+		_ = s.failRun(run, captureErr.Error())
+		return captureErr
+	}
 	if err != nil {
 		if ctx.Err() != nil {
 			s.cancelRun(run, "cancelled")
@@ -169,6 +178,9 @@ func (s *Server) executeRunWithOptions(ctx context.Context, run *domain.Run, wf 
 			if ctx.Err() != nil {
 				s.cancelRun(run, "cancelled or time budget exceeded")
 			} else {
+				if spec.Op == domain.OpAssert && IsCheckFailed(err) {
+					run.CheckFailure = checkFailure(planned.Step, current.ID, spec, err)
+				}
 				s.failRun(run, fmt.Sprintf("step %q: %s", planned.Step.Name, err))
 			}
 			return fmt.Errorf("step %q: %w", planned.Step.Name, err)
@@ -367,15 +379,24 @@ func (s *Server) recordInputDrift(ctx context.Context, run *domain.Run, wf *doma
 		return err
 	}
 	run.InputStats = stats
-	previous, err := s.previousSuccessfulRun(run)
-	if err != nil {
-		return err
+	var previous *domain.Run
+	if run.ReplayedFrom == "" {
+		previous, err = s.previousSuccessfulRun(run)
+		if err != nil {
+			return err
+		}
 	}
 	if previous != nil {
 		run.PreviousRunID = previous.ID
 		run.Drift = binding.ApplyDriftPolicies(binding.CompareStats(previous.InputStats, stats), contract(primaryInputKey(wf)))
 	}
+	correctionInputs := domain.CorrectionInputNames(wf)
 	for _, key := range slices.Sorted(maps.Keys(references)) {
+		// Correction values belong to the bound snapshot, not statistics or
+		// drift logs that may expose literal replacements or key values.
+		if correctionInputs[key] {
+			continue
+		}
 		dataset, ref := references[key], run.ReferenceInputs[key]
 		ref.Stats, err = s.duckDB.InputStats(ctx, dataset.SnapshotPath, dataset.Columns)
 		if err != nil {
@@ -419,7 +440,7 @@ func (s *Server) previousSuccessfulRun(run *domain.Run) (*domain.Run, error) {
 		return nil, err
 	}
 	for _, r := range runs {
-		if r.ID != run.ID && r.Status == domain.RunStatusSucceeded && r.InputStats != nil && !r.StartedAt.After(run.StartedAt) {
+		if r.ID != run.ID && r.ReplayedFrom == "" && r.Status == domain.RunStatusSucceeded && r.InputStats != nil && !r.StartedAt.After(run.StartedAt) {
 			return r, nil
 		}
 	}

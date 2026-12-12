@@ -25,7 +25,7 @@ func TestRunCommandFailOnDriftPreservesExportAndBaseline(t *testing.T) {
 		}
 		return path
 	}
-	recipe := write("recipe.yaml", `version: workflow.v2
+	recipe := write("recipe.yaml", `version: workflow.v1
 name: Monthly drift gate
 inputs:
   - id: main
@@ -100,7 +100,7 @@ func TestRunCommandRejectsReferenceOnlyDrift(t *testing.T) {
 		}
 		return path
 	}
-	recipe := write("recipe.yaml", `version: workflow.v2
+	recipe := write("recipe.yaml", `version: workflow.v1
 name: Monthly orders
 inputs: [{id: orders}, {id: prices}]
 steps:
@@ -134,7 +134,7 @@ func TestRunCommandFailedCheckExits3(t *testing.T) {
 		}
 		return path
 	}
-	recipe := write("recipe.yaml", `version: workflow.v2
+	recipe := write("recipe.yaml", `version: workflow.v1
 name: Checked orders
 steps:
   - {id: unique-ids, type: transform, op: assert, params: {check: unique, columns: [id]}}
@@ -169,7 +169,7 @@ func TestExpandOutputTemplate(t *testing.T) {
 func TestRunCommandWritesReport(t *testing.T) {
 	dir := t.TempDir()
 	recipe := filepath.Join(dir, "recipe.yaml")
-	if err := os.WriteFile(recipe, []byte(`version: workflow.v2
+	if err := os.WriteFile(recipe, []byte(`version: workflow.v1
 name: Reported <orders>
 steps:
   - {id: emails, type: transform, name: Blank bad emails, op: validate_email, column: email}

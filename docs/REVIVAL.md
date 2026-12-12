@@ -2,8 +2,8 @@
 
 ## Target
 
-A dependable local workbench for recurring CSV/XLSX cleanup:
-**import → inspect → preview → commit → export → rerun on next month's file.**
+A dependable local workbench for preparing tabular data:
+**import → inspect → preview → commit → export**, with workflows that can be rerun on different inputs.
 
 The original README describes a broader intended product. It is not a release-readiness checklist.
 

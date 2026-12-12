@@ -1,15 +1,14 @@
 # Refinery roadmap
 
-Follows [REVIVAL.md](REVIVAL.md) (milestones 1, 2A and 2B are done). The product focus stays
-the recurring loop: **import → inspect → preview → commit → export → rerun on next month's file.**
+Follows [REVIVAL.md](REVIVAL.md) (milestones 1, 2A and 2B are done). The core loop is
+**import → inspect → preview → commit → export**, with the option to save and rerun the workflow on other tabular data.
 
-Estimates are rough single-developer effort. Phases 1–2 are cheap and reduce risk; phase 3 unlocks
-most later work.
+Phases 1–9 record completed core work and the distribution gap. Phases 11–15 record v1 implementations and their checks. Phase 10 (release readiness) is ongoing; Phase 16 (plugins) is on hold. The next product phases are ranked below. Phase numbers are stable references, not a mandate to finish Phase 16 first.
 
 ## Guiding principles
 
-1. **Narrow scope.** The recurring cleanup loop is the product. Charts, scripting and graph
-   editing compete with mature tools. Keep them experimental until the core loop is polished.
+1. **Narrow scope.** Focus on inspecting, cleaning, and transforming tabular data from files or databases, whether
+   the task is ad hoc, event-driven, or scheduled. Prioritize that loop over general-purpose scripting or graph editing.
 2. **The recipe is the product.** A workflow is a readable, version-controllable YAML file
    (steps + input contract). The desktop app edits it. A command-line runner executes it.
 3. **SQL everywhere.** Every supported step compiles to DuckDB SQL: one correctness surface, one
@@ -145,16 +144,15 @@ the data directory works.
 
 ## Phase 6 — Headless runner and packaging
 
-- [x] Recipe file format (YAML, `workflow.v2`) as the single source of truth for steps + input contract (columns, types, required, aliases).
-- [x] Command-line runner (`refinery-backend run --recipe … --input … --out … [--data-dir] [--fail-on-drift]`; exit 2 = needs mapping review, 3 = drift): `refinery run recipe.yaml --input march.csv --out clean.csv`.
+- [x] Recipe file format (YAML, `workflow.v1`) as the single source of truth for steps + input contract (columns, types, required, aliases).
+- [x] Command-line runner: `refinery-backend run --recipe recipe.yaml --input march.csv --out clean.csv`. Exit 2 means mapping needs review; exit 3 means a data check or strict drift rejection.
       It uses the same engine and column-matching rules, and exits with a non-zero code when
       a match needs approval. With `--fail-on-drift`, detected drift on any input rejects the
       run before exporting; the attempt remains in history without advancing the drift baseline.
 - [x] Package for Linux: `npm run build` produces a `.deb` (app + backend, desktop entry, icons). See F-12 for native build candidates, signing and updates.
 - [x] Graceful sidecar lifecycle: the backend stops gracefully when the app exits (stdin closes) or on SIGTERM; the shell restarts it after a crash (backoff, max 3 per 5 min) and the UI shows a banner.
 
-**Done when:** the same recipe gives the same output from the desktop app and from cron/CI,
-and there is an installable signed build for the primary OS.
+**Status:** desktop/CLI recipe parity and Debian packaging are verified. Signed builds are tracked under F-12 and Phase 10.
 
 ## Phase 7 — UX foundations
 
@@ -235,7 +233,7 @@ browser against the real backend.
       and previews show the message. The sample checks that order IDs are unique.
 - [x] **F-6 Per-column drift policies** (Phase 7): `stats` / `ignore` in the contract editor and recipes.
 - [x] **F-8 Value clustering:** "Suggest from the data" on Map values groups case/spacing variants and unambiguous
-      short codes (`N`, `north`, `NORTH ` → `North`) from the profile of the data at that step.
+      short codes (`N`, `north`, and `NORTH` with trailing whitespace → `North`) from the profile of the data at that step.
 - [x] **F-9 Output destinations:** `--out` and `--report` accept dated paths and `{input}`. Use
       `--target-file` instead of `--out` for a SQLite, MySQL or Postgres table.
 - [x] **F-10 Run report:** a self-contained HTML report per run (inputs and matching, drift, steps, output columns):
@@ -255,8 +253,157 @@ browser against the real backend.
 - [x] **Follow-up from Phase 7:** set a per-column `max_emptied` limit in a recipe or the Contract editor.
       Exceeding the limit fails the run before output is published.
 
-## Later / unscheduled
+## Phase 10 — Release readiness
 
-- ~~Multi-input/merge model~~ — done: one primary input plus reference inputs for join/union.
-- ~~Replace mutable inline cell edits~~ — inline edits removed (datasets are immutable); a dedicated "edit cell" step type could be added.
-- Re-evaluate scripting, HTTP enrichment and charts once the core loop is stable (after Phase 7).
+**Status:** Existing release gate, independent of the new feature shortlist. Start candidate testing without waiting for signing credentials. See the [execution plan](ROADMAP-PLAN.md#phase-10--release-readiness).
+
+**Goal:** turn native build candidates into releases people can install and upgrade safely. This closes F-12, not a new feature track.
+
+- [ ] Test installation on clean Linux, macOS ARM64, and Windows x64 machines. Open a sample, run it, export it, quit, and relaunch with the same data directory. Record the tested OS versions and retain installer checksums and smoke-test results.
+- [ ] Document release and rollback procedures, including when to back up before a metadata migration. Provision signing and macOS notarization credentials outside the repository; document who can publish and rotate them.
+- [ ] Add a signed update channel and a staged release checklist. Verify valid updates, rejection of invalid signatures, interrupted downloads, and that an upgrade preserves existing data and recipes.
+
+**Depends on:** target-platform runners or machines; signing and notarization credentials and an update endpoint for production releases. Don't block local verification on credentials.
+
+**Done when:** a clean install and a supported-version upgrade pass on each published target, the update signature is verified, and the rollback procedure has been rehearsed with a disposable data directory.
+
+## Phase 11 — Reliable unattended runs
+
+**Goal:** make watched folders and schedules safe to leave running without someone watching the app.
+
+- [x] Enforce a single writer per data directory across the desktop, automation worker, headless runner, and restore command. A conflicting process exits with instructions rather than sharing mutable state.
+- [x] Persist one job per observed file version, distinguish interrupted jobs, and require explicit retry or replay. Publish unattended exports atomically without replacing an existing destination.
+- [x] Document readiness and schedule policy. Show the next check, job state, last activity, and why a version is waiting or blocked.
+- [x] Expose actionable failures in the job list and worker logs. Retry by job ID, or approve a mapping before continuing.
+
+**Depends on:** the existing inbox/scheduler, run history, and metadata store. Land writer exclusion before recovery and retry changes.
+
+**Verification:** process-level writer contention and backend tests for a fresh file, output collisions, both sides of publication with seeded interrupted state, and daylight-saving transitions. Native release smoke tests and kill-at-publication fault injection remain follow-up checks.
+
+## Phase 12 — Reproducibility and retention
+
+**Goal:** explain which inputs and recipe produced a result, and what can be safely removed.
+
+- [x] Record the exact YAML recipe and its SHA-256 digest, engine build, input snapshot IDs, and resolved mappings. Include provenance in run reports.
+- [x] Add **Replay this run** using the recorded recipe and retained snapshots. Missing inputs or recipes block replay; the current workflow and drift baseline are unchanged.
+- [x] Preview and confirm cleanup of run intermediates, stale previews, and orphaned snapshot files. Keep inputs, outputs, selected datasets, and recorded check snapshots. Require a new preview when deletion candidates change.
+
+**Depends on:** recipe history from Phase 9 and single-writer protections from Phase 11 for destructive retention operations.
+
+**Done when:** a sample run replays against its original inputs after the recipe is edited; backup/restore preserves the recorded provenance; and cleanup preview and execution agree without removing retained dependencies.
+
+## Phase 13 — Better imports and review
+
+**Goal:** turn ambiguous inputs and blocked runs into specific choices users can act on.
+
+- [x] Preview XLSX worksheets and CSV/TSV delimiter, encoding, and header settings before import. Save options with the snapshot and reuse them when replacing a workflow input.
+- [x] Review blocked inbox jobs in Automate. See expected and available columns plus confidence. Approve just this job or save aliases to the workflow's contract.
+- [x] Show the failed check's step, observed result, and expected threshold. On demand, show up to ten affected row positions for uniqueness and fill checks without revealing cell values.
+
+**Depends on:** durable job IDs from Phase 11 and the existing contract and preview APIs. Import options can ship independently of the review queue.
+
+**Done when:** a user can choose a non-default sheet, rerun on renamed headers, approve the mapping, and diagnose a failed check on sample data without changing the source file or guessing which step failed.
+
+## Phase 14 — Report templates and inline reports
+
+**Goal:** let users generate and inspect a report without leaving the workspace or rerunning the workflow.
+
+- [x] Save reusable data-only templates with built-in counts, a missing-values chart, and an optional bounded sample table.
+- [x] Render an inline report against a selected snapshot or completed run. Identify the exact source and return an error if it is unavailable.
+- [x] Export standalone HTML with the same renderer and source. Workflow report publishing is separate.
+
+**Depends on:** snapshot previews and the existing HTML report exporter. Use Phase 12 provenance for replayable reports.
+
+**Done when:** a user saves a report template, renders it inline against two different snapshots or completed runs, and exports matching metrics, charts, and tables without changing the source, recipe, or run history.
+
+## Phase 15 — Suggested fixes and cleanup presets
+
+**Goal:** turn common data quality issues into reviewable steps and give users a starting point for recurring cleanup.
+
+- [x] Preview suggested fixes for whitespace, casing variants, duplicates, and mixed dates with real engine results and profile evidence.
+- [x] Offer contact cleanup, reconciliation, and inventory normalization presets. Require explicit column mapping before preview; users can edit the steps after adding them.
+- [x] Save accepted fixes and presets as ordinary recipe steps. Nothing is applied to the source snapshot.
+
+**Depends on:** profiling, contract mapping, step previews, and the review patterns from Phase 13. Does not require a plugin system.
+
+**Done when:** a user can preview, accept or reject, and edit a suggested fix; start from a preset; and export the saved recipe to rerun it headlessly with the same result.
+
+## Phase 16 — Plugin architecture (on hold)
+
+**Reopen when:** A shipped adapter or report demonstrates a real need for separately versioned, out-of-tree delivery. First prove desktop/CLI parity for that capability and document an enforceable permission and resource boundary for each supported OS. A built-in adapter alone is not an argument for plugins. No promoted phase depends on this work.
+
+**Goal:** extend Refinery through a small, versioned interface without weakening local-first defaults or making recipes harder to reproduce.
+
+- [ ] Pilot one opt-in extension for a proven import/export adapter or report capability. Publish a manifest and interface that declare the plugin ID, version, supported capabilities, input/output schemas, and required host API version.
+- [ ] Run executable plugins outside the app process with enforced time and resource limits. Deny filesystem and network access by default, grant only explicit permissions, and keep credentials out of recipes. Leave the existing SQL sandbox unchanged.
+- [ ] Keep plugin IDs, versions, and configuration in `workflow.v1` recipes that require them. The desktop and headless runner should reject missing, incompatible, or denied plugins before execution, with a clear explanation and no silent fallback.
+- [ ] Test install, enable/disable, upgrade, and rollback with the reference plugin. Require an explicit trust policy before supporting third-party code; defer a marketplace, custom UI, and general scripting.
+
+**Depends on:** Phase 12 run provenance and a stable adapter or Phase 14 report interface. Use the reference plugin to validate the boundary before adding more extension points.
+
+**Done when:** the same pinned reference plugin runs in the desktop app and CLI with matching results, denied permissions are enforced, and a missing or failed plugin leaves the source snapshot and existing output untouched.
+
+## Ranked shortlist
+
+Ranked by fit to recurring tabular cleanup, reuse of the shared runner, and cost/risk of getting a trustworthy first result. This is a repository-based assessment, not evidence of customer demand. Phase 10 runs separately and still gates public releases.
+
+| Rank | Decision | Why now |
+|---|---|---|
+| 1 | **Phase 17: Reconciliation walkthrough** | Smallest useful delivery: reuses contracts, joins and checks. Demonstrates a job the generic reconciliation preset does not walk through end to end. |
+| 2 | **Phase 18: Repeatable keyed corrections** | Covers a recurring exception without bringing back mutable cell edits. Named input snapshots and run provenance make the corrections auditable; strict key checks keep the blast radius small. |
+| 3 | **Phase 19: JSON Lines import** | Extends local input coverage without credentials or orchestration changes. Import only, gated on a representative input and a bounded parser with explicit type guarantees. |
+
+The [execution plan](ROADMAP-PLAN.md) specifies the first vertical slice, follow-on tasks, and verification for each promoted phase.
+
+## Phase 17 — Reconciliation walkthrough
+
+- [x] Add a synthetic bank statement and ledger sample to the desktop gallery and `examples/`. Use shared transaction IDs and integer minor units; show statement-side matches, missing ledger entries, and amount mismatches with known results.
+- [x] Show a second period with a compatible header rename and a bad input that stops before publication. Document how to run both paths from the desktop and CLI.
+
+**Verified:** [Walkthrough](../examples/sample-reconciliation/README.md) and [CLI / desktop API evidence](../.planning/phases/17-reconciliation-walkthrough/17-VERIFICATION.md); native walkthrough not run.
+
+**Depends on:** Existing sample gallery, reference input contracts, joins and checks. No new operation or dependency on Phase 18.
+
+**Done when:** The gallery and exported CLI recipe produce the same expected exceptions; the bad case produces an actionable check failure without replacing existing output.
+
+## Phase 18 — Repeatable keyed corrections
+
+- [x] Add one saved `apply_corrections` step that reads an explicitly bound corrections snapshot and replaces one text column by exact text key. Preview the change count and block missing, blank or ambiguous correction keys before materializing a result.
+- [x] Quick-add configured steps independently from the workflow editor; verify the same recipe in the CLI and in a replay. Do not add inline edits or write back to a source.
+
+**Verified:** [User guide](KEYED-CORRECTIONS.md) and [CLI, desktop API and UI tests/build](../.planning/phases/18-repeatable-keyed-corrections/18-VERIFICATION.md); native walkthrough not run.
+
+**Depends on:** Named inputs and the shared runner, Phase 12 provenance and replay, and Phase 13 review patterns. Phase 17 may provide a fixture but is not a prerequisite.
+
+**Done when:** A corrected output can be produced from unchanged source and correction snapshots on both desktop and CLI; an invalid or ambiguous correction produces no new result and leaves any existing export intact.
+
+## Phase 19 — JSON Lines import
+
+**Gate: no-go.** No representative fixture from a named producer and concrete recipe; [see decision and staged-type evidence](../.planning/phases/19-json-lines-import/19-01-SUMMARY.md). JSON Lines was not implemented.
+
+- [ ] Validate one concrete producer/workflow and pin fixture expectations for `.jsonl`/`.ndjson`: object per line, deterministic columns, explicit null and type behavior, and useful line errors.
+- [ ] If validated, add the format to the shared file import path and desktop picker, then verify that desktop and CLI see the same snapshot data. Defer export, compressed streams and network connectors.
+
+**Depends on:** The existing snapshot importer and input binding. No dependency on plugins or earlier shortlist phases.
+
+**Done when:** The validated input can be imported and used by the same recipe on desktop and CLI; malformed input fails with a line number and leaves no published partial snapshot. Without a representative input or a bounded, faithful importer, stop after documenting the feasibility result.
+
+## Reviewed backlog (not scheduled)
+
+| Idea | Disposition and revisit trigger |
+|---|---|
+| **More starter recipes** | Promote the bank reconciliation pack (Phase 17). Add more packs only for a workflow that the current gallery and presets do not already teach. |
+| **Repeatable cell corrections** | Promote a one-key, one-field step (Phase 18); defer bulk field mapping and interactive cell editing. Revisit bulk fields only if chaining separate steps is a demonstrated burden. |
+| **More import/export adapters** | Promote JSON Lines import only (Phase 19). Keep JSON Lines export for a named downstream consumer with round-trip requirements; keep spreadsheet service import for a specific read-only workflow with a credential, pagination and retry policy. |
+| **Chain recipes** | Research, not implementation. First document two recurring jobs where named inputs plus the existing CLI are insufficient. Reproduce one as a two-stage CLI wrapper with pinned recipes; evaluate lineage, stop-on-failure, resume and retention before proposing a native scheduler feature. No branching or loops. |
+| **Export modes** | Defer append and keyed merge. Require a concrete target and a transaction/idempotency design that handles lost acknowledgement after commit, duplicate attempts and partial failure. File-output collision protection does not establish safety for database writes. |
+| **Advanced analysis steps** | Park both regression and Monte Carlo: weaker fit than cleanup and more method/validation work. If a recurring user needs it, prototype regression on known fixtures first; keep seeded simulation a separate proposal. |
+| **Executable plugins (Phase 16)** | Keep the design constraints but park implementation behind the Phase 16 gate. Prefer built-in capabilities while interfaces and demand are unproven. |
+
+## New ideas to explore
+
+| Idea | Small experiment and success signal |
+|---|---|
+| **Recipe regression fixtures** | Sketch a local CLI test bundle with synthetic inputs, expected output, and expected check failures. Try it on the reconciliation sample: a deliberately changed recipe must fail the test with a useful diff before deployment. Avoid a new recipe schema until the workflow proves useful. |
+| **Explain slow or storage-heavy runs** | On representative large files, capture step timings, cache hits and snapshot sizes without row data. Proceed only if this identifies which step to change in a repeatable case that current metrics do not explain. |
+| **Compare two output snapshots by key** | Use existing SQL on two retained outputs to prototype added, removed and changed counts with bounded examples. Require unique keys and explain inconclusive matches; pursue a UI only if this answers a question the current schema/drift comparison cannot. |

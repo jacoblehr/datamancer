@@ -2,17 +2,20 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"refinery/src/backend/binding"
 	"refinery/src/backend/domain"
 	"refinery/src/backend/recipe"
+	"refinery/src/backend/store"
 
 	"github.com/google/uuid"
 )
@@ -65,12 +68,8 @@ func (s *Server) handleImportWorkflow(w http.ResponseWriter, r *http.Request) {
 	}
 	// A file import creates a new workflow, never an update to the original.
 	wf.ID = uuid.New().String()
-	if wf.Version == 0 {
-		wf.Version = 1
-	}
-	if req.ProjectID != "" {
-		wf.ProjectID = req.ProjectID
-	}
+	wf.Version = 1
+	wf.ProjectID = req.ProjectID
 	wf.CreatedAt = time.Now()
 	wf.UpdatedAt = wf.CreatedAt
 	if err := s.store.SaveWorkflow(wf); err != nil {
@@ -86,32 +85,28 @@ func yamlRecipePath(path string) bool {
 }
 
 func readWorkflowFile(path string) (*domain.Workflow, error) {
+	if !yamlRecipePath(path) {
+		return nil, fmt.Errorf("choose a YAML recipe ending in .yaml or .yml")
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("could not read workflow file: %w", err)
 	}
-	if yamlRecipePath(path) {
-		wf, err := recipe.Unmarshal(string(data))
-		if err != nil {
-			return nil, err
-		}
-		if strings.TrimSpace(wf.Name) == "" {
-			return nil, fmt.Errorf("recipe: name is required")
-		}
-		for _, contract := range wf.InputContracts {
-			if len(contract.Schema) > 0 {
-				if err := binding.ValidateContract(contract); err != nil {
-					return nil, fmt.Errorf("recipe input %q: %w", contract.ID, err)
-				}
+	wf, err := recipe.Unmarshal(string(data))
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(wf.Name) == "" {
+		return nil, fmt.Errorf("recipe: name is required")
+	}
+	for _, contract := range wf.InputContracts {
+		if len(contract.Schema) > 0 {
+			if err := binding.ValidateContract(contract); err != nil {
+				return nil, fmt.Errorf("recipe input %q: %w", contract.ID, err)
 			}
 		}
-		return wf, nil
 	}
-	var wf domain.Workflow
-	if err := json.Unmarshal(data, &wf); err != nil {
-		return nil, fmt.Errorf("invalid workflow JSON: %w", err)
-	}
-	return &wf, nil
+	return wf, nil
 }
 
 func (s *Server) handleExportWorkflow(w http.ResponseWriter, r *http.Request) {
@@ -127,19 +122,16 @@ func (s *Server) handleExportWorkflow(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "workflow not found")
 		return
 	}
-	var data []byte
-	if yamlRecipePath(req.OutputPath) {
-		var text string
-		text, err = recipe.Marshal(wf)
-		data = []byte(text)
-	} else {
-		data, err = json.MarshalIndent(wf, "", "  ")
+	if !yamlRecipePath(req.OutputPath) {
+		writeError(w, http.StatusBadRequest, "choose a YAML recipe filename ending in .yaml or .yml")
+		return
 	}
+	text, err := recipe.Marshal(wf)
 	if err != nil {
 		s.internalError(w, err)
 		return
 	}
-	if err := os.WriteFile(req.OutputPath, data, 0o644); err != nil {
+	if err := os.WriteFile(req.OutputPath, []byte(text), 0o644); err != nil {
 		s.internalError(w, err)
 		return
 	}
@@ -156,40 +148,34 @@ func (s *Server) handleGetWorkflow(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleUpdateWorkflow(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	existing, err := s.store.GetWorkflow(id)
-	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
-		return
-	}
-	if err := readBody(w, r, existing); err != nil {
+	var patch json.RawMessage
+	if err := readBody(w, r, &patch); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
-	existing.ID = id
-	for _, contract := range existing.InputContracts {
-		if err := binding.ValidateContract(contract); err != nil {
-			writeError(w, http.StatusUnprocessableEntity, "input contract: "+err.Error())
-			return
+	wf := s.editRecipe(w, r, func(wf *domain.Workflow) error {
+		if err := json.Unmarshal(patch, wf); err != nil {
+			return workflowProblem{http.StatusBadRequest, "invalid body"}
 		}
+		if err := validateWorkflowSteps(wf); err != nil {
+			return err
+		}
+		for _, contract := range wf.InputContracts {
+			if err := binding.ValidateContract(contract); err != nil {
+				return workflowProblem{http.StatusUnprocessableEntity, "input contract: " + err.Error()}
+			}
+		}
+		return nil
+	})
+	if wf != nil {
+		writeJSON(w, http.StatusOK, wf)
 	}
-	existing.Version++
-	if err := s.store.SaveWorkflow(existing); err != nil {
-		s.internalError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, existing)
 }
 
 // handleSelectInputs remembers the datasets chosen for a workflow's inputs so
 // reopening the workflow restores them. It is not a recipe change, so the
 // workflow version is unchanged. Unknown datasets are rejected.
 func (s *Server) handleSelectInputs(w http.ResponseWriter, r *http.Request) {
-	wf, err := s.store.GetWorkflow(r.PathValue("id"))
-	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
-		return
-	}
 	var req struct {
 		Inputs map[string]string `json:"inputs"`
 	}
@@ -210,9 +196,9 @@ func (s *Server) handleSelectInputs(w http.ResponseWriter, r *http.Request) {
 		}
 		selected[key] = id
 	}
-	wf.SelectedInputs = selected
-	if err := s.store.SaveWorkflow(wf); err != nil {
-		s.internalError(w, err)
+	wf, err := s.store.SelectWorkflowInputs(r.Context(), r.PathValue("id"), selected)
+	if err != nil {
+		s.workflowEditError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, wf)
@@ -222,11 +208,6 @@ func (s *Server) handleSelectInputs(w http.ResponseWriter, r *http.Request) {
 // types, required flags, aliases). The contract's identity is kept, so
 // existing runs stay attributable; the next binding uses the new schema.
 func (s *Server) handleUpdateContractSchema(w http.ResponseWriter, r *http.Request) {
-	wf, err := s.store.GetWorkflow(r.PathValue("id"))
-	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
-		return
-	}
 	var req struct {
 		Schema []domain.ColumnContract `json:"schema"`
 	}
@@ -234,30 +215,24 @@ func (s *Server) handleUpdateContractSchema(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
-	contractID := r.PathValue("contractId")
-	for i := range wf.InputContracts {
-		if wf.InputContracts[i].ID != contractID {
-			continue
-		}
-		updated := wf.InputContracts[i]
-		updated.Schema = req.Schema
-		for j := range updated.Schema {
-			updated.Schema[j].Name = strings.TrimSpace(updated.Schema[j].Name)
-		}
-		if err := binding.ValidateContract(updated); err != nil {
-			writeError(w, http.StatusUnprocessableEntity, err.Error())
-			return
-		}
-		wf.InputContracts[i] = updated
-		wf.Version++
-		if err := s.store.SaveWorkflow(wf); err != nil {
-			s.internalError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, wf)
-		return
+	for i := range req.Schema {
+		req.Schema[i].Name = strings.TrimSpace(req.Schema[i].Name)
 	}
-	writeError(w, http.StatusNotFound, fmt.Sprintf("input contract %q not found", contractID))
+	contractID := r.PathValue("contractId")
+	wf := s.editRecipe(w, r, func(wf *domain.Workflow) error {
+		idx := slices.IndexFunc(wf.InputContracts, func(c domain.InputContract) bool { return c.ID == contractID })
+		if idx < 0 {
+			return workflowProblem{http.StatusNotFound, fmt.Sprintf("input contract %q not found", contractID)}
+		}
+		wf.InputContracts[idx].Schema = req.Schema
+		if err := binding.ValidateContract(wf.InputContracts[idx]); err != nil {
+			return workflowProblem{http.StatusUnprocessableEntity, err.Error()}
+		}
+		return nil
+	})
+	if wf != nil {
+		writeJSON(w, http.StatusOK, wf)
+	}
 }
 
 func (s *Server) handleDeleteWorkflow(w http.ResponseWriter, r *http.Request) {
@@ -271,35 +246,23 @@ func (s *Server) handleDeleteWorkflow(w http.ResponseWriter, r *http.Request) {
 // ── Steps ─────────────────────────────────────────────────────────────────────
 
 func (s *Server) handleAddStep(w http.ResponseWriter, r *http.Request) {
-	wf, err := s.store.GetWorkflow(r.PathValue("id"))
-	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
-		return
-	}
 	var step domain.WorkflowStep
 	if err := readBody(w, r, &step); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
-	step.ID = uuid.New().String()
-	step.Enabled = true
-	step.Position = len(wf.Steps)
-	wf.Steps = append(wf.Steps, step)
-	wf.Version++
-	if err := s.store.SaveWorkflow(wf); err != nil {
-		s.internalError(w, err)
-		return
+	step.ID, step.Enabled = uuid.NewString(), true
+	wf := s.editRecipe(w, r, func(wf *domain.Workflow) error {
+		step.Position = len(wf.Steps)
+		wf.Steps = append(wf.Steps, step)
+		return validateWorkflowSteps(wf)
+	})
+	if wf != nil {
+		writeJSON(w, http.StatusCreated, step)
 	}
-	writeJSON(w, http.StatusCreated, step)
 }
 
 func (s *Server) handleUpdateStep(w http.ResponseWriter, r *http.Request) {
-	wf, err := s.store.GetWorkflow(r.PathValue("id"))
-	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
-		return
-	}
-	stepID := r.PathValue("stepId")
 	var patch struct {
 		Enabled *bool                  `json:"enabled"`
 		Name    string                 `json:"name"`
@@ -309,62 +272,63 @@ func (s *Server) handleUpdateStep(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
-	found := false
-	for i, st := range wf.Steps {
-		if st.ID == stepID {
-			if patch.Enabled != nil {
-				wf.Steps[i].Enabled = *patch.Enabled
-			}
-			if patch.Name != "" {
-				wf.Steps[i].Name = patch.Name
-			}
-			if patch.Config != nil {
-				wf.Steps[i].Config = patch.Config
-			}
-			found = true
-			break
+	stepID := r.PathValue("stepId")
+	wf := s.editRecipe(w, r, func(wf *domain.Workflow) error {
+		idx := workflowStepIndex(wf, stepID)
+		if idx < 0 {
+			return workflowProblem{http.StatusNotFound, "step not found"}
 		}
+		step := &wf.Steps[idx]
+		if patch.Enabled != nil {
+			step.Enabled = *patch.Enabled
+		}
+		if patch.Name != "" {
+			step.Name = patch.Name
+		}
+		if patch.Config != nil {
+			step.Config = patch.Config
+		}
+		return validateWorkflowSteps(wf)
+	})
+	if wf != nil {
+		writeJSON(w, http.StatusOK, wf)
 	}
-	if !found {
-		writeError(w, http.StatusNotFound, "step not found")
-		return
+}
+
+func validateWorkflowSteps(wf *domain.Workflow) error {
+	if err := domain.ValidateCorrections(wf); err != nil {
+		return workflowProblem{http.StatusBadRequest, err.Error()}
 	}
-	wf.Version++
-	if err := s.store.SaveWorkflow(wf); err != nil {
-		s.internalError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, wf)
+	return nil
+}
+
+func workflowStepIndex(wf *domain.Workflow, stepID string) int {
+	return slices.IndexFunc(wf.Steps, func(step domain.WorkflowStep) bool { return step.ID == stepID })
 }
 
 func (s *Server) handleRemoveStep(w http.ResponseWriter, r *http.Request) {
-	wf, err := s.store.GetWorkflow(r.PathValue("id"))
-	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
-		return
-	}
 	stepID := r.PathValue("stepId")
-	filtered := wf.Steps[:0]
-	for _, st := range wf.Steps {
-		if st.ID != stepID {
-			filtered = append(filtered, st)
-		}
+	wf := s.editRecipe(w, r, func(wf *domain.Workflow) error {
+		var correctionInput string
+		wf.Steps = slices.DeleteFunc(wf.Steps, func(step domain.WorkflowStep) bool {
+			if step.ID != stepID {
+				return false
+			}
+			if step.Config["op"] == string(domain.OpApplyCorrections) {
+				params, _ := step.Config["params"].(map[string]any)
+				correctionInput, _ = params["input"].(string)
+			}
+			return true
+		})
+		removeUnusedCorrectionInput(wf, correctionInput)
+		return nil
+	})
+	if wf != nil {
+		w.WriteHeader(http.StatusNoContent)
 	}
-	wf.Steps = filtered
-	wf.Version++
-	if err := s.store.SaveWorkflow(wf); err != nil {
-		s.internalError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) handleReorderStep(w http.ResponseWriter, r *http.Request) {
-	wf, err := s.store.GetWorkflow(r.PathValue("id"))
-	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
-		return
-	}
 	var req struct {
 		Position int `json:"position"`
 	}
@@ -373,36 +337,23 @@ func (s *Server) handleReorderStep(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	stepID := r.PathValue("stepId")
-	idx := -1
-	for i, st := range wf.Steps {
-		if st.ID == stepID {
-			idx = i
-			break
+	wf := s.editRecipe(w, r, func(wf *domain.Workflow) error {
+		idx := workflowStepIndex(wf, stepID)
+		if idx < 0 {
+			return workflowProblem{http.StatusNotFound, "step not found"}
 		}
+		step := wf.Steps[idx]
+		wf.Steps = slices.Delete(wf.Steps, idx, idx+1)
+		pos := min(max(req.Position, 0), len(wf.Steps))
+		wf.Steps = slices.Insert(wf.Steps, pos, step)
+		for i := range wf.Steps {
+			wf.Steps[i].Position = i
+		}
+		return nil
+	})
+	if wf != nil {
+		writeJSON(w, http.StatusOK, wf)
 	}
-	if idx < 0 {
-		writeError(w, http.StatusNotFound, "step not found")
-		return
-	}
-	step := wf.Steps[idx]
-	wf.Steps = append(wf.Steps[:idx], wf.Steps[idx+1:]...)
-	pos := req.Position
-	if pos < 0 {
-		pos = 0
-	}
-	if pos > len(wf.Steps) {
-		pos = len(wf.Steps)
-	}
-	wf.Steps = append(wf.Steps[:pos], append([]domain.WorkflowStep{step}, wf.Steps[pos:]...)...)
-	for i := range wf.Steps {
-		wf.Steps[i].Position = i
-	}
-	wf.Version++
-	if err := s.store.SaveWorkflow(wf); err != nil {
-		s.internalError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, wf)
 }
 
 // ── Recipe ────────────────────────────────────────────────────────────────────
@@ -423,6 +374,14 @@ func (s *Server) handleGetRecipe(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte(yaml))
 }
 
+// applyWorkflowRecipe replaces recipe fields without changing project ownership or UI state.
+func applyWorkflowRecipe(current, recipe *domain.Workflow) {
+	current.Name = recipe.Name
+	current.Steps = recipe.Steps
+	current.InputContracts = recipe.InputContracts
+	current.OutputContracts = recipe.OutputContracts
+}
+
 func (s *Server) handleImportRecipe(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1 MiB limit
 	body, err := io.ReadAll(r.Body)
@@ -436,19 +395,19 @@ func (s *Server) handleImportRecipe(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	// Assign IDs and merge into the existing workflow if one exists.
-	existingID := r.PathValue("id")
-	existing, lookupErr := s.store.GetWorkflow(existingID)
-	if lookupErr == nil {
-		wf.ID = existing.ID
-		wf.Version = existing.Version + 1
-	} else {
-		wf.ID = uuid.New().String()
-		wf.Version = 1
+	updated, err := s.store.EditWorkflow(r.Context(), r.PathValue("id"), func(current *domain.Workflow) (bool, error) {
+		applyWorkflowRecipe(current, wf)
+		return true, nil
+	})
+	if errors.Is(err, store.ErrWorkflowNotFound) {
+		// Importing without an existing target still creates a new workflow.
+		wf.ID, wf.Version = uuid.NewString(), 1
+		err = s.store.SaveWorkflow(wf)
+		updated = wf
 	}
-	if err := s.store.SaveWorkflow(wf); err != nil {
+	if err != nil {
 		s.internalError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, wf)
+	writeJSON(w, http.StatusOK, updated)
 }

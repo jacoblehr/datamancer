@@ -77,6 +77,9 @@ func TestJobFailsWhenFnReturnsError(t *testing.T) {
 	if got.Err == nil {
 		t.Fatal("job.Err is nil, want the returned error")
 	}
+	if err := job.Wait(); !errors.Is(err, want) {
+		t.Fatalf("Wait = %v, want %v", err, want)
+	}
 }
 
 func TestPanicRecovery(t *testing.T) {
@@ -93,6 +96,9 @@ func TestPanicRecovery(t *testing.T) {
 	}
 	if got.Err == nil {
 		t.Fatal("job.Err is nil after panic")
+	}
+	if err := job.Wait(); err != got.Err {
+		t.Fatalf("Wait = %v, want %v", err, got.Err)
 	}
 }
 
@@ -185,6 +191,53 @@ func TestCancelQueuedJob(t *testing.T) {
 		t.Fatal("queued job function ran after cancellation")
 	default:
 	}
+}
+
+func TestQueuedJobFinishesOnParentCancellationWithoutWaitingForSlot(t *testing.T) {
+	s := New()
+	occupied, release := make(chan struct{}), make(chan struct{})
+	defer close(release)
+	_, err := s.Submit(QueueLocalTransform, func(context.Context) error {
+		close(occupied)
+		<-release
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-occupied:
+	case <-time.After(2 * time.Second):
+		t.Fatal("blocking job did not start")
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	started := make(chan struct{})
+	job, err := s.SubmitContext(ctx, QueueLocalTransform, func(context.Context) error {
+		close(started)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	result := make(chan error, 1)
+	go func() { result <- job.Wait() }()
+	select {
+	case err := <-result:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("Wait = %v, want context.Canceled", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("cancelled job did not finish while the queue was occupied")
+	}
+	select {
+	case <-started:
+		t.Fatal("cancelled job ran")
+	default:
+	}
+	waitForJobState(t, s, job.ID, JobStateCancelled)
 }
 
 func TestWithIDsSetsJobID(t *testing.T) {

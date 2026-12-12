@@ -16,6 +16,8 @@ type TransformSpec struct {
 	Params map[string]interface{} `json:"params,omitempty"`
 	// OutputColumn, if set, writes the result to a new column instead of overwriting.
 	OutputColumn string `json:"outputColumn,omitempty"`
+	// BoundReferenceID is resolved by the runner and never saved or accepted from JSON.
+	BoundReferenceID string `json:"-"`
 }
 
 // TransformOp is the type of column transform operation.
@@ -65,6 +67,8 @@ const (
 	// OpUnion appends a reference dataset's rows (params.dataset), matching
 	// columns by name.
 	OpUnion TransformOp = "union"
+	// OpApplyCorrections replaces one text field by exact text key from a named input.
+	OpApplyCorrections TransformOp = "apply_corrections"
 
 	// OpSQL runs a user-written SELECT over the table "input" in an isolated
 	// DuckDB sandbox (params.query).

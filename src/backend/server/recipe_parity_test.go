@@ -2,7 +2,9 @@ package server
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -31,7 +33,7 @@ func TestDesktopRecipeExportMatchesHeadlessAcrossMonths(t *testing.T) {
 		}
 		return data
 	}
-	original := write("original.recipe.yaml", `version: workflow.v2
+	original := write("original.recipe.yaml", `version: workflow.v1
 name: Monthly order export
 inputs:
   - id: orders
@@ -121,15 +123,42 @@ steps:
 	}
 }
 
-func TestLegacyWorkflowJSONStillImports(t *testing.T) {
-	s, _ := lifecycleServer(t, filepath.Join(t.TempDir(), backup.DatabaseName))
-	path := filepath.Join(t.TempDir(), "legacy.json")
-	if err := os.WriteFile(path, []byte(`{"id":"old","version":4,"name":"Legacy workflow","steps":[]}`), 0600); err != nil {
-		t.Fatal(err)
+func TestWorkflowFilesRejectLegacyFormats(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := lifecycleServer(t, filepath.Join(dir, backup.DatabaseName))
+	postRejected := func(endpoint string, body map[string]string) {
+		t.Helper()
+		data, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec := httptest.NewRecorder()
+		s.mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, endpoint, bytes.NewReader(data)))
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("POST %s: got %d, want 400: %s", endpoint, rec.Code, rec.Body)
+		}
 	}
-	var imported domain.Workflow
-	lifecycleRequest(t, s, http.MethodPost, "/workflows/import", map[string]string{"filePath": path}, &imported)
-	if imported.ID == "" || imported.ID == "old" || imported.Name != "Legacy workflow" {
-		t.Fatalf("legacy file did not import as a new workflow: %+v", imported)
+	for name, contents := range map[string]string{
+		"legacy.json": `{"id":"old","version":4,"name":"Legacy workflow","steps":[]}`,
+		"old.yaml":    "version: workflow.v2\nname: Old\n",
+	} {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(contents), 0600); err != nil {
+			t.Fatal(err)
+		}
+		postRejected("/workflows/import", map[string]string{"filePath": path})
+	}
+	var workflows []domain.Workflow
+	lifecycleRequest(t, s, http.MethodGet, "/workflows", nil, &workflows)
+	if len(workflows) != 0 {
+		t.Fatalf("unexpected workflows after rejected imports: %+v", workflows)
+	}
+
+	var wf domain.Workflow
+	lifecycleRequest(t, s, http.MethodPost, "/workflows", map[string]string{"name": "Orders"}, &wf)
+	output := filepath.Join(dir, "export.json")
+	postRejected("/workflows/"+wf.ID+"/export", map[string]string{"outputPath": output})
+	if _, err := os.Stat(output); !os.IsNotExist(err) {
+		t.Fatalf("rejected export wrote an output: %v", err)
 	}
 }

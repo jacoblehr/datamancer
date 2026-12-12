@@ -4,14 +4,16 @@ import "time"
 
 // Run is a single execution of a Workflow against a bound input.
 type Run struct {
-	ID         string            `json:"id"`
-	WorkflowID string            `json:"workflowId"`
-	Status     RunStatus         `json:"status"`
-	Phase      RunPhase          `json:"phase"`
-	InputFiles map[string]string `json:"inputFiles"`        // contractID → file path or captured dataset ID
-	Binding    *InputBinding     `json:"binding,omitempty"` // Revalidated against the captured input before execution.
-	Artifacts  []Artifact        `json:"artifacts,omitempty"`
-	Metrics    RunMetrics        `json:"metrics"`
+	ID           string            `json:"id"`
+	WorkflowID   string            `json:"workflowId"`
+	Status       RunStatus         `json:"status"`
+	Phase        RunPhase          `json:"phase"`
+	InputFiles   map[string]string `json:"inputFiles"`        // contractID → file path or captured dataset ID
+	Binding      *InputBinding     `json:"binding,omitempty"` // Revalidated against the captured input before execution.
+	Provenance   *RunProvenance    `json:"provenance,omitempty"`
+	ReplayedFrom string            `json:"replayedFrom,omitempty"`
+	Artifacts    []Artifact        `json:"artifacts,omitempty"`
+	Metrics      RunMetrics        `json:"metrics"`
 	// InputDatasetID is the canonical (bound) input the steps ran on.
 	InputDatasetID string `json:"inputDatasetId,omitempty"`
 	// InputStats describes the canonical input, for drift checks.
@@ -27,10 +29,42 @@ type Run struct {
 	StepDatasetIDs []string `json:"stepDatasetIds,omitempty"`
 	// StepMetrics reports, per executed step, rows in and out and values that
 	// became empty (parse failures, invalid values blanked).
-	StepMetrics []StepMetrics `json:"stepMetrics,omitempty"`
-	Error       string        `json:"error,omitempty"`
-	StartedAt   time.Time     `json:"startedAt"`
-	FinishedAt  *time.Time    `json:"finishedAt,omitempty"`
+	StepMetrics  []StepMetrics    `json:"stepMetrics,omitempty"`
+	CheckFailure *RunCheckFailure `json:"checkFailure,omitempty"`
+	Error        string           `json:"error,omitempty"`
+	StartedAt    time.Time        `json:"startedAt"`
+	FinishedAt   *time.Time       `json:"finishedAt,omitempty"`
+}
+
+// RunProvenance is immutable evidence for a run. Missing provenance means
+// the run predates capture, not that the latest recipe was used.
+type RunProvenance struct {
+	Recipe       string `json:"recipe"`
+	RecipeSHA256 string `json:"recipeSha256"`
+	WorkflowName string `json:"workflowName"`
+	Engine       string `json:"engine"`
+	// Snapshots maps the input contract name to the raw captured dataset ID;
+	// resolved bindings stay on Run.Binding and Run.ReferenceInputs.
+	Snapshots map[string]string `json:"snapshots,omitempty"`
+}
+
+// SnapshotReportTemplate describes built-in report blocks; it contains no code.
+type SnapshotReportTemplate struct {
+	ID         string `json:"id"`
+	Title      string `json:"title"`
+	Counts     bool   `json:"counts"`
+	Missing    bool   `json:"missing"`
+	SampleRows int    `json:"sampleRows"`
+}
+
+// RunCheckFailure describes a rejected check. No failing row values are stored.
+type RunCheckFailure struct {
+	StepID     string   `json:"stepId"`
+	StepName   string   `json:"stepName"`
+	SnapshotID string   `json:"snapshotId"`
+	Summary    string   `json:"summary"`
+	Check      string   `json:"check"`
+	Columns    []string `json:"columns,omitempty"`
 }
 
 // RunReferenceInput is the resolved reference input used by join or union.

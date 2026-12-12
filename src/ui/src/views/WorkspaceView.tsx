@@ -22,6 +22,7 @@ import { DatasetExplorer } from './DatasetExplorer'
 import { ProjectSidebar } from '../components/ProjectSidebar'
 import { ImportDatasetDialog } from '../components/ImportDatasetDialog'
 import { useProjectStore } from '../store/projectStore'
+import { FileImportOptions, supportsImportPreview } from '../components/FileImportOptions'
 import { useDatasetStore } from '../store/datasetStore'
 import { useTabStore } from '../store/tabStore'
 import { useToast } from '../components/ToastProvider'
@@ -69,6 +70,7 @@ export function WorkspaceView({ projectId, initialTab, onBack, onOpenSample }: P
     addProjectDataset,
   } = useProjectStore()
   const { importFile, importSource } = useDatasetStore()
+  const [importPreviewPath, setImportPreviewPath] = useState<string | null>(null)
   const { tabs, activeTabId, openTab, closeTab, setActiveTab, switchProject, pruneTabs, dirty } = useTabStore()
   const toast = useToast()
   const [editingName, setEditingName] = useState(false)
@@ -174,9 +176,13 @@ export function WorkspaceView({ projectId, initialTab, onBack, onOpenSample }: P
   async function handleImportDataset() {
     const selected = await openDialog({
       multiple: false,
-      filters: [{ name: 'Data files', extensions: ['csv', 'xlsx', 'json', 'parquet'] }],
+      filters: [{ name: 'Data files', extensions: ['csv', 'tsv', 'xlsx', 'json', 'parquet'] }],
     })
     if (!selected || typeof selected !== 'string') return
+    if (supportsImportPreview(selected)) {
+      setImportPreviewPath(selected)
+      return
+    }
     try {
       const ds = await importFile(selected, projectId)
       addProjectDataset(ds)
@@ -190,7 +196,7 @@ export function WorkspaceView({ projectId, initialTab, onBack, onOpenSample }: P
   async function handleImportWorkflow() {
     const selected = await openDialog({
       multiple: false,
-      filters: [{ name: 'Workflow files', extensions: ['yaml', 'yml', 'json'] }],
+      filters: [{ name: 'Workflow recipes', extensions: ['yaml', 'yml'] }],
     })
     if (!selected || typeof selected !== 'string') return
     try {
@@ -402,6 +408,15 @@ export function WorkspaceView({ projectId, initialTab, onBack, onOpenSample }: P
         </div>
       </div>
 
+      {importPreviewPath && (
+        <FileImportOptions key={importPreviewPath} path={importPreviewPath} onClose={() => setImportPreviewPath(null)}
+          onImport={async (source) => {
+            const ds = await importSource(source, projectId)
+            addProjectDataset(ds)
+            openTab({ id: ds.id, type: 'dataset', resourceId: ds.id, title: ds.name })
+            toast.success(`Imported "${ds.name}"`)
+          }} />
+      )}
       <ImportDatasetDialog
         open={connectDialogOpen}
         onClose={() => setConnectDialogOpen(false)}
@@ -513,7 +528,7 @@ function EmptyWorkspace({
         <div className="flex flex-wrap items-center gap-3">
           <div className="min-w-0 flex-1">
             <h2 className="text-sm font-semibold text-gray-100">Project overview</h2>
-            <p className="text-xs text-gray-400">Each workflow's latest run. Open one to run next month's file.</p>
+            <p className="text-xs text-gray-400">See each workflow’s latest run. Open a workflow to inspect its results or run it on another dataset.</p>
           </div>
           <button className="btn-primary px-3 py-1.5 text-xs" onClick={onNewWorkflow}>
             <Layers size={14} aria-hidden /> New workflow

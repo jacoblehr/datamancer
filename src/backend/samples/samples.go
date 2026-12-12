@@ -12,7 +12,7 @@ import (
 	"strings"
 )
 
-//go:embed orders contacts inventory
+//go:embed orders contacts inventory reconciliation
 var files embed.FS
 
 // Pack describes a sample project: its data files, its workflow recipes and
@@ -75,8 +75,21 @@ var Inventory = Pack{
 	}},
 }
 
+// Reconciliation is the synthetic bank statement + ledger pack.
+var Reconciliation = Pack{
+	ID:          "reconciliation",
+	ProjectName: "Sample: statement reconciliation",
+	Summary:     "Compare a bank statement with a ledger by exact transaction ID, then rerun on next month's statement.",
+	Dir:         "reconciliation",
+	ExampleDir:  "sample-reconciliation",
+	Recipes: []Recipe{{
+		File:   "reconciliation.recipe.yaml",
+		Inputs: map[string]string{"": "statement-2025-01.csv", "ledger": "ledger.csv"},
+	}},
+}
+
 // All lists the packs in gallery order.
-var All = []Pack{Orders, Contacts, Inventory}
+var All = []Pack{Orders, Contacts, Inventory, Reconciliation}
 
 // Lookup returns a pack by ID.
 func Lookup(id string) (Pack, bool) {

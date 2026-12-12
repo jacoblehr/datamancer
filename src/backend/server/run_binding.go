@@ -16,7 +16,7 @@ import (
 
 // primaryInputKey returns the declared primary ID, or an unused default.
 func primaryInputKey(wf *domain.Workflow) string {
-	refs := workflow.ReferencedInputs(wf)
+	refs := workflow.DeclaredReferenceInputs(wf)
 	for _, contract := range wf.InputContracts {
 		if !refs[contract.ID] {
 			return contract.ID
@@ -47,7 +47,7 @@ func (s *Server) ensureInputContract(wf *domain.Workflow, ds *domain.Dataset, ke
 		return contract, nil
 	}
 	primaries := 0
-	refs := workflow.ReferencedInputs(wf)
+	refs := workflow.DeclaredReferenceInputs(wf)
 	for _, c := range wf.InputContracts {
 		if !refs[c.ID] {
 			primaries++
@@ -85,7 +85,7 @@ func (s *Server) compileRun(wf *domain.Workflow) ([]workflow.PlannedStep, error)
 }
 
 // runInputKeys splits a run's inputs into the primary input key and the
-// reference inputs used by join/union steps; every reference must be given.
+// reference inputs used by enabled steps; every reference must be given.
 func runInputKeys(run *domain.Run, wf *domain.Workflow) (string, []string, error) {
 	refs := workflow.ReferencedInputs(wf)
 	var primary []string
@@ -95,12 +95,12 @@ func runInputKeys(run *domain.Run, wf *domain.Workflow) (string, []string, error
 		}
 	}
 	if len(primary) != 1 {
-		return "", nil, fmt.Errorf("a run needs exactly one primary input (got %d); other inputs must be used by join or union steps", len(primary))
+		return "", nil, fmt.Errorf("a run needs exactly one primary input (got %d); other inputs must be used as named references", len(primary))
 	}
 	var references []string
 	for key := range refs {
 		if _, ok := run.InputFiles[key]; !ok {
-			return "", nil, fmt.Errorf("input %q is used by a join or union step but was not provided", key)
+			return "", nil, fmt.Errorf("input %q is used by a workflow step but was not provided", key)
 		}
 		references = append(references, key)
 	}
@@ -110,7 +110,7 @@ func runInputKeys(run *domain.Run, wf *domain.Workflow) (string, []string, error
 
 // prepareRunInputs binds the primary and every reference, revalidating any
 // explicitly reviewed mappings against the captured dataset and contract.
-func (s *Server) prepareRunInputs(ctx context.Context, run *domain.Run, wf *domain.Workflow, approvals map[string]domain.InputBinding) (*domain.Dataset, map[string]*domain.Dataset, error) {
+func (s *Server) prepareRunInputs(ctx context.Context, run *domain.Run, wf *domain.Workflow, approvals map[string]domain.InputBinding, snapshotsOnly bool) (*domain.Dataset, map[string]*domain.Dataset, error) {
 	primaryKey, references, err := runInputKeys(run, wf)
 	if err != nil {
 		return nil, nil, err
@@ -120,7 +120,7 @@ func (s *Server) prepareRunInputs(ctx context.Context, run *domain.Run, wf *doma
 			return nil, nil, fmt.Errorf("binding approval for unknown reference input %q", key)
 		}
 	}
-	primary, err := s.prepareInput(ctx, run, wf, primaryKey, false, run.Binding)
+	primary, err := s.prepareInput(ctx, run, wf, primaryKey, false, run.Binding, snapshotsOnly)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -131,7 +131,7 @@ func (s *Server) prepareRunInputs(ctx context.Context, run *domain.Run, wf *doma
 		if reviewed, ok := approvals[key]; ok {
 			approval = &reviewed
 		}
-		ds, err := s.prepareInput(ctx, run, wf, key, true, approval)
+		ds, err := s.prepareInput(ctx, run, wf, key, true, approval, snapshotsOnly)
 		if err != nil {
 			return nil, nil, fmt.Errorf("input %q: %w", key, err)
 		}
@@ -141,8 +141,14 @@ func (s *Server) prepareRunInputs(ctx context.Context, run *domain.Run, wf *doma
 	return primary, bound, nil
 }
 
-func (s *Server) prepareInput(ctx context.Context, run *domain.Run, wf *domain.Workflow, key string, reference bool, approval *domain.InputBinding) (*domain.Dataset, error) {
-	raw, err := s.runInputMetadata(ctx, run.InputFiles[key])
+func (s *Server) prepareInput(ctx context.Context, run *domain.Run, wf *domain.Workflow, key string, reference bool, approval *domain.InputBinding, snapshotsOnly bool) (*domain.Dataset, error) {
+	var raw *domain.Dataset
+	var err error
+	if snapshotsOnly {
+		raw, err = s.bindingDataset(ctx, run.InputFiles[key])
+	} else {
+		raw, err = s.runInputMetadata(ctx, run.InputFiles[key])
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -190,8 +196,8 @@ func (s *Server) prepareInput(ctx context.Context, run *domain.Run, wf *domain.W
 	return bound, s.recordStepCache(bound, cacheID)
 }
 
-// resolveInputs replaces a join/union step's params.input with the run's
-// bound dataset for that input (part of the step cache key).
+// resolveInputs supplies the run's bound dataset for a named reference
+// (part of the step cache key).
 func resolveInputs(spec domain.TransformSpec, bound map[string]*domain.Dataset) (domain.TransformSpec, error) {
 	input, _ := spec.Params["input"].(string)
 	if input == "" {
@@ -200,6 +206,10 @@ func resolveInputs(spec domain.TransformSpec, bound map[string]*domain.Dataset) 
 	dataset, ok := bound[input]
 	if !ok {
 		return spec, fmt.Errorf("input %q was not provided", input)
+	}
+	if spec.Op == domain.OpApplyCorrections {
+		spec.BoundReferenceID = dataset.ID
+		return spec, nil
 	}
 	params := make(map[string]any, len(spec.Params))
 	for k, v := range spec.Params {

@@ -53,9 +53,22 @@ type Job struct {
 	StartedAt  *time.Time
 	FinishedAt *time.Time
 
-	ctx    context.Context
-	fn     func(ctx context.Context) error
-	cancel context.CancelFunc
+	ctx        context.Context
+	fn         func(ctx context.Context) error
+	cancel     context.CancelFunc
+	completion *jobCompletion
+}
+
+type jobCompletion struct {
+	done chan struct{}
+	err  error // written before done is closed
+}
+
+// Wait returns the terminal result of a job returned by Submit or SubmitContext.
+// A running job must finish before Wait returns, even after cancellation.
+func (j *Job) Wait() error {
+	<-j.completion.done
+	return j.completion.err
 }
 
 func (j *Job) snapshot() *Job {
@@ -128,19 +141,25 @@ func (s *Scheduler) OnStateChange(fn func(job *Job)) {
 // Submit enqueues a job and returns immediately.
 // fn is the work function; it receives a context that is cancelled if the job is cancelled.
 func (s *Scheduler) Submit(class QueueClass, fn func(ctx context.Context) error, opts ...JobOption) (*Job, error) {
+	return s.SubmitContext(context.Background(), class, fn, opts...)
+}
+
+// SubmitContext enqueues a job whose lifetime is tied to ctx, including time spent queued.
+func (s *Scheduler) SubmitContext(ctx context.Context, class QueueClass, fn func(ctx context.Context) error, opts ...JobOption) (*Job, error) {
 	q, ok := s.queues[class]
 	if !ok {
 		return nil, fmt.Errorf("scheduler: unknown queue class %q", class)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(ctx)
 	job := &Job{
-		ID:       fmt.Sprintf("job_%d", time.Now().UnixNano()),
-		Class:    class,
-		State:    JobStateQueued,
-		QueuedAt: time.Now(),
-		ctx:      ctx,
-		fn:       fn,
-		cancel:   cancel,
+		ID:         fmt.Sprintf("job_%d", time.Now().UnixNano()),
+		Class:      class,
+		State:      JobStateQueued,
+		QueuedAt:   time.Now(),
+		ctx:        ctx,
+		fn:         fn,
+		cancel:     cancel,
+		completion: &jobCompletion{done: make(chan struct{})},
 	}
 	for _, opt := range opts {
 		opt(job)
@@ -208,6 +227,11 @@ func (s *Scheduler) ActiveJobs() []*Job {
 func (s *Scheduler) transitionJob(j *Job, update func()) {
 	s.mu.Lock()
 	update()
+	if j.FinishedAt != nil {
+		// Terminal jobs stay visible briefly, but should not retain a request
+		// context or the work function's captured data.
+		j.ctx, j.cancel, j.fn = nil, nil, nil
+	}
 	snapshot := j.snapshot()
 	onStateChange := s.onStateChange
 	s.mu.Unlock()
@@ -218,16 +242,17 @@ func (s *Scheduler) transitionJob(j *Job, update func()) {
 // runJob executes a job, managing state transitions.
 func (s *Scheduler) runJob(j *Job) {
 	ctx := j.ctx
-	cancel := j.cancel
-	defer cancel()
+	defer close(j.completion.done)
+	defer j.cancel()
+	defer s.scheduleCleanup(j.ID)
 
-	if ctx.Err() != nil {
+	if err := ctx.Err(); err != nil {
+		j.completion.err = err
 		finish := time.Now()
 		s.transitionJob(j, func() {
 			j.FinishedAt = &finish
 			j.State = JobStateCancelled
 		})
-		s.scheduleCleanup(j.ID)
 		return
 	}
 
@@ -248,10 +273,12 @@ func (s *Scheduler) runJob(j *Job) {
 	}()
 
 	finish := time.Now()
+	j.completion.err = err
 	s.transitionJob(j, func() {
 		j.FinishedAt = &finish
-		if ctx.Err() == context.Canceled && err != nil {
+		if ctx.Err() != nil && err != nil {
 			j.State = JobStateCancelled
+			j.completion.err = ctx.Err()
 		} else if err != nil {
 			j.State = JobStateFailed
 			j.Err = err
@@ -259,9 +286,6 @@ func (s *Scheduler) runJob(j *Job) {
 			j.State = JobStateDone
 		}
 	})
-
-	// Remove terminal jobs from the map after a TTL so the map stays bounded.
-	s.scheduleCleanup(j.ID)
 }
 
 func (s *Scheduler) scheduleCleanup(id string) {
@@ -292,8 +316,12 @@ func newQueue(class QueueClass, concurrency int) *queue {
 // submit dispatches fn in a goroutine, respecting the concurrency semaphore.
 func (q *queue) submit(j *Job, run func(*Job)) {
 	go func() {
-		q.sem <- struct{}{}        // acquire slot
-		defer func() { <-q.sem }() // release slot
+		select {
+		case q.sem <- struct{}{}:
+			defer func() { <-q.sem }()
+		case <-j.ctx.Done():
+			// run records cancellation without invoking the work function.
+		}
 		run(j)
 	}()
 }

@@ -1,6 +1,7 @@
 package transform
 
 import (
+	"strings"
 	"testing"
 
 	"refinery/src/backend/domain"
@@ -49,8 +50,28 @@ func TestApplyRejectsMissingColumns(t *testing.T) {
 	}
 }
 
+func TestApplyDerivedUsesEachRowWithoutChangingInput(t *testing.T) {
+	ds := dataset([]domain.Column{{Name: "amount"}}, []domain.Row{{"amount": 2}, {"amount": 5}})
+	spec := domain.TransformSpec{Op: domain.OpDerived, OutputColumn: "overLimit", Params: map[string]any{"expression": "amount > 3"}}
+	out, err := Apply(ds, spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.SourceID != ds.ID || out.RowCount != 2 || out.Rows[0]["overLimit"] != false || out.Rows[1]["overLimit"] != true {
+		t.Fatalf("unexpected derived result: %+v", out)
+	}
+	if _, exists := ds.Rows[0]["overLimit"]; exists {
+		t.Fatal("derived expression changed the source row")
+	}
+
+	spec.Params["expression"] = "amount * "
+	if _, err := Apply(ds, spec); err == nil || !strings.Contains(err.Error(), "row 0: invalid expression") {
+		t.Fatalf("expected contextual parse error, got %v", err)
+	}
+}
+
 func TestSplitNegativeIndexReturnsNull(t *testing.T) {
-	got, err := applyOp(domain.OpSplit, "a,b", map[string]interface{}{"index": -1.0}, nil)
+	got, err := Cell(domain.OpSplit, "a,b", map[string]interface{}{"index": -1.0})
 	if err != nil {
 		t.Fatalf("applyOp() error = %v", err)
 	}

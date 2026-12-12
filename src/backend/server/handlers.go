@@ -9,6 +9,7 @@ func (s *Server) registerRoutes() {
 
 	// Import
 	s.mux.HandleFunc("POST /import", s.handleImport)
+	s.mux.HandleFunc("POST /import/preview", s.handleImportPreview)
 
 	// Datasets
 	s.mux.HandleFunc("GET /datasets/{id}", s.handleGetDataset)
@@ -27,7 +28,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /workflows/{id}", s.handleGetWorkflow)
 	s.mux.HandleFunc("PUT /workflows/{id}", s.handleUpdateWorkflow)
 	s.mux.HandleFunc("GET /maintenance/disk", s.handleDiskUsage)
-	s.mux.HandleFunc("POST /maintenance/gc", s.handleGarbageCollect)
+	s.mux.HandleFunc("POST /maintenance/retention", s.handleRetention)
 	s.mux.HandleFunc("POST /maintenance/backup", s.handleBackup)
 	s.mux.HandleFunc("PUT /workflows/{id}/contracts/{contractId}/schema", s.handleUpdateContractSchema)
 	s.mux.HandleFunc("DELETE /workflows/{id}", s.handleDeleteWorkflow)
@@ -38,6 +39,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("DELETE /workflows/{id}/steps/{stepId}", s.handleRemoveStep)
 	s.mux.HandleFunc("PUT /workflows/{id}/steps/{stepId}/position", s.handleReorderStep)
 	s.mux.HandleFunc("POST /workflows/{id}/materialize", s.handleMaterialize)
+	s.mux.HandleFunc("POST /workflows/{id}/corrections", s.handleSaveCorrection)
 	s.mux.HandleFunc("PUT /workflows/{id}/inputs", s.handleSelectInputs)
 
 	// Workflow runs
@@ -50,6 +52,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("PUT /workflows/{id}/automation", s.handleSaveAutomation)
 	s.mux.HandleFunc("DELETE /workflows/{id}/automation", s.handleDeleteAutomation)
 	s.mux.HandleFunc("POST /workflows/{id}/automation/run", s.handleRunAutomationNow)
+	s.mux.HandleFunc("POST /workflows/{id}/automation/jobs/{jobId}/retry", s.handleRetryInboxJob)
 	s.mux.HandleFunc("GET /workflows/{id}/versions", s.handleListWorkflowVersions)
 	s.mux.HandleFunc("GET /workflows/{id}/versions/{version}/recipe", s.handleGetVersionRecipe)
 	s.mux.HandleFunc("POST /workflows/{id}/versions/{version}/restore", s.handleRestoreVersion)
@@ -70,6 +73,11 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /runs/{id}", s.handleGetRun)
 	s.mux.HandleFunc("POST /runs/{id}/cancel", s.handleCancelRun)
 	s.mux.HandleFunc("POST /runs/{id}/report", s.handleRunReport)
+	s.mux.HandleFunc("POST /runs/{id}/replay", s.handleReplayRun)
+	s.mux.HandleFunc("GET /runs/{id}/check-sample", s.handleCheckSample)
+	s.mux.HandleFunc("GET /report-templates", s.handleListReportTemplates)
+	s.mux.HandleFunc("PUT /report-templates", s.handleSaveReportTemplate)
+	s.mux.HandleFunc("POST /reports/snapshot", s.handleSnapshotReport)
 
 	// Projects
 	s.mux.HandleFunc("GET /projects", s.handleListProjects)

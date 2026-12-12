@@ -26,7 +26,7 @@ func TestRunCommandSQLiteTargetPreservesTableOnDrift(t *testing.T) {
 		t.Fatal(err)
 	}
 	args := []string{
-		"--recipe", write("contacts.yaml", "version: workflow.v2\nname: Contacts\nsteps: [{id: trim, type: transform, column: name, op: trim}]\n"),
+		"--recipe", write("contacts.yaml", "version: workflow.v1\nname: Contacts\nsteps: [{id: trim, type: transform, column: name, op: trim}]\n"),
 		"--target-file", write("target.json", string(config)), "--data-dir", filepath.Join(dir, "state"), "--fail-on-drift",
 	}
 	if got := runCommand(append(args, "--input", write("first.csv", "name\n Ada \n"))); got != exitOK {

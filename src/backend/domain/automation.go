@@ -49,5 +49,27 @@ type AutomationEvent struct {
 	Output  string `json:"output,omitempty"`
 }
 
+// AutomationJob records one observed version of an inbox file independently
+// of the bounded activity log. An interrupted attempt never retries implicitly.
+type AutomationJob struct {
+	ID         string          `json:"id"`
+	WorkflowID string          `json:"workflowId"`
+	Path       string          `json:"path"`
+	FileKey    string          `json:"fileKey"`
+	State      string          `json:"state"`
+	Attempts   int             `json:"attempts"`
+	UpdatedAt  time.Time       `json:"updatedAt"`
+	Event      AutomationEvent `json:"event"`
+}
+
+const (
+	AutomationQueued      = "queued"
+	AutomationRunning     = "running"
+	AutomationInterrupted = "interrupted"
+	AutomationSucceeded   = "succeeded"
+	AutomationNeedsReview = "needs_review"
+	AutomationFailed      = "failed"
+)
+
 // AutomationHistoryLimit bounds Automation.History.
 const AutomationHistoryLimit = 20

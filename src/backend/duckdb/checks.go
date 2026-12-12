@@ -1,6 +1,7 @@
 package duckdb
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"strings"
@@ -36,13 +37,11 @@ func assertSQL(source string, byName map[string]domain.Column, spec domain.Trans
 			}
 			quoted[i] = quoteIdent(name)
 		}
-		tuple := "(" + strings.Join(quoted, ", ") + ")"
-		if len(quoted) == 1 {
-			tuple = quoted[0]
-		}
+		// A boxed key treats NULL as a value even for a one-column key.
+		tuple := "row(" + strings.Join(quoted, ", ") + ")"
 		// Rows beyond the first of each key: the number of duplicates.
 		violation = fmt.Sprintf("(SELECT count(*) - count(DISTINCT %s) FROM %s)", tuple, source)
-		message = fmt.Sprintf("'%s' || %s || ' duplicate value(s) of %s'", CheckFailedPrefix, violation, escapeLiteral(strings.Join(keys, ", ")))
+		message = fmt.Sprintf("'%s' || %s || ' duplicate value(s) of %s'", CheckFailedPrefix, violation, escapeLiteral(strings.Join(keys, ", "))) + " || ' (expected 0)'"
 		violation += " > 0"
 	case "not_null":
 		name, _ := spec.Params["column"].(string)
@@ -82,6 +81,45 @@ func assertSQL(source string, byName map[string]domain.Column, spec domain.Trans
 		return "", fmt.Errorf("check: choose unique, not_null or row_count (got %q)", check)
 	}
 	return fmt.Sprintf("SELECT * FROM %s WHERE CASE WHEN %s THEN error(%s) ELSE true END", source, violation, message), nil
+}
+
+// CheckFailureRows returns only one-based row positions, never cell values.
+// Null-fill failures identify the missing rows; uniqueness identifies each
+// repeated key beyond its first occurrence. Row-count checks have no sample.
+func (s *Store) CheckFailureRows(ctx context.Context, path string, check domain.RunCheckFailure) ([]int64, error) {
+	columns := make([]string, len(check.Columns))
+	for i, name := range check.Columns {
+		columns[i] = quoteIdent(name)
+	}
+	var sql string
+	switch {
+	case check.Check == "not_null" && len(columns) == 1:
+		sql = "SELECT pos FROM (SELECT row_number() OVER () AS pos, " + columns[0] + " IS NULL AS invalid FROM read_parquet(?)) WHERE invalid ORDER BY pos LIMIT 10"
+	case check.Check == "unique" && len(columns) > 0:
+		keys := make([]string, len(columns))
+		for i := range columns {
+			keys[i] = fmt.Sprintf("key_%d", i)
+			columns[i] += " AS " + keys[i]
+		}
+		sql = "WITH numbered AS (SELECT row_number() OVER () AS pos," + strings.Join(columns, ",") + " FROM read_parquet(?)) " +
+			"SELECT pos FROM (SELECT pos,row_number() OVER (PARTITION BY " + strings.Join(keys, ",") + " ORDER BY pos) AS occurrence FROM numbered) WHERE occurrence > 1 ORDER BY pos LIMIT 10"
+	default:
+		return []int64{}, nil
+	}
+	rows, err := s.db.QueryContext(ctx, sql, path)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	list := []int64{}
+	for rows.Next() {
+		var row int64
+		if err := rows.Scan(&row); err != nil {
+			return nil, err
+		}
+		list = append(list, row)
+	}
+	return list, rows.Err()
 }
 
 func escapeLiteral(s string) string { return strings.ReplaceAll(s, "'", "''") }

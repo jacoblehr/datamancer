@@ -5,6 +5,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
+use tokio::sync::mpsc::error::TryRecvError;
 
 /// How to reach the Go backend: its loopback port and the per-launch token it
 /// requires on every request (Bearer header, or WebSocket subprotocol).
@@ -17,7 +18,7 @@ pub struct BackendConnection {
 /// The running backend's connection, replaced when the backend restarts.
 /// `None` while it is down or restarting.
 #[derive(Default)]
-pub struct Backend(pub Mutex<Option<BackendConnection>>);
+pub struct Backend(Mutex<Option<BackendConnection>>);
 
 impl Backend {
     pub fn current(&self) -> Result<BackendConnection, String> {
@@ -26,6 +27,12 @@ impl Backend {
             .map_err(|_| "backend state poisoned".to_string())?
             .clone()
             .ok_or_else(|| "the backend is restarting; try again in a moment".to_string())
+    }
+
+    fn set_connection(&self, connection: Option<BackendConnection>) {
+        if let Ok(mut current) = self.0.lock() {
+            *current = connection;
+        }
     }
 }
 
@@ -56,14 +63,19 @@ fn spawn(app: &AppHandle) -> Result<(BackendConnection, Events, CommandChild), S
         .map_err(|e| format!("sidecar not found: {e}"))?
         .spawn()
         .map_err(|e| format!("sidecar spawn failed: {e}"))?;
-    let connection = wait_for_connection(&mut rx)?;
-    Ok((connection, rx, child))
+    match wait_for_connection(&mut rx) {
+        Ok(connection) => Ok((connection, rx, child)),
+        Err(error) => {
+            let _ = child.kill();
+            Err(error)
+        }
+    }
 }
 
 fn supervise(app: AppHandle, mut rx: Events, child: CommandChild) {
     tauri::async_runtime::spawn(async move {
         // Owning the child keeps its stdin pipe open for the app's lifetime.
-        let mut _child = child;
+        let mut child = child;
         let mut restarts: Vec<Instant> = Vec::new();
         loop {
             let exit = loop {
@@ -77,10 +89,11 @@ fn supervise(app: AppHandle, mut rx: Events, child: CommandChild) {
                     None => break "event stream closed".to_string(),
                 }
             };
+            // An event-stream error doesn't guarantee a process exit. Close
+            // the old stdin before trying to start another data-directory writer.
+            drop(child);
             eprintln!("[backend] exited: {exit}");
-            if let Ok(mut current) = app.state::<Backend>().0.lock() {
-                *current = None;
-            }
+            app.state::<Backend>().set_connection(None);
             let _ = app.emit("backend://exited", exit.clone());
 
             let now = Instant::now();
@@ -95,21 +108,22 @@ fn supervise(app: AppHandle, mut rx: Events, child: CommandChild) {
             restarts.push(now);
             tokio::time::sleep(Duration::from_secs(1u64 << restarts.len())).await;
             let handle = app.clone();
-            match tauri::async_runtime::spawn_blocking(move || spawn(&handle)).await {
-                Ok(Ok((connection, next_rx, next_child))) => {
-                    if let Ok(mut current) = app.state::<Backend>().0.lock() {
-                        *current = Some(connection);
-                    }
+            let restarted = tauri::async_runtime::spawn_blocking(move || spawn(&handle))
+                .await
+                .map_err(|e| e.to_string())
+                .and_then(|result| result);
+            match restarted {
+                Ok((connection, next_rx, next_child)) => {
+                    app.state::<Backend>().set_connection(Some(connection));
                     rx = next_rx;
-                    _child = next_child;
+                    child = next_child;
                     let _ = app.emit("backend://restarted", ());
                 }
-                Ok(Err(e)) => {
-                    let _ = app.emit("backend://failed", format!("could not restart the backend: {e}"));
-                    return;
-                }
                 Err(e) => {
-                    let _ = app.emit("backend://failed", format!("could not restart the backend: {e}"));
+                    let _ = app.emit(
+                        "backend://failed",
+                        format!("could not restart the backend: {e}"),
+                    );
                     return;
                 }
             }
@@ -150,11 +164,12 @@ impl Handshake {
 
 fn wait_for_connection(rx: &mut Events) -> Result<BackendConnection, String> {
     // Poll with a hard timeout of 10 seconds.
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(10);
     let mut handshake = Handshake::default();
+    let mut writer_conflict = None;
 
     loop {
-        if std::time::Instant::now() > deadline {
+        if Instant::now() > deadline {
             return Err("timed out waiting for backend to start".to_string());
         }
 
@@ -165,26 +180,43 @@ fn wait_for_connection(rx: &mut Events) -> Result<BackendConnection, String> {
                 }
             }
             Ok(CommandEvent::Stderr(line)) => {
-                // Log backend stderr for debugging; not fatal.
-                eprintln!("[backend] {}", String::from_utf8_lossy(&line));
+                let line = String::from_utf8_lossy(&line);
+                eprintln!("[backend] {line}");
+                if let Some((_, advice)) = line.split_once("data directory is already in use: ") {
+                    writer_conflict = Some(format!(
+                        "Data directory is already in use: {}",
+                        advice.trim()
+                    ));
+                }
             }
             Ok(CommandEvent::Error(e)) => {
                 return Err(format!("sidecar error: {e}"));
             }
             Ok(CommandEvent::Terminated(status)) => {
-                return Err(format!("backend exited early: {:?}", status));
+                return Err(writer_conflict
+                    .unwrap_or_else(|| format!("backend exited early: {:?}", status)));
             }
-            _ => {
-                // No event yet; yield briefly.
-                std::thread::sleep(std::time::Duration::from_millis(50));
+            Ok(_) => {}
+            Err(TryRecvError::Disconnected) => {
+                return Err(writer_conflict
+                    .unwrap_or_else(|| "backend event stream closed before startup".to_string()));
             }
+            Err(TryRecvError::Empty) => std::thread::sleep(Duration::from_millis(50)),
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::Handshake;
+    use super::{wait_for_connection, Handshake};
+
+    #[test]
+    fn startup_reports_closed_event_stream() {
+        let (tx, mut rx) = tokio::sync::mpsc::channel(1);
+        drop(tx);
+        assert!(matches!(wait_for_connection(&mut rx), Err(error)
+            if error == "backend event stream closed before startup"));
+    }
 
     #[test]
     fn handshake_reads_token_then_port_across_chunks() {

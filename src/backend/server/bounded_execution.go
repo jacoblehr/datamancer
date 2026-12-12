@@ -112,6 +112,9 @@ func (s *Server) applyDatasetTransform(ctx context.Context, input *domain.Datase
 	if cached := s.cachedStep(ctx, key); cached != nil {
 		return cached, nil
 	}
+	if spec.Op == domain.OpApplyCorrections {
+		return s.applyCorrections(ctx, input, spec, key)
+	}
 	query, cleanup, err := s.duckDB.TransformRelation(ctx, input, spec, s.datasetResolver(ctx))
 	if err != nil {
 		return nil, err
@@ -158,6 +161,12 @@ const (
 func stepCacheKey(input *domain.Dataset, spec domain.TransformSpec) string {
 	if spec.Op == domain.OpSQL {
 		return ""
+	}
+	if spec.Op == domain.OpApplyCorrections {
+		return cacheKey("transform", input, struct {
+			Spec      domain.TransformSpec
+			Reference string
+		}{spec, spec.BoundReferenceID})
 	}
 	return cacheKey("transform", input, spec)
 }

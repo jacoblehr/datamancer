@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Activity, BarChart3, Database, Layers, Loader2, Table2 } from 'lucide-react'
 import { save as saveDialog } from '@tauri-apps/plugin-dialog'
+import { SnapshotReport } from '../components/SnapshotReport'
 import { GridView } from './GridView'
 import { ProfileView } from './ProfileView'
 import { ChartView } from './ChartView'
@@ -12,7 +13,7 @@ import { useTabStore } from '../store/tabStore'
 import { describeConfig } from './workflow/stepText'
 import { SELECTED_PRIMARY_INPUT, type TransformSpec } from '../types'
 
-type ExplorerTab = 'grid' | 'profile' | 'chart'
+type ExplorerTab = 'grid' | 'profile' | 'chart' | 'report'
 
 interface Props {
   datasetId: string
@@ -22,6 +23,7 @@ const TAB_META: { id: ExplorerTab; label: string; Icon: typeof Table2 }[] = [
   { id: 'grid', label: 'Data', Icon: Table2 },
   { id: 'profile', label: 'Profile', Icon: Activity },
   { id: 'chart', label: 'Charts', Icon: BarChart3 },
+  { id: 'report', label: 'Report', Icon: Table2 },
 ]
 
 /**
@@ -95,6 +97,7 @@ export function DatasetExplorer({ datasetId }: Props) {
             {TAB_META.map(({ id, label, Icon }) => (
               <button
                 key={id}
+                type="button"
                 role="tab"
                 aria-selected={activeTab === id}
                 onClick={() => setActiveTab(id)}
@@ -131,6 +134,7 @@ export function DatasetExplorer({ datasetId }: Props) {
         )}
         {activeTab === 'profile' && <ProfileView datasetId={datasetId} onNavigateToTransform={(fix) => void newWorkflow(fix)} />}
         {activeTab === 'chart' && <ChartView datasetId={datasetId} />}
+        {activeTab === 'report' && <SnapshotReport key={datasetId} source={{ datasetId }} />}
       </div>
     </div>
   )

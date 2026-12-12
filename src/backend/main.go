@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"refinery/src/backend/backup"
+	"refinery/src/backend/datalock"
 	"refinery/src/backend/domain"
 	"refinery/src/backend/events"
 	"refinery/src/backend/scheduler"
@@ -40,6 +41,10 @@ const (
 	exitDrift       = 3 // --fail-on-drift rejected the input, or a check step failed; nothing was exported
 	exitUsage       = 64
 )
+
+// Keep the desktop's lease reachable until process exit. Asynchronous jobs
+// submitted by HTTP handlers can outlive the HTTP server's shutdown.
+var desktopWriterLock *os.File
 
 func main() {
 	if len(os.Args) >= 2 && os.Args[1] == "run" {
@@ -72,12 +77,18 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	ctx = stopWithParent(ctx)
-	srv, closeAll, err := open(dataDir)
+	desktopWriterLock, err = datalock.Acquire(dataDir)
+	if err != nil {
+		log.Fatalf("refinery-backend: %v", err)
+	}
+	srv, closeAll, err := openStore(dataDir)
 	if err != nil {
 		log.Fatalf("refinery-backend: %v", err)
 	}
 	defer closeAll()
+	gcDone := make(chan struct{})
 	go func() {
+		defer close(gcDone)
 		// Reclaim disk from superseded run intermediates and orphaned files.
 		if result, err := srv.CollectGarbage(ctx); err != nil {
 			log.Printf("refinery-backend: garbage collection: %v", err)
@@ -94,13 +105,14 @@ func main() {
 	}()
 	log.Printf("refinery-backend: starting, data=%s", dataDir)
 	err = srv.Serve(ctx)
+	if err != nil && !errors.Is(err, http.ErrServerClosed) {
+		// Shutdown may have timed out with a handler still writing. Let the OS
+		// release the lock on process exit rather than unlock under that handler.
+		log.Fatalf("refinery-backend: serve: %v", err)
+	}
 	stop()
 	<-automationDone
-	if err != nil && !errors.Is(err, http.ErrServerClosed) {
-		log.Printf("refinery-backend: serve: %v", err)
-		closeAll()
-		os.Exit(1)
-	}
+	<-gcDone
 	log.Printf("refinery-backend: stopped")
 }
 
@@ -139,21 +151,31 @@ func stopWithParent(ctx context.Context) context.Context {
 
 // open opens the data directory's store and a server over it.
 func open(dataDir string) (*server.Server, func(), error) {
-	if err := os.MkdirAll(dataDir, 0700); err != nil {
-		return nil, nil, fmt.Errorf("create data dir: %w", err)
+	lock, err := datalock.Acquire(dataDir)
+	if err != nil {
+		return nil, nil, err
 	}
+	srv, closeStore, err := openStore(dataDir)
+	if err != nil {
+		_ = lock.Close()
+		return nil, nil, err
+	}
+	return srv, func() {
+		closeStore()
+		_ = lock.Close()
+	}, nil
+}
+
+// openStore requires the caller to hold the directory's writer lock.
+func openStore(dataDir string) (*server.Server, func(), error) {
 	st, err := store.Open(filepath.Join(dataDir, "refinery.db"))
 	if err != nil {
 		return nil, nil, fmt.Errorf("open store: %w", err)
 	}
 	srv := server.New(st, events.New(), scheduler.New())
-	closed := false
 	return srv, func() {
-		if !closed {
-			closed = true
-			_ = srv.Close()
-			_ = st.Close()
-		}
+		_ = srv.Close()
+		_ = st.Close()
 	}, nil
 }
 
@@ -170,7 +192,7 @@ func open(dataDir string) (*server.Server, func(), error) {
 // the step cache persist between scheduled runs.
 func runCommand(args []string) int {
 	flags := flag.NewFlagSet("run", flag.ContinueOnError)
-	recipePath := flags.String("recipe", "", "workflow recipe (YAML, workflow.v2)")
+	recipePath := flags.String("recipe", "", "workflow recipe (YAML, workflow.v1)")
 	inputs := inputFlags{}
 	flags.Var(&inputs, "input", "input file (CSV, Parquet, XLSX or JSON); repeat as NAME=FILE for inputs used by join/union steps")
 	output := flags.String("out", "", "output file (.csv, .xlsx or .parquet)")

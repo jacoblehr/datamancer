@@ -44,7 +44,7 @@ export function draftToSchema(rows: Draft[]): ColumnContract[] {
  *  types, whether they are required, alternative names (aliases) that bind
  *  automatically, how drift is checked, and how many values steps may empty. The server validates the result. */
 export function ContractEditor({ contract, onSave }: Props) {
-  const [rows, setRows] = useState<Draft[]>(() => contract.schema.map(toDraft))
+  const [rows, setRows] = useState<Draft[]>(() => (contract.schema ?? []).map(toDraft))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const update = (i: number, patch: Partial<Draft>) => setRows((prev) => prev.map((r, j) => (j === i ? { ...r, ...patch } : r)))
@@ -64,9 +64,8 @@ export function ContractEditor({ contract, onSave }: Props) {
   return (
     <div className="flex flex-col gap-2 text-xs">
       <p className="text-gray-400">
-        Columns expected from every <span className="font-mono text-gray-200">{contract.name || contract.id}</span> file.
-        Aliases are other header names that map to the column automatically, so a renamed column in next month's export
-        needs no review.
+        Expected columns for the <span className="font-mono text-gray-200">{contract.name || contract.id}</span> input.
+        Use aliases for alternate column names Refinery should match automatically.
       </p>
       <ul className="space-y-2">
         {rows.map((row, i) => (

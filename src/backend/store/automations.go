@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -43,26 +44,22 @@ func (s *Store) GetAutomation(workflowID string) (*domain.Automation, error) {
 	return &a, json.Unmarshal([]byte(data), &a)
 }
 
-// ListAutomations returns every automation.
-func (s *Store) ListAutomations() ([]*domain.Automation, error) {
-	rows, err := s.db.Query(`SELECT data FROM automations ORDER BY workflow_id`)
+// ListAutomationIDs returns the workflows with an automation configured.
+func (s *Store) ListAutomationIDs(ctx context.Context) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT workflow_id FROM automations ORDER BY workflow_id`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var result []*domain.Automation
+	var ids []string
 	for rows.Next() {
-		var data string
-		if err := rows.Scan(&data); err != nil {
+		var id string
+		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
-		var a domain.Automation
-		if err := json.Unmarshal([]byte(data), &a); err != nil {
-			return nil, err
-		}
-		result = append(result, &a)
+		ids = append(ids, id)
 	}
-	return result, rows.Err()
+	return ids, rows.Err()
 }
 
 // DeleteAutomation removes a workflow's automation.

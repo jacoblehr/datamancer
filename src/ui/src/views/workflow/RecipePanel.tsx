@@ -34,7 +34,7 @@ export function RecipePanel({ workflow, primary, references, onCopied, onWorkflo
   const [recipePath, setRecipePath] = useState(() => {
     try { return localStorage.getItem(recipeKey(workflow.id)) ?? '' } catch { return '' }
   })
-  const [outPath, setOutPath] = useState('clean-{yyyy-mm}.csv')
+  const [outPath, setOutPath] = useState('result-{input}.csv')
   const [failOnDrift, setFailOnDrift] = useState(true)
   const [withReport, setWithReport] = useState(true)
   const [copied, setCopied] = useState(false)
@@ -62,11 +62,11 @@ export function RecipePanel({ workflow, primary, references, onCopied, onWorkflo
   const sourcePath = (d: Dataset | undefined, fallback: string) => d?.source?.filePath || fallback
   const command = headlessCommand({
     recipePath: recipePath || `${slug(workflow.name)}.recipe.yaml`,
-    primaryPath: sourcePath(primary, 'next-month.csv'),
-    references: references.map(([name, d]) => [name, sourcePath(d, `${name}.csv`)] as const),
+    primaryPath: sourcePath(primary, '<input-file>'),
+    references: references.map(([name, d]) => [name, sourcePath(d, `<file-for-${name}>`)] as const),
     outPath,
     failOnDrift,
-    reportPath: withReport ? 'run-{yyyy-mm-dd}.html' : undefined,
+    reportPath: withReport ? 'run-{input}.html' : undefined,
   })
 
   async function copy() {
@@ -98,7 +98,7 @@ export function RecipePanel({ workflow, primary, references, onCopied, onWorkflo
         <h3 id="run-headless" className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-gray-400">
           <Terminal size={12} aria-hidden /> Run headless
         </h3>
-        <p className="text-gray-400">Run next month's file from a terminal, cron or CI. Uses the same engine and column matching as the app.</p>
+        <p className="text-gray-400">Run from a terminal, scheduler, or CI using the same engine and column matching as the app. Substitute the input file paths for your run.</p>
         {!recipePath && <p className="text-warning">Export the recipe first; the command refers to it.</p>}
         <label className="block space-y-1">
           <span className="text-gray-300">Output file</span>

@@ -2,8 +2,10 @@
 
 > *Clean messy data once. Replay it forever.*
 
-Refinery is a **local-first data workbench** for messy, recurring data workflows.
-Import CSV/XLSX/JSON/Parquet or database tables, profile and clean them step-by-step, save those steps as a **Workflow**, then rerun it on next month's export in seconds.
+Refinery is a **local-first data workbench** for exploring, cleaning, and transforming tabular data.
+Import files or database tables, inspect data quality, and save repeatable steps as a **Workflow**. Work interactively in the desktop app, process matching files in a watched folder, or run a recipe from a terminal or CI job.
+
+[Features](#features) · [Try a sample](#try-it) · [Automation](#automate-recurring-runs) · [Headless runs](#headless-runs) · [Build from source](#quick-start) · [Roadmap](#roadmap)
 
 > Workflows are ordered lists of saved steps. Imports become immutable Parquet
 > snapshots; DuckDB runs transforms, profiles and exports against them. The runner
@@ -30,22 +32,26 @@ compare an earlier YAML recipe with the current one or restore it as a new versi
 
 ## Automate recurring runs
 
-In a workflow, open **Automate** and choose an inbox folder and filename pattern, such as `orders-*.csv`. Run when
+In a workflow, open **Automate** and choose an inbox folder and filename pattern, such as `incoming-*.{csv,json,parquet}`. Run when
 new files arrive, or check the folder on a schedule using a preset or a five-field cron expression in local time.
-Existing files are skipped when you set up the inbox; use **Run now** to pick up waiting files or retry the newest one.
-Automations use the workflow's selected reference datasets. Optionally write CSV, XLSX or Parquet to a separate
-output directory, with `{input}` or `{yyyy-mm}` in the filename. Review failures and drift under **Recent activity**.
+Existing files are skipped when you set up the inbox. **Run now** checks for new, settled files; use **Inbox jobs** to retry a specific attempt or approve a column mapping. An interrupted job never retries on its own. Check whether its output was published before retrying.
+
+Refinery identifies a file version by its path, size, and modification time. It waits at least three seconds after the last modification. For reliable hand-off, write elsewhere on the same filesystem and rename the finished file into the inbox. After downtime, missed schedule times produce one catch-up scan, not separate runs at each missed time. Nonexistent local times are skipped at the spring clock change; repeated local times can each trigger a check in autumn, but a file version is not processed twice.
+
+Automations use the workflow's selected reference datasets. Optionally write CSV, XLSX, or Parquet to a separate directory, with `{input}` or a date in the filename. Existing output is never overwritten: select a different destination or move the existing file before retrying. Publishing without replacement requires a destination filesystem that supports hard links.
 
 ![Automate inspector with a saved daily inbox schedule and a Run now button](docs/screenshots/automation.png)
 
 The desktop checks while the app is open. To use those same settings without a window, close the app and run
-`refinery-backend automate` against its data directory (`REFINERY_DATA_DIR`, default `~/.refinery`). Do not point the
-app and worker at the same directory at the same time. For an independently managed job, export a recipe and run
-it from your OS scheduler or CI.
+`refinery-backend automate` against its data directory (`REFINERY_DATA_DIR`, default `~/.refinery`). Each data
+directory allows one writer: the desktop, automation worker, headless run, and restore command refuse to open a
+directory that's already in use. Stop the other process or use a different directory. Don't remove the internal
+`.refinery-writer.lock` file; its presence doesn't mean a writer is active. For an independently managed job,
+export a recipe and run it from your OS scheduler or CI.
 
 ## Headless runs
 
-A `workflow.v2` YAML recipe runs without the desktop app, using the same engine and column-matching rules:
+`workflow.v1` is the only supported recipe format. These YAML recipes run without the desktop app, using the same engine and column-matching rules:
 
 ```bash
 refinery-backend run --recipe examples/monthly-customers.recipe.yaml \
@@ -85,8 +91,7 @@ src-tauri/     Tauri (Rust) — OS shell, IPC bridge, native windows
 React UI  ──invoke()──▶  Tauri command  ──HTTP──▶  Go sidecar (localhost)
 ```
 
-The Go backend starts on a random port and writes `PORT=<n>` to stdout.  
-The Tauri Rust shell reads this, stores the port, and proxies all `invoke()` calls.
+The Go backend binds to a random loopback port and hands the Tauri shell the port and a fresh per-launch token. The shell proxies backend calls with that token; the frontend also authenticates its live event stream. SQLite holds workflow, run, and dataset metadata; tabular snapshots live in Parquet.
 
 ---
 
@@ -149,6 +154,10 @@ src/
     scheduler/   Concurrent job queue with priority classes
     dsl/         Expression language for derived columns
     recipe/      YAML workflow recipe serialisation
+    automation/  Inbox matching and cron schedules
+    backup/      Data-directory archives and restore
+    report/      Standalone HTML run reports
+    samples/     Embedded projects and data
     server/      HTTP IPC server
     events/      WebSocket event hub
     duckdb/      DuckDB SQL engine integration
@@ -187,85 +196,42 @@ src-tauri/
 
 ## Features
 
-### Import & Export
+| Area | Available today |
+|---|---|
+| **Import** | CSV, TSV, XLSX, JSON, and Parquet; SQLite, MySQL, and PostgreSQL tables or queries. Preview worksheet selection and delimited-file options before saving a snapshot in a project or workflow. |
+| **Export** | CSV, XLSX, Parquet, or a table in SQLite, MySQL, or PostgreSQL. A database export creates or replaces the named table. The headless runner also supports dated file and report names. |
+| **Profile and visualize** | Column types and patterns, null and distinct rates, numeric summaries and percentiles, top values, string lengths, duplicate rows, candidate keys, and suggested fixes. Charts include histograms, categorical counts, and date distributions. |
+| **Explore data** | Paged grid with search, filters, sorting, column pinning, arrow-key navigation, full cell values (including JSON), and compact rows. Turn grid filters or sorting into reusable steps. |
+| **Build workflows** | Save ordered steps, insert or drag to reorder them, and inspect data before or after a step. Preview a step's edits and check the final row count and schema before toggling it. The original data stays unchanged. |
+| **Rerun safely** | Remember one primary input and named reference inputs. Contracts define column types, required fields, and aliases; uncertain mappings require review. Compare schema, values, and statistics against prior successful runs and configure drift handling per column. |
+| **Inspect runs** | Live progress, check results, input mappings, step counts, and side-by-side comparisons. Replay a successful run with its captured recipe and input snapshots. Reusable report templates render inline or export to HTML. |
+| **Share and version** | Import and export `workflow.v1` YAML recipes. Compare saved recipe revisions and restore one as a new revision without rewriting run history. Revision numbers track edits, not the recipe file format. Use named references to make recipes portable. |
+| **Automate** | Watch an inbox pattern or use presets and five-field cron schedules in local time. Review recent activity, write templated output files, and run with no window via `refinery-backend automate`. Run standalone recipes from a shell, an OS scheduler, or CI. |
+| **Manage projects and storage** | Project and run overviews, samples, themes, disk-usage warnings, cleanup previews, backup archives, and CLI restore. Cleanup keeps run inputs, outputs, and check evidence; deleted intermediates are recoverable only from an earlier backup. |
 
-- **File formats:** CSV, XLSX/XLS, JSON, Parquet
-- **Database sources:** SQLite, MySQL, Postgres (table name or raw query)
-- **Export targets:** CSV, XLSX, Parquet, SQLite, MySQL, Postgres
+### Step catalog
 
-Structured source specs are supported alongside plain file paths:
-
-```json
-{
-  "source": {
-    "type": "postgres",
-    "dsn": "postgres://user:pass@localhost:5432/app",
-    "table": "public.customers"
-  }
-}
-```
-
-For imports `table` or `query` are accepted. For exports the named table is created or replaced. `type` values: `file`, `parquet`, `sqlite`, `mysql`, `postgres`.
-
-### Data Profiling
-
-Auto-profile any dataset to get per-column statistics and actionable issues:
-
-- **Stats:** null rate, unique rate, min/max/mean/stddev/percentiles, top values, string lengths, pattern detection (email, URL, ISO datetime, date formats)
-- **Issues detected:** `invalid_email`, `mixed_date_formats`, `inconsistent_enum`, `high_null_rate`, `duplicate_rows`, `leading_trailing_whitespace`, `mixed_types`, `suspicious_outlier`
-- **Dataset-level:** duplicate row count, candidate key identification
-
-### Transforms
-
-Non-destructive preview → diff → commit model. All transforms produce a new immutable Dataset.
-
-- **Row-level:** filter, dedup, sort, slice, join and union
-- **Column-level:** trim, change case, parse, extract, map, select/drop, rename and cast
-- **Aggregate and pivot:** group rows and aggregate values. For a pivot, select a category column and name an output for each exact category to keep the recipe's output schema stable.
-- **Quality checks:** enforce unique keys, minimum fill rates and row-count limits before publishing
-- **Derived columns:** DSL expression builder
-- **Undo:** revert the last commit within a 5-minute snapshot window
-
-### Workflows
-
-A workflow has one primary input and can have named reference inputs for joins or unions. Each input has its own schema contract; uncertain column matches require review before execution.
-
-To rerun a join against a changing lookup, name the reference in the Join step and choose **Save for runs**. In **Reference inputs**, select an imported dataset or import a new file. Click **Run** and review any flagged mappings. **History** shows which mappings and snapshots the run used. To make a renamed header match automatically next time, add it as an alias in **Contract**.
-
-Choose **Export recipe** to save a `workflow.v2` YAML file for headless runs or version control. **Import workflow** opens a YAML recipe or a legacy JSON workflow in the current project. For portable joins or unions, use named reference inputs instead of fixed dataset IDs.
-
-### Projects
-
-Group related Workflows and Datasets into Projects. Each project has its own namespace for runs and artifacts.
-
-### Visualisations
-
-Built-in chart view (powered by Recharts): histogram, bar chart, time series. Data is paged — the full file never loads into the UI process.
-
-### Real-time Events
-
-Execution progress streams to the frontend over WebSocket (`GET /events`). The scheduler emits state-change events (QUEUED → RUNNING → DONE / FAILED / CANCELLED) for every job.
-
----
-
-## MVP Scope (v1)
-
-- [x] CSV / XLSX / JSON / Parquet import
-- [x] SQLite / MySQL / Postgres source import and table export
-- [x] Auto-profiling (type inference, null %, duplicates, enum issues, email/date formats)
-- [x] Column transforms (trim, case, parse, extract, map)
-- [x] Derived column builder (DSL expressions)
-- [x] Preview + diff + commit model
-- [x] Transform undo (revert within snapshot window)
-- [x] Workflow save / load
-- [x] Rerun on new file with schema binding
-- [x] Basic visuals (histogram, bar, time series)
-- [x] Export CSV / XLSX / Parquet
-- [x] Workflow recipe YAML export / import
-- [x] Projects for grouping workflows and datasets
-- [x] Async job scheduler with per-class concurrency limits
-- [x] Real-time execution events over WebSocket
+- **Text cleanup:** trim, lowercase, uppercase, title case, find/replace, fill blanks, and map values with suggested groups for similar spellings.
+- **Parsing and extraction:** parse dates, numbers, currency, booleans, and JSON; extract domains or regex matches; split text; validate email addresses, URLs, or regex patterns.
+- **Reshape:** filter, deduplicate, sort, slice, select/drop/reorder columns, rename, and cast. Join on keys (inner or left) or union by column name.
+- **Summarize:** group and calculate counts, distinct counts, sums, averages, minima, and maxima. Pivot explicit categories into named columns so missing categories don't change the schema.
+- **Compute:** build derived columns with the expression language, or write a SQL step against `input` in an isolated DuckDB sandbox without file or network access.
+- **Enforce quality:** stop a run on duplicate keys, insufficient fill rate, row-count bounds, or an exceeded emptied-values limit. Headless runs can also refuse to publish on input drift.
 
 ## Roadmap
 
-See [docs/ROADMAP.md](docs/ROADMAP.md) for completed phases and what's still open, and [release checks](docs/RELEASE-CHECKS.md) for the Linux package and recipe parity tests.
+The core cleanup and rerun features from phases 1–9 are shipped. Distribution is the unfinished item: Linux `.deb` packaging is smoke-tested, but macOS ARM64 and Windows x64 bundle candidates still need on-platform verification. Signing, macOS notarization, and auto-update require release credentials and an update endpoint.
+
+| Status | Roadmap item | Scope |
+|---|---|---|
+| Next | [10. Release readiness](docs/ROADMAP.md#phase-10--release-readiness) | Clean-machine installation checks and signed, verifiable upgrades. |
+| Implemented | [11. Reliable unattended runs](docs/ROADMAP.md#phase-11--reliable-unattended-runs) | Single-writer protection, durable inbox jobs, explicit retry, and collision-safe publishing. |
+| Implemented | [12. Reproducibility and retention](docs/ROADMAP.md#phase-12--reproducibility-and-retention) | Recorded recipes and snapshots, replay, and confirmed cleanup previews. |
+| Implemented | [13. Better imports and review](docs/ROADMAP.md#phase-13--better-imports-and-review) | Import previews, an inbox mapping review, and check diagnostics. |
+| Implemented | [14. Report templates and inline reports](docs/ROADMAP.md#phase-14--report-templates-and-inline-reports) | Reusable reports for exact snapshots and completed runs, inline and standalone. |
+| Implemented | [15. Suggested fixes and cleanup presets](docs/ROADMAP.md#phase-15--suggested-fixes-and-cleanup-presets) | Engine-backed previews and explicitly mapped presets that become editable workflow steps. |
+| Later | [16. Plugin architecture](docs/ROADMAP.md#phase-16--plugin-architecture) | Pilot one isolated, versioned extension with explicit permissions and desktop/CLI parity. |
+
+[Ideas for consideration](docs/ROADMAP.md#ideas-for-consideration), not yet scheduled: new import/export adapters, recipe chaining, and regression and Monte Carlo steps.
+
+See the [detailed roadmap](docs/ROADMAP.md) for completed phases, dependencies, and acceptance criteria, and [release checks](docs/RELEASE-CHECKS.md) for package and recipe parity verification.

@@ -76,11 +76,12 @@ func (s *Server) RunHeadlessInputs(ctx context.Context, recipeYAML string, input
 		return nil, fmt.Errorf("recipe: %w", err)
 	}
 	wf.ID = RecipeWorkflowID(wf.Name)
+	correctionInputs := domain.CorrectionInputNames(wf)
 	if existing, err := s.store.GetWorkflow(wf.ID); err == nil {
 		wf.CreatedAt, wf.Version = existing.CreatedAt, existing.Version+1
 		// A contract without columns keeps the one captured by earlier runs.
 		for i := range wf.InputContracts {
-			if len(wf.InputContracts[i].Schema) == 0 {
+			if len(wf.InputContracts[i].Schema) == 0 && !correctionInputs[wf.InputContracts[i].ID] {
 				for _, captured := range existing.InputContracts {
 					if captured.ID == wf.InputContracts[i].ID {
 						wf.InputContracts[i] = captured
@@ -89,11 +90,13 @@ func (s *Server) RunHeadlessInputs(ctx context.Context, recipeYAML string, input
 			}
 		}
 	}
-	// Inputs without columns are captured from the first file they see.
+	// Inputs without columns are normally captured from the first file.
+	// Corrections keep even an empty declaration and validate the chosen text
+	// fields on each bound snapshot, just like the desktop runner.
 	primaryKey := primaryInputKey(wf)
 	var declared []domain.InputContract
 	for _, contract := range wf.InputContracts {
-		if len(contract.Schema) > 0 {
+		if len(contract.Schema) > 0 || correctionInputs[contract.ID] {
 			declared = append(declared, contract)
 		}
 	}

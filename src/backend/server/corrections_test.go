@@ -1,0 +1,159 @@
+package server
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"refinery/src/backend/domain"
+)
+
+func TestCorrectionQuickAddRunAndReplay(t *testing.T) {
+	dir := t.TempDir()
+	desktop, _ := lifecycleServer(t, filepath.Join(t.TempDir(), "metadata.db"))
+	cli, _ := lifecycleServer(t, filepath.Join(t.TempDir(), "metadata.db"))
+	const original = "id,label,note\nB,stay,1\nA,old,2\nC,keep,3\n"
+	const firstRef = "id,replacement\nA,first\nB,stay\n"
+	const secondRef = "id,replacement\nA,second\nB,stay\n"
+	const badRef = "id,replacement\nA,first\nX,no-match\n"
+	read := func(path string) string {
+		t.Helper()
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	main := replayImport(t, desktop, dir, "main.csv", original)
+	first := replayImport(t, desktop, dir, "first.csv", firstRef)
+	second := replayImport(t, desktop, dir, "second.csv", secondRef)
+	bad := replayImport(t, desktop, dir, "bad.csv", badRef)
+	before := map[string]string{}
+	for _, ds := range []domain.Dataset{main, first, second, bad} {
+		before[ds.SnapshotPath] = read(ds.SnapshotPath)
+	}
+	wf := domain.Workflow{}
+	lifecycleRequest(t, desktop, http.MethodPost, "/workflows", map[string]string{"name": "Correct labels"}, &wf)
+	base := "/workflows/" + wf.ID
+	config := map[string]any{"op": "apply_corrections", "column": "label", "params": map[string]string{"input": "fix", "key": "id", "value": "replacement"}}
+	previewBody := func(referenceID string) map[string]any {
+		return map[string]any{"datasetId": main.ID, "references": map[string]string{"fix": referenceID}, "draftCorrection": map[string]any{"config": config}}
+	}
+	for _, reference := range []domain.Dataset{first, second} {
+		preview := materializeAt(t, desktop, wf.ID, previewBody(reference.ID))
+		if preview.CorrectionRowsChanged == nil || *preview.CorrectionRowsChanged != 1 || preview.Dataset.RowCount != 3 {
+			t.Fatalf("preview: %+v", preview)
+		}
+	}
+	stored, err := desktop.store.GetWorkflow(wf.ID)
+	if err != nil || len(stored.Steps) != 0 || len(stored.InputContracts) != 0 {
+		t.Fatalf("draft touched saved workflow: %+v, %v", stored, err)
+	}
+	for _, tc := range []struct{ id, want string }{{bad.ID, "1 keys with no match"}, {"", "needs reference input"}} {
+		body, err := json.Marshal(previewBody(tc.id))
+		if err != nil {
+			t.Fatal(err)
+		}
+		res := httptest.NewRecorder()
+		desktop.mux.ServeHTTP(res, httptest.NewRequest(http.MethodPost, base+"/materialize", bytes.NewReader(body)))
+		if res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), tc.want) || strings.Contains(res.Body.String(), `"dataset"`) {
+			t.Fatalf("failed preview status %d: %s", res.Code, res.Body)
+		}
+	}
+	lifecycleRequest(t, desktop, http.MethodPost, base+"/corrections", map[string]any{"referenceId": first.ID, "config": config}, &wf)
+	if len(wf.Steps) != 1 || len(wf.InputContracts) != 1 || wf.SelectedInputs["fix"] != first.ID {
+		t.Fatalf("quick-add saved %+v", wf)
+	}
+	wait := func(run domain.Run) domain.Run {
+		t.Helper()
+		waitForServerCondition(t, operationTimeout, func() bool {
+			lifecycleRequest(t, desktop, http.MethodGet, "/runs/"+run.ID, nil, &run)
+			return run.Status == domain.RunStatusSucceeded || run.Status == domain.RunStatusFailed
+		})
+		return run
+	}
+	runWith := func(reference string) domain.Run {
+		t.Helper()
+		var run domain.Run
+		lifecycleRequest(t, desktop, http.MethodPost, base+"/run", map[string]any{"inputFiles": map[string]string{"main": main.ID, "fix": reference}}, &run)
+		return wait(run)
+	}
+	checkOutput := func(run domain.Run, filename, want string) {
+		t.Helper()
+		if run.Status != domain.RunStatusSucceeded || len(run.Artifacts) != 1 {
+			t.Fatalf("run: %+v", run)
+		}
+		path := filepath.Join(dir, filename)
+		lifecycleRequest(t, desktop, http.MethodPost, "/export", map[string]any{"datasetId": run.Artifacts[0].Meta["datasetId"], "outputPath": path}, nil)
+		if got := read(path); got != want {
+			t.Fatalf("output %q, want %q", got, want)
+		}
+	}
+	const firstWant = "id,label,note\nB,stay,1\nA,first,2\nC,keep,3\n"
+	const secondWant = "id,label,note\nB,stay,1\nA,second,2\nC,keep,3\n"
+	firstRun := runWith(first.ID)
+	checkOutput(firstRun, "desktop.csv", firstWant)
+	lifecycleRequest(t, desktop, http.MethodPut, base+"/inputs", map[string]any{"inputs": map[string]string{domain.SelectedPrimaryInput: main.ID, "fix": second.ID}}, nil)
+	secondRun := runWith(second.ID)
+	checkOutput(secondRun, "changed.csv", secondWant)
+	if firstRun.InputDatasetID != secondRun.InputDatasetID || firstRun.StepDatasetIDs[0] == secondRun.StepDatasetIDs[0] {
+		t.Fatal("reference change must invalidate the step cache without changing the primary snapshot")
+	}
+	var replayed domain.Run
+	lifecycleRequest(t, desktop, http.MethodPost, "/runs/"+firstRun.ID+"/replay", nil, &replayed)
+	replayed = wait(replayed)
+	checkOutput(replayed, "replay.csv", firstWant)
+	if replayed.ReplayedFrom != firstRun.ID || replayed.ReferenceInputs["fix"].DatasetID != firstRun.ReferenceInputs["fix"].DatasetID {
+		t.Fatalf("replay reference changed: %+v", replayed.ReferenceInputs)
+	}
+	if rejected := runWith(bad.ID); rejected.Status != domain.RunStatusFailed || len(rejected.Artifacts) != 0 || len(rejected.StepDatasetIDs) != 0 || !strings.Contains(rejected.Error, "1 keys with no match") {
+		t.Fatalf("bad run: %+v", rejected)
+	}
+
+	recipePath := filepath.Join(dir, "exported.recipe.yaml")
+	lifecycleRequest(t, desktop, http.MethodPost, base+"/export", map[string]string{"outputPath": recipePath}, nil)
+	yaml := read(recipePath)
+	if strings.Contains(yaml, first.ID) || strings.Contains(yaml, second.ID) || strings.Contains(yaml, first.SnapshotPath) {
+		t.Fatalf("export is not portable: %s", yaml)
+	}
+	out := filepath.Join(dir, "cli.csv")
+	inputPaths := map[string]string{"": filepath.Join(dir, "main.csv"), "fix": filepath.Join(dir, "first.csv")}
+	if _, err := cli.RunHeadlessInputs(t.Context(), yaml, inputPaths, out, HeadlessOptions{}); err != nil || read(out) != firstWant {
+		t.Fatalf("headless parity: %v", err)
+	}
+	inputPaths["fix"] = filepath.Join(dir, "bad.csv")
+	result, err := cli.RunHeadlessInputs(t.Context(), yaml, inputPaths, out, HeadlessOptions{})
+	if err == nil || !strings.Contains(err.Error(), "1 keys with no match") || len(result.Run.Artifacts) != 0 || read(out) != firstWant {
+		t.Fatalf("rejection did not preserve accepted export: %v", err)
+	}
+	delete(inputPaths, "fix")
+	if _, err := cli.RunHeadlessInputs(t.Context(), yaml, inputPaths, out, HeadlessOptions{}); err == nil || !strings.Contains(err.Error(), "was not provided") {
+		t.Fatalf("missing reference: %v", err)
+	}
+	// A second quick-add is a separate editable step with its own reference.
+	otherConfig := map[string]any{"op": "apply_corrections", "column": "label", "params": map[string]string{"input": "other-fix", "key": "id", "value": "replacement"}}
+	lifecycleRequest(t, desktop, http.MethodPost, base+"/corrections", map[string]any{"referenceId": second.ID, "config": otherConfig}, &wf)
+	if len(wf.Steps) != 2 || wf.SelectedInputs["other-fix"] != second.ID || wf.SelectedInputs["fix"] != second.ID {
+		t.Fatalf("second quick-add replaced existing selection or step: %+v", wf)
+	}
+	lifecycleRequest(t, desktop, http.MethodDelete, base+"/steps/"+wf.Steps[1].ID, nil, nil)
+	lifecycleRequest(t, desktop, http.MethodGet, base, nil, &wf)
+	if len(wf.Steps) != 1 || hasInputContract(&wf, "other-fix") || wf.SelectedInputs["fix"] != second.ID {
+		t.Fatalf("removing an independent correction changed another step: %+v", wf)
+	}
+	for path, want := range before {
+		if read(path) != want {
+			t.Fatalf("original immutable snapshot changed: %s", path)
+		}
+	}
+	for file, want := range map[string]string{"main.csv": original, "first.csv": firstRef, "second.csv": secondRef, "bad.csv": badRef} {
+		if read(filepath.Join(dir, file)) != want {
+			t.Fatalf("source file changed: %s", file)
+		}
+	}
+}

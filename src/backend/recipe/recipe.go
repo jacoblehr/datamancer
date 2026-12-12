@@ -2,9 +2,9 @@
 // version-controllable form of a workflow (its input contract and steps),
 // used by the desktop app's import/export and by the headless runner.
 //
-// Example (workflow.v2):
+// Example (workflow.v1):
 //
-//	version: workflow.v2
+//	version: workflow.v1
 //	name: Clean customers
 //	inputs:
 //	  - id: main
@@ -37,7 +37,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-const schemaVersion = "workflow.v2"
+const schemaVersion = "workflow.v1"
 
 // Recipe is the YAML-serializable form of a Workflow.
 type Recipe struct {
@@ -86,6 +86,9 @@ type StepSpec struct {
 
 // Marshal encodes a workflow as a YAML recipe string.
 func Marshal(wf *domain.Workflow) (string, error) {
+	if err := domain.ValidateCorrections(wf); err != nil {
+		return "", err
+	}
 	r := Recipe{
 		Version: schemaVersion,
 		Name:    wf.Name,
@@ -185,5 +188,8 @@ func Unmarshal(yamlStr string) (*domain.Workflow, error) {
 		})
 	}
 
+	if err := domain.ValidateCorrections(wf); err != nil {
+		return nil, err
+	}
 	return wf, nil
 }

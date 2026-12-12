@@ -4,6 +4,7 @@ package transform
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"regexp"
 	"sort"
@@ -23,7 +24,7 @@ import (
 // If spec.Columns is non-empty, the same op is applied to each column in-place
 // (OutputColumn is ignored for multi-column transforms).
 func Apply(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, error) {
-	if spec.Op == domain.OpSQL || spec.Op == domain.OpJoin || spec.Op == domain.OpUnion || ShapeOp(spec.Op) {
+	if spec.Op == domain.OpSQL || spec.Op == domain.OpJoin || spec.Op == domain.OpUnion || spec.Op == domain.OpApplyCorrections || ShapeOp(spec.Op) {
 		return nil, fmt.Errorf("transform: %s steps run only in DuckDB", spec.Op)
 	}
 	if err := validateSpec(ds, spec); err != nil {
@@ -42,66 +43,62 @@ func Apply(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, erro
 		return applySliceRows(ds, spec)
 	}
 
-	newRows := copyRows(ds.Rows)
-
 	if spec.Op == domain.OpDerived {
-		// Derived: expression produces a single output column; no source column is needed.
-		outputCol := spec.OutputColumn
-		for i, row := range newRows {
-			result, err := applyOp(spec.Op, "", spec.Params, row)
-			if err != nil {
-				return nil, fmt.Errorf("transform: row %d: %w", i, err)
-			}
-			newRows[i][outputCol] = result
-		}
-		return &domain.Dataset{
-			ID:        uuid.New().String(),
-			Name:      ds.Name,
-			Columns:   buildColumns(newRows, ds.Columns, outputCol, ""),
-			Rows:      newRows,
-			RowCount:  int64(len(newRows)),
-			CreatedAt: time.Now(),
-			SourceID:  ds.ID,
-		}, nil
+		return applyDerived(ds, spec)
 	}
+	return applyCells(ds, spec)
+}
 
-	// Multi-column (or single-column) transform.
+func applyCells(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, error) {
 	targets := effectiveColumns(spec)
-
 	// OutputColumn only applies when there is exactly one target.
-	buildSrc := ""
-	buildDst := ""
+	output := ""
 	if len(targets) == 1 {
-		buildSrc = targets[0]
-		buildDst = spec.OutputColumn
-		if buildDst == "" {
-			buildDst = buildSrc
-		}
+		output = spec.OutputColumn
 	}
 
-	for i, row := range newRows {
+	rows := copyRows(ds.Rows)
+	for i, row := range rows {
 		for _, targetCol := range targets {
 			result, err := Cell(spec.Op, row[targetCol], spec.Params)
 			if err != nil {
 				return nil, fmt.Errorf("transform: row %d, column %q: %w", i, targetCol, err)
 			}
 			dest := targetCol
-			if len(targets) == 1 && buildDst != targetCol {
-				dest = buildDst
+			if output != "" {
+				dest = output
 			}
-			newRows[i][dest] = result
+			row[dest] = result
 		}
 	}
+	return datasetFromRows(ds, rows, buildColumns(rows, ds.Columns, output)), nil
+}
 
-	return &domain.Dataset{
-		ID:        uuid.New().String(),
-		Name:      ds.Name,
-		Columns:   buildColumns(newRows, ds.Columns, buildDst, buildSrc),
-		Rows:      newRows,
-		RowCount:  int64(len(newRows)),
-		CreatedAt: time.Now(),
-		SourceID:  ds.ID,
-	}, nil
+func applyDerived(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, error) {
+	rows := copyRows(ds.Rows)
+	if len(rows) > 0 {
+		text, _ := spec.Params["expression"].(string)
+		expr, err := parseDerivedExpression(text)
+		if err != nil {
+			return nil, fmt.Errorf("transform: row 0: %w", err)
+		}
+		for i, row := range rows {
+			result, err := dsl.EvalRow(expr, row)
+			if err != nil {
+				return nil, fmt.Errorf("transform: row %d: %w", i, err)
+			}
+			row[spec.OutputColumn] = result
+		}
+	}
+	return datasetFromRows(ds, rows, buildColumns(rows, ds.Columns, spec.OutputColumn)), nil
+}
+
+func parseDerivedExpression(text string) (dsl.Expression, error) {
+	expr, err := dsl.Parse(text)
+	if err != nil {
+		return expr, fmt.Errorf("invalid expression: %w", err)
+	}
+	return expr, nil
 }
 
 // effectiveColumns returns the list of columns to transform from a spec.
@@ -126,7 +123,7 @@ func ValidateOperation(op domain.TransformOp) error {
 		domain.OpReplace, domain.OpMapEnum, domain.OpFill,
 		domain.OpValidateEmail, domain.OpValidateURL, domain.OpValidateRegex,
 		domain.OpDerived, domain.OpFilterRows, domain.OpDedupRows, domain.OpSortRows, domain.OpSliceRows,
-		domain.OpSQL, domain.OpJoin, domain.OpUnion,
+		domain.OpSQL, domain.OpJoin, domain.OpUnion, domain.OpApplyCorrections,
 		domain.OpSelectColumns, domain.OpRenameColumns, domain.OpCast, domain.OpAggregate, domain.OpAssert:
 		return nil
 	case "":
@@ -180,10 +177,10 @@ func hasColumn(columns []domain.Column, name string) bool {
 // native SQL for, so both paths share one implementation.
 func Cell(op domain.TransformOp, raw interface{}, params map[string]interface{}) (interface{}, error) {
 	str, _ := toString(raw)
-	return applyOp(op, str, params, nil)
+	return applyOp(op, str, params)
 }
 
-func applyOp(op domain.TransformOp, value string, params map[string]interface{}, row domain.Row) (interface{}, error) {
+func applyOp(op domain.TransformOp, value string, params map[string]interface{}) (interface{}, error) {
 	switch op {
 	case domain.OpTrim:
 		return strings.TrimSpace(value), nil
@@ -318,16 +315,11 @@ func applyOp(op domain.TransformOp, value string, params map[string]interface{},
 		if exprStr == "" {
 			return value, nil
 		}
-		expr, err := dsl.Parse(exprStr)
+		expr, err := parseDerivedExpression(exprStr)
 		if err != nil {
-			return nil, fmt.Errorf("invalid expression: %w", err)
+			return nil, err
 		}
-		// Convert domain.Row to map[string]interface{} for the DSL evaluator.
-		rowMap := make(map[string]interface{}, len(row))
-		for k, v := range row {
-			rowMap[k] = v
-		}
-		return dsl.EvalRow(expr, rowMap)
+		return dsl.EvalRow(expr, nil)
 
 	case domain.OpParseDate:
 		return parseDate(value, params)
@@ -487,16 +479,18 @@ func intParam(params map[string]interface{}, key string, fallback int) int {
 func copyRows(rows []domain.Row) []domain.Row {
 	out := make([]domain.Row, len(rows))
 	for i, row := range rows {
-		newRow := make(domain.Row, len(row))
-		for k, v := range row {
-			newRow[k] = v
-		}
-		out[i] = newRow
+		out[i] = cloneRow(row)
 	}
 	return out
 }
 
-func buildColumns(rows []domain.Row, existing []domain.Column, outputCol, _ string) []domain.Column {
+func cloneRow(row domain.Row) domain.Row {
+	clone := make(domain.Row, len(row))
+	maps.Copy(clone, row)
+	return clone
+}
+
+func buildColumns(rows []domain.Row, existing []domain.Column, outputCol string) []domain.Column {
 	names := make([]string, 0, len(existing)+1)
 	seen := make(map[string]struct{}, len(existing)+1)
 	for _, col := range existing {
@@ -658,28 +652,12 @@ func applyFilterRows(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dat
 	}
 	kept := make([]domain.Row, 0, len(ds.Rows))
 	for _, row := range ds.Rows {
-		rowMap := make(map[string]interface{}, len(row))
-		for k, v := range row {
-			rowMap[k] = v
-		}
-		truthy := FilterMatches(expr, rowMap)
+		truthy := FilterMatches(expr, row)
 		if (mode == "keep" && truthy) || (mode == "remove" && !truthy) {
-			newRow := make(domain.Row, len(row))
-			for k, v := range row {
-				newRow[k] = v
-			}
-			kept = append(kept, newRow)
+			kept = append(kept, cloneRow(row))
 		}
 	}
-	return &domain.Dataset{
-		ID:        uuid.New().String(),
-		Name:      ds.Name,
-		Columns:   ds.Columns,
-		Rows:      kept,
-		RowCount:  int64(len(kept)),
-		CreatedAt: time.Now(),
-		SourceID:  ds.ID,
-	}, nil
+	return datasetFromRows(ds, kept, ds.Columns), nil
 }
 
 // applyDedupRows removes duplicate rows, keeping the first or last occurrence.
@@ -718,31 +696,14 @@ func applyDedupRows(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Data
 		}
 		if idx, exists := seen[key]; exists {
 			if keepLast {
-				newRow := make(domain.Row, len(row))
-				for k, v := range row {
-					newRow[k] = v
-				}
-				result[idx] = newRow
+				result[idx] = cloneRow(row)
 			}
-			// keep first: skip duplicate
-		} else {
-			seen[key] = len(result)
-			newRow := make(domain.Row, len(row))
-			for k, v := range row {
-				newRow[k] = v
-			}
-			result = append(result, newRow)
+			continue
 		}
+		seen[key] = len(result)
+		result = append(result, cloneRow(row))
 	}
-	return &domain.Dataset{
-		ID:        uuid.New().String(),
-		Name:      ds.Name,
-		Columns:   ds.Columns,
-		Rows:      result,
-		RowCount:  int64(len(result)),
-		CreatedAt: time.Now(),
-		SourceID:  ds.ID,
-	}, nil
+	return datasetFromRows(ds, result, ds.Columns), nil
 }
 
 // applySortRows sorts rows by a column value.
@@ -769,15 +730,7 @@ func applySortRows(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Datas
 		}
 		return cmp < 0
 	})
-	return &domain.Dataset{
-		ID:        uuid.New().String(),
-		Name:      ds.Name,
-		Columns:   ds.Columns,
-		Rows:      rows,
-		RowCount:  int64(len(rows)),
-		CreatedAt: time.Now(),
-		SourceID:  ds.ID,
-	}, nil
+	return datasetFromRows(ds, rows, ds.Columns), nil
 }
 
 // applySliceRows keeps a contiguous range of rows.
@@ -805,26 +758,23 @@ func applySliceRows(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Data
 	if end < start {
 		end = start
 	}
-	kept := copyRows(ds.Rows[start:end])
-	return &domain.Dataset{
-		ID:        uuid.New().String(),
-		Name:      ds.Name,
-		Columns:   ds.Columns,
-		Rows:      kept,
-		RowCount:  int64(len(kept)),
-		CreatedAt: time.Now(),
-		SourceID:  ds.ID,
-	}, nil
+	return datasetFromRows(ds, copyRows(ds.Rows[start:end]), ds.Columns), nil
 }
 
-// copyDataset returns a new Dataset that is a shallow copy of ds.
+// copyDataset implements a no-op transform, preserving the source row count.
 func copyDataset(ds *domain.Dataset) *domain.Dataset {
+	out := datasetFromRows(ds, copyRows(ds.Rows), ds.Columns)
+	out.RowCount = ds.RowCount
+	return out
+}
+
+func datasetFromRows(ds *domain.Dataset, rows []domain.Row, columns []domain.Column) *domain.Dataset {
 	return &domain.Dataset{
-		ID:        uuid.New().String(),
+		ID:        uuid.NewString(),
 		Name:      ds.Name,
-		Columns:   ds.Columns,
-		Rows:      copyRows(ds.Rows),
-		RowCount:  ds.RowCount,
+		Columns:   columns,
+		Rows:      rows,
+		RowCount:  int64(len(rows)),
 		CreatedAt: time.Now(),
 		SourceID:  ds.ID,
 	}

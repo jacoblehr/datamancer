@@ -32,7 +32,7 @@ func (s *Server) importDatasetLocked(ctx context.Context, source domain.DatasetS
 		return nil, err
 	}
 	ext := strings.ToLower(filepath.Ext(source.FilePath))
-	csv := source.Type == domain.DatasetSourceFile && ext == ".csv"
+	csv := source.Type == domain.DatasetSourceFile && ext == ".csv" && source.Import == nil
 	parquet := source.Type == domain.DatasetSourceParquet || (source.Type == domain.DatasetSourceFile && ext == ".parquet")
 	if (csv || parquet) && s.duckDB != nil {
 		ds := &domain.Dataset{

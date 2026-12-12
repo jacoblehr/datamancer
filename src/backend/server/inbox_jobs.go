@@ -1,0 +1,299 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"time"
+
+	"refinery/src/backend/automation"
+	"refinery/src/backend/binding"
+	"refinery/src/backend/domain"
+
+	"github.com/google/uuid"
+)
+
+func inboxJobID(workflowID, path, key string) string {
+	return uuid.NewSHA1(uuid.NameSpaceURL, []byte(workflowID+"\x00"+path+"\x00"+key)).String()
+}
+
+// Call under the workflow's inbox lock: a running record means a preceding process or
+// attempt stopped before saving its outcome. Never guess whether it published.
+func (s *Server) recoverInboxJobs(workflowID string, now time.Time) error {
+	jobs, err := s.store.ListAutomationJobs(workflowID, domain.AutomationRunning, -1)
+	if err != nil {
+		return err
+	}
+	for _, job := range jobs {
+		job.State, job.UpdatedAt = domain.AutomationInterrupted, now
+		job.Event.At, job.Event.Status = now, job.State
+		job.Event.Message = "Interrupted before the outcome was saved. Check the output, then retry explicitly."
+		if err := s.store.SaveAutomationJob(&job); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Server) observeInboxJobs(a *domain.Automation, files []automation.File, now time.Time) ([]*domain.AutomationJob, error) {
+	seen := make(map[string]bool, len(files))
+	var ready []*domain.AutomationJob
+	for _, file := range files {
+		if a.Processed[file.Path] == file.Key { // settings baseline or legacy processed version
+			continue
+		}
+		id := inboxJobID(a.WorkflowID, file.Path, file.Key)
+		seen[id] = true
+		job, err := s.store.GetAutomationJob(a.WorkflowID, id)
+		if err != nil {
+			return nil, err
+		}
+		if job == nil {
+			job = &domain.AutomationJob{ID: id, WorkflowID: a.WorkflowID, Path: file.Path, FileKey: file.Key,
+				State: domain.AutomationQueued, UpdatedAt: now,
+				Event: domain.AutomationEvent{At: now, File: filepath.Base(file.Path), Status: domain.AutomationQueued, Message: "Waiting for the file to settle or the next scheduled check."}}
+			if err := s.store.SaveAutomationJob(job); err != nil {
+				return nil, err
+			}
+		}
+		if job.State == domain.AutomationQueued && now.Sub(file.ModTime) >= automationSettle {
+			ready = append(ready, job)
+		}
+	}
+	queued, err := s.store.ListAutomationJobs(a.WorkflowID, domain.AutomationQueued, -1)
+	if err != nil {
+		return nil, err
+	}
+	for _, job := range queued {
+		if !seen[job.ID] {
+			job.State, job.UpdatedAt = domain.AutomationFailed, now
+			job.Event.At, job.Event.Status = now, job.State
+			job.Event.Message = "File disappeared, changed version, or no longer matches the inbox settings."
+			if err := s.store.SaveAutomationJob(&job); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return ready, nil
+}
+
+func inboxFileReady(job *domain.AutomationJob, now time.Time) bool {
+	info, err := os.Lstat(job.Path)
+	return err == nil && info.Mode().IsRegular() && now.Sub(info.ModTime()) >= automationSettle &&
+		job.FileKey == automation.FileVersionKey(info)
+}
+
+func (s *Server) attemptInboxJob(ctx context.Context, a *domain.Automation, wf *domain.Workflow, job *domain.AutomationJob, now time.Time, review *reviewedInboxRun) (domain.AutomationEvent, error) {
+	job.State, job.UpdatedAt = domain.AutomationRunning, now
+	job.Attempts++
+	job.Event = domain.AutomationEvent{At: now, File: filepath.Base(job.Path), Status: job.State}
+	if a.OutputPath != "" {
+		job.Event.Output = ExpandOutputTemplate(a.OutputPath, job.Path, now)
+	}
+	if err := s.store.SaveAutomationJob(job); err != nil {
+		return domain.AutomationEvent{}, err
+	}
+	ev := job.Event
+	if inboxFileReady(job, now) {
+		ev = s.runAutomationFile(ctx, a, wf, job, now, review)
+	} else {
+		ev.Status, ev.Message = domain.AutomationFailed, "File changed or disappeared before import; check the inbox."
+	}
+	if ctx.Err() != nil && ev.Status != domain.AutomationSucceeded {
+		ev.Status, ev.Message = domain.AutomationInterrupted, "Attempt interrupted. Check the output before retrying."
+	}
+	job.State = ev.Status
+	if ev.Status == "check_failed" || ev.Status == "drift" {
+		job.State = domain.AutomationFailed
+	}
+	job.Event = ev
+	return ev, s.store.SaveAutomationJob(job)
+}
+
+func (s *Server) handleRetryInboxJob(w http.ResponseWriter, r *http.Request) {
+	var approval inboxApproval
+	if err := readBody(w, r, &approval); err != nil && !errors.Is(err, io.EOF) {
+		writeError(w, http.StatusBadRequest, "invalid inbox approval")
+		return
+	}
+	id := r.PathValue("id")
+	release := s.lockAutomationRequest(w, r, id)
+	if release == nil {
+		return
+	}
+	defer release()
+	a, err := s.store.GetAutomation(id)
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	if a == nil {
+		writeError(w, http.StatusNotFound, "this workflow has no inbox")
+		return
+	}
+	now := time.Now()
+	if err := s.recoverInboxJobs(id, now); err != nil {
+		s.internalError(w, err)
+		return
+	}
+	job, err := s.store.GetAutomationJob(id, r.PathValue("jobId"))
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	if job == nil {
+		writeError(w, http.StatusNotFound, "inbox job not found")
+		return
+	}
+	if err := validateInboxRetry(a, job, approval, now); err != nil {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
+	wf, err := s.store.GetWorkflow(id)
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	var review *reviewedInboxRun
+	if len(approval.Mappings) != 0 {
+		review, err = s.reviewInboxRun(r.Context(), wf, approval)
+		if err != nil {
+			writeError(w, http.StatusUnprocessableEntity, err.Error())
+			return
+		}
+	}
+	ev, err := s.attemptInboxJob(r.Context(), a, wf, job, now, review)
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	s.recordAutomation(a, wf, ev)
+	writeJSON(w, http.StatusOK, job)
+}
+
+func validateInboxRetry(a *domain.Automation, job *domain.AutomationJob, approval inboxApproval, now time.Time) error {
+	switch job.State {
+	case domain.AutomationFailed, domain.AutomationNeedsReview, domain.AutomationInterrupted, domain.AutomationSucceeded:
+	default:
+		return errors.New("this job has not completed an attempt")
+	}
+	matches, err := automation.MatchPattern(a.Pattern, filepath.Base(job.Path))
+	if err != nil || !matches || a.Folder != filepath.Dir(job.Path) || !inboxFileReady(job, now) {
+		return errors.New("the original file version is not ready in this inbox; submit the new version as a separate job")
+	}
+	if len(approval.Mappings) != 0 && (job.State != domain.AutomationNeedsReview || approval.RunID != job.Event.RunID) {
+		return errors.New("this review is stale; reload the inbox job")
+	}
+	return nil
+}
+
+func (s *Server) reviewInboxRun(ctx context.Context, wf *domain.Workflow, approval inboxApproval) (*reviewedInboxRun, error) {
+	prior, err := s.store.GetRun(approval.RunID)
+	if err != nil || prior.WorkflowID != wf.ID {
+		return nil, fmt.Errorf("previous run is not available")
+	}
+	// Load captured datasets before the edit takes the SQLite connection.
+	datasets := make(map[string]*domain.Dataset, len(approval.Mappings))
+	for key := range approval.Mappings {
+		if id := prior.InputFiles[key]; id != "" {
+			if ds, err := s.store.GetDataset(id); err == nil {
+				datasets[key] = ds
+			}
+		}
+	}
+	if !approval.SaveAliases {
+		review, _, err := resolveInboxReview(wf, prior, approval, datasets)
+		return review, err
+	}
+	var review *reviewedInboxRun
+	updated, err := s.store.EditWorkflow(ctx, wf.ID, func(latest *domain.Workflow) (bool, error) {
+		var changed bool
+		var err error
+		review, changed, err = resolveInboxReview(latest, prior, approval, datasets)
+		return changed, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	*wf = *updated
+	return review, nil
+}
+
+func resolveInboxReview(wf *domain.Workflow, prior *domain.Run, approval inboxApproval, datasets map[string]*domain.Dataset) (*reviewedInboxRun, bool, error) {
+	primary, keys, err := runInputKeys(prior, wf)
+	if err != nil {
+		return nil, false, err
+	}
+	review := &reviewedInboxRun{files: prior.InputFiles, references: make(map[string]domain.InputBinding)}
+	changed := false
+	for key, mappings := range approval.Mappings {
+		if key != primary && !slices.Contains(keys, key) {
+			return nil, false, fmt.Errorf("input %q is not in the current workflow", key)
+		}
+		var priorBinding *domain.InputBinding
+		if key == primary {
+			priorBinding = prior.Binding
+		} else if ref := prior.ReferenceInputs[key]; ref != nil {
+			priorBinding = &ref.Binding
+		}
+		if priorBinding == nil || priorBinding.DatasetID != prior.InputFiles[key] {
+			return nil, false, fmt.Errorf("input %q has no captured mapping", key)
+		}
+		ds := datasets[key]
+		if ds == nil {
+			return nil, false, fmt.Errorf("captured input %q is unavailable", key)
+		}
+		idx := slices.IndexFunc(wf.InputContracts, func(c domain.InputContract) bool { return c.ID == key })
+		if idx < 0 {
+			return nil, false, fmt.Errorf("input contract %q changed", key)
+		}
+		contract := &wf.InputContracts[idx]
+		resolved := binding.Review(*contract, ds, mappings)
+		if resolved.Status != domain.BindingStatusReady {
+			return nil, false, fmt.Errorf("input %q: %v", key, resolved.Problems)
+		}
+		if key == primary {
+			review.primary = &resolved
+		} else {
+			review.references[key] = resolved
+		}
+		if approval.SaveAliases {
+			changed = addInboxAliases(contract, resolved) || changed
+			if err := binding.ValidateContract(*contract); err != nil {
+				return nil, false, err
+			}
+		}
+	}
+	// Preserve earlier explicit mappings when a different input still needs review.
+	if review.primary == nil && prior.Binding != nil && prior.Binding.Status == domain.BindingStatusReady {
+		review.primary = prior.Binding
+	}
+	for key, ref := range prior.ReferenceInputs {
+		if _, exists := review.references[key]; !exists && ref != nil && ref.Binding.Status == domain.BindingStatusReady {
+			review.references[key] = ref.Binding
+		}
+	}
+	return review, changed, nil
+}
+
+func addInboxAliases(contract *domain.InputContract, resolved domain.InputBinding) bool {
+	changed := false
+	for _, mapping := range resolved.ColumnMappings {
+		if mapping.Missing || mapping.ActualName == "" || mapping.ActualName == mapping.ExpectedName {
+			continue
+		}
+		for i := range contract.Schema {
+			col := &contract.Schema[i]
+			if col.Name == mapping.ExpectedName && !slices.Contains(col.Aliases, mapping.ActualName) {
+				col.Aliases = append(col.Aliases, mapping.ActualName)
+				changed = true
+			}
+		}
+	}
+	return changed
+}

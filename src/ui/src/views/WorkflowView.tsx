@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog'
 import clsx from 'clsx'
+import { useShallow } from 'zustand/react/shallow'
 import {
   Activity,
   BarChart3,
@@ -21,6 +22,7 @@ import {
   Upload,
   X,
 } from 'lucide-react'
+import { FileImportOptions, supportsImportPreview } from '../components/FileImportOptions'
 import { Layout } from '../components/Layout'
 import { StepStack } from '../components/StepStack'
 import { ProfileView } from './ProfileView'
@@ -44,6 +46,9 @@ import { CursorBar } from './workflow/CursorBar'
 import { RunBar, emptiedValues, formatDuration } from './workflow/RunBar'
 import { RunsPanel } from './workflow/RunsPanel'
 import { RecipePanel } from './workflow/RecipePanel'
+import { CleanupPresets } from './workflow/CleanupPresets'
+import { CorrectionsEditor } from './workflow/CorrectionsEditor'
+import { SnapshotReport } from '../components/SnapshotReport'
 import { AutomationPanel } from './workflow/AutomationPanel'
 import { StepTogglePreview } from './workflow/StepTogglePreview'
 import { SampleChecklist } from './workflow/SampleChecklist'
@@ -78,16 +83,20 @@ const INSPECTORS: ReadonlyArray<{ id: Inspector; label: string; Icon: typeof Tab
  * optional inspector (contract, runs, recipe). Bottom: the latest run.
  */
 export function WorkflowView({ workflowId }: Props) {
-  const {
-    activeWorkflow, loadWorkflow, addStep, removeStep, reorderStep, updateStep, setActiveWorkflow,
-  } = useWorkflowStore()
-  const { loadDataset, importFile, datasets } = useDatasetStore()
+  const { loadWorkflow, addStep, removeStep, reorderStep, updateStep, acceptWorkflow } = useWorkflowStore(useShallow(
+    ({ loadWorkflow, addStep, removeStep, reorderStep, updateStep, acceptWorkflow }) => ({
+      loadWorkflow, addStep, removeStep, reorderStep, updateStep, acceptWorkflow,
+    }),
+  ))
+  const { loadDataset, importFile, importSource, datasets } = useDatasetStore()
+  const [stepReport, setStepReport] = useState(false)
+  const [inputImport, setInputImport] = useState<{ path: string; referenceId?: string } | null>(null)
   const { addProjectDataset, projectDatasets, activeProject } = useProjectStore()
   const { updateTabTitle, openTab, setDirty } = useTabStore()
   const { startRun, pollUntilDone, pruneRuns } = useRunStore()
   const toast = useToast()
 
-  const workflow = activeWorkflow?.id === workflowId ? activeWorkflow : null
+  const workflow = useWorkflowStore((s) => s.byId[workflowId] ?? null)
   const steps = useMemo(() => workflow?.steps ?? [], [workflow])
   const referenceIds = useMemo(() => referenceInputIds(steps), [steps])
   const exists = useCallback(async (id: string) => {
@@ -129,14 +138,16 @@ export function WorkflowView({ workflowId }: Props) {
 
   // Only compute what is on screen: the step editor shows the step's input instead.
   const view = useStepCursor(workflowId, steps, mode === 'transform' ? null : primaryId, referenceMap, cursor)
-  const stepCursor: StepCursor = mode === 'transform' && activeStep ? { kind: 'before', stepId: activeStep.id } : { kind: 'input' }
+  const stepCursor: StepCursor = mode !== 'transform' ? { kind: 'input' }
+    : activeStep ? { kind: 'before', stepId: activeStep.id } : { kind: 'end' }
   const stepInput = useStepCursor(workflowId, steps, mode === 'transform' ? primaryId : null, referenceMap, stepCursor)
   const runStream = useRunStream(run?.id ?? null)
   const checklist = useSampleChecklist(activeProject?.id, activeProject?.sample === 'orders')
 
   // ── Loading and resets ─────────────────────────────────────────────────
   useEffect(() => { loadWorkflow(workflowId) }, [workflowId, loadWorkflow])
-  useEffect(() => { if (workflow) setNameValue(workflow.name) }, [workflow])
+  const savedName = workflow?.name
+  useEffect(() => { if (savedName !== undefined) setNameValue(savedName) }, [savedName])
   // Bumped after automated runs (watched folder / schedule).
   const [runsVersion, setRunsVersion] = useState(0)
   const onAutomatedRun = useCallback(() => {
@@ -305,8 +316,8 @@ export function WorkflowView({ workflowId }: Props) {
       return
     }
     const updated = await workflowApi.update(wf.id, { name })
+    acceptWorkflow(updated)
     updateTabTitle(wf.id, updated.name)
-    loadWorkflow(workflowId)
   }
 
   function selectStep(step: WorkflowStep) {
@@ -331,7 +342,7 @@ export function WorkflowView({ workflowId }: Props) {
   }
 
   async function addNewStep(step: Partial<WorkflowStep>) {
-    const created = await addStep({ type: 'transform', enabled: true, ...step })
+    const created = await addStep(workflowId, { type: 'transform', enabled: true, ...step })
     setActiveStep(created)
     setCursor({ kind: 'through', stepId: created.id })
     setMode('transform')
@@ -350,8 +361,8 @@ export function WorkflowView({ workflowId }: Props) {
       : sorted.findIndex((s) => s.id === cursor.stepId) + (cursor.kind === 'through' ? 1 : 0)
     let last: WorkflowStep | null = null
     for (const draft of drafts) {
-      const created = await addStep({ type: 'transform', enabled: true, ...draft })
-      await reorderStep(created.id, index)
+      const created = await addStep(workflowId, { type: 'transform', enabled: true, ...draft })
+      await reorderStep(workflowId, created.id, index)
       index++
       last = created
     }
@@ -379,9 +390,13 @@ export function WorkflowView({ workflowId }: Props) {
     try {
       const selected = await openDialog({
         multiple: false,
-        filters: [{ name: 'Data files', extensions: ['csv', 'xlsx', 'json', 'parquet'] }],
+        filters: [{ name: 'Data files', extensions: ['csv', 'tsv', 'xlsx', 'json', 'parquet'] }],
       })
       if (typeof selected !== 'string') return
+      if (supportsImportPreview(selected)) {
+        setInputImport({ path: selected, referenceId })
+        return
+      }
       const dataset = await importFile(selected, wf.projectId)
       addProjectDataset(dataset)
       if (referenceId) inputs.setReference(referenceId, dataset.id)
@@ -451,9 +466,9 @@ export function WorkflowView({ workflowId }: Props) {
             <Upload size={26} aria-hidden />
           </div>
           <div>
-            <p className="text-sm font-semibold text-gray-200">{inputs.restored ? 'Choose the data this workflow cleans' : 'Restoring inputs…'}</p>
+            <p className="text-sm font-semibold text-gray-200">{inputs.restored ? 'Choose an input dataset' : 'Restoring inputs…'}</p>
             <p className="mt-1 max-w-sm text-xs text-gray-400">
-              Pick this month's file. Every step previews on it, and next month you swap in the new file and run again.
+              Preview steps on the selected data. To reuse the workflow, choose a different input and run it again.
             </p>
           </div>
           <button className="btn-primary text-xs" onClick={() => void importInputFile()}>
@@ -483,14 +498,37 @@ export function WorkflowView({ workflowId }: Props) {
     const bar = mode === 'transform' ? stepInput : view
     const barDataset = bar.datasetId ? datasets[bar.datasetId] ?? null : null
     let body: React.ReactNode = null
-    if (mode === 'transform' && activeStep) {
+    if (mode === 'transform' && (!activeStep || activeStep.config.op === 'apply_corrections')) {
+      const input = barDataset ?? projectDatasets.find((d) => d.id === stepInput.datasetId)
+      body = !stepInput.loading && input ? (
+        <CorrectionsEditor
+          key={activeStep?.id ?? 'quick-add-corrections'}
+          workflow={wf}
+          step={activeStep}
+          primaryId={primaryId}
+          input={input}
+          references={referenceMap}
+          projectDatasets={projectDatasets}
+          onSave={(updated, inputName, referenceId) => {
+            acceptWorkflow(updated)
+            inputs.setReference(inputName, referenceId)
+            const saved = activeStep ? updated.steps.find((s) => s.id === activeStep.id) : updated.steps[updated.steps.length - 1]
+            setActiveStep(saved ?? null)
+            setCursor(saved ? { kind: 'through', stepId: saved.id } : { kind: 'end' })
+            setMode('grid')
+            toast.success(activeStep ? 'Corrections step saved' : 'Configured corrections step added')
+          }}
+          onCancel={() => showCursor({ kind: 'end' })}
+        />
+      ) : <CentreMessage loading={stepInput.loading} error={stepInput.error} />
+    } else if (mode === 'transform' && activeStep) {
       body = stepInput.datasetId ? (
         <TransformView
           key={activeStep.id}
           datasetId={stepInput.datasetId}
           step={activeStep}
           onUpdateStep={async (patch) => {
-            await updateStep(activeStep.id, patch)
+            await updateStep(workflowId, activeStep.id, patch)
             setActiveStep((current) => current?.id === activeStep.id ? { ...current, ...patch } : current)
           }}
           onSpecChange={(spec) => { pendingSpecRef.current = spec }}
@@ -499,6 +537,8 @@ export function WorkflowView({ workflowId }: Props) {
       ) : <CentreMessage loading={stepInput.loading} error={stepInput.error} />
     } else if (!displayDatasetId) {
       body = <CentreMessage loading={view.loading} error={view.error} />
+    } else if (stepReport && mode === 'grid') {
+      body = <SnapshotReport key={displayDatasetId} source={{ datasetId: displayDatasetId }} />
     } else if (mode === 'profile') {
       body = <ProfileView datasetId={displayDatasetId} onNavigateToTransform={handleApplyFix} />
     } else if (mode === 'chart') {
@@ -518,6 +558,12 @@ export function WorkflowView({ workflowId }: Props) {
           onShowInput={() => showCursor({ kind: 'input' })}
           onShowResult={() => showCursor({ kind: 'end' })}
         />
+        {displayDatasetId && barDataset && mode === 'grid' && (
+          <div className="flex gap-2 border-b border-surface-border px-3 py-1">
+            <CleanupPresets key={displayDatasetId} datasetId={displayDatasetId} columns={barDataset.columns} onAdd={insertStepsAtCursor} />
+            <button type="button" className="btn-ghost text-xs" onClick={() => setStepReport(!stepReport)}>{stepReport ? 'Back to data' : 'Report on this snapshot'}</button>
+          </div>
+        )}
         <div className="min-h-0 flex-1 overflow-auto">{body}</div>
       </div>
     )
@@ -551,7 +597,7 @@ export function WorkflowView({ workflowId }: Props) {
             contract={contract}
             onSave={async (schema) => {
               const updated = await workflowApi.updateContractSchema(wf.id, contract.id, schema)
-              setActiveWorkflow(updated)
+              acceptWorkflow(updated)
               toast.success('Input contract saved')
             }}
           />
@@ -568,7 +614,7 @@ export function WorkflowView({ workflowId }: Props) {
         />
       )
     } else if (inspector === 'automate') {
-      content = <AutomationPanel workflow={wf} onRan={onAutomatedRun} />
+      content = <AutomationPanel key={wf.id} workflow={wf} onRan={onAutomatedRun} />
     } else {
       content = (
         <RecipePanel
@@ -576,7 +622,7 @@ export function WorkflowView({ workflowId }: Props) {
           primary={primaryId ? datasets[primaryId] ?? projectDatasets.find((d) => d.id === primaryId) : undefined}
           references={referenceIds.map((id) => [id, inputs.references[id] ? datasets[inputs.references[id]] ?? projectDatasets.find((d) => d.id === inputs.references[id]) : undefined] as const)}
           onCopied={() => mark('headless')}
-          onWorkflowChange={setActiveWorkflow}
+          onWorkflowChange={acceptWorkflow}
         />
       )
     }
@@ -744,7 +790,7 @@ export function WorkflowView({ workflowId }: Props) {
                 if (pendingSpecRef.current && activeStep) {
                   // SAFETY: a TransformSpec (column/columns/op/params/outputColumn) is a valid
                   // step config; the backend decodes step configs into TransformSpec.
-                  await updateStep(activeStep.id, { config: pendingSpecRef.current as unknown as Record<string, unknown> })
+                  await updateStep(workflowId, activeStep.id, { config: pendingSpecRef.current as unknown as Record<string, unknown> })
                 }
                 const next = pendingNav
                 setDirtyState(false)
@@ -777,26 +823,32 @@ export function WorkflowView({ workflowId }: Props) {
         metrics={stepMetrics}
         onSelect={selectStep}
         onAdd={() => { void addNewStep({ name: 'New step', config: {} }) }}
-        onRemove={(id) => removeStep(id)}
+        onRemove={(id) => removeStep(workflowId, id)}
         onReorder={(id, dir) => {
           const sorted = [...steps].sort((a, b) => a.position - b.position)
           const idx = sorted.findIndex((s) => s.id === id)
           const swapIdx = dir === 'up' ? idx - 1 : idx + 1
           if (swapIdx < 0 || swapIdx >= sorted.length) return
-          reorderStep(id, sorted[swapIdx].position)
+          reorderStep(workflowId, id, sorted[swapIdx].position)
         }}
-        onMove={(id, index) => guard(() => { void reorderStep(id, index) })}
+        onMove={(id, index) => guard(() => { void reorderStep(workflowId, id, index) })}
         onInsertAfter={(id) => guard(() => {
           const index = [...steps].sort((a, b) => a.position - b.position).findIndex((s) => s.id === id)
-          void addNewStep({ name: 'New step', config: {} }).then((created) => reorderStep(created.id, index + 1))
+          void addNewStep({ name: 'New step', config: {} }).then((created) => reorderStep(workflowId, created.id, index + 1))
         })}
         onToggle={(id, enabled) => guard(() => {
           const step = steps.find((candidate) => candidate.id === id)
           if (step) setPendingToggle({ id, name: step.name, enabled })
         })}
-        onRename={(stepId, name) => updateStep(stepId, { name })}
+        onRename={(stepId, name) => updateStep(workflowId, stepId, { name })}
       />
-      <div className="px-3 pb-3">
+      <div className="space-y-2 px-3 pb-3">
+        <button
+          type="button"
+          className="btn-ghost w-full justify-start text-xs"
+          disabled={!primaryId || running || bindingBusy}
+          onClick={() => guard(() => { setActiveStep(null); setCursor({ kind: 'end' }); setMode('transform') })}
+        >Quick add corrections…</button>
         <button
           type="button"
           disabled={!primaryId}
@@ -824,11 +876,22 @@ export function WorkflowView({ workflowId }: Props) {
 
   return (
     <>
+    {inputImport && (
+      <FileImportOptions key={inputImport.path} path={inputImport.path}
+        initial={datasets[(inputImport.referenceId ? inputs.references[inputImport.referenceId] : primaryId) ?? '']?.source?.import}
+        onClose={() => setInputImport(null)} onImport={async (source) => {
+          const dataset = await importSource(source, wf.projectId)
+          addProjectDataset(dataset)
+          if (inputImport.referenceId) inputs.setReference(inputImport.referenceId, dataset.id)
+          else inputs.setPrimary(dataset.id)
+          toast.success(`Imported "${dataset.name}"`)
+        }} />
+    )}
     {pendingToggle && (
       <StepTogglePreview workflowId={workflowId} datasetId={primaryId} references={referenceMap} step={pendingToggle}
         onCancel={() => setPendingToggle(null)}
         onApply={async () => {
-          await updateStep(pendingToggle.id, { enabled: pendingToggle.enabled })
+          await updateStep(workflowId, pendingToggle.id, { enabled: pendingToggle.enabled })
           setPendingToggle(null)
         }} />
     )}

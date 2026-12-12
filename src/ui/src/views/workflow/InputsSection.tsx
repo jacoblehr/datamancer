@@ -18,7 +18,7 @@ interface Props {
   onImport: (referenceId?: string) => void
 }
 
-function DatasetSelect({ value, datasets, loaded, label, onChange }: {
+export function DatasetSelect({ value, datasets, loaded, label, onChange }: {
   value: string
   datasets: Dataset[]
   loaded: Record<string, Dataset>

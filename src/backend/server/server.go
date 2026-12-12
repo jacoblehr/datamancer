@@ -56,10 +56,9 @@ type Server struct {
 	// duckDB runs disk-backed CSV/Parquet work with a shared memory/spill budget.
 	duckDB *duckdb.Store
 	// csvTables maps dataset ID → DuckDB table name for lazily-paged datasets.
-	csvTables  map[string]string
-	csvTableMu sync.RWMutex
-	// automationMu serializes automation checks and settings changes.
-	automationMu sync.Mutex
+	csvTables       map[string]string
+	csvTableMu      sync.RWMutex
+	automationLocks automationLocks
 }
 
 // New creates a Server wired to the given store, event hub, and scheduler.

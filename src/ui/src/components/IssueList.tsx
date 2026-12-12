@@ -1,6 +1,9 @@
+import { useState } from 'react'
+import { transformApi } from '../api/transform'
+import { Dialog } from './Dialog'
 import clsx from 'clsx'
 import { AlertTriangle, CheckCircle2, Info, Wrench, XCircle } from 'lucide-react'
-import type { Issue, TransformSpec } from '../types'
+import type { DiffResult, Issue, TransformSpec } from '../types'
 
 interface Props {
   issues: Issue[]
@@ -64,6 +67,20 @@ function IssueCard({
   issue: Issue
   onApplyFix?: (spec: TransformSpec) => void
 }) {
+  const [review, setReview] = useState<{ spec: TransformSpec; result?: DiffResult; error?: string } | null>(null)
+  async function preview() {
+    if (!issue.suggestedFix) return
+    const { columnName, op, params } = issue.suggestedFix
+    const spec = { column: columnName, op, params }
+    setReview({ spec })
+    try {
+      const result = await transformApi.preview(issue.datasetId, spec, 25)
+      setReview((current) => current?.spec === spec ? { spec, result } : current)
+    } catch (err) {
+      setReview((current) => current?.spec === spec ? { spec, error: String(err) } : current)
+    }
+  }
+
   return (
     <div
       className={clsx(
@@ -96,17 +113,42 @@ function IssueCard({
       )}
       {issue.suggestedFix && onApplyFix && (
         <button
-          className="btn-ghost text-xs mt-1 px-2 py-0.5"
-          onClick={() => {
-            if (!issue.suggestedFix) return
-            const { columnName, op, params } = issue.suggestedFix
-            onApplyFix({ column: columnName, op, params } as TransformSpec)
-          }}
+          type="button" className="btn-ghost text-xs mt-1 px-2 py-0.5"
+          onClick={() => void preview()}
         >
           <Wrench size={13} aria-hidden />
-          Apply fix: {issue.suggestedFix.label}
+          Review fix: {issue.suggestedFix.label}
         </button>
       )}
+      {review && (
+        <Dialog open onClose={() => setReview(null)} title={issue.suggestedFix?.label ?? 'Suggested fix'} description={issue.message}>
+          <p className="mt-2 text-gray-400">Preview of the first 25 rows. No changes have been applied.</p>
+          {review.error && <p className="mt-2 text-danger" role="alert">{review.error}</p>}
+          {!review.error && !review.result && <p role="status">Computing preview…</p>}
+          {review.result && <FixComparison result={review.result} column={review.spec.column} />}
+          <div className="mt-3 flex justify-end gap-2">
+            <button type="button" className="btn-ghost" onClick={() => setReview(null)}>Cancel</button>
+            <button type="button" className="btn-primary" disabled={!review.result} onClick={() => { onApplyFix?.(review.spec); setReview(null) }}>Add as workflow step</button>
+          </div>
+        </Dialog>
+      )}
+    </div>
+  )
+}
+
+function FixComparison({ result, column }: { result: DiffResult; column: string }) {
+  const sides = [['Before', result.before], ['After', result.after]] as const
+  return (
+    <div className="mt-2 grid grid-cols-2 gap-2">
+      {sides.map(([label, data]) => (
+        <section key={label} className="min-w-0 rounded border border-surface-border p-2">
+          <h3>{label} · {data.rowCount} rows in preview</h3>
+          {column && (data.rows ?? []).slice(0, 8).map((row, index) => {
+            const text = row[column] == null ? '(empty)' : JSON.stringify(row[column])
+            return <p key={index} className="truncate font-mono text-gray-400" title={text}>{text}</p>
+          })}
+        </section>
+      ))}
     </div>
   )
 }

@@ -1,0 +1,45 @@
+version: workflow.v1
+name: Statement reconciliation (sample)
+inputs:
+  - id: main
+    name: statement
+    required: true
+    columns:
+      - {name: transaction_id, type: string, required: true, aliases: [bank_txn_id]}
+      - {name: statement_minor, type: integer, required: true}
+  - id: ledger
+    name: ledger
+    required: true
+    columns:
+      - {name: transaction_id, type: string, required: true}
+      - {name: ledger_minor, type: integer, required: true}
+steps:
+  - id: filled-statement-ids
+    type: transform
+    name: Statement IDs must be filled
+    op: assert
+    params: {check: not_null, column: transaction_id, minPercent: 100}
+  - id: join-ledger
+    type: transform
+    name: Match exact transaction IDs
+    op: join
+    params: {input: ledger, on: [transaction_id], how: left}
+  - id: unique-statement-ids
+    type: transform
+    name: Statement IDs must be unique after matching
+    op: assert
+    params: {check: unique, columns: [transaction_id]}
+  - id: match-status
+    type: transform
+    name: Compare signed minor units
+    op: derived
+    outputColumn: status
+    params: {expression: 'if(is_blank(ledger_minor), "missing_in_ledger", if(statement_minor == ledger_minor, "matched", "amount_mismatch"))'}
+  - id: report-columns
+    type: transform
+    op: select_columns
+    params: {columns: [transaction_id, statement_minor, ledger_minor, status], mode: keep}
+  - id: by-transaction
+    type: transform
+    op: sort_rows
+    params: {column: transaction_id, direction: asc}

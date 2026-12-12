@@ -18,14 +18,22 @@ func TestWorkflowVersionsAreRecorded(t *testing.T) {
 		t.Fatal(err)
 	}
 	wf.Steps = append(wf.Steps, domain.WorkflowStep{ID: "trim", Name: "Trim"})
+	wf.SelectedInputs = map[string]string{"lookup": "reference"}
 	wf.Version++
 	if err := s.SaveWorkflow(wf); err != nil {
 		t.Fatal(err)
 	}
 	// Remembering inputs keeps the version and does not record UI state.
-	wf.SelectedInputs = map[string]string{domain.SelectedPrimaryInput: "ds"}
-	if err := s.SaveWorkflow(wf); err != nil {
+	if err := s.RememberPrimaryInput(wf.ID, "ds"); err != nil {
 		t.Fatal(err)
+	}
+	current, err := s.GetWorkflow(wf.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if current.Version != 2 || len(current.Steps) != 1 ||
+		current.SelectedInputs[domain.SelectedPrimaryInput] != "ds" || current.SelectedInputs["lookup"] != "reference" {
+		t.Fatalf("remembering primary input updated unrelated fields: %+v", current)
 	}
 	versions, err := s.ListWorkflowVersions(wf.ID)
 	if err != nil {
@@ -50,5 +58,11 @@ func TestWorkflowVersionsAreRecorded(t *testing.T) {
 	}
 	if versions, _ := s.ListWorkflowVersions(wf.ID); len(versions) != 0 {
 		t.Fatalf("versions after delete = %+v", versions)
+	}
+	if err := s.RememberPrimaryInput(wf.ID, "ds"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.GetWorkflow(wf.ID); err == nil {
+		t.Fatal("remembering primary input restored a deleted workflow")
 	}
 }

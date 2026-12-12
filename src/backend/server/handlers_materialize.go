@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"slices"
 	"sort"
+	"strconv"
 	"time"
 
 	"refinery/src/backend/binding"
@@ -32,7 +33,8 @@ type MaterializeResult struct {
 	Total   int `json:"total"`
 	// Bound reports whether the input was mapped through the workflow's input
 	// contract (column renames and aliases) before the steps ran.
-	Bound bool `json:"bound"`
+	Bound                 bool   `json:"bound"`
+	CorrectionRowsChanged *int64 `json:"correctionRowsChanged,omitempty"`
 }
 
 // handleMaterialize returns the dataset a workflow produces from an input at
@@ -46,11 +48,12 @@ func (s *Server) handleMaterialize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		DatasetID     string            `json:"datasetId"`
-		References    map[string]string `json:"references,omitempty"`
-		BeforeStepID  string            `json:"beforeStepId,omitempty"`
-		ThroughStepID string            `json:"throughStepId,omitempty"`
-		ToggleStepID  string            `json:"toggleStepId,omitempty"`
+		DatasetID       string            `json:"datasetId"`
+		References      map[string]string `json:"references,omitempty"`
+		BeforeStepID    string            `json:"beforeStepId,omitempty"`
+		ThroughStepID   string            `json:"throughStepId,omitempty"`
+		ToggleStepID    string            `json:"toggleStepId,omitempty"`
+		DraftCorrection *correctionDraft  `json:"draftCorrection,omitempty"`
 	}
 	if err := readBody(w, r, &req); err != nil || req.DatasetID == "" {
 		writeError(w, http.StatusBadRequest, "datasetId is required")
@@ -68,6 +71,17 @@ func (s *Server) handleMaterialize(w http.ResponseWriter, r *http.Request) {
 		}
 		// Operate on the loaded copy; previewing never changes the saved recipe.
 		wf.Steps[i].Enabled = !wf.Steps[i].Enabled
+	}
+	if req.DraftCorrection != nil {
+		if req.ToggleStepID != "" || req.BeforeStepID != "" || req.ThroughStepID != "" {
+			writeError(w, http.StatusBadRequest, "a draft correction sets its own preview cursor")
+			return
+		}
+		req.ThroughStepID, err = applyCorrectionDraft(wf, *req.DraftCorrection, true)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 	}
 	s.snapshotWork.RLock()
 	defer s.snapshotWork.RUnlock()
@@ -125,7 +139,7 @@ func (s *Server) materialize(ctx context.Context, wf *domain.Workflow, datasetID
 		}
 	}
 	// Reference inputs used only by later steps are not inputs of this prefix.
-	allRefs, prefixRefs := workflow.ReferencedInputs(wf), workflow.ReferencedInputs(&applied)
+	allRefs, prefixRefs := workflow.DeclaredReferenceInputs(wf), workflow.ReferencedInputs(&applied)
 	applied.InputContracts = nil
 	for _, contract := range wf.InputContracts {
 		if !allRefs[contract.ID] || prefixRefs[contract.ID] {
@@ -145,6 +159,16 @@ func (s *Server) materialize(ctx context.Context, wf *domain.Workflow, datasetID
 	if err != nil {
 		return nil, err
 	}
+	correctionRefs := map[string]bool{}
+	for _, step := range plan {
+		if step.Spec.Op == domain.OpApplyCorrections {
+			name, _ := step.Spec.Params["input"].(string)
+			correctionRefs[name] = true
+		}
+	}
+	if len(correctionRefs) > 0 && !bound && hasInputContract(wf, primaryInputKey(wf)) {
+		return nil, fmt.Errorf("apply_corrections: review the primary input schema before previewing")
+	}
 	refs := map[string]*domain.Dataset{}
 	for key, id := range references {
 		if id == "" {
@@ -154,8 +178,12 @@ func (s *Server) materialize(ctx context.Context, wf *domain.Workflow, datasetID
 		if err != nil {
 			return nil, fmt.Errorf("reference input %q: %w", key, err)
 		}
-		if refs[key], _, err = s.previewBind(ctx, wf, ref, key, started); err != nil {
+		var refBound bool
+		if refs[key], refBound, err = s.previewBind(ctx, wf, ref, key, started); err != nil {
 			return nil, fmt.Errorf("reference input %q: %w", key, err)
+		}
+		if correctionRefs[key] && !refBound {
+			return nil, fmt.Errorf("apply_corrections: reference input %q does not match its contract; review the selected dataset", key)
 		}
 	}
 
@@ -195,6 +223,9 @@ func (s *Server) materialize(ctx context.Context, wf *domain.Workflow, datasetID
 		result.Applied++
 	}
 	result.Dataset = datasetSummary(current)
+	if changed, err := strconv.ParseInt(current.Meta[correctionChangesMeta], 10, 64); err == nil && result.Applied > 0 {
+		result.CorrectionRowsChanged = &changed
+	}
 	return result, nil
 }
 

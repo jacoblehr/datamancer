@@ -46,6 +46,20 @@ func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, datasetSummary(ds))
 }
 
+func (s *Server) handleImportPreview(w http.ResponseWriter, r *http.Request) {
+	var source domain.DatasetSource
+	if err := readBody(w, r, &source); err != nil || source.Type != domain.DatasetSourceFile || source.FilePath == "" {
+		writeError(w, http.StatusBadRequest, "select a local data file to preview")
+		return
+	}
+	preview, err := importer.PreviewFile(r.Context(), source)
+	if err != nil {
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, preview)
+}
+
 // ── SQL utilities ─────────────────────────────────────────────────────────────
 
 func (s *Server) handleSQLTables(w http.ResponseWriter, r *http.Request) {

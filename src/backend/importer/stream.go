@@ -49,8 +49,14 @@ func OpenStream(ctx context.Context, source domain.DatasetSource) (*RowStream, e
 	switch source.Type {
 	case "", domain.DatasetSourceFile:
 		switch strings.ToLower(filepath.Ext(source.FilePath)) {
+		case ".csv", ".tsv":
+			return openDelimited(source, 0)
 		case ".xlsx", ".xls":
-			return openXLSX(source.FilePath)
+			sheet := ""
+			if source.Import != nil {
+				sheet = source.Import.Sheet
+			}
+			return openXLSX(source.FilePath, sheet)
 		case ".json":
 			return openJSON(source.FilePath)
 		}
@@ -81,7 +87,7 @@ func uniqueColumns(names []string) []string {
 	return out
 }
 
-func openXLSX(path string) (*RowStream, error) {
+func openXLSX(path, sheet string) (*RowStream, error) {
 	// Worksheet XML above UnzipXMLSizeLimit is extracted to a temporary file
 	// rather than held in memory.
 	file, err := excelize.OpenFile(path, excelize.Options{UnzipSizeLimit: 4 << 30, UnzipXMLSizeLimit: 16 << 20})
@@ -94,7 +100,10 @@ func openXLSX(path string) (*RowStream, error) {
 		stream.Close()
 		return nil, fmt.Errorf("importer/xlsx: no sheets")
 	}
-	rows, err := file.Rows(sheets[0])
+	if sheet == "" {
+		sheet = sheets[0]
+	}
+	rows, err := file.Rows(sheet)
 	if err != nil {
 		stream.Close()
 		return nil, err

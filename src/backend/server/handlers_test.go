@@ -186,7 +186,7 @@ func TestRevertTransform(t *testing.T) {
 	}
 }
 
-func TestImportWorkflowBadJSON(t *testing.T) {
+func TestImportWorkflowMissingFile(t *testing.T) {
 	s := &Server{
 		mux:       http.NewServeMux(),
 		datasets:  make(map[string]*domain.Dataset),
@@ -204,7 +204,7 @@ func TestImportWorkflowBadJSON(t *testing.T) {
 
 	// Non-existent file path → 400.
 	req2 := httptest.NewRequest(http.MethodPost, "/workflows/import",
-		bytes.NewBufferString(`{"filePath":"/tmp/refinery-nonexistent-workflow-99999.json"}`))
+		bytes.NewBufferString(`{"filePath":"/tmp/refinery-nonexistent-workflow-99999.yaml"}`))
 	rec2 := httptest.NewRecorder()
 	s.mux.ServeHTTP(rec2, req2)
 	if rec2.Code != http.StatusBadRequest {

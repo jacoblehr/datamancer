@@ -60,6 +60,7 @@ func Finish(datasetID string, rows int64, summaries []ColumnSummary, duplicates 
 			ID: issueID(datasetID, "", domain.IssueTypeDuplicateRows), DatasetID: datasetID,
 			Type: domain.IssueTypeDuplicateRows, Severity: domain.IssueSeverityWarning,
 			Message: fmt.Sprintf("%d duplicate rows detected", duplicates), AffectedRows: duplicates,
+			SuggestedFix: &domain.SuggestedFix{Label: "Remove exact duplicate rows", Op: domain.OpDedupRows},
 		})
 	}
 	return p
@@ -214,7 +215,8 @@ func columnIssues(datasetID string, s *ColumnSummary, cp domain.ColumnProfile, r
 	}
 	if formats > 1 {
 		add(domain.IssueTypeMixedDateFormats, domain.IssueSeverityWarning,
-			fmt.Sprintf("%q contains dates in %d different formats", s.Name, formats), s.SlashDates+s.DashDates, nil, nil)
+			fmt.Sprintf("%q contains dates in %d different formats", s.Name, formats), s.SlashDates+s.DashDates, nil,
+			fix("Parse supported dates; review ambiguous values first", domain.OpParseDate))
 	}
 	if s.NonEmpty > 0 {
 		threshold := float64(s.NonEmpty) * 0.05

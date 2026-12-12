@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,6 +13,13 @@ import (
 )
 
 func (s *Server) exportDataset(ctx context.Context, id string, target domain.DatasetSource) error {
+	return s.exportSnapshot(ctx, id, target, false)
+}
+
+func (s *Server) exportSnapshot(ctx context.Context, id string, target domain.DatasetSource, noReplace bool) error {
+	// Keep the snapshot alive while the exporter streams from it.
+	s.snapshotWork.RLock()
+	defer s.snapshotWork.RUnlock()
 	meta, err := s.bindingDataset(ctx, id)
 	if err != nil {
 		return err
@@ -93,6 +101,17 @@ func (s *Server) exportDataset(ctx context.Context, id string, target domain.Dat
 	}
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if noReplace {
+		// Atomically publish without clobbering any existing path, even if it
+		// appeared while rendering. Fail closed on filesystems without links.
+		if err := os.Link(tmp, target.FilePath); err != nil {
+			if errors.Is(err, os.ErrExist) {
+				return fmt.Errorf("output already exists at %q; choose a different output path or move the existing file", target.FilePath)
+			}
+			return fmt.Errorf("cannot publish without replacing output: %w", err)
+		}
+		return nil
 	}
 	return os.Rename(tmp, target.FilePath)
 }

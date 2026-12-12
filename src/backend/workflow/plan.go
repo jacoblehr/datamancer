@@ -19,7 +19,10 @@ type PlannedStep struct {
 // Compile validates the entire supported plan before any transform is applied.
 // Steps with equal positions keep their saved array order.
 func Compile(wf *domain.Workflow) ([]PlannedStep, error) {
-	refs := ReferencedInputs(wf)
+	if err := domain.ValidateCorrections(wf); err != nil {
+		return nil, err
+	}
+	refs := DeclaredReferenceInputs(wf)
 	primaries := 0
 	for _, contract := range wf.InputContracts {
 		if !refs[contract.ID] {
@@ -27,7 +30,7 @@ func Compile(wf *domain.Workflow) ([]PlannedStep, error) {
 		}
 	}
 	if primaries > 1 {
-		return nil, fmt.Errorf("a workflow has one primary input; every other input must be used by a join or union step")
+		return nil, fmt.Errorf("a workflow has one primary input; every other input must be used as a named reference")
 	}
 	steps := append([]domain.WorkflowStep(nil), wf.Steps...)
 	sort.SliceStable(steps, func(i, j int) bool { return steps[i].Position < steps[j].Position })
@@ -72,16 +75,26 @@ func Compile(wf *domain.Workflow) ([]PlannedStep, error) {
 	return plan, nil
 }
 
-// ReferencedInputs returns the input contract IDs used by enabled join/union
-// steps (params.input). Every other input is the workflow's primary input.
+// ReferencedInputs returns the named references required for execution.
 func ReferencedInputs(wf *domain.Workflow) map[string]bool {
+	return referenceInputs(wf, false)
+}
+
+// DeclaredReferenceInputs also classifies disabled correction references, so
+// toggling a correction off doesn't turn its contract into a primary input.
+func DeclaredReferenceInputs(wf *domain.Workflow) map[string]bool {
+	return referenceInputs(wf, true)
+}
+
+func referenceInputs(wf *domain.Workflow, includeDisabledCorrections bool) map[string]bool {
 	refs := map[string]bool{}
 	for _, step := range wf.Steps {
-		if !step.Enabled || step.Type != domain.StepTypeTransform {
+		op, _ := step.Config["op"].(string)
+		correction := op == string(domain.OpApplyCorrections)
+		if step.Type != domain.StepTypeTransform || (!step.Enabled && !(includeDisabledCorrections && correction)) {
 			continue
 		}
-		op, _ := step.Config["op"].(string)
-		if op != string(domain.OpJoin) && op != string(domain.OpUnion) {
+		if op != string(domain.OpJoin) && op != string(domain.OpUnion) && !correction {
 			continue
 		}
 		if params, ok := step.Config["params"].(map[string]any); ok {

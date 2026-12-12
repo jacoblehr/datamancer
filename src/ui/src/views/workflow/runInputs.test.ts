@@ -13,14 +13,16 @@ function step(id: string, op: string, params: unknown, enabled = true): Workflow
 describe('workflow input selection', () => {
   afterEach(() => vi.restoreAllMocks())
 
-  it('asks for each distinct enabled named join or union input, not fixed datasets', () => {
+  it('asks for each distinct enabled named input, not fixed datasets', () => {
     expect(referenceInputIds([
       step('join', 'join', { input: 'prices', dataset: 'preview' }),
       step('union', 'union', { input: 'prices' }),
       step('disabled', 'join', { input: 'disabled' }, false),
       step('fixed', 'join', { dataset: 'fixed' }),
       step('trim', 'trim', { input: 'unrelated' }),
-    ])).toEqual(['prices'])
+      step('fix', 'apply_corrections', { input: 'corrections' }),
+      step('disabled-fix', 'apply_corrections', { input: 'unused' }, false),
+    ])).toEqual(['corrections', 'prices'])
   })
 
   it('preflights the named selected snapshot separately from the primary', async () => {
