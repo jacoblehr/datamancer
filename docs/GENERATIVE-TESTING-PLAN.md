@@ -4,12 +4,12 @@
 
 ## Run the pilot locally
 
-Install the normal dependencies with `npm ci`. Use the Go version in `go.mod` and Node 22 or newer. The mutation command installs the pinned Gremlins binary into `.testing-results/tools/` on its first run; allow Go's automatic toolchain download for building it. Stryker and fast-check are pinned dev dependencies.
+Install the normal dependencies with `npm ci`. Use the Go version in `go.mod` and Node 22 or newer. The mutation command installs the pinned Gremlins binary into `.testing-results/tools/` on its first run; allow Go's automatic toolchain download for building it. Stryker and fast-check are pinned dev dependencies. Stryker's sandbox uses the JavaScript TypeScript 6 API to read `tsconfig.json`; the root pins it for that purpose only. The UI workspace still builds and type-checks with TypeScript 7.
 
 ```sh
 make test-properties   # deterministic Go and UI properties
 make test-fuzz         # extended properties and three Go fuzz targets
-make test-mutation     # binding package and grid model only
+make test-mutation     # Go binding and DSL, plus UI grid model and filters
 ```
 
 Logs and JSON reports are written to `.testing-results/` and overwritten on the next run. Go fuzzing writes any failing corpus entry to the target package's `testdata/fuzz/`; keep and review it before committing a regression. `REFINERY_TEST_SEED` changes the Go binding and UI property seeds. `REFINERY_PROPERTY_RUNS` controls the UI case count (200 normally; 3,000 in `test-fuzz`). `REFINERY_FUZZ_TIME` accepts either a duration or an execution count such as `200000x`. Go's fuzz engine chooses its own inputs independently of the property seed.
@@ -87,6 +87,13 @@ Findings from the run:
 - No Go/SQL parity disagreement and no property or fuzz counterexample was found.
 
 **Recommendation:** keep all three. Do not expand mutation testing to `duckdb` or `server` yet: the package tests take seconds each, so a run would exceed the 20-minute cap. Next candidates, in order: cover the DSL function branches the mutation run lists as uncovered, extend the reference models to pivoted aggregates and multi-key joins, and scope Go mutation to `grid_query.go` once the tool can select files.
+
+## Follow-up from the mutation rerun
+
+- Pinned the TypeScript API Stryker needs and re-ran discovery after a clean `npm ci`; no temporary dependency override is needed.
+- Added assertions for exact row-count and distribution-shift thresholds in both directions, and for zero and negative emptied-value limits. Binding improved from 71 to 79 killed mutants out of 106.
+- Fixed authoring validation of empty variadic calls: `coalesce()` now reports that it needs at least one argument, consistent with the exported DSL signature. Evaluation of existing saved expressions is unchanged. The catalog test pins function order and arity.
+- Added grid coverage for multiline filter conditions and simultaneous blank, literal marker, and escape-prefixed selections. Stryker still reports the empty escape-prefix mutant as surviving; a direct mutation in an isolated copy fails both the existing and new grid tests, so the report does not show a missing assertion. The two column-label timeouts are nonterminating mutants, not baseline hangs.
 
 ## Exit criteria for the pilot
 

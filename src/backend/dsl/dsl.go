@@ -118,9 +118,14 @@ func ValidateExpr(e Expression) []string {
 			errs = append(errs, fmt.Sprintf("unknown function: %s", e.Name))
 			return errs
 		}
-		if fn.maxArgs != -1 && (len(e.Args) < fn.minArgs || len(e.Args) > fn.maxArgs) {
+		argc := len(e.Args)
+		if fn.maxArgs == -1 {
+			if argc < fn.minArgs {
+				errs = append(errs, fmt.Sprintf("%s: expected %d or more args, got %d", e.Name, fn.minArgs, argc))
+			}
+		} else if argc < fn.minArgs || argc > fn.maxArgs {
 			errs = append(errs, fmt.Sprintf("%s: expected %d-%d args, got %d",
-				e.Name, fn.minArgs, fn.maxArgs, len(e.Args)))
+				e.Name, fn.minArgs, fn.maxArgs, argc))
 		}
 		for i, arg := range e.Args {
 			for _, childErr := range ValidateExpr(arg) {

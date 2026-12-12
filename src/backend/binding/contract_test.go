@@ -1,6 +1,7 @@
 package binding
 
 import (
+	"strings"
 	"testing"
 
 	"refinery/src/backend/domain"
@@ -30,5 +31,21 @@ func TestValidateContract(t *testing.T) {
 	}
 	if err := ValidateContract(domain.InputContract{}); err == nil {
 		t.Error("missing id accepted")
+	}
+}
+
+func TestValidateContractEmptiedValuesLimit(t *testing.T) {
+	for _, limit := range []int64{-1, 0, 1} {
+		contract := domain.InputContract{ID: "main", Schema: []domain.ColumnContract{
+			{Name: "amount", Type: domain.ColumnTypeFloat, MaxEmptied: &limit},
+		}}
+		err := ValidateContract(contract)
+		if limit < 0 {
+			if err == nil || !strings.Contains(err.Error(), "emptied-values limit cannot be negative") {
+				t.Errorf("limit %d: expected negative-limit error, got %v", limit, err)
+			}
+		} else if err != nil {
+			t.Errorf("limit %d: %v", limit, err)
+		}
 	}
 }
