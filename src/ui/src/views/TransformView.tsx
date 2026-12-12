@@ -13,7 +13,7 @@ import { MappingOptions } from './transform/MappingOptions'
 import { Field } from './transform/Field'
 import { TransformPreview } from './transform/TransformPreview'
 import { useTransformPreview } from './transform/useTransformPreview'
-import { aggregationsFromParams, isRowOp, makeSpec, pairsFromParams, picksColumns, savedColumns, stringifyParams, type Aggregation, type EnumPair } from './transform/spec'
+import { aggregationsFromParams, canPreviewForm, isRowOp, stepConfigFromSpec, makeSpec, pairsFromParams, picksColumns, savedColumns, stringifyParams, type Aggregation, type EnumPair } from './transform/spec'
 
 interface Props {
   /** The data as it arrives at this step (output of every earlier enabled step). */
@@ -81,30 +81,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
 
   const usesNamedInput = (op === 'join' || op === 'union') && Boolean(params.input)
 
-  const canPreview = op === 'sql'
-    ? Boolean(params.query?.trim())
-    : op === 'join'
-    ? Boolean(params.dataset && params.on)
-    : op === 'union'
-    ? Boolean(params.dataset)
-    : op === 'derived'
-    ? Boolean(params.expression?.trim() && outputColumn.trim())
-    : op === 'select_columns'
-    ? columns.length > 0
-    : op === 'rename_columns'
-    ? enumPairs.some((p) => p.from && p.to.trim())
-    : op === 'aggregate'
-    ? aggregations.length > 0 && aggregations.every((a) => (a.fn === 'count' || a.column) && (!params.pivotBy || a.as.trim()))
-    : op === 'cast'
-    ? columns.length > 0 && Boolean(params.type)
-    : op === 'assert'
-    ? (params.check === 'unique' ? Boolean(params.columns)
-      : params.check === 'not_null' ? Boolean(params.column)
-      : params.check === 'row_count' ? Boolean(params.min || params.max)
-      : false)
-    : isRowOp(op)
-    ? true  // row ops are always previewable (expression is optional for filter_rows)
-    : columns.length > 0
+  const canPreview = canPreviewForm({ op, columns, params, enumPairs, outputColumn, aggregations })
   const { preview, setPreview, previewLoading, error, setError, handlePreview } = useTransformPreview(spec, datasetId, canPreview, step.id)
 
   useEffect(() => {
@@ -190,17 +167,6 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
     markEdited()
   }
 
-  function stepConfig(): Record<string, unknown> {
-    if (usesNamedInput) return { ...spec }
-    return {
-      columns: (op === 'derived' || (isRowOp(op) && op !== 'dedup_rows')) ? [] : columns,
-      column: (op === 'derived' || isRowOp(op)) ? '' : (columns[0] ?? ''),
-      op: spec.op,
-      ...(spec.params ? { params: spec.params } : {}),
-      ...((columns.length === 1 || op === 'derived') && spec.outputColumn ? { outputColumn: spec.outputColumn } : {}),
-    }
-  }
-
   // Saving stores the step definition only. Runs and the data view replay it;
   // nothing is written to the input dataset.
   async function handleCommit() {
@@ -208,7 +174,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
     setCommitting(true)
     setError(null)
     try {
-      const config = stepConfig()
+      const config = usesNamedInput ? { ...spec } : stepConfigFromSpec(spec, columns)
       const keepName = step.name && step.name !== 'New step' && !step.name.startsWith('Fix: ') && step.name !== describeConfig(step.config)
       await onUpdateStep({ ...(keepName ? {} : { name: describeConfig(config) }), config })
       setCommitted(true)

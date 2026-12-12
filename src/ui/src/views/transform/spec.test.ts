@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { makeSpec, pairsFromParams, savedColumns } from './spec'
+import { canPreviewForm, makeSpec, pairsFromParams, savedColumns, stepConfigFromSpec } from './spec'
+import type { TransformOp, TransformSpec } from '../../types'
 
 const draft = { params: {}, columns: [], outputColumn: '', enumPairs: [], aggregations: [] }
 
@@ -21,5 +22,61 @@ describe('transform form spec', () => {
     const enumPairs = [...pairsFromParams({ mapping: { North: '' } }), { from: '', to: 'ignored' }]
     const spec = makeSpec({ ...draft, op: 'map_enum', columns: ['region'], enumPairs })
     expect(spec.params).toEqual({ mapping: { North: '' } })
+  })
+})
+
+describe('canPreviewForm', () => {
+  const form = (over: Partial<Parameters<typeof canPreviewForm>[0]>) => ({
+    op: 'trim' as TransformOp, columns: [] as string[], params: {} as Record<string, string>, enumPairs: [], outputColumn: '', aggregations: [], ...over,
+  })
+  it('needs a column for column ops and nothing for plain row ops', () => {
+    expect(canPreviewForm(form({ op: 'trim' }))).toBe(false)
+    expect(canPreviewForm(form({ op: 'trim', columns: ['a'] }))).toBe(true)
+    for (const op of ['filter_rows', 'dedup_rows', 'sort_rows', 'slice_rows'] as TransformOp[]) expect(canPreviewForm(form({ op }))).toBe(true)
+  })
+  it('checks each op for what it cannot run without', () => {
+    expect(canPreviewForm(form({ op: 'sql', params: { query: '  ' } }))).toBe(false)
+    expect(canPreviewForm(form({ op: 'sql', params: { query: 'select 1' } }))).toBe(true)
+    expect(canPreviewForm(form({ op: 'join', params: { dataset: 'd' } }))).toBe(false)
+    expect(canPreviewForm(form({ op: 'join', params: { dataset: 'd', on: 'k' } }))).toBe(true)
+    expect(canPreviewForm(form({ op: 'union' }))).toBe(false)
+    expect(canPreviewForm(form({ op: 'union', params: { dataset: 'd' } }))).toBe(true)
+    expect(canPreviewForm(form({ op: 'derived', params: { expression: 'x' } }))).toBe(false)
+    expect(canPreviewForm(form({ op: 'derived', params: { expression: 'x' }, outputColumn: 'o' }))).toBe(true)
+    expect(canPreviewForm(form({ op: 'select_columns' }))).toBe(false)
+    expect(canPreviewForm(form({ op: 'select_columns', columns: ['a'] }))).toBe(true)
+    expect(canPreviewForm(form({ op: 'rename_columns', enumPairs: [{ from: 'a', to: ' ' }] }))).toBe(false)
+    expect(canPreviewForm(form({ op: 'rename_columns', enumPairs: [{ from: 'a', to: 'b' }] }))).toBe(true)
+    expect(canPreviewForm(form({ op: 'cast', columns: ['a'] }))).toBe(false)
+    expect(canPreviewForm(form({ op: 'cast', columns: ['a'], params: { type: 'integer' } }))).toBe(true)
+  })
+  it('validates aggregations, including a name for every pivoted output', () => {
+    const agg = (over: object) => [{ fn: 'sum', column: '', as: '', ...over }]
+    expect(canPreviewForm(form({ op: 'aggregate' }))).toBe(false)
+    expect(canPreviewForm(form({ op: 'aggregate', aggregations: agg({}) }))).toBe(false)
+    expect(canPreviewForm(form({ op: 'aggregate', aggregations: agg({ fn: 'count' }) }))).toBe(true)
+    expect(canPreviewForm(form({ op: 'aggregate', aggregations: agg({ column: 'x' }) }))).toBe(true)
+    expect(canPreviewForm(form({ op: 'aggregate', params: { pivotBy: 'p' }, aggregations: agg({ column: 'x' }) }))).toBe(false)
+    expect(canPreviewForm(form({ op: 'aggregate', params: { pivotBy: 'p' }, aggregations: agg({ column: 'x', as: 'n' }) }))).toBe(true)
+  })
+  it('validates each assert kind', () => {
+    expect(canPreviewForm(form({ op: 'assert' }))).toBe(false)
+    expect(canPreviewForm(form({ op: 'assert', params: { check: 'unique' } }))).toBe(false)
+    expect(canPreviewForm(form({ op: 'assert', params: { check: 'unique', columns: 'a' } }))).toBe(true)
+    expect(canPreviewForm(form({ op: 'assert', params: { check: 'not_null', column: 'a' } }))).toBe(true)
+    expect(canPreviewForm(form({ op: 'assert', params: { check: 'row_count' } }))).toBe(false)
+    expect(canPreviewForm(form({ op: 'assert', params: { check: 'row_count', max: '5' } }))).toBe(true)
+  })
+})
+
+describe('stepConfigFromSpec', () => {
+  const spec = (over: Partial<TransformSpec> & { op: TransformOp }): TransformSpec => ({ column: '', ...over })
+  it('keeps picked columns for column ops and drops them for whole-table ops', () => {
+    expect(stepConfigFromSpec(spec({ op: 'trim' }), ['a'])).toEqual({ columns: ['a'], column: 'a', op: 'trim' })
+    expect(stepConfigFromSpec(spec({ op: 'trim', outputColumn: 'o' }), ['a'])).toEqual({ columns: ['a'], column: 'a', op: 'trim', outputColumn: 'o' })
+    expect(stepConfigFromSpec(spec({ op: 'trim', outputColumn: 'o' }), ['a', 'b'])).not.toHaveProperty('outputColumn')
+    expect(stepConfigFromSpec(spec({ op: 'sort_rows', params: { column: 'a' } }), ['a'])).toEqual({ columns: [], column: '', op: 'sort_rows', params: { column: 'a' } })
+    expect(stepConfigFromSpec(spec({ op: 'dedup_rows', params: {} }), ['k'])).toEqual({ columns: ['k'], column: '', op: 'dedup_rows', params: {} })
+    expect(stepConfigFromSpec(spec({ op: 'derived', outputColumn: 'd', params: { expression: 'x' } }), ['a'])).toEqual({ columns: [], column: '', op: 'derived', params: { expression: 'x' }, outputColumn: 'd' })
   })
 })

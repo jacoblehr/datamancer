@@ -142,3 +142,47 @@ export function makeSpec({ op, columns, params, enumPairs, outputColumn, aggrega
     outputColumn: columns.length === 1 ? (outputColumn || undefined) : undefined,
   }
 }
+
+interface FormState {
+  op: TransformOp
+  columns: string[]
+  params: Record<string, string>
+  enumPairs: EnumPair[]
+  outputColumn: string
+  aggregations: Aggregation[]
+}
+
+/** Whether the form holds enough to preview: each op names what it cannot run without. */
+export function canPreviewForm({ op, columns, params, enumPairs, outputColumn, aggregations }: FormState): boolean {
+  switch (op) {
+    case 'sql': return Boolean(params.query?.trim())
+    case 'join': return Boolean(params.dataset && params.on)
+    case 'union': return Boolean(params.dataset)
+    case 'derived': return Boolean(params.expression?.trim() && outputColumn.trim())
+    case 'select_columns': return columns.length > 0
+    case 'rename_columns': return enumPairs.some((p) => p.from && p.to.trim())
+    case 'aggregate':
+      return aggregations.length > 0 && aggregations.every((a) => (a.fn === 'count' || a.column) && (!params.pivotBy || a.as.trim()))
+    case 'cast': return columns.length > 0 && Boolean(params.type)
+    case 'assert':
+      if (params.check === 'unique') return Boolean(params.columns)
+      if (params.check === 'not_null') return Boolean(params.column)
+      if (params.check === 'row_count') return Boolean(params.min || params.max)
+      return false
+    default:
+      // Other row ops are always previewable (filter_rows' expression is optional).
+      return isRowOp(op) ? true : columns.length > 0
+  }
+}
+
+/** The step config saved for a form: whole-table ops carry no column list. */
+export function stepConfigFromSpec(spec: TransformSpec, columns: string[]): Record<string, unknown> {
+  const op = spec.op
+  return {
+    columns: (op === 'derived' || (isRowOp(op) && op !== 'dedup_rows')) ? [] : columns,
+    column: (op === 'derived' || isRowOp(op)) ? '' : (columns[0] ?? ''),
+    op,
+    ...(spec.params ? { params: spec.params } : {}),
+    ...((columns.length === 1 || op === 'derived') && spec.outputColumn ? { outputColumn: spec.outputColumn } : {}),
+  }
+}
