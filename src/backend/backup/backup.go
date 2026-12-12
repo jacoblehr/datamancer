@@ -11,6 +11,7 @@ import (
 	"compress/gzip"
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -102,35 +103,37 @@ func Create(ctx context.Context, db *sql.DB, dataDir, dest string) error {
 	return os.Rename(partial, dest)
 }
 
-// Restore extracts an archive into dataDir, which must not exist or contain
-// anything other than the writer lock file. It refuses to run alongside a
-// backend using the same data directory.
-//
-// The archive is extracted into a staging directory and verified (see
-// Verify) before anything is moved into place, so a corrupt or truncated
-// archive leaves dataDir as it was and the restore can be retried.
-func Restore(archivePath, dataDir string) error {
+const restoreStagingName = ".refinery-restore"
+const restorePublishMarker = ".publishing"
+
+// Restore extracts an archive into an empty dataDir under its writer lock.
+// It rolls back any interrupted restore before staging and verifying the
+// requested archive. The publishing marker is removed only once both the
+// snapshots and the database are in place.
+func Restore(archivePath, dataDir string) (err error) {
 	lock, err := datalock.Acquire(dataDir)
 	if err != nil {
 		return fmt.Errorf("restore: %w", err)
 	}
 	defer lock.Close()
-	entries, err := os.ReadDir(dataDir)
-	if err != nil {
-		return fmt.Errorf("restore: read destination: %w", err)
-	}
-	for _, entry := range entries {
-		if entry.Name() != datalock.FileName {
-			return fmt.Errorf("restore: %s is not empty; restore into a new directory", dataDir)
-		}
+	if err := resetRestoreDestination(dataDir); err != nil {
+		return fmt.Errorf("restore: %w", err)
 	}
 
 	// Staging inside dataDir keeps every rename on one filesystem.
-	staging, err := os.MkdirTemp(dataDir, ".restore-*")
-	if err != nil {
+	staging := filepath.Join(dataDir, restoreStagingName)
+	if err := os.Mkdir(staging, 0700); err != nil {
 		return fmt.Errorf("restore: %w", err)
 	}
-	defer os.RemoveAll(staging)
+	defer func() {
+		if err != nil {
+			if cleanupErr := resetRestoreDestination(dataDir); cleanupErr != nil {
+				err = errors.Join(err, fmt.Errorf("restore: clean up: %w", cleanupErr))
+			}
+		} else {
+			_ = os.RemoveAll(staging)
+		}
+	}()
 	if err := extract(archivePath, staging); err != nil {
 		return err
 	}
@@ -138,17 +141,87 @@ func Restore(archivePath, dataDir string) error {
 		return err
 	}
 
-	// Snapshots first, the database last: a data directory with a database
-	// is a complete one.
-	datasets := filepath.Join(dataDir, "datasets")
-	if err := os.Rename(filepath.Join(staging, "datasets"), datasets); err != nil {
-		return fmt.Errorf("restore: %w", err)
-	}
-	if err := os.Rename(filepath.Join(staging, DatabaseName), filepath.Join(dataDir, DatabaseName)); err != nil {
-		os.RemoveAll(datasets) //nolint:errcheck // back to an empty directory
-		return fmt.Errorf("restore: %w", err)
+	if err := publishRestore(staging, dataDir); err != nil {
+		return fmt.Errorf("restore: publish: %w", err)
 	}
 	return nil
+}
+
+func publishRestore(staging, dataDir string) error {
+	marker := filepath.Join(staging, restorePublishMarker)
+	if err := os.WriteFile(marker, nil, 0600); err != nil {
+		return err
+	}
+	// A database is never visible before its snapshots are in place.
+	for _, name := range []string{"datasets", DatabaseName} {
+		if err := os.Rename(filepath.Join(staging, name), filepath.Join(dataDir, name)); err != nil {
+			return err
+		}
+	}
+	return os.Remove(marker) // commit
+}
+
+// CheckRestorePending prevents backend startup from writing to an interrupted
+// restore. The caller must hold the data directory's writer lock.
+func CheckRestorePending(dataDir string) error {
+	pending, err := restorePending(dataDir)
+	if err != nil {
+		return err
+	}
+	if !pending {
+		if _, err := os.Lstat(filepath.Join(dataDir, restoreStagingName)); err != nil {
+			if os.IsNotExist(err) {
+				return nil
+			}
+			return err
+		}
+		// Without a marker, either staging never finished or publication
+		// committed and only staging cleanup was interrupted.
+		if _, err := os.Lstat(filepath.Join(dataDir, DatabaseName)); err == nil || !os.IsNotExist(err) {
+			return err
+		}
+	}
+	return fmt.Errorf("restore interrupted in %q; retry the restore before opening Refinery", dataDir)
+}
+
+func restorePending(dataDir string) (bool, error) {
+	marker := filepath.Join(dataDir, restoreStagingName, restorePublishMarker)
+	_, err := os.Lstat(marker)
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// resetRestoreDestination only removes published paths if our marker is still
+// present. Rollback removes the database first and keeps the marker until
+// both paths are gone, so another interruption can be retried as well.
+func resetRestoreDestination(dataDir string) error {
+	entries, err := os.ReadDir(dataDir)
+	if err != nil {
+		return fmt.Errorf("read destination: %w", err)
+	}
+	pending, err := restorePending(dataDir)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if name == datalock.FileName || (name == restoreStagingName && entry.IsDir()) ||
+			(pending && (name == "datasets" || name == DatabaseName)) {
+			continue
+		}
+		return fmt.Errorf("%s is not empty; restore into a new directory", dataDir)
+	}
+	if pending {
+		if err := os.Remove(filepath.Join(dataDir, DatabaseName)); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		if err := os.RemoveAll(filepath.Join(dataDir, "datasets")); err != nil {
+			return err
+		}
+	}
+	return os.RemoveAll(filepath.Join(dataDir, restoreStagingName))
 }
 
 // Verify checks an archive without restoring it: every entry is readable, the

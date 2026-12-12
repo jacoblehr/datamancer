@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"compress/gzip"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -101,6 +102,86 @@ func TestTruncatedArchiveLeavesDestinationRetryable(t *testing.T) {
 	}
 	if err := Restore(archive, dest); err != nil {
 		t.Fatalf("retry after failure: %v", err)
+	}
+}
+
+func TestInterruptedRestoreCanBeRetried(t *testing.T) {
+	archive := liveDataDir(t)
+	for moved, checkpoint := range []string{"during staging", "before publishing", "after datasets", "after database"} {
+		t.Run(checkpoint, func(t *testing.T) {
+			dest := t.TempDir()
+			staging := filepath.Join(dest, restoreStagingName)
+			if err := extract(archive, staging); err != nil {
+				t.Fatal(err)
+			}
+			if moved > 0 {
+				if err := os.WriteFile(filepath.Join(staging, restorePublishMarker), nil, 0600); err != nil {
+					t.Fatal(err)
+				}
+				for _, name := range []string{"datasets", DatabaseName}[:moved-1] {
+					if err := os.Rename(filepath.Join(staging, name), filepath.Join(dest, name)); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			if err := CheckRestorePending(dest); err == nil {
+				t.Fatalf("backend may open interrupted restore at %s", checkpoint)
+			}
+			// An unsuccessful retry must not leave any previous publication behind.
+			if err := Restore(filepath.Join(dest, "missing.tar.gz"), dest); err == nil || !onlyLockLeft(t, dest) {
+				t.Fatalf("failed retry should leave only the lock: %v", err)
+			}
+			if err := Restore(archive, dest); err != nil {
+				t.Fatalf("retry interrupted restore: %v", err)
+			}
+			if err := verifyDataDir(dest); err != nil {
+				t.Fatalf("retry published incomplete data: %v", err)
+			}
+			if err := CheckRestorePending(dest); err != nil {
+				t.Fatalf("completed restore still marked pending: %v", err)
+			}
+		})
+	}
+}
+
+func TestRestoreRecoveryRequiresWriterLock(t *testing.T) {
+	archive := liveDataDir(t)
+	dest := t.TempDir()
+	lock, err := datalock.Acquire(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+	staging := filepath.Join(dest, restoreStagingName)
+	if err := extract(archive, staging); err != nil {
+		t.Fatal(err)
+	}
+	if err := Restore(archive, dest); !errors.Is(err, datalock.ErrInUse) {
+		t.Fatalf("restore should refuse a live writer: %v", err)
+	}
+	if err := verifyDataDir(staging); err != nil {
+		t.Fatalf("restore touched staging without the writer lock: %v", err)
+	}
+}
+
+func TestRestoreDoesNotRollBackAfterCommit(t *testing.T) {
+	archive := liveDataDir(t)
+	dest := t.TempDir()
+	if err := Restore(archive, dest); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate termination after removing the marker but before deleting staging.
+	if err := os.Mkdir(filepath.Join(dest, restoreStagingName), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckRestorePending(dest); err != nil {
+		t.Fatalf("committed data should be usable: %v", err)
+	}
+	if err := Restore(archive, dest); err == nil || !strings.Contains(err.Error(), "not empty") {
+		t.Fatalf("expected restore to protect committed data: %v", err)
+	}
+	if err := verifyDataDir(dest); err != nil {
+		t.Fatalf("committed data did not survive: %v", err)
 	}
 }
 

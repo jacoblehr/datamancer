@@ -27,6 +27,17 @@ func openTestStore(t *testing.T) *store.Store {
 	return st
 }
 
+// newTestServer starts a Server over st and closes its engine after the test.
+func newTestServer(t *testing.T, st *store.Store, hub *events.Hub, sched *scheduler.Scheduler) *Server {
+	t.Helper()
+	s, err := New(st, hub, sched)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	t.Cleanup(func() { s.Close() }) //nolint:errcheck
+	return s
+}
+
 func waitForServerCondition(t *testing.T, timeout time.Duration, condition func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(timeout)
@@ -63,7 +74,7 @@ func TestSchedulerStateChangesPublishAndPersistRunEvents(t *testing.T) {
 	st := openTestStore(t)
 	hub := events.New()
 	sched := scheduler.New()
-	_ = New(st, hub, sched)
+	newTestServer(t, st, hub, sched)
 
 	wsServer := httptest.NewServer(hub)
 	defer wsServer.Close()
@@ -134,7 +145,7 @@ func TestSchedulerStateChangesPublishAndPersistRunEvents(t *testing.T) {
 
 func TestHandleCancelRunRequiresScheduledJob(t *testing.T) {
 	st := openTestStore(t)
-	s := New(st, events.New(), scheduler.New())
+	s := newTestServer(t, st, events.New(), scheduler.New())
 	run := &domain.Run{
 		ID:         "run-no-job",
 		WorkflowID: "wf-1",

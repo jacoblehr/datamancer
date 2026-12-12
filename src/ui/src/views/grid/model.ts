@@ -9,6 +9,15 @@ export function lastPageOffset(total: number, pageSize: number) {
   return Math.max(0, Math.ceil(total / pageSize) - 1) * pageSize
 }
 
+export function pageRange(offset: number, pageSize: number, total: number, visibleCount: number) {
+  return {
+    showingFrom: total === 0 ? 0 : offset + 1,
+    showingTo: total === 0 ? 0 : Math.min(offset + visibleCount, total),
+    currentPage: total === 0 ? 0 : Math.floor(offset / pageSize) + 1,
+    totalPages: total === 0 ? 0 : Math.ceil(total / pageSize),
+  }
+}
+
 export const ROW_HEADER_WIDTH = 76
 
 export const DATA_COLUMN_WIDTH = 156

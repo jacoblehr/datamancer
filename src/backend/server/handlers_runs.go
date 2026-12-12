@@ -26,7 +26,7 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 	wfID := r.PathValue("id")
 	wf, err := s.store.GetWorkflow(wfID)
 	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
+		s.writeLookupError(w, err)
 		return
 	}
 
@@ -74,7 +74,7 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleGetRun(w http.ResponseWriter, r *http.Request) {
 	run, err := s.store.GetRun(r.PathValue("id"))
 	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
+		s.writeLookupError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, run)
@@ -91,138 +91,111 @@ type runOptions struct {
 	referenceBindings map[string]domain.InputBinding
 }
 
+// executeRunWithOptions runs the workflow and records the outcome on run:
+// succeeded with its output, cancelled when ctx ends first (a cancel or the
+// operation time budget), or failed with the error's message.
 func (s *Server) executeRunWithOptions(ctx context.Context, run *domain.Run, wf *domain.Workflow, options runOptions) error {
 	ctx, cancel := context.WithTimeout(ctx, operationTimeout)
 	defer cancel()
 	// Step snapshots must stay alive until the run records their IDs.
 	s.snapshotWork.RLock()
 	defer s.snapshotWork.RUnlock()
-	if err := ctx.Err(); err != nil {
-		s.cancelRun(run, "cancelled or time budget exceeded")
-		return err
+	err := s.runWorkflow(ctx, run, wf, options)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		s.cancelRun(run, "cancelled: the run exceeded its time budget")
+	case ctx.Err() != nil:
+		s.cancelRun(run, "cancelled")
+	default:
+		if saveErr := s.failRun(run, err.Error()); saveErr != nil {
+			return errors.Join(err, fmt.Errorf("record failed run: %w", saveErr))
+		}
 	}
-	now := time.Now()
-	if err := captureRunProvenance(run, wf); err != nil {
-		_ = s.failRun(run, err.Error())
-		return err
-	}
+	return err
+}
 
+// runWorkflow validates and binds the run's inputs, applies each planned
+// step, and saves the succeeded run. Errors are recorded by the caller.
+func (s *Server) runWorkflow(ctx context.Context, run *domain.Run, wf *domain.Workflow, options runOptions) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	started := time.Now()
+	if err := captureRunProvenance(run, wf); err != nil {
+		return err
+	}
 	if _, err := s.compileRun(wf); err != nil {
-		s.failRun(run, err.Error())
 		return err
 	}
 	run.Phase = domain.RunPhaseValidate
 	current, references, err := s.prepareRunInputs(ctx, run, wf, options.referenceBindings, options.snapshotsOnly || run.ReplayedFrom != "")
 	if captureErr := captureRunProvenance(run, wf); captureErr != nil {
-		_ = s.failRun(run, captureErr.Error())
 		return captureErr
 	}
 	if err != nil {
-		if ctx.Err() != nil {
-			s.cancelRun(run, "cancelled")
-		} else {
-			s.failRun(run, err.Error())
-		}
 		return err
 	}
 	// Establishing a first contract can refresh the workflow from storage.
 	// Compile the whole refreshed plan before publishing any derived dataset.
 	plan, err := s.compileRun(wf)
 	if err != nil {
-		s.failRun(run, err.Error())
 		return err
 	}
 	rowsIn := current.RowCount
-	if err := s.persistDataset(current); err != nil {
-		s.failRun(run, err.Error())
-		return err
-	}
 	s.tagRunProduced(current, run)
 	if err := s.persistDataset(current); err != nil {
-		s.failRun(run, err.Error())
 		return err
 	}
 	s.cacheDataset(current)
 	run.InputDatasetID = current.ID
 	if err := s.recordInputDrift(ctx, run, wf, current, references); err != nil {
-		if ctx.Err() != nil {
-			s.cancelRun(run, "cancelled")
-		} else {
-			s.failRun(run, err.Error())
-		}
 		return err
 	}
 	if options.failOnDrift && len(run.Drift) > 0 {
-		if err := s.failRun(run, ErrInputDrift.Error()); err != nil {
-			return fmt.Errorf("record drift rejection: %w", err)
-		}
 		return ErrInputDrift
 	}
 	run.Phase = domain.RunPhaseExecute
 	_, currentNulls, err := s.duckDB.NullCounts(ctx, current.SnapshotPath, current.Columns)
 	if err != nil {
-		s.failRun(run, err.Error())
 		return err
 	}
 	for _, planned := range plan {
-		if ctx.Err() != nil {
-			s.cancelRun(run, "cancelled")
-			return ctx.Err()
-		}
-		stepLabel := planned.Step.Name
-		if stepLabel == "" {
-			stepLabel = planned.Step.ID
-		}
-		spec, err := resolveInputs(planned.Spec, references)
-		if err != nil {
-			s.failRun(run, fmt.Sprintf("step %q: %s", stepLabel, err))
+		if err := ctx.Err(); err != nil {
 			return err
 		}
-		newDS, err := s.applyDatasetTransform(ctx, current, spec)
+		next, err := s.runStep(ctx, run, planned, current, references)
 		if err != nil {
-			if ctx.Err() != nil {
-				s.cancelRun(run, "cancelled or time budget exceeded")
-			} else {
-				if spec.Op == domain.OpAssert && IsCheckFailed(err) {
-					run.CheckFailure = checkFailure(planned.Step, current.ID, spec, err)
-				}
-				s.failRun(run, fmt.Sprintf("step %q: %s", stepLabel, err))
-			}
-			return fmt.Errorf("step %q: %w", stepLabel, err)
-		}
-		newDS.ProjectID = wf.ProjectID
-		s.tagRunProduced(newDS, run)
-		if err := s.persistDataset(newDS); err != nil {
-			s.failRun(run, err.Error())
 			return err
 		}
-		s.cacheDataset(newDS)
-		run.StepDatasetIDs = append(run.StepDatasetIDs, newDS.ID)
-		metrics, nulls, err := s.stepMetrics(ctx, planned, current, newDS, currentNulls)
+		next.ProjectID = wf.ProjectID
+		s.tagRunProduced(next, run)
+		if err := s.persistDataset(next); err != nil {
+			return err
+		}
+		s.cacheDataset(next)
+		run.StepDatasetIDs = append(run.StepDatasetIDs, next.ID)
+		metrics, nulls, err := s.stepMetrics(ctx, planned, current, next, currentNulls)
 		if err != nil {
-			s.failRun(run, err.Error())
 			return err
 		}
 		run.StepMetrics = append(run.StepMetrics, metrics)
 		currentNulls = nulls
-		current = newDS
+		current = next
 	}
-	current.ProjectID = wf.ProjectID
 	if err := ctx.Err(); err != nil {
-		s.cancelRun(run, "cancelled")
 		return err
 	}
 	if err := emptiedLimitError(wf, run.StepMetrics); err != nil {
-		s.failRun(run, err.Error())
 		return err
 	}
+	current.ProjectID = wf.ProjectID
 	if err := s.persistDataset(current); err != nil {
-		s.failRun(run, err.Error())
 		return err
 	}
 	s.cacheDataset(current)
 
-	// Record output
 	finish := time.Now()
 	run.Status = domain.RunStatusSucceeded
 	run.Phase = domain.RunPhasePublish
@@ -230,10 +203,9 @@ func (s *Server) executeRunWithOptions(ctx context.Context, run *domain.Run, wf 
 	run.Metrics = domain.RunMetrics{
 		RowsIn:   rowsIn,
 		RowsOut:  current.RowCount,
-		Duration: finish.Sub(now),
+		Duration: finish.Sub(started),
 	}
-
-	// Surface the output dataset ID via artifacts
+	// Surface the output dataset ID via artifacts.
 	run.Artifacts = append(run.Artifacts, domain.Artifact{
 		ID:        uuid.New().String(),
 		RunID:     run.ID,
@@ -242,12 +214,30 @@ func (s *Server) executeRunWithOptions(ctx context.Context, run *domain.Run, wf 
 		CreatedAt: finish,
 		Meta:      map[string]interface{}{"datasetId": current.ID},
 	})
+	return s.store.SaveRun(run)
+}
 
-	if err := s.store.SaveRun(run); err != nil {
-		s.failRun(run, err.Error())
-		return err
+// runStep applies one planned step. Its errors name the step; a failed check
+// records which rows to sample and reports just the check's summary.
+func (s *Server) runStep(ctx context.Context, run *domain.Run, planned workflow.PlannedStep, current *domain.Dataset, references map[string]*domain.Dataset) (*domain.Dataset, error) {
+	label := planned.Step.Name
+	if label == "" {
+		label = planned.Step.ID
 	}
-	return nil
+	spec, err := resolveInputs(planned.Spec, references)
+	if err != nil {
+		return nil, fmt.Errorf("step %q: %w", label, err)
+	}
+	next, err := s.applyDatasetTransform(ctx, current, spec)
+	if err == nil {
+		return next, nil
+	}
+	var failure *duckdb.CheckError
+	if ctx.Err() == nil && spec.Op == domain.OpAssert && errors.As(err, &failure) {
+		run.CheckFailure = checkFailure(planned.Step, current.ID, spec, failure.Summary)
+		err = failure
+	}
+	return nil, fmt.Errorf("step %q: %w", label, err)
 }
 
 // StepWarnings describes steps that turned values empty, e.g.
@@ -289,7 +279,7 @@ func emptiedLimitError(wf *domain.Workflow, metrics []domain.StepMetrics) error 
 		return nil
 	}
 	slices.Sort(problems)
-	return errors.New(duckdb.CheckFailedPrefix + strings.Join(problems, "; "))
+	return &duckdb.CheckError{Summary: strings.Join(problems, "; ")}
 }
 
 // stepMetrics compares a step's output with its input: rows in and out, and
@@ -353,7 +343,7 @@ func (s *Server) handleCancelRun(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	run, err := s.store.GetRun(id)
 	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
+		s.writeLookupError(w, err)
 		return
 	}
 	if run.Status != domain.RunStatusRunning {

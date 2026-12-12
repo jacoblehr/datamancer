@@ -7,10 +7,6 @@ import {
   type ColumnDef,
 } from '@tanstack/react-table'
 import {
-  ChevronsLeft,
-  ChevronsRight,
-  ChevronLeft,
-  ChevronRight,
   Columns3,
   TableProperties,
   ArrowUp,
@@ -29,10 +25,11 @@ import { ColumnInspector } from '../components/ColumnInspector'
 import { Dialog } from '../components/Dialog'
 import type { ColumnProfile, TransformSpec } from '../types'
 import { gridToSteps, type StepDraft } from './grid/toSteps'
-import { DATA_COLUMN_WIDTH, PAGE_SIZE_OPTIONS, ROW_HEADER_WIDTH, lastPageOffset, type GridRow } from './grid/model'
+import { DATA_COLUMN_WIDTH, ROW_HEADER_WIDTH, lastPageOffset, type GridRow } from './grid/model'
 import { isActiveColumnFilter } from './grid/utils'
 import { ColumnHeader, MemoGridCell, MemoSelectableRowHeaderCell, MemoVirtualRow } from './grid/cells'
-import { ExportButton, FilterPopout } from './grid/controls'
+import { FilterPopout } from './grid/controls'
+import { GridPager } from './grid/GridPager'
 import { useGridQuery } from './grid/useGridQuery'
 import { useGridSelection } from './grid/useGridSelection'
 import { useGridKeyboard } from './grid/useGridKeyboard'
@@ -232,10 +229,6 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
   // With a filter, paging covers the matches.
   const total = rowFilter ? streamTotal : (streamTotal || datasetRows)
   const maxOffset = lastPageOffset(total, pageSize)
-  const showingFrom = total === 0 ? 0 : offset + 1
-  const showingTo = total === 0 ? 0 : Math.min(offset + visibleRows.length, total)
-  const currentPage = total === 0 ? 0 : Math.floor(offset / pageSize) + 1
-  const totalPages = total === 0 ? 0 : Math.ceil(total / pageSize)
   const activeColProfile: ColumnProfile | null = activeColumnName
     ? profile?.columnProfiles.find((c) => c.name === activeColumnName) ?? null
     : null
@@ -534,79 +527,9 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
           </div>
         )}
 
-        {/* The pager keeps one line as the pane narrows: labels and the page
-            jump drop out by container width. */}
-        <div className="@container flex-shrink-0">
-        <div className="flex items-center gap-3 border-t border-surface-border bg-surface-raised/45 px-4 py-2 text-xs text-gray-400">
-          <button className="icon-btn h-7 w-7 disabled:opacity-40" disabled={offset === 0 || loading} onClick={() => setOffset(0)} title="First page" aria-label="First page">
-            <ChevronsLeft size={14} aria-hidden />
-          </button>
-          <button className="btn-ghost px-2 py-0.5 disabled:opacity-40" disabled={offset === 0 || loading} onClick={() => setOffset(Math.max(0, offset - pageSize))} aria-label="Previous page">
-            <ChevronLeft size={14} aria-hidden />
-            <span className="hidden @xl:inline">Prev</span>
-          </button>
-          <span className="min-w-0 flex-1 truncate whitespace-nowrap text-center">
-            {isFiltered
-              ? `Matches ${showingFrom}-${showingTo} of ${total.toLocaleString()}`
-              : `Rows ${showingFrom}-${showingTo} of ${total.toLocaleString()}`}
-            {totalPages > 1 && (
-              <span className="ml-2 hidden items-center gap-1 text-gray-500 @lg:inline-flex">
-                /
-                <form
-                  className="inline-flex items-center gap-1"
-                  onSubmit={(event) => {
-                    event.preventDefault()
-                    const input = event.currentTarget.querySelector('input') as HTMLInputElement
-                    const page = parseInt(input.value, 10)
-                    if (!Number.isNaN(page) && page >= 1 && page <= totalPages) setOffset((page - 1) * pageSize)
-                    else input.value = String(currentPage)
-                  }}
-                >
-                  <span>p.</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={totalPages}
-                    key={currentPage}
-                    defaultValue={currentPage}
-                    className="h-5 w-10 rounded border border-surface-border/60 bg-surface px-1 text-center text-xs tabular-nums text-gray-300 focus:border-brand/50 focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
-                    aria-label="Jump to page"
-                    onFocus={(event) => event.target.select()}
-                  />
-                  <span>of {totalPages}</span>
-                </form>
-              </span>
-            )}
-            {totalPages === 1 && <span className="hidden text-gray-500 @2xl:inline"> / page 1 of 1</span>}
-          </span>
-          <label className="hidden items-center gap-1 text-gray-500 @xl:flex">
-            <span>Rows</span>
-            <select
-              className="h-6 rounded border border-surface-border/60 bg-surface px-1 text-xs text-gray-300 focus:border-brand/50 focus:outline-none"
-              value={pageSize}
-              onChange={(event) => {
-                const next = Number(event.target.value)
-                setPageSize(next)
-                setOffset(0)
-                try { localStorage.setItem('grid-page-size', String(next)) } catch { /* ignore */ }
-              }}
-              aria-label="Rows per page"
-            >
-              {PAGE_SIZE_OPTIONS.map((size) => (
-                <option key={size} value={size}>{size}</option>
-              ))}
-            </select>
-          </label>
-          <button className="btn-ghost px-2 py-0.5 disabled:opacity-40" disabled={offset >= maxOffset || loading} onClick={() => setOffset(Math.min(maxOffset, offset + pageSize))} aria-label="Next page">
-            <span className="hidden @xl:inline">Next</span>
-            <ChevronRight size={14} aria-hidden />
-          </button>
-          <button className="icon-btn h-7 w-7 disabled:opacity-40" disabled={offset >= maxOffset || loading} onClick={() => setOffset(maxOffset)} title="Last page" aria-label="Last page">
-            <ChevronsRight size={14} aria-hidden />
-          </button>
-          {onExport && <ExportButton onExport={onExport} />}
-        </div>
-        </div>
+        <GridPager offset={offset} maxOffset={maxOffset} pageSize={pageSize} total={total}
+          visibleCount={visibleRows.length} loading={loading} isFiltered={isFiltered}
+          setOffset={setOffset} setPageSize={setPageSize} onExport={onExport} />
       </div>
 
       {activeColProfile && (

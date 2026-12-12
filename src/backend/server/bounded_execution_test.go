@@ -125,8 +125,10 @@ func TestLargeCleanupAndExportsNeverRequireGoMaterialization(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !rows.Next() || !rows.Next() {
-				t.Fatal("missing XLSX rows")
+			for range 2 { // header, then the first data row
+				if !rows.Next() {
+					t.Fatal("missing XLSX rows")
+				}
 			}
 			values, err := rows.Columns()
 			if err != nil || values[0] != "Alice" {

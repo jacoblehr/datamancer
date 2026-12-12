@@ -23,12 +23,7 @@ func TestStartupFailsOrphanedRuns(t *testing.T) {
 		}
 	}
 
-	s := New(st, events.New(), scheduler.New())
-	t.Cleanup(func() {
-		if s.duckDB != nil {
-			s.duckDB.Close() //nolint:errcheck
-		}
-	})
+	newTestServer(t, st, events.New(), scheduler.New())
 
 	for _, id := range []string{"orphan-running", "orphan-pending"} {
 		run, err := st.GetRun(id)

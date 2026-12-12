@@ -100,7 +100,7 @@ func (s *Server) renderSnapshotReport(ctx context.Context, req reportSelection) 
 		}
 	}
 	ds, err := s.bindingDataset(ctx, data.DatasetID)
-	if err != nil || ds.SnapshotPath == "" || s.duckDB == nil {
+	if err != nil || ds.SnapshotPath == "" {
 		return nil, fmt.Errorf("selected snapshot is unavailable")
 	}
 	if _, err := os.Stat(ds.SnapshotPath); err != nil {

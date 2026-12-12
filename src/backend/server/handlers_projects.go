@@ -44,7 +44,7 @@ func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleGetProject(w http.ResponseWriter, r *http.Request) {
 	p, err := s.store.GetProject(r.PathValue("id"))
 	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
+		s.writeLookupError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, p)
@@ -54,7 +54,7 @@ func (s *Server) handleUpdateProject(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	existing, err := s.store.GetProject(id)
 	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
+		s.writeLookupError(w, err)
 		return
 	}
 	var patch struct {

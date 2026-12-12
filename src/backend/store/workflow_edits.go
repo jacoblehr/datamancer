@@ -11,7 +11,8 @@ import (
 	"refinery/src/backend/domain"
 )
 
-var ErrWorkflowNotFound = errors.New("not found")
+// ErrWorkflowNotFound is the ErrNotFound of workflow lookups.
+var ErrWorkflowNotFound = ErrNotFound
 
 // EditWorkflow applies a recipe edit to the latest saved workflow and records
 // its next version in the same transaction. A false result skips the write.

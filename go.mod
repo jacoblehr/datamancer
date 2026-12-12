@@ -2,6 +2,9 @@ module refinery
 
 go 1.25.0
 
+// npm packages can ship Go sources (e.g. flatted); keep them out of ./... .
+ignore ./node_modules
+
 require (
 	github.com/go-sql-driver/mysql v1.10.0
 	github.com/google/uuid v1.6.0

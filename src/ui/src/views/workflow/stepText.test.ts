@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { describeConfig, opLabel } from './stepText'
+import { describeConfig, OP_LABELS, opLabel } from './stepText'
 
 describe('describeConfig', () => {
   it('summarises the sample workflow steps in plain language', () => {
@@ -21,6 +21,22 @@ describe('describeConfig', () => {
     expect(describeConfig({ op: 'rename_columns', params: { mapping: { qty: 'quantity' } } })).toBe('Rename qty → quantity')
     expect(describeConfig({ op: 'select_columns', params: { columns: ['a', 'b', 'c'], mode: 'drop' } })).toBe('Drop a, b +1')
     expect(describeConfig({ op: 'cast', column: 'qty', params: { type: 'integer' } })).toBe('Convert qty to integer')
+  })
+
+  it('names correction steps', () => {
+    expect(describeConfig({ op: 'apply_corrections', column: 'email', params: { input: 'fixes', key: 'id', value: 'email' } }))
+      .toBe('Apply corrections from fixes to email')
+  })
+
+  // Saved recipes can hold partial or hand-edited configs; the step list
+  // must still render a summary for every operation.
+  it.each(Object.keys(OP_LABELS))('summarises %s with missing or malformed params', (op) => {
+    for (const params of [undefined, {}, { columns: 'a', mapping: 3, aggregations: 'x', groupBy: null, on: 1, check: 'unique' }]) {
+      const text = describeConfig({ op, params, columns: params ? 7 : undefined })
+      expect(typeof text).toBe('string')
+      expect(text.length).toBeGreaterThan(0)
+      expect(text).not.toMatch(/undefined|\[object Object\]/)
+    }
   })
 
   it('handles unconfigured steps', () => {

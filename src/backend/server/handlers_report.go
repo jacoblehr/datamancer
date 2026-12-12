@@ -77,7 +77,7 @@ func (s *Server) RunReport(run *domain.Run, output string) ([]byte, error) {
 func (s *Server) handleRunReport(w http.ResponseWriter, r *http.Request) {
 	run, err := s.store.GetRun(r.PathValue("id"))
 	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
+		s.writeLookupError(w, err)
 		return
 	}
 	var req struct {

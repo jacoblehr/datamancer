@@ -127,7 +127,7 @@ func (s *Server) recordAutomation(a *domain.Automation, wf *domain.Workflow, ev 
 	// Persist before notifying clients that reload the recent activity.
 	if err := s.store.SaveAutomation(a); err != nil {
 		log.Printf("automation %s: save activity: %v", a.WorkflowID, err)
-	} else if s.hub != nil {
+	} else {
 		s.hub.Publish(EventAutomationRun, payload)
 	}
 }

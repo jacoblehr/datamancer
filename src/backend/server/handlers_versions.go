@@ -17,7 +17,7 @@ import (
 func (s *Server) handleListWorkflowVersions(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if _, err := s.store.GetWorkflow(id); err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
+		s.writeLookupError(w, err)
 		return
 	}
 	versions, err := s.store.ListWorkflowVersions(id)
@@ -36,7 +36,7 @@ func (s *Server) handleGetVersionRecipe(w http.ResponseWriter, r *http.Request) 
 	}
 	wf, err := s.store.GetWorkflowVersion(r.PathValue("id"), version)
 	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
+		s.writeLookupError(w, err)
 		return
 	}
 	text, err := recipe.Marshal(wf)
@@ -60,7 +60,7 @@ func (s *Server) handleRestoreVersion(w http.ResponseWriter, r *http.Request) {
 	}
 	old, err := s.store.GetWorkflowVersion(id, version)
 	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
+		s.writeLookupError(w, err)
 		return
 	}
 	for _, contract := range old.InputContracts {

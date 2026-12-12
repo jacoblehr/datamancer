@@ -105,7 +105,7 @@ func (s *Server) sqlDataset(ctx context.Context, input *domain.Dataset, query st
 // as a new snapshot. Every dataset is snapshot-backed and every operation has
 // a SQL (or Go UDF) form, so no rows are loaded into Go.
 func (s *Server) applyDatasetTransform(ctx context.Context, input *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, error) {
-	if input.SnapshotPath == "" || s.duckDB == nil {
+	if input.SnapshotPath == "" {
 		return nil, fmt.Errorf("dataset %q has no snapshot", input.ID)
 	}
 	key := stepCacheKey(input, spec)
@@ -184,7 +184,7 @@ func cacheKey(kind string, input *domain.Dataset, definition any) string {
 // cachedStep returns a previous result for key whose snapshot is still
 // readable, or nil.
 func (s *Server) cachedStep(ctx context.Context, key string) *domain.Dataset {
-	if key == "" || s.store == nil {
+	if key == "" {
 		return nil
 	}
 	id, err := s.store.FindDatasetByMeta(stepCacheMeta, key)

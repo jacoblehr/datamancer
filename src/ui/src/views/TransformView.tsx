@@ -209,7 +209,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
     setError(null)
     try {
       const config = stepConfig()
-      const keepName = step.name && step.name !== 'New step' && !step.name.startsWith('Fix: ') && step.name !== autoName(step.config)
+      const keepName = step.name && step.name !== 'New step' && !step.name.startsWith('Fix: ') && step.name !== describeConfig(step.config)
       await onUpdateStep({ ...(keepName ? {} : { name: describeConfig(config) }), config })
       setCommitted(true)
       setEdited(false)
@@ -472,10 +472,6 @@ function formatOpLabel(op: TransformOp) {
 }
 
 /** The name a step gets automatically, so a renamed step keeps its name. */
-function autoName(config: Record<string, unknown> | undefined) {
-  return describeConfig(config)
-}
-
 
 function typeGlyph(type: string): string {
   const map: Record<string, string> = {
@@ -512,6 +508,7 @@ function operationHint(op: TransformOp) {
     sql: 'Run a SQL SELECT over the current table (named input).',
     join: 'Add columns from another dataset by matching a key column.',
     union: 'Append the rows of another dataset.',
+    apply_corrections: 'Replace values by key from a corrections input.',
     select_columns: 'Keep only some columns (in the order you pick them), or drop some.',
     rename_columns: 'Give columns new names; the column order stays the same.',
     cast: 'Convert columns to another type.',

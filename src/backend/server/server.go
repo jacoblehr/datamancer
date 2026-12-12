@@ -6,12 +6,14 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -25,7 +27,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// maxDatasetCacheSize bounds the dataset metadata cache and its DuckDB views.
+// maxDatasetCacheSize bounds the dataset metadata cache.
 const maxDatasetCacheSize = 20
 
 // revertSnapshotTTL is the window during which an undo revert is available.
@@ -54,30 +56,25 @@ type Server struct {
 	snapshotMu sync.Mutex
 	snapshots  map[string]snapshotEntry
 	// duckDB runs disk-backed CSV/Parquet work with a shared memory/spill budget.
-	duckDB *duckdb.Store
-	// csvTables maps dataset ID → DuckDB table name for lazily-paged datasets.
-	csvTables       map[string]string
-	csvTableMu      sync.RWMutex
+	duckDB          *duckdb.Store
 	automationLocks automationLocks
 }
 
 // New creates a Server wired to the given store, event hub, and scheduler.
-func New(st *store.Store, hub *events.Hub, sched *scheduler.Scheduler) *Server {
+// Every dataset lives in a DuckDB-readable snapshot, so an engine that cannot
+// open is fatal rather than a degraded mode.
+func New(st *store.Store, hub *events.Hub, sched *scheduler.Scheduler) (*Server, error) {
 	// Spill directories live under the data directory and are swept at
 	// startup (one backend per data directory, as with its SQLite database).
-	tempRoot := ""
-	if st != nil {
-		tempRoot = filepath.Join(st.Dir(), "tmp")
-		if err := duckdb.SweepTempRoot(tempRoot); err != nil {
-			log.Printf("server: clean temporary directory: %v", err)
-		}
+	tempRoot := filepath.Join(st.Dir(), "tmp")
+	if err := duckdb.SweepTempRoot(tempRoot); err != nil {
+		log.Printf("server: clean temporary directory: %v", err)
 	}
-	dk, dkErr := duckdb.OpenIn("", tempRoot)
-	if dkErr != nil {
-		log.Printf("server: open duckdb (large-file support disabled): %v", dkErr)
-	} else {
-		log.Printf("server: engine budget: %s", dk.Budget())
+	dk, err := duckdb.OpenIn("", tempRoot)
+	if err != nil {
+		return nil, fmt.Errorf("server: open engine: %w", err)
 	}
+	log.Printf("server: engine budget: %s", dk.Budget())
 
 	s := &Server{
 		store:     st,
@@ -87,12 +84,11 @@ func New(st *store.Store, hub *events.Hub, sched *scheduler.Scheduler) *Server {
 		datasets:  make(map[string]*domain.Dataset),
 		snapshots: make(map[string]snapshotEntry),
 		duckDB:    dk,
-		csvTables: make(map[string]string),
 	}
 	s.recoverOrphanedRuns()
 	s.registerSchedulerEvents()
 	s.registerRoutes()
-	return s
+	return s, nil
 }
 
 // interruptedRunMessage marks runs a previous backend left unfinished.
@@ -101,9 +97,6 @@ const interruptedRunMessage = "interrupted: Refinery stopped before this run fin
 // recoverOrphanedRuns fails runs still recorded as pending or running. Each
 // data directory has a single writer, so at startup no job can own them.
 func (s *Server) recoverOrphanedRuns() {
-	if s.store == nil {
-		return
-	}
 	runs, err := s.store.ListUnfinishedRuns()
 	if err != nil {
 		log.Printf("server: list unfinished runs: %v", err)
@@ -117,9 +110,6 @@ func (s *Server) recoverOrphanedRuns() {
 }
 
 func (s *Server) registerSchedulerEvents() {
-	if s.sched == nil {
-		return
-	}
 	s.sched.OnStateChange(func(job *scheduler.Job) {
 		s.handleSchedulerStateChange(job)
 	})
@@ -164,12 +154,7 @@ func (s *Server) handleSchedulerStateChange(job *scheduler.Job) {
 }
 
 func (s *Server) publishRunEvent(runID, eventType string, payload interface{}) {
-	if s.hub != nil {
-		s.hub.Publish(eventType, payload)
-	}
-	if s.store == nil {
-		return
-	}
+	s.hub.Publish(eventType, payload)
 	data, err := json.Marshal(payload)
 	if err != nil {
 		log.Printf("server: marshal event %q: %v", eventType, err)
@@ -181,50 +166,26 @@ func (s *Server) publishRunEvent(runID, eventType string, payload interface{}) {
 }
 
 // cacheDataset caches a dataset's metadata (rows are never cached), evicting
-// the oldest entries and their DuckDB views beyond maxDatasetCacheSize.
+// the oldest entries beyond maxDatasetCacheSize.
 func (s *Server) cacheDataset(ds *domain.Dataset) {
 	meta := datasetSummary(ds)
-	var evicted []string
 	s.datasetMu.Lock()
+	defer s.datasetMu.Unlock()
 	if _, exists := s.datasets[ds.ID]; !exists {
 		s.datasetKeys = append(s.datasetKeys, ds.ID)
 	}
 	s.datasets[ds.ID] = &meta
 	for len(s.datasetKeys) > maxDatasetCacheSize {
-		id := s.datasetKeys[0]
+		delete(s.datasets, s.datasetKeys[0])
 		s.datasetKeys = s.datasetKeys[1:]
-		delete(s.datasets, id)
-		evicted = append(evicted, id)
-	}
-	s.datasetMu.Unlock()
-	for _, id := range evicted {
-		s.dropCSVTable(id)
-	}
-}
-
-// dropCSVTable removes the DuckDB view associated with a dataset, if any.
-func (s *Server) dropCSVTable(id string) {
-	s.csvTableMu.Lock()
-	defer s.csvTableMu.Unlock()
-	if viewName, ok := s.csvTables[id]; ok {
-		if s.duckDB != nil {
-			_ = s.duckDB.DropView(context.Background(), viewName)
-		}
-		delete(s.csvTables, id)
 	}
 }
 
 func (s *Server) removeDataset(id string) {
 	s.datasetMu.Lock()
+	defer s.datasetMu.Unlock()
 	delete(s.datasets, id)
-	for i, k := range s.datasetKeys {
-		if k == id {
-			s.datasetKeys = append(s.datasetKeys[:i], s.datasetKeys[i+1:]...)
-			break
-		}
-	}
-	s.datasetMu.Unlock()
-	s.dropCSVTable(id)
+	s.datasetKeys = slices.DeleteFunc(s.datasetKeys, func(k string) bool { return k == id })
 }
 
 // storeSnapshot records a commit's input metadata for undo. The input's
@@ -272,39 +233,33 @@ func (s *Server) getSnapshot(datasetID, stepID string) (*domain.Dataset, bool) {
 	return &meta, true
 }
 
-// restoreDataset reopens a dataset's immutable Parquet snapshot. A missing or
-// corrupt snapshot is an error, never an empty table.
+// restoreDataset caches a dataset's metadata after checking that DuckDB can
+// open its immutable Parquet snapshot. A missing or corrupt snapshot is an
+// error, never an empty table.
 func (s *Server) restoreDataset(ctx context.Context, id string) error {
-	if s.store == nil {
-		return fmt.Errorf("%w: %q", store.ErrDatasetNotFound, id)
-	}
 	meta, err := s.store.GetDataset(id)
 	if err != nil {
 		return err
 	}
-	if meta.SnapshotPath == "" || s.duckDB == nil {
+	if meta.SnapshotPath == "" {
 		return fmt.Errorf("dataset %q has no snapshot", id)
 	}
-	view := "import_" + strings.ReplaceAll(uuid.New().String(), "-", "_")
+	view := "restore_" + strings.ReplaceAll(uuid.New().String(), "-", "_")
 	if err := s.duckDB.OpenParquetView(ctx, meta.SnapshotPath, view); err != nil {
 		return err
 	}
+	_ = s.duckDB.DropView(context.Background(), view)
 	s.cacheDataset(meta)
-	s.csvTableMu.Lock()
-	s.csvTables[id] = view
-	s.csvTableMu.Unlock()
 	return nil
 }
 
-// Start binds to a random loopback port, prints the launch token and port to
-// stdout for the Tauri shell, and serves authenticated requests only.
+// Serve binds to a random loopback port, prints the launch token and port to
+// stdout for the Tauri shell, and serves authenticated requests only. It shuts
+// down gracefully when ctx is cancelled: in-flight requests get
+// operationTimeout to finish.
 //
 // There is deliberately no CORS support: the webview reaches HTTP only through
 // the Rust proxy (no Origin), so no browser origin needs cross-origin access.
-func (s *Server) Start() error { return s.Serve(context.Background()) }
-
-// Serve is Start, shutting down gracefully when ctx is cancelled: in-flight
-// requests get operationTimeout to finish.
 func (s *Server) Serve(ctx context.Context) error {
 	token, err := newAuthToken()
 	if err != nil {
@@ -334,12 +289,7 @@ func (s *Server) Serve(ctx context.Context) error {
 }
 
 // Close releases the DuckDB engine (removing its spill directory).
-func (s *Server) Close() error {
-	if s.duckDB != nil {
-		return s.duckDB.Close()
-	}
-	return nil
-}
+func (s *Server) Close() error { return s.duckDB.Close() }
 
 // writeJSON marshals v to JSON, then writes the response.
 // Marshalling first ensures encoding errors don't produce a partial response
@@ -367,6 +317,16 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 func (s *Server) internalError(w http.ResponseWriter, err error) {
 	log.Printf("ERROR: %v", err)
 	writeError(w, http.StatusInternalServerError, "internal server error")
+}
+
+// writeLookupError reports a missing record as 404 and any other storage
+// failure as a generic 500.
+func (s *Server) writeLookupError(w http.ResponseWriter, err error) {
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, err.Error())
+		return
+	}
+	s.internalError(w, err)
 }
 
 const maxRequestBodyBytes = 4 << 20 // 4 MiB

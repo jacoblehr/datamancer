@@ -1,8 +1,6 @@
 package server
 
 import (
-	"context"
-	"errors"
 	"net/http"
 
 	"refinery/src/backend/binding"
@@ -68,11 +66,7 @@ func (s *Server) handleTransformCommit(w http.ResponseWriter, r *http.Request) {
 	}
 	newDS, err := s.applyDatasetTransform(r.Context(), ds, req.Spec)
 	if err != nil {
-		if errors.Is(err, errDatasetExecution) || errors.Is(err, errMaterializationLimit) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			s.datasetError(w, err)
-		} else {
-			writeError(w, http.StatusBadRequest, err.Error())
-		}
+		s.stepError(w, err)
 		return
 	}
 	newDS.ProjectID = ds.ProjectID
@@ -123,7 +117,7 @@ func (s *Server) handleBind(w http.ResponseWriter, r *http.Request) {
 	}
 	wf, err := s.store.GetWorkflow(req.WorkflowID)
 	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
+		s.writeLookupError(w, err)
 		return
 	}
 	ds, err := s.bindingDataset(r.Context(), req.DatasetID)

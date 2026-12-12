@@ -65,20 +65,13 @@ func (s *Server) collectGarbage(ctx context.Context) (GCResult, error) {
 	return result, err
 }
 
-func (s *Server) buildCleanupPlan(ctx context.Context, keepRecent int) (cleanupPlan, error) {
-	plan := cleanupPlan{Items: []cleanupItem{}}
-	if err := ctx.Err(); err != nil {
-		return plan, err
-	}
-	runs, err := s.store.ListAllRuns() // newest first
-	if err != nil {
-		return plan, err
-	}
+// retainedDatasets returns the IDs of datasets cleanup must keep: every
+// workflow's selected inputs; each run's inputs, references, provenance
+// snapshots, check-failure snapshot and output; and the step intermediates of
+// each workflow's newest keepRecent runs (all of them when keepRecent < 0).
+// runs must be ordered newest first.
+func retainedDatasets(workflows []*domain.Workflow, runs []*domain.Run, keepRecent int) map[string]bool {
 	keep := map[string]bool{}
-	workflows, err := s.store.ListWorkflows()
-	if err != nil {
-		return plan, err
-	}
 	for _, wf := range workflows {
 		for _, id := range wf.SelectedInputs {
 			keep[id] = true
@@ -113,6 +106,24 @@ func (s *Server) buildCleanupPlan(ctx context.Context, keepRecent int) (cleanupP
 		}
 		perWorkflow[run.WorkflowID]++
 	}
+	delete(keep, "")
+	return keep
+}
+
+func (s *Server) buildCleanupPlan(ctx context.Context, keepRecent int) (cleanupPlan, error) {
+	plan := cleanupPlan{Items: []cleanupItem{}}
+	if err := ctx.Err(); err != nil {
+		return plan, err
+	}
+	runs, err := s.store.ListAllRuns() // newest first
+	if err != nil {
+		return plan, err
+	}
+	workflows, err := s.store.ListWorkflows()
+	if err != nil {
+		return plan, err
+	}
+	keep := retainedDatasets(workflows, runs, keepRecent)
 	datasets, err := s.store.ListAllDatasets()
 	if err != nil {
 		return plan, err
@@ -164,9 +175,6 @@ func (s *Server) buildCleanupPlan(ctx context.Context, keepRecent int) (cleanupP
 
 func (s *Server) cleanup(ctx context.Context, keepRecent int, preview bool, token string) (cleanupPlan, GCResult, error) {
 	var result GCResult
-	if s.store == nil {
-		return cleanupPlan{}, result, nil
-	}
 	if !s.snapshotWork.TryLock() {
 		return cleanupPlan{}, result, errSnapshotBusy
 	}
@@ -197,7 +205,7 @@ func (s *Server) cleanup(ctx context.Context, keepRecent int, preview bool, toke
 	return plan, result, nil
 }
 
-// deleteDataset removes a dataset's metadata, cached view and snapshot file,
+// deleteDataset removes a dataset's metadata, cache entry and snapshot file,
 // returning the bytes freed. The caller holds the exclusive snapshotWork lock.
 func (s *Server) deleteDataset(ds *domain.Dataset) (int64, error) {
 	s.removeDataset(ds.ID)

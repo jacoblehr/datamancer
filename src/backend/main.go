@@ -22,6 +22,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -43,10 +44,6 @@ const (
 	exitDrift       = 3 // --fail-on-drift rejected the input, or a check step failed; nothing was exported
 	exitUsage       = 64
 )
-
-// Keep the desktop's lease reachable until process exit. Asynchronous jobs
-// submitted by HTTP handlers can outlive the HTTP server's shutdown.
-var desktopWriterLock *os.File
 
 func main() { os.Exit(dispatch(os.Args[1:])) }
 
@@ -104,11 +101,14 @@ func runDesktop(dataDir string) {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	ctx = stopWithParent(ctx)
-	var err error
-	desktopWriterLock, err = datalock.Acquire(dataDir)
+	lock, err := datalock.Acquire(dataDir)
 	if err != nil {
 		log.Fatalf("refinery-backend: %v", err)
 	}
+	// Hold the lease until process exit rather than unlocking here:
+	// asynchronous jobs submitted by HTTP handlers can outlive the HTTP
+	// server's shutdown, and the OS releases the lock when the process ends.
+	defer runtime.KeepAlive(lock)
 	srv, closeAll, err := openStore(dataDir)
 	if err != nil {
 		log.Fatalf("refinery-backend: %v", err)
@@ -196,11 +196,18 @@ func open(dataDir string) (*server.Server, func(), error) {
 
 // openStore requires the caller to hold the directory's writer lock.
 func openStore(dataDir string) (*server.Server, func(), error) {
-	st, err := store.Open(filepath.Join(dataDir, "refinery.db"))
+	if err := backup.CheckRestorePending(dataDir); err != nil {
+		return nil, nil, err
+	}
+	st, err := store.Open(filepath.Join(dataDir, backup.DatabaseName))
 	if err != nil {
 		return nil, nil, fmt.Errorf("open store: %w", err)
 	}
-	srv := server.New(st, events.New(), scheduler.New())
+	srv, err := server.New(st, events.New(), scheduler.New())
+	if err != nil {
+		_ = st.Close()
+		return nil, nil, err
+	}
 	return srv, func() {
 		_ = srv.Close()
 		_ = st.Close()
@@ -264,42 +271,15 @@ func runCommand(args []string) int {
 	defer closeAll()
 	outPath := server.ExpandOutputTemplate(*output, inputs[""], time.Now())
 	result, err := srv.RunHeadlessInputs(ctx, string(text), inputs, outPath, server.HeadlessOptions{FailOnDrift: *failOnDrift, Target: target})
-	if *reportPath != "" && result != nil && result.Run != nil {
-		written := ""
-		if err == nil {
-			written = result.Output
-		}
-		if html, rerr := srv.RunReport(result.Run, written); rerr != nil {
-			fmt.Fprintln(os.Stderr, "refinery: report:", rerr)
-		} else if werr := os.WriteFile(server.ExpandOutputTemplate(*reportPath, inputs[""], time.Now()), html, 0o644); werr != nil {
-			fmt.Fprintln(os.Stderr, "refinery: report:", werr)
-		}
-	}
 	if result != nil && result.Run != nil {
-		for _, w := range result.Run.Drift {
-			column := w.Column
-			if column == "" {
-				column = "dataset"
-			}
-			if w.InputID != "" {
-				column = w.InputID + "." + column
-			}
-			fmt.Fprintf(os.Stderr, "refinery: drift: %s: %s\n", column, w.Message)
+		if *reportPath != "" {
+			writeRunReport(srv, result, err, server.ExpandOutputTemplate(*reportPath, inputs[""], time.Now()))
 		}
+		printDrift(result.Run.Drift)
 	}
-	switch {
-	case server.IsBindingNotReady(err):
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "refinery:", err)
-		return exitNeedsReview
-	case server.IsCheckFailed(err):
-		fmt.Fprintln(os.Stderr, "refinery:", err)
-		return exitDrift
-	case errors.Is(err, server.ErrInputDrift):
-		fmt.Fprintln(os.Stderr, "refinery:", err)
-		return exitDrift
-	case err != nil:
-		fmt.Fprintln(os.Stderr, "refinery:", err)
-		return exitFailed
+		return runExitCode(err)
 	}
 	run := result.Run
 	for _, line := range server.StepWarnings(run) {
@@ -307,6 +287,47 @@ func runCommand(args []string) int {
 	}
 	fmt.Fprintf(os.Stderr, "refinery: %d rows in → %d rows out → %s\n", run.Metrics.RowsIn, run.Metrics.RowsOut, result.Output)
 	return exitOK
+}
+
+// runExitCode maps a failed run to the documented exit codes.
+func runExitCode(err error) int {
+	switch {
+	case server.IsBindingNotReady(err):
+		return exitNeedsReview
+	case server.IsCheckFailed(err), errors.Is(err, server.ErrInputDrift):
+		return exitDrift
+	default:
+		return exitFailed
+	}
+}
+
+// writeRunReport writes the HTML run report, for failed runs too; a report
+// failure is printed but does not change the run's exit code.
+func writeRunReport(srv *server.Server, result *server.HeadlessResult, runErr error, path string) {
+	written := ""
+	if runErr == nil {
+		written = result.Output
+	}
+	html, err := srv.RunReport(result.Run, written)
+	if err == nil {
+		err = os.WriteFile(path, html, 0o644)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "refinery: report:", err)
+	}
+}
+
+func printDrift(drift []domain.DriftWarning) {
+	for _, w := range drift {
+		column := w.Column
+		if column == "" {
+			column = "dataset"
+		}
+		if w.InputID != "" {
+			column = w.InputID + "." + column
+		}
+		fmt.Fprintf(os.Stderr, "refinery: drift: %s: %s\n", column, w.Message)
+	}
 }
 
 func readDatabaseTarget(path string) (*domain.DatasetSource, error) {

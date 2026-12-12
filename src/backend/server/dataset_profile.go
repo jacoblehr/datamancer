@@ -15,7 +15,7 @@ func (s *Server) profileDataset(ctx context.Context, id string) (*domain.Profile
 	if err != nil {
 		return nil, err
 	}
-	if meta.SnapshotPath == "" || s.duckDB == nil {
+	if meta.SnapshotPath == "" {
 		return nil, fmt.Errorf("dataset %q has no snapshot", id)
 	}
 	return s.duckDB.ProfileSnapshot(ctx, id, meta.SnapshotPath, meta.Columns)

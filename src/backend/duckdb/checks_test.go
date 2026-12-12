@@ -45,7 +45,7 @@ func TestCheckSteps(t *testing.T) {
 		{"check": "row_count"},
 		{"check": "sometimes"},
 	} {
-		if err := check(bad); err == nil || strings.Contains(err.Error(), CheckFailedPrefix) {
+		if err := check(bad); err == nil || strings.Contains(err.Error(), checkFailedPrefix) {
 			t.Errorf("%v: want a configuration error, got %v", bad, err)
 		}
 	}

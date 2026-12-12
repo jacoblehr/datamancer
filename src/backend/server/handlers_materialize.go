@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -44,7 +43,7 @@ type MaterializeResult struct {
 func (s *Server) handleMaterialize(w http.ResponseWriter, r *http.Request) {
 	wf, err := s.store.GetWorkflow(r.PathValue("id"))
 	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
+		s.writeLookupError(w, err)
 		return
 	}
 	var req struct {
@@ -89,11 +88,7 @@ func (s *Server) handleMaterialize(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	result, err := s.materialize(ctx, wf, req.DatasetID, req.References, req.BeforeStepID, req.ThroughStepID)
 	if err != nil {
-		if errors.Is(err, errDatasetExecution) || errors.Is(err, errMaterializationLimit) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			s.datasetError(w, err)
-		} else {
-			writeError(w, http.StatusBadRequest, err.Error())
-		}
+		s.stepError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
@@ -239,7 +234,7 @@ func (s *Server) previewBind(ctx context.Context, wf *domain.Workflow, raw *doma
 			contract = &wf.InputContracts[i]
 		}
 	}
-	if contract == nil || raw.SnapshotPath == "" || s.duckDB == nil {
+	if contract == nil || raw.SnapshotPath == "" {
 		return raw, false, nil
 	}
 	resolved := binding.Match(*contract, raw)

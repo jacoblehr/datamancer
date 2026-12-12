@@ -31,6 +31,7 @@ export const OP_LABELS: Record<TransformOp, string> = {
   sql: 'SQL query',
   join: 'Join another input',
   union: 'Append another input',
+  apply_corrections: 'Apply corrections',
   select_columns: 'Keep or drop columns',
   rename_columns: 'Rename columns',
   cast: 'Change type (blank if unconvertible)',
@@ -130,6 +131,7 @@ export function describeConfig(config: Config | undefined): string {
       if (pairs.length === 1) return `Rename ${pairs[0][0]} → ${str(pairs[0][1])}`
       return `Rename ${pairs.length} columns`
     }
+    case 'apply_corrections': return `Apply corrections from ${str(params.input) || '…'} to ${cols || '…'}`
     case 'cast': return `Convert ${cols || '…'} to ${str(params.type) || '…'}${into}`
     case 'assert': {
       if (params.check === 'unique') return `Check ${names(list(params.columns)) || '…'} ${list(params.columns).length > 1 ? 'are' : 'is'} unique`

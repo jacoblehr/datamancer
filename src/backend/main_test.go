@@ -208,3 +208,42 @@ steps:
 		t.Errorf("failed-run report lacks the check message")
 	}
 }
+
+// The CLI's exit codes are a public contract for schedulers and scripts.
+func TestRunCommandExitCodes(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, text string) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	recipe := write("recipe.yaml", "version: workflow.v1\nname: Exit codes\ninputs:\n  - {id: main, columns: [{name: name, type: string, required: true}]}\nsteps:\n  - {id: trim, type: transform, column: name, op: trim}\n")
+	implicit := write("implicit.yaml", "version: workflow.v1\nname: Captured contract\nsteps:\n  - {id: trim, type: transform, column: name, op: trim}\n")
+	good := write("good.csv", "name\n Ada \n")
+	renamed := write("renamed.csv", "customer\n Ada \n")
+	data := filepath.Join(dir, "data")
+	out := filepath.Join(dir, "out.csv")
+	cases := []struct {
+		name string
+		args []string
+		want int
+	}{
+		{"no arguments", nil, exitUsage},
+		{"missing input", []string{"--recipe", recipe, "--out", out}, exitUsage},
+		{"both --out and --target-file", []string{"--recipe", recipe, "--input", good, "--out", out, "--target-file", "t.json"}, exitUsage},
+		{"unknown flag", []string{"--recipe", recipe, "--input", good, "--out", out, "--nope"}, exitUsage},
+		{"unreadable recipe", []string{"--recipe", filepath.Join(dir, "missing.yaml"), "--input", good, "--out", out, "--data-dir", data}, exitFailed},
+		{"success", []string{"--recipe", recipe, "--input", good, "--out", out, "--data-dir", data}, exitOK},
+		{"renamed column needs review", []string{"--recipe", recipe, "--input", renamed, "--out", out, "--data-dir", data}, exitNeedsReview},
+		{"first run captures an undeclared input", []string{"--recipe", implicit, "--input", good, "--out", out, "--data-dir", data}, exitOK},
+		{"captured contract needs review after a rename", []string{"--recipe", implicit, "--input", renamed, "--out", out, "--data-dir", data}, exitNeedsReview},
+	}
+	for _, tc := range cases {
+		if got := runCommand(tc.args); got != tc.want {
+			t.Errorf("%s: exit %d, want %d", tc.name, got, tc.want)
+		}
+	}
+}

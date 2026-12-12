@@ -176,7 +176,7 @@ func (s *Server) prepareInput(ctx context.Context, run *domain.Run, wf *domain.W
 		}
 		return nil, fmt.Errorf("%w: schema binding needs review; approve the proposed column mappings before running", ErrBindingNotReady)
 	}
-	if raw.SnapshotPath == "" || s.duckDB == nil {
+	if raw.SnapshotPath == "" {
 		return nil, fmt.Errorf("dataset %q has no snapshot", raw.ID)
 	}
 	raw.ProjectID = wf.ProjectID

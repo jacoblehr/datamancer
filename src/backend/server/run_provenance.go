@@ -62,7 +62,7 @@ func captureRunProvenance(run *domain.Run, wf *domain.Workflow) error {
 func (s *Server) handleReplayRun(w http.ResponseWriter, r *http.Request) {
 	original, err := s.store.GetRun(r.PathValue("id"))
 	if err != nil {
-		writeError(w, http.StatusNotFound, "run not found")
+		s.writeLookupError(w, err)
 		return
 	}
 	wf, run, refs, err := s.prepareReplay(original)

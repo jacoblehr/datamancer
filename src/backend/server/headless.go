@@ -47,8 +47,9 @@ func RecipeWorkflowID(name string) string {
 
 // RunHeadless runs a YAML recipe on one input file and exports the result,
 // synchronously, with the same engine and binding rules as the desktop app.
-// The recipe is the source of truth: its contract and steps replace the
-// stored workflow's (runs and history are kept). Errors wrapping
+// The recipe's explicit contracts and steps replace the stored workflow's;
+// declarations without columns and the implicit primary reuse captured schemas.
+// Errors wrapping
 // ErrBindingNotReady mean the input needs a mapping decision.
 func (s *Server) RunHeadless(ctx context.Context, recipeYAML, inputPath, outputPath string) (*HeadlessResult, error) {
 	return s.RunHeadlessInputs(ctx, recipeYAML, map[string]string{"": inputPath}, outputPath, HeadlessOptions{})
@@ -76,24 +77,15 @@ func (s *Server) RunHeadlessInputs(ctx context.Context, recipeYAML string, input
 		return nil, fmt.Errorf("recipe: %w", err)
 	}
 	wf.ID = RecipeWorkflowID(wf.Name)
+	primaryKey := primaryInputKey(wf)
 	correctionInputs := domain.CorrectionInputNames(wf)
 	if existing, err := s.store.GetWorkflow(wf.ID); err == nil {
 		wf.CreatedAt, wf.Version = existing.CreatedAt, existing.Version+1
-		// A contract without columns keeps the one captured by earlier runs.
-		for i := range wf.InputContracts {
-			if len(wf.InputContracts[i].Schema) == 0 && !correctionInputs[wf.InputContracts[i].ID] {
-				for _, captured := range existing.InputContracts {
-					if captured.ID == wf.InputContracts[i].ID {
-						wf.InputContracts[i] = captured
-					}
-				}
-			}
-		}
+		reuseHeadlessContracts(wf, existing.InputContracts, primaryKey, inputPaths, correctionInputs)
 	}
 	// Inputs without columns are normally captured from the first file.
 	// Corrections keep even an empty declaration and validate the chosen text
 	// fields on each bound snapshot, just like the desktop runner.
-	primaryKey := primaryInputKey(wf)
 	var declared []domain.InputContract
 	for _, contract := range wf.InputContracts {
 		if len(contract.Schema) > 0 || correctionInputs[contract.ID] {
@@ -154,10 +146,39 @@ func (s *Server) RunHeadlessInputs(ctx context.Context, recipeYAML string, input
 	return &HeadlessResult{Run: run, Output: absOutput}, nil
 }
 
+// reuseHeadlessContracts keeps captured schemas for recipe declarations without
+// columns and for an undeclared primary supplied under the same input key.
+func reuseHeadlessContracts(wf *domain.Workflow, captured []domain.InputContract, primaryKey string, inputPaths map[string]string, correctionInputs map[string]bool) {
+	for i, contract := range wf.InputContracts {
+		if len(contract.Schema) > 0 || correctionInputs[contract.ID] {
+			continue
+		}
+		for _, previous := range captured {
+			if previous.ID == contract.ID {
+				wf.InputContracts[i] = previous
+				break
+			}
+		}
+	}
+	if hasInputContract(wf, primaryKey) {
+		return
+	}
+	refs := workflow.ReferencedInputs(wf)
+	_, unnamed := inputPaths[""]
+	for _, previous := range captured {
+		_, named := inputPaths[previous.ID]
+		if !refs[previous.ID] && !hasInputContract(wf, previous.ID) && (named || (unnamed && previous.ID == primaryKey)) {
+			wf.InputContracts = append(wf.InputContracts, previous)
+			return
+		}
+	}
+}
+
 // IsBindingNotReady reports whether err means the input needs a mapping decision.
 func IsBindingNotReady(err error) bool { return errors.Is(err, ErrBindingNotReady) }
 
 // IsCheckFailed reports whether a run failed on a data-quality check step.
 func IsCheckFailed(err error) bool {
-	return err != nil && strings.Contains(err.Error(), duckdb.CheckFailedPrefix)
+	var failure *duckdb.CheckError
+	return errors.As(err, &failure)
 }

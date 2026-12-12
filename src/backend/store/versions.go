@@ -73,7 +73,7 @@ func (s *Store) GetWorkflowVersion(workflowID string, version int) (*domain.Work
 	err := s.db.QueryRow(`SELECT data FROM workflow_versions WHERE workflow_id = ? AND version = ?`,
 		workflowID, version).Scan(&data)
 	if err == sql.ErrNoRows {
-		return nil, fmt.Errorf("store: workflow %q has no version %d", workflowID, version)
+		return nil, fmt.Errorf("store: workflow %q version %d %w", workflowID, version, ErrNotFound)
 	}
 	if err != nil {
 		return nil, err

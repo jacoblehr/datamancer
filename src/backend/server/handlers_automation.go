@@ -50,7 +50,7 @@ func (s *Server) automationStatus(a *domain.Automation, now time.Time) Automatio
 func (s *Server) handleGetAutomation(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if _, err := s.store.GetWorkflow(id); err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
+		s.writeLookupError(w, err)
 		return
 	}
 	a, err := s.store.GetAutomation(id)
@@ -129,7 +129,7 @@ func (s *Server) handleSaveAutomation(w http.ResponseWriter, r *http.Request) {
 	}
 	defer release()
 	if _, err := s.store.GetWorkflow(id); err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
+		s.writeLookupError(w, err)
 		return
 	}
 	existing, err := s.store.GetAutomation(id)

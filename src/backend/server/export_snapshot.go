@@ -24,33 +24,13 @@ func (s *Server) exportSnapshot(ctx context.Context, id string, target domain.Da
 	if err != nil {
 		return err
 	}
-	format := strings.ToLower(filepath.Ext(target.FilePath))
-	if target.Type == domain.DatasetSourceParquet {
-		format = ".parquet"
-	}
 	fileTarget := target.Type == domain.DatasetSourceFile || target.Type == domain.DatasetSourceParquet
 	if fileTarget {
-		// Export must not overwrite this or another dataset's private snapshot.
-		private, _ := filepath.Abs(filepath.Dir(s.store.DatasetSnapshotPath(id)))
-		dir, err := filepath.Abs(filepath.Dir(target.FilePath))
-		if err != nil {
+		if err := s.checkOutsideSnapshots(id, target.FilePath); err != nil {
 			return err
-		}
-		if resolved, err := filepath.EvalSymlinks(dir); err == nil {
-			dir = resolved
-		}
-		if resolved, err := filepath.EvalSymlinks(private); err == nil {
-			private = resolved
-		}
-		relative, err := filepath.Rel(private, dir)
-		if err != nil {
-			return err
-		}
-		if relative == "." || (relative != ".." && !strings.HasPrefix(relative, ".."+string(os.PathSeparator))) {
-			return fmt.Errorf("export destination must be outside the private dataset snapshot directory")
 		}
 	}
-	if meta.SnapshotPath == "" || s.duckDB == nil {
+	if meta.SnapshotPath == "" {
 		return fmt.Errorf("dataset %q has no snapshot", id)
 	}
 	if !fileTarget {
@@ -62,10 +42,14 @@ func (s *Server) exportSnapshot(ctx context.Context, id string, target domain.Da
 		defer rows.Close()
 		return exporter.ExportSQL(ctx, meta.Columns, rows, target)
 	}
-	if format != ".csv" && format != ".xlsx" && format != ".parquet" {
-		return fmt.Errorf("unsupported export format %q; use .csv, .xlsx or .parquet", format)
+	format := strings.ToLower(filepath.Ext(target.FilePath))
+	if target.Type == domain.DatasetSourceParquet {
+		format = ".parquet"
 	}
-	if format == ".xlsx" && meta.RowCount > 1_048_575 {
+	switch {
+	case format != ".csv" && format != ".xlsx" && format != ".parquet":
+		return fmt.Errorf("unsupported export format %q; use .csv, .xlsx or .parquet", format)
+	case format == ".xlsx" && meta.RowCount > 1_048_575:
 		return fmt.Errorf("XLSX worksheet row limit exceeded; export CSV or Parquet instead")
 	}
 	file, err := os.CreateTemp(filepath.Dir(target.FilePath), ".refinery-export-*")
@@ -74,44 +58,68 @@ func (s *Server) exportSnapshot(ctx context.Context, id string, target domain.Da
 	}
 	tmp := file.Name()
 	defer os.Remove(tmp)
-	defer file.Close()
-	if format == ".parquet" {
-		if err := file.Close(); err != nil {
-			return err
-		}
-		if err := s.duckDB.CopySnapshot(ctx, meta.SnapshotPath, tmp); err != nil {
-			return err
-		}
-	} else {
-		rows, err := s.duckDB.QuerySnapshot(ctx, meta.SnapshotPath)
-		if err != nil {
-			return err
-		}
-		err = exporter.StreamRows(ctx, rows, format, file)
-		closeErr := rows.Close()
-		if err != nil {
-			return err
-		}
-		if closeErr != nil {
-			return closeErr
-		}
-		if err := file.Close(); err != nil {
-			return err
-		}
+	if err := s.writeExport(ctx, meta.SnapshotPath, format, file); err != nil {
+		return err
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if noReplace {
-		// Atomically publish without clobbering any existing path, even if it
-		// appeared while rendering. Fail closed on filesystems without links.
-		if err := os.Link(tmp, target.FilePath); err != nil {
-			if errors.Is(err, os.ErrExist) {
-				return fmt.Errorf("output already exists at %q; choose a different output path or move the existing file", target.FilePath)
-			}
-			return fmt.Errorf("cannot publish without replacing output: %w", err)
-		}
-		return nil
+	return publishExport(tmp, target.FilePath, noReplace)
+}
+
+// checkOutsideSnapshots refuses export destinations inside the private
+// snapshot directory: an export must never overwrite a dataset's snapshot.
+func (s *Server) checkOutsideSnapshots(id, destination string) error {
+	private, _ := filepath.Abs(filepath.Dir(s.store.DatasetSnapshotPath(id)))
+	dir, err := filepath.Abs(filepath.Dir(destination))
+	if err != nil {
+		return err
 	}
-	return os.Rename(tmp, target.FilePath)
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = resolved
+	}
+	if resolved, err := filepath.EvalSymlinks(private); err == nil {
+		private = resolved
+	}
+	relative, err := filepath.Rel(private, dir)
+	if err != nil {
+		return err
+	}
+	if relative == "." || (relative != ".." && !strings.HasPrefix(relative, ".."+string(os.PathSeparator))) {
+		return fmt.Errorf("export destination must be outside the private dataset snapshot directory")
+	}
+	return nil
+}
+
+// writeExport renders a snapshot into file (CSV, XLSX or Parquet) and closes it.
+func (s *Server) writeExport(ctx context.Context, snapshotPath, format string, file *os.File) error {
+	if format == ".parquet" {
+		if err := file.Close(); err != nil {
+			return err
+		}
+		return s.duckDB.CopySnapshot(ctx, snapshotPath, file.Name())
+	}
+	rows, err := s.duckDB.QuerySnapshot(ctx, snapshotPath)
+	if err != nil {
+		file.Close() //nolint:errcheck
+		return err
+	}
+	err = errors.Join(exporter.StreamRows(ctx, rows, format, file), rows.Close())
+	return errors.Join(err, file.Close())
+}
+
+// publishExport moves a rendered export into place. With noReplace it links
+// atomically without clobbering any existing path, even one that appeared
+// while rendering, and fails closed on filesystems without links.
+func publishExport(tmp, destination string, noReplace bool) error {
+	if !noReplace {
+		return os.Rename(tmp, destination)
+	}
+	if err := os.Link(tmp, destination); err != nil {
+		if errors.Is(err, os.ErrExist) {
+			return fmt.Errorf("output already exists at %q; choose a different output path or move the existing file", destination)
+		}
+		return fmt.Errorf("cannot publish without replacing output: %w", err)
+	}
+	return nil
 }

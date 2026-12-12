@@ -47,29 +47,27 @@ type Expression struct {
 
 // ── Stdlib ───────────────────────────────────────────────────────────────────
 
-// stdlib describes the DSL standard library functions per spec §15.
-var stdlib = map[string]struct {
-	minArgs, maxArgs int
-	sqlTemplate      string // use %s for positional args; "" = unsupported in SQL
-}{
-	"trim":                 {1, 1, "trim(%s)"},
-	"lower":                {1, 1, "lower(%s)"},
-	"upper":                {1, 1, "upper(%s)"},
-	"normalize_whitespace": {1, 1, "regexp_replace(trim(%s), '\\s+', ' ', 'g')"},
-	"replace":              {3, 3, "replace(%s, %s, %s)"},
-	"split":                {2, 3, "string_split(%s, %s)"},
-	"regex_extract":        {2, 3, "regexp_extract(%s, %s)"},
-	"extract_domain":       {1, 1, "regexp_extract(%s, '@([^@]+)$', 1)"},
-	"parse_date":           {1, 2, "strptime(%s, %s)"},
-	"parse_number":         {1, 1, "TRY_CAST(%s AS DOUBLE)"},
-	"coalesce":             {1, -1, "coalesce(%s)"},
-	"contains":             {2, 2, "contains(%s, %s)"},
-	"starts_with":          {2, 2, "starts_with(%s, %s)"},
-	"ends_with":            {2, 2, "ends_with(%s, %s)"},
-	"is_blank":             {1, 1, "(%s IS NULL OR trim(%s) = '')"},
-	"is_valid_email":       {1, 1, "regexp_matches(%s, '^[^@]+@[^@]+\\.[^@]+$')"},
-	"map":                  {2, 2, ""}, // map requires special handling
-	"if":                   {3, 3, "CASE WHEN %s THEN %s ELSE %s END"},
+// stdlib lists the DSL standard library functions (spec §15) with their
+// minimum and maximum argument counts (-1 = variadic).
+var stdlib = map[string]struct{ minArgs, maxArgs int }{
+	"trim":                 {1, 1},
+	"lower":                {1, 1},
+	"upper":                {1, 1},
+	"normalize_whitespace": {1, 1},
+	"replace":              {3, 3},
+	"split":                {2, 3},
+	"regex_extract":        {2, 3},
+	"extract_domain":       {1, 1},
+	"parse_date":           {1, 2},
+	"parse_number":         {1, 1},
+	"coalesce":             {1, -1},
+	"contains":             {2, 2},
+	"starts_with":          {2, 2},
+	"ends_with":            {2, 2},
+	"is_blank":             {1, 1},
+	"is_valid_email":       {1, 1},
+	"map":                  {2, 2},
+	"if":                   {3, 3},
 }
 
 // ── Parser ───────────────────────────────────────────────────────────────────
@@ -85,97 +83,6 @@ func Parse(expr string) (Expression, error) {
 		return Expression{}, fmt.Errorf("dsl: unexpected trailing input at pos %d in %q", p.pos, expr)
 	}
 	return e, nil
-}
-
-// ToSQL compiles an Expression IR tree to a DuckDB SQL expression string.
-// Column names are quoted as identifiers.
-func ToSQL(e Expression) (string, error) {
-	switch e.Kind {
-	case ExprColumn:
-		name, ok := e.Value.(string)
-		if !ok {
-			return "", fmt.Errorf("dsl: column name must be string")
-		}
-		return quoteIdent(name), nil
-
-	case ExprLiteral:
-		switch v := e.Value.(type) {
-		case string:
-			return quoteLiteral(v), nil
-		case float64:
-			return fmt.Sprintf("%g", v), nil
-		case bool:
-			if v {
-				return "TRUE", nil
-			}
-			return "FALSE", nil
-		case nil:
-			return "NULL", nil
-		default:
-			return fmt.Sprintf("%v", v), nil
-		}
-
-	case ExprBinary:
-		if e.Left == nil || e.Right == nil {
-			return "", fmt.Errorf("dsl: binary expr missing operands")
-		}
-		left, err := ToSQL(*e.Left)
-		if err != nil {
-			return "", err
-		}
-		right, err := ToSQL(*e.Right)
-		if err != nil {
-			return "", err
-		}
-		return fmt.Sprintf("(%s %s %s)", left, e.Op, right), nil
-
-	case ExprConditional:
-		if len(e.Args) != 3 {
-			return "", fmt.Errorf("dsl: conditional requires 3 args (cond, then, else)")
-		}
-		parts := make([]string, 3)
-		for i, arg := range e.Args {
-			s, err := ToSQL(arg)
-			if err != nil {
-				return "", err
-			}
-			parts[i] = s
-		}
-		return fmt.Sprintf("CASE WHEN %s THEN %s ELSE %s END", parts[0], parts[1], parts[2]), nil
-
-	case ExprCall:
-		fn, ok := stdlib[e.Name]
-		if !ok {
-			return "", fmt.Errorf("dsl: unknown function %q", e.Name)
-		}
-		if fn.sqlTemplate == "" {
-			return "", fmt.Errorf("dsl: function %q not supported in SQL target", e.Name)
-		}
-		if fn.maxArgs == -1 {
-			// variadic
-		} else if len(e.Args) < fn.minArgs || len(e.Args) > fn.maxArgs {
-			return "", fmt.Errorf("dsl: %s expects %d-%d args, got %d", e.Name, fn.minArgs, fn.maxArgs, len(e.Args))
-		}
-		argSQLs := make([]string, len(e.Args))
-		for i, arg := range e.Args {
-			s, err := ToSQL(arg)
-			if err != nil {
-				return "", fmt.Errorf("dsl: %s arg %d: %w", e.Name, i, err)
-			}
-			argSQLs[i] = s
-		}
-		// Special case: is_blank needs to repeat the arg
-		if e.Name == "is_blank" {
-			return fmt.Sprintf("(%s IS NULL OR trim(%s) = '')", argSQLs[0], argSQLs[0]), nil
-		}
-		// Inject args into template
-		result := fn.sqlTemplate
-		for _, arg := range argSQLs {
-			result = strings.Replace(result, "%s", arg, 1)
-		}
-		return result, nil
-	}
-	return "", fmt.Errorf("dsl: unknown expr kind %q", e.Kind)
 }
 
 // ValidateExpr type-checks an expression and returns any errors.
@@ -334,8 +241,10 @@ func (p *parser) parseNumber() (Expression, error) {
 		p.pos++
 	}
 	tok := p.input[start:p.pos]
-	var n float64
-	fmt.Sscanf(tok, "%g", &n)
+	n, err := strconv.ParseFloat(tok, 64)
+	if err != nil {
+		return Expression{}, fmt.Errorf("invalid number %q at pos %d", tok, start)
+	}
 	return Expression{Kind: ExprLiteral, Value: n}, nil
 }
 
@@ -411,14 +320,6 @@ func isIdentStart(c byte) bool {
 
 func isIdentPart(c byte) bool {
 	return c == '_' || unicode.IsLetter(rune(c)) || (c >= '0' && c <= '9')
-}
-
-func quoteIdent(s string) string {
-	return `"` + strings.ReplaceAll(s, `"`, `""`) + `"`
-}
-
-func quoteLiteral(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", "''") + "'"
 }
 
 // ── Row Evaluator ────────────────────────────────────────────────────────────

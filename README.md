@@ -61,6 +61,8 @@ refinery-backend run --recipe examples/monthly-customers.recipe.yaml \
 
 It keeps its own data directory (`~/.refinery-cli`, or `--data-dir`) so contracts, drift baselines and the step cache persist between runs. Supply the primary file as `--input FILE` and each named reference as `--input NAME=FILE`, for example `--input prices=prices.csv`.
 
+If the recipe omits `inputs:` or leaves the primary input's columns unspecified, the first run captures its schema. Use a representative first file: later runs with the same recipe name, input key and data directory reuse that contract. Renaming a required column can then exit `2` rather than failing inside a step. Explicit recipe columns override the captured schema.
+
 For a database destination, use `--target-file target.json` instead of `--out`. For example,
 `{"type":"sqlite","filePath":"clean.db","table":"customers"}` creates or replaces the `customers` table.
 Use `type: "postgres"` or `"mysql"` with a `dsn` and `table` for a server database; keep files containing credentials private.
@@ -86,7 +88,9 @@ for a numeric sort or filter and 2.2 s for free-text search across all columns. 
 speed guarantees. Reproduce them with `make bench-large` (`REFINERY_BENCH_ROWS` changes the size). Allow disk
 space for snapshots, intermediate results and spill; the amount depends on the recipe and data.
 
-Back up and restore: `refinery-backend restore <archive>` restores a backup from the app's sidebar into an empty data directory (`REFINERY_DATA_DIR`, default `~/.refinery`) while the app is closed. `refinery-backend restore --verify <archive>` checks archive integrity, SQLite integrity and the presence of archived snapshots referenced by the database. It does not scan Parquet contents or verify snapshots outside the data directory. Invalid archives are rejected before publishing restored data.
+Back up and restore: `refinery-backend restore <archive>` restores a backup from the app's sidebar into an empty data directory (`REFINERY_DATA_DIR`, default `~/.refinery`) while the app is closed. If the restore process is interrupted before it finishes publishing, rerun the restore against the same data directory; it rolls back the unfinished attempt before retrying. Do not remove the restore files manually.
+
+`refinery-backend restore --verify <archive>` checks archive integrity, SQLite integrity and the presence of archived snapshots referenced by the database. It does not scan Parquet contents or verify snapshots outside the data directory. Invalid archives are rejected before publishing restored data.
 
 ## Architecture
 

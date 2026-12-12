@@ -3,7 +3,6 @@ import clsx from 'clsx'
 import {
   ArrowDown,
   ArrowUp,
-  CheckCircle2,
   Eye,
   EyeOff,
   Pencil,
@@ -12,7 +11,6 @@ import {
   Trash2,
 } from 'lucide-react'
 import type { StepMetrics, WorkflowStep } from '../types'
-import type { StepActivity } from '../hooks/useRunStream'
 import { describeStep, opLabel } from '../views/workflow/stepText'
 
 interface Props {
@@ -24,10 +22,6 @@ interface Props {
   onReorder: (stepId: string, direction: 'up' | 'down') => void
   onAdd?: () => void | Promise<void>
   onRename?: (stepId: string, name: string) => void
-  /** Per-step activity from an active run, keyed by step.id. */
-  runActivity?: Record<string, StepActivity>
-  /** Step currently executing in the active run. */
-  activeRunStepId?: string | null
   /** What each step did in the latest run, keyed by step.id. */
   metrics?: Record<string, StepMetrics>
   /** Move a step to an index in the ordered list (drag and drop). */
@@ -44,9 +38,8 @@ export function dropIndex(from: number, gap: number): number {
 /**
  * Vertical step list shown in the left panel of the Workflow view.
  * Each step can be enabled/disabled, reordered, or removed.
- * Accepts optional runActivity to show live execution state.
  */
-export function StepStack({ steps, activeStepId, onSelect, onToggle, onRemove, onReorder, onAdd, onRename, runActivity, activeRunStepId, metrics, onMove, onInsertAfter }: Props) {
+export function StepStack({ steps, activeStepId, onSelect, onToggle, onRemove, onReorder, onAdd, onRename, metrics, onMove, onInsertAfter }: Props) {
   const sorted = [...steps].sort((a, b) => a.position - b.position)
   const enabledCount = sorted.filter((step) => step.enabled).length
   const [renamingId, setRenamingId] = useState<string | null>(null)
@@ -134,9 +127,7 @@ export function StepStack({ steps, activeStepId, onSelect, onToggle, onRemove, o
               index={idx}
               total={sorted.length}
               active={activeStepId === step.id}
-              runActivity={runActivity?.[step.id]}
               metrics={metrics?.[step.id]}
-              isRunning={activeRunStepId === step.id}
               onSelect={onSelect}
               onToggle={onToggle}
               onRemove={(id) => { onRemove(id); setConfirmRemoveId(null) }}
@@ -182,9 +173,7 @@ function StepRow({
   index,
   total,
   active,
-  runActivity,
   metrics,
-  isRunning,
   onSelect,
   onToggle,
   onRemove,
@@ -204,9 +193,7 @@ function StepRow({
   index: number
   total: number
   active: boolean
-  runActivity?: StepActivity
   metrics?: StepMetrics
-  isRunning?: boolean
   onSelect: (step: WorkflowStep) => void
   onToggle: (stepId: string, enabled: boolean) => void
   onRemove: (stepId: string) => void
@@ -230,21 +217,13 @@ function StepRow({
   const emptied = Object.entries(metrics?.newNulls ?? {})
   const emptiedTotal = emptied.reduce((sum, [, n]) => sum + n, 0)
 
-  const runBorderColor =
-    runActivity?.status === 'done' ? 'border-success/40'
-    : runActivity?.status === 'failed' ? 'border-danger/40'
-    : isRunning ? 'border-brand/60'
-    : undefined
-
   return (
     <div
       className={clsx(
         'relative group rounded-lg border px-2.5 py-2 text-sm transition-all',
         active
           ? 'border-brand/50 bg-brand/10 text-brand-hover shadow-sm shadow-brand/10'
-          : runBorderColor
-            ? `${runBorderColor} bg-surface-overlay/30`
-            : 'border-transparent text-gray-300 hover:border-surface-border hover:bg-surface-overlay/70',
+          : 'border-transparent text-gray-300 hover:border-surface-border hover:bg-surface-overlay/70',
         !step.enabled && 'opacity-55',
       )}
     >
@@ -254,8 +233,6 @@ function StepRow({
             Icon={Icon}
             colorClass="text-brand"
             index={index}
-            isRunning={isRunning}
-            runActivity={runActivity}
           />
           <input
             autoFocus
@@ -281,27 +258,13 @@ function StepRow({
             Icon={Icon}
             colorClass="text-brand"
             index={index}
-            isRunning={isRunning}
-            runActivity={runActivity}
           />
           <span className="min-w-0 flex-1">
             <span className="block truncate font-medium text-gray-100">{step.name}</span>
             <span className="mt-0.5 block truncate text-xs text-gray-400" title={description}>
-              {isRunning ? (
-                <span className="text-brand animate-pulse">
-                  processing{runActivity?.rowsProcessed ? ` · ${runActivity.rowsProcessed.toLocaleString()} rows` : '…'}
-                </span>
-              ) : runActivity?.status === 'done' ? (
-                <span className="text-success/80">
-                  done{runActivity.durationMs ? ` · ${runActivity.durationMs}ms` : ''}
-                </span>
-              ) : runActivity?.status === 'failed' ? (
-                <span className="text-danger/80">failed</span>
-              ) : (
-                description
-              )}
+              {description}
             </span>
-            {metrics && !isRunning && (removed !== 0 || emptiedTotal > 0) && (
+            {metrics && (removed !== 0 || emptiedTotal > 0) && (
               <span className="mt-1 flex flex-wrap gap-1">
                 {removed > 0 && (
                   <span className="rounded bg-surface-overlay px-1.5 text-xs text-gray-300" title={`Last run: ${metrics.rowsIn.toLocaleString()} rows in, ${metrics.rowsOut.toLocaleString()} out`}>
@@ -411,29 +374,17 @@ function StepIcon({
   Icon,
   colorClass,
   index,
-  isRunning,
-  runActivity,
 }: {
   Icon: typeof Settings2
   colorClass: string
   index: number
-  isRunning?: boolean
-  runActivity?: StepActivity
 }) {
   return (
     <span className={clsx('relative flex h-8 w-8 flex-none items-center justify-center rounded-md bg-surface', colorClass)}>
       <Icon size={15} aria-hidden />
-      {!isRunning && !runActivity && (
-        <span className="absolute -bottom-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-surface-overlay border border-surface-border px-0.5 text-2xs font-bold text-gray-400 leading-none tabular-nums">
+      <span className="absolute -bottom-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-surface-overlay border border-surface-border px-0.5 text-2xs font-bold text-gray-400 leading-none tabular-nums">
           {index + 1}
         </span>
-      )}
-      {isRunning && <span className="absolute -top-0.5 -right-0.5 live-dot" aria-hidden />}
-      {runActivity?.status === 'done' && !isRunning && (
-        <span className="absolute -top-0.5 -right-0.5 flex h-3 w-3 items-center justify-center rounded-full bg-success/90">
-          <CheckCircle2 size={9} className="text-gray-950" aria-hidden />
-        </span>
-      )}
     </span>
   )
 }

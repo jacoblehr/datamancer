@@ -3,10 +3,8 @@ import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialo
 import clsx from 'clsx'
 import { useShallow } from 'zustand/react/shallow'
 import {
-  Database,
   FlagTriangleRight,
   Loader2,
-  Upload,
   X,
 } from 'lucide-react'
 import { FileImportOptions, supportsImportPreview } from '../components/FileImportOptions'
@@ -33,6 +31,7 @@ import { errorMessage } from '../lib/errors'
 import { checkRunInputs, referenceInputIds } from './workflow/runInputs'
 import { useWorkflowInputs } from './workflow/useWorkflowInputs'
 import { InputsSection } from './workflow/InputsSection'
+import { WorkflowInputChooser } from './workflow/WorkflowInputChooser'
 import { CursorBar } from './workflow/CursorBar'
 import { RunBar, emptiedValues, formatDuration } from './workflow/RunBar'
 import { CleanupPresets } from './workflow/CleanupPresets'
@@ -392,38 +391,8 @@ export function WorkflowView({ workflowId }: Props) {
     }
     if (!primaryId) {
       return (
-        <div className="flex h-full flex-col items-center justify-center gap-4 px-6 text-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-xl border border-surface-border bg-surface-raised text-gray-400">
-            <Upload size={26} aria-hidden />
-          </div>
-          <div>
-            <p className="text-sm font-semibold text-gray-200">{inputs.restored ? 'Choose an input dataset' : 'Restoring inputs…'}</p>
-            <p className="mt-1 max-w-sm text-xs text-gray-400">
-              Preview steps on the selected data. To reuse the workflow, choose a different input and run it again.
-            </p>
-          </div>
-          <button className="btn-primary text-xs" onClick={() => void importInputFile()}>
-            <Upload size={14} aria-hidden /> Import file…
-          </button>
-          {projectDatasets.length > 0 && (
-            <div className="w-full max-w-xs">
-              <p className="mb-2 text-xs text-gray-400">or use a project dataset</p>
-              <div className="flex max-h-48 flex-col gap-1 overflow-y-auto">
-                {projectDatasets.map((d) => (
-                  <button
-                    key={d.id}
-                    className="flex items-center gap-2 rounded border border-surface-border bg-surface px-3 py-2 text-left text-xs transition-colors hover:bg-surface-overlay"
-                    onClick={() => inputs.setPrimary(d.id)}
-                  >
-                    <Database size={13} className="shrink-0 text-info" aria-hidden />
-                    <span className="flex-1 truncate text-gray-200">{d.name}</span>
-                    <span className="whitespace-nowrap tabular-nums text-gray-400">{d.rowCount.toLocaleString()} rows</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
+        <WorkflowInputChooser restored={inputs.restored} datasets={projectDatasets}
+          onImport={() => void importInputFile()} onSelect={inputs.setPrimary} />
       )
     }
     const bar = mode === 'transform' ? stepInput : view
@@ -559,8 +528,6 @@ export function WorkflowView({ workflowId }: Props) {
       <StepStack
         steps={steps}
         activeStepId={mode === 'transform' || cursor.kind === 'through' ? activeStep?.id ?? null : null}
-        runActivity={runStream.stepActivity}
-        activeRunStepId={runStream.activeStepId}
         metrics={stepMetrics}
         onSelect={selectStep}
         onAdd={() => guard(() => mutate(addNewStep({ name: 'New step', config: {} })))}

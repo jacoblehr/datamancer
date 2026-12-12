@@ -18,8 +18,7 @@ import (
 // compare that text, and < > parse it with fmt.Sscanf("%f"). The compiler
 // types every node statically and only emits SQL where DuckDB provably gives
 // the same value. Anything else returns ErrUnsupportedTransform, and the
-// caller evaluates the expression in Go through a UDF instead. dsl.ToSQL is a
-// different, non-parity dialect and is not used here.
+// caller evaluates the expression in Go through a UDF instead.
 
 type dslType int
 

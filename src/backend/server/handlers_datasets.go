@@ -51,7 +51,7 @@ func (s *Server) handleDeleteDataset(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
-	// Metadata, cached view and snapshot file all go.
+	// Metadata, cache entry and snapshot file all go.
 	if _, err := s.deleteDataset(meta); err != nil {
 		s.internalError(w, err)
 		return
@@ -103,7 +103,7 @@ func (s *Server) handleQueryRows(w http.ResponseWriter, r *http.Request) {
 		s.datasetError(w, err)
 		return
 	}
-	if meta.SnapshotPath == "" || s.duckDB == nil {
+	if meta.SnapshotPath == "" {
 		writeError(w, http.StatusConflict, "this dataset has no snapshot to search")
 		return
 	}
@@ -139,7 +139,7 @@ func (s *Server) handleGetProfile(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	p, err := s.store.GetProfile(id)
 	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
+		s.writeLookupError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, p)
@@ -188,7 +188,7 @@ func (s *Server) getDatasetPage(ctx context.Context, id string, offset, limit in
 	}
 	// Read immutable files directly: eviction of a shared view cannot invalidate
 	// an in-flight query or make undo return a metadata-only empty table.
-	if meta.SnapshotPath != "" && s.duckDB != nil {
+	if meta.SnapshotPath != "" {
 		if err := materializationShape(meta, limit); err != nil {
 			return nil, 0, err
 		}

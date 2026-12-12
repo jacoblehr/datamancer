@@ -22,7 +22,7 @@ func (s *Server) workflowEditError(w http.ResponseWriter, err error) {
 	case errors.As(err, &problem):
 		writeError(w, problem.status, problem.message)
 	case errors.Is(err, store.ErrWorkflowNotFound):
-		writeError(w, http.StatusNotFound, err.Error())
+		s.writeLookupError(w, err)
 	default:
 		s.internalError(w, err)
 	}

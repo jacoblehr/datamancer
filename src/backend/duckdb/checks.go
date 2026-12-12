@@ -2,16 +2,35 @@ package duckdb
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 
+	goduckdb "github.com/marcboeker/go-duckdb"
+
 	"refinery/src/backend/domain"
 )
 
-// CheckFailedPrefix starts the error of a failed check step, so callers can
-// tell a data-quality failure from other errors.
-const CheckFailedPrefix = "check failed: "
+const checkFailedPrefix = "check failed: "
+
+// CheckError reports a data-quality check violation rather than a failure to run the check.
+type CheckError struct {
+	Summary string
+}
+
+func (e *CheckError) Error() string { return checkFailedPrefix + e.Summary }
+
+// snapshotCheckError decodes the message raised by assertSQL's error() during COPY.
+func snapshotCheckError(err error) *CheckError {
+	var engineErr *goduckdb.Error
+	if errors.As(err, &engineErr) && engineErr.Type == goduckdb.ErrorTypeInvalidInput {
+		if summary, ok := strings.CutPrefix(engineErr.Msg, "Invalid Input Error: "+checkFailedPrefix); ok {
+			return &CheckError{Summary: summary}
+		}
+	}
+	return nil
+}
 
 // assertSQL passes the data through unchanged, but executing it raises
 // "check failed: …" when the check is violated (DuckDB's error()). The check
@@ -41,7 +60,7 @@ func assertSQL(source string, byName map[string]domain.Column, spec domain.Trans
 		tuple := "row(" + strings.Join(quoted, ", ") + ")"
 		// Rows beyond the first of each key: the number of duplicates.
 		violation = fmt.Sprintf("(SELECT count(*) - count(DISTINCT %s) FROM %s)", tuple, source)
-		message = fmt.Sprintf("'%s' || %s || ' duplicate value(s) of %s'", CheckFailedPrefix, violation, escapeLiteral(strings.Join(keys, ", "))) + " || ' (expected 0)'"
+		message = fmt.Sprintf("'%s' || %s || ' duplicate value(s) of %s'", checkFailedPrefix, violation, escapeLiteral(strings.Join(keys, ", "))) + " || ' (expected 0)'"
 		violation += " > 0"
 	case "not_null":
 		name, _ := spec.Params["column"].(string)
@@ -55,7 +74,7 @@ func assertSQL(source string, byName map[string]domain.Column, spec domain.Trans
 		filled := fmt.Sprintf("(SELECT CASE WHEN count(*) = 0 THEN 100 ELSE 100.0 * count(%s) / count(*) END FROM %s)", quoteIdent(name), source)
 		violation = fmt.Sprintf("%s < %s", filled, strconv.FormatFloat(minPercent, 'f', -1, 64))
 		message = fmt.Sprintf("'%s%s is ' || round(%s, 1) || '%% filled in, below the required %s%%'",
-			CheckFailedPrefix, escapeLiteral(name), filled, strconv.FormatFloat(minPercent, 'f', -1, 64))
+			checkFailedPrefix, escapeLiteral(name), filled, strconv.FormatFloat(minPercent, 'f', -1, 64))
 	case "row_count":
 		count := "(SELECT count(*) FROM " + source + ")"
 		var bounds []string
@@ -76,7 +95,7 @@ func assertSQL(source string, byName map[string]domain.Column, spec domain.Trans
 			return "", fmt.Errorf("check row_count: set min, max or both")
 		}
 		violation = strings.Join(bounds, " OR ")
-		message = fmt.Sprintf("'%s' || %s || ' rows, expected %s'", CheckFailedPrefix, count, strings.Join(expect, " and "))
+		message = fmt.Sprintf("'%s' || %s || ' rows, expected %s'", checkFailedPrefix, count, strings.Join(expect, " and "))
 	default:
 		return "", fmt.Errorf("check: choose unique, not_null or row_count (got %q)", check)
 	}

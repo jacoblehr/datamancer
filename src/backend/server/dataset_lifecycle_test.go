@@ -26,9 +26,9 @@ func lifecycleServer(t *testing.T, dbPath string) (*Server, func()) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := New(st, events.New(), scheduler.New())
-	if s.duckDB == nil {
-		t.Fatal("DuckDB unavailable")
+	s, err := New(st, events.New(), scheduler.New())
+	if err != nil {
+		t.Fatal(err)
 	}
 	var once sync.Once
 	closeServer := func() {
@@ -214,5 +214,44 @@ func TestRunOutputSurvivesCacheEvictionAndRestart(t *testing.T) {
 	storedRun, err := s.store.GetRun(run.ID)
 	if err != nil || storedRun.Status != domain.RunStatusSucceeded {
 		t.Fatalf("stored run: %+v, %v", storedRun, err)
+	}
+}
+
+// Imports and restores read datasets from their Parquet snapshots; the DuckDB
+// views used along the way must not accumulate in the shared engine.
+func TestImportAndRestoreLeaveNoEngineViews(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "refinery.db")
+	s, closeServer := lifecycleServer(t, dbPath)
+	ds := importLifecycleCSV(t, s, dir)
+	assertNoUserViews(t, s)
+	closeServer()
+
+	s, closeServer = lifecycleServer(t, dbPath)
+	defer closeServer()
+	if got := lifecycleRows(t, s, ds.ID); got.Total != 3 {
+		t.Fatalf("restored rows: %+v", got)
+	}
+	assertNoUserViews(t, s)
+
+	// A damaged snapshot is an error, never an empty dataset.
+	if err := os.WriteFile(ds.SnapshotPath, []byte("not parquet"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.removeDataset(ds.ID)
+	if err := s.restoreDataset(context.Background(), ds.ID); err == nil {
+		t.Fatal("restore of a corrupt snapshot succeeded")
+	}
+	assertNoUserViews(t, s)
+}
+
+func assertNoUserViews(t *testing.T, s *Server) {
+	t.Helper()
+	var n int
+	if err := s.duckDB.DB().QueryRow(`SELECT count(*) FROM duckdb_views() WHERE NOT internal`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Fatalf("%d DuckDB view(s) left behind", n)
 	}
 }

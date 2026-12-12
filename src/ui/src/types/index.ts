@@ -237,6 +237,7 @@ export type TransformOp =
   | 'sql'
   | 'join'
   | 'union'
+  | 'apply_corrections'
   | 'select_columns'
   | 'rename_columns'
   | 'cast'

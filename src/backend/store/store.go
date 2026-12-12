@@ -17,7 +17,12 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-var ErrDatasetNotFound = errors.New("dataset not found")
+// ErrNotFound is wrapped by every lookup of a record that does not exist, so
+// callers can tell a missing record from a storage failure.
+var ErrNotFound = errors.New("not found")
+
+// ErrDatasetNotFound is the ErrNotFound of dataset lookups.
+var ErrDatasetNotFound = fmt.Errorf("dataset %w", ErrNotFound)
 
 // Store is a SQLite-backed metadata store.
 type Store struct {
@@ -426,7 +431,7 @@ func (s *Store) GetRun(id string) (*domain.Run, error) {
 	var data string
 	if err := row.Scan(&data); err != nil {
 		if err == sql.ErrNoRows {
-			return nil, fmt.Errorf("store: run %q not found", id)
+			return nil, fmt.Errorf("store: run %q %w", id, ErrNotFound)
 		}
 		return nil, err
 	}
@@ -493,7 +498,7 @@ func (s *Store) GetProfile(datasetID string) (*domain.Profile, error) {
 	var data string
 	if err := row.Scan(&data); err != nil {
 		if err == sql.ErrNoRows {
-			return nil, fmt.Errorf("store: no profile for dataset %q", datasetID)
+			return nil, fmt.Errorf("store: profile for dataset %q %w", datasetID, ErrNotFound)
 		}
 		return nil, err
 	}
@@ -655,10 +660,6 @@ func (s *Store) GetProject(id string) (*domain.Project, error) {
 	return s.scanProject(s.db.QueryRow(`SELECT data FROM projects WHERE id = ?`, id))
 }
 
-func (s *Store) GetProjectByDirectory(dir string) (*domain.Project, error) {
-	return s.scanProject(s.db.QueryRow(`SELECT data FROM projects WHERE directory = ?`, dir))
-}
-
 func (s *Store) ListProjects() ([]*domain.Project, error) {
 	rows, err := s.db.Query(`SELECT data FROM projects ORDER BY updated_at DESC`)
 	if err != nil {
@@ -684,7 +685,7 @@ func (s *Store) scanProject(row *sql.Row) (*domain.Project, error) {
 	var raw string
 	if err := row.Scan(&raw); err != nil {
 		if err == sql.ErrNoRows {
-			return nil, fmt.Errorf("store: project not found")
+			return nil, fmt.Errorf("store: project %w", ErrNotFound)
 		}
 		return nil, err
 	}

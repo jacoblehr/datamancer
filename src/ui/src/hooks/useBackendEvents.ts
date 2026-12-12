@@ -16,21 +16,10 @@ export interface BackendEvent {
   ts: string
 }
 
-// Known event types (mirrors events/hub.go constants).
+// Run event types this UI consumes (published by server.publishRunEvent).
 export const EventTypes = {
-  // Per-step activity for saved-step runs (payload carries runId/stepId).
-  // Not yet published by the backend; useRunStream is ready for it.
-  NodeStateChanged:   'node.state.changed',
-  RunStarted:         'run.started',
-  RunProgress:        'run.progress',
-  RunLogAppended:     'run.log.appended',
-  RunFailed:          'run.failed',
-  RunCompleted:       'run.completed',
-  ArtifactCreated:    'artifact.created',
-  WorkflowStale:      'workflow.stale',
-  BindingNeedsReview: 'binding.needs_review',
-  ProfileUpdated:     'profile.updated',
-  ChartUpdated:       'chart.updated',
+  RunProgress:    'run.progress',
+  RunLogAppended: 'run.log.appended',
 } as const
 
 type EventHandler = (event: BackendEvent) => void

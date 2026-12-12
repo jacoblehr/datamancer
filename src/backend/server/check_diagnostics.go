@@ -2,15 +2,12 @@ package server
 
 import (
 	"net/http"
-	"strings"
 
 	"refinery/src/backend/domain"
-	"refinery/src/backend/duckdb"
 )
 
-func checkFailure(step domain.WorkflowStep, datasetID string, spec domain.TransformSpec, err error) *domain.RunCheckFailure {
+func checkFailure(step domain.WorkflowStep, datasetID string, spec domain.TransformSpec, summary string) *domain.RunCheckFailure {
 	check, _ := spec.Params["check"].(string)
-	_, summary, _ := strings.Cut(err.Error(), duckdb.CheckFailedPrefix)
 	failure := &domain.RunCheckFailure{StepID: step.ID, StepName: step.Name, SnapshotID: datasetID, Check: check, Summary: summary}
 	if check == "not_null" {
 		if col, ok := spec.Params["column"].(string); ok {
@@ -40,7 +37,7 @@ func (s *Server) handleCheckSample(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ds, err := s.store.GetDataset(run.CheckFailure.SnapshotID)
-	if err != nil || ds.SnapshotPath == "" || s.duckDB == nil {
+	if err != nil || ds.SnapshotPath == "" {
 		writeError(w, http.StatusNotFound, "the check snapshot is unavailable")
 		return
 	}

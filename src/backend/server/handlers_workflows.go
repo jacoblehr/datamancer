@@ -57,7 +57,7 @@ func (s *Server) handleImportWorkflow(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.ProjectID != "" {
 		if _, err := s.store.GetProject(req.ProjectID); err != nil {
-			writeError(w, http.StatusNotFound, "project not found")
+			s.writeLookupError(w, err)
 			return
 		}
 	}
@@ -119,7 +119,7 @@ func (s *Server) handleExportWorkflow(w http.ResponseWriter, r *http.Request) {
 	}
 	wf, err := s.store.GetWorkflow(r.PathValue("id"))
 	if err != nil {
-		writeError(w, http.StatusNotFound, "workflow not found")
+		s.writeLookupError(w, err)
 		return
 	}
 	if !yamlRecipePath(req.OutputPath) {
@@ -141,7 +141,7 @@ func (s *Server) handleExportWorkflow(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleGetWorkflow(w http.ResponseWriter, r *http.Request) {
 	wf, err := s.store.GetWorkflow(r.PathValue("id"))
 	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
+		s.writeLookupError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, wf)
@@ -374,7 +374,7 @@ func (s *Server) handleReorderStep(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleGetRecipe(w http.ResponseWriter, r *http.Request) {
 	wf, err := s.store.GetWorkflow(r.PathValue("id"))
 	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
+		s.writeLookupError(w, err)
 		return
 	}
 	yaml, err := recipe.Marshal(wf)

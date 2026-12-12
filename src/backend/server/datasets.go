@@ -34,7 +34,7 @@ func (s *Server) importDatasetLocked(ctx context.Context, source domain.DatasetS
 	ext := strings.ToLower(filepath.Ext(source.FilePath))
 	csv := source.Type == domain.DatasetSourceFile && ext == ".csv" && source.Import == nil
 	parquet := source.Type == domain.DatasetSourceParquet || (source.Type == domain.DatasetSourceFile && ext == ".parquet")
-	if (csv || parquet) && s.duckDB != nil {
+	if csv || parquet {
 		ds := &domain.Dataset{
 			ID: uuid.New().String(), Name: filepath.Base(source.FilePath),
 			Source: source, ProjectID: projectID, CreatedAt: time.Now(),
@@ -49,13 +49,11 @@ func (s *Server) importDatasetLocked(ctx context.Context, source domain.DatasetS
 		if importErr != nil {
 			return nil, importErr
 		}
+		defer s.duckDB.DropView(context.Background(), view) //nolint:errcheck
 		keep := false
 		defer func() {
-			if !keep {
-				_ = s.duckDB.DropView(context.Background(), view)
-				if ds.SnapshotPath != "" {
-					_ = os.Remove(ds.SnapshotPath)
-				}
+			if !keep && ds.SnapshotPath != "" {
+				_ = os.Remove(ds.SnapshotPath)
 			}
 		}()
 		if err := s.captureSnapshot(ctx, ds, view); err != nil {
@@ -71,13 +69,9 @@ func (s *Server) importDatasetLocked(ctx context.Context, source domain.DatasetS
 			return nil, err
 		}
 		if err := s.persistDataset(ds); err != nil {
-			_ = os.Remove(ds.SnapshotPath)
 			return nil, err
 		}
 		s.cacheDataset(ds)
-		s.csvTableMu.Lock()
-		s.csvTables[ds.ID] = view
-		s.csvTableMu.Unlock()
 		keep = true
 		return ds, nil
 	}
@@ -101,9 +95,6 @@ func (s *Server) importDatasetLocked(ctx context.Context, source domain.DatasetS
 // values, captures a Parquet snapshot and publishes ds. Rows are never
 // collected in Go.
 func (s *Server) snapshotStream(ctx context.Context, ds *domain.Dataset, source duckdb.RowSource) error {
-	if s.duckDB == nil {
-		return fmt.Errorf("DuckDB is required to import %q", ds.Name)
-	}
 	staged := "stage_" + strings.ReplaceAll(ds.ID, "-", "_")
 	view := "import_" + strings.ReplaceAll(ds.ID, "-", "_")
 	defer s.duckDB.DropTable(context.Background(), staged) //nolint:errcheck
@@ -117,13 +108,11 @@ func (s *Server) snapshotStream(ctx context.Context, ds *domain.Dataset, source 
 	if err := s.duckDB.CreateViewAs(ctx, view, projection); err != nil {
 		return err
 	}
+	defer s.duckDB.DropView(context.Background(), view) //nolint:errcheck
 	published := false
 	defer func() {
-		if !published {
-			_ = s.duckDB.DropView(context.Background(), view)
-			if ds.SnapshotPath != "" {
-				_ = os.Remove(ds.SnapshotPath)
-			}
+		if !published && ds.SnapshotPath != "" {
+			_ = os.Remove(ds.SnapshotPath)
 		}
 	}()
 	// Re-points view at the snapshot, so the staging table can be dropped.
@@ -141,9 +130,6 @@ func (s *Server) snapshotStream(ctx context.Context, ds *domain.Dataset, source 
 		return err
 	}
 	s.cacheDataset(ds)
-	s.csvTableMu.Lock()
-	s.csvTables[ds.ID] = view
-	s.csvTableMu.Unlock()
 	published = true
 	return nil
 }
@@ -213,9 +199,6 @@ func (s *Server) loadDataset(ctx context.Context, id string, limit int) (*domain
 
 // persistDataset must succeed before a commit or run is reported as successful.
 func (s *Server) persistDataset(ds *domain.Dataset) error {
-	if s.store == nil { // Lightweight in-memory servers used by unit tests.
-		return nil
-	}
 	if ds.SnapshotPath == "" {
 		return fmt.Errorf("refusing to persist dataset %q without a snapshot", ds.ID)
 	}
@@ -237,6 +220,17 @@ func (s *Server) queryError(w http.ResponseWriter, err error) {
 	default:
 		writeError(w, http.StatusBadRequest, err.Error())
 	}
+}
+
+// stepError reports a failed step application: engine failures, limits and
+// cancellation map like other dataset errors; anything else is a problem with
+// the step itself (400).
+func (s *Server) stepError(w http.ResponseWriter, err error) {
+	if errors.Is(err, errDatasetExecution) || errors.Is(err, errMaterializationLimit) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		s.datasetError(w, err)
+		return
+	}
+	writeError(w, http.StatusBadRequest, err.Error())
 }
 
 func (s *Server) datasetError(w http.ResponseWriter, err error) {
