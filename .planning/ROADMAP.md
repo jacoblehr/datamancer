@@ -59,3 +59,14 @@ Focus on the ranked shortlist in the [product roadmap](../docs/ROADMAP.md#ranked
 | 17. Reconciliation walkthrough | 1/1 | Verified (CLI and desktop API) | 2026-12-12 |
 | 18. Repeatable keyed corrections | 1/1 | Verified (CLI, desktop API and UI build/tests) | 2026-12-12 |
 | 19. JSON Lines import | 1/1 | Gate complete — no-go, implementation deferred | 2026-12-12 |
+
+## Backlog
+
+### Phase 999.1: Raw querying imported datasets (BACKLOG)
+
+**Goal:** Let users run raw queries directly against imported datasets to inspect and explore their data.
+**Requirements:** TBD
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (promote with /gsd:review-backlog when ready)
