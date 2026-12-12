@@ -124,6 +124,22 @@ jobs:
             2>&1 | tee candidate/smoke-sidecar.log
           test "$(wc -l < "$work/clean.csv")" -gt 1
           echo 'Built sidecar produced a non-empty CSV.' | tee -a candidate/smoke-sidecar.log
+      - if: ${{ !cancelled() }}
+        name: Record verification scope
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          CANDIDATE_OUTCOME: ${{ steps.candidate.outcome }}
+        run: |
+          {
+            printf '### %s desktop candidate\n\n' "$PLATFORM"
+            printf -- '- Installer staging: %s\n' "$CANDIDATE_OUTCOME"
+            if [[ "$RUNNER_OS" == Linux ]]; then
+              echo '- CI covers package installation, packaged CLI, and desktop startup; the interactive sample, export, and relaunch still need verification.'
+            else
+              echo '- CI covers the build-tree CLI only. Running the installed desktop app is not verified by CI; native testing is still required.'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
       - if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

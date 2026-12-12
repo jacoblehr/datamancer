@@ -40,7 +40,7 @@ import { CorrectionsEditor } from './workflow/CorrectionsEditor'
 import { SnapshotReport } from '../components/SnapshotReport'
 import { StepTogglePreview } from './workflow/StepTogglePreview'
 import { SampleChecklist } from './workflow/SampleChecklist'
-import { useSampleChecklist } from './workflow/sampleChecklist'
+import { useSampleChecklist } from './workflow/useSampleChecklist'
 import { useToast } from '../components/ToastProvider'
 import type { Run, StepCursor, StepMetrics, TransformSpec, WorkflowStep } from '../types'
 

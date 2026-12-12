@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { CheckCircle2, Circle, GraduationCap, X } from 'lucide-react'
-import { CHECKLIST, type ChecklistStep } from './sampleChecklist'
+import { CHECKLIST, type ChecklistStep } from './useSampleChecklist'
 
 interface Props {
   done: ChecklistStep[]
