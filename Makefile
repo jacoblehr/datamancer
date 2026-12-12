@@ -1,4 +1,4 @@
-.PHONY: dev build test lint go-build go-test ui-test test-db bench-large install
+.PHONY: dev build test lint go-build go-test ui-test test-db bench-large install test-properties test-fuzz test-mutation
 
 # ── Dev ──────────────────────────────────────────────────────────────────────
 dev:
@@ -19,6 +19,16 @@ go-test:
 
 ui-test:
 	npm test
+
+test-properties:
+	go test -count=1 ./src/backend/binding ./src/backend/dsl
+	npm test --workspace=src/ui -- src/views/grid/model.property.test.ts
+
+test-fuzz:
+	bash scripts/test-discovery.sh fuzz
+
+test-mutation:
+	bash scripts/test-discovery.sh mutation
 
 # Exporter tests against disposable MySQL and Postgres containers.
 test-db:

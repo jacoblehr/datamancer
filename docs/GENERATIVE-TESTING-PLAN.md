@@ -1,6 +1,26 @@
 # Property-based and mutation testing plan
 
-**Status:** Proposed; not scheduled. The goal is to find reproducible product bugs and weak test assertions, not to maximize a mutation score. Property tests check the real implementation over generated inputs. Mutation tools make temporary changes to the implementation and check whether the suite catches them; a survivor is a lead, not proof of a product bug.
+**Status:** Pilot implemented; expansion is not scheduled. The goal is to find reproducible product bugs and weak test assertions, not to maximize a mutation score. Property tests check the real implementation over generated inputs. Mutation tools make temporary changes to the implementation and check whether the suite catches them; a survivor is a lead, not proof of a product bug.
+
+## Run the pilot locally
+
+Install the normal dependencies with `npm ci`. Use the Go version in `go.mod` and Node 22 or newer. The mutation command installs the pinned Gremlins binary into `.testing-results/tools/` on its first run; allow Go's automatic toolchain download for building it. Stryker and fast-check are pinned dev dependencies.
+
+```sh
+make test-properties   # deterministic Go and UI properties
+make test-fuzz         # extended properties and three Go fuzz targets
+make test-mutation     # binding package and grid model only
+```
+
+Logs and JSON reports are written to `.testing-results/` and overwritten on the next run. Go fuzzing writes any failing corpus entry to the target package's `testdata/fuzz/`; keep and review it before committing a regression. `REFINERY_TEST_SEED` changes the Go binding and UI property seeds. `REFINERY_PROPERTY_RUNS` controls the UI case count (200 normally; 3,000 in `test-fuzz`). `REFINERY_FUZZ_TIME` accepts either a duration or an execution count such as `200000x`. Go's fuzz engine chooses its own inputs independently of the property seed.
+
+```sh
+# Replay a Go fuzz failure copied from a run's artifacts:
+go test ./src/backend/dsl -run '^FuzzComparisonOracle/<corpus-id>$'
+# Replay the minimized UI counterexample using the seed and path in the log:
+REFINERY_TEST_SEED=131 REFINERY_PROPERTY_PATH='<path>' \
+  npm test --workspace=src/ui -- src/views/grid/model.property.test.ts
+```
 
 ## 1. Establish a small baseline
 
@@ -9,14 +29,14 @@ Keep the existing example tests, Go race suite, and Playwright checks. Start wit
 | Pilot | Generate | Assert |
 |---|---|---|
 | Go schema binding (`src/backend/binding`) | Small schemas, column permutations, aliases, missing fields, and collisions | An exact compatible schema binds; column order alone does not change the mapping by name; a ready mapping never assigns one actual column to two expected columns; a missing required field cannot silently bind. |
-| Go DSL (`src/backend/dsl`) | Keep the existing parser fuzz seeds; add bounded, valid expressions with integer literals, arithmetic, and parentheses for a separately constructed oracle | The existing malformed-input target does not panic. For valid generated expressions, evaluation agrees with the independently computed result. Bound depth, magnitude and allowed operators so failures represent semantic disagreements, not overflow or unsupported syntax. |
+| Go DSL (`src/backend/dsl`) | Keep the existing parser fuzz seeds; generate supported `if()` expressions with signed 16-bit integers and six comparison operators | Malformed input does not panic. For supported expressions, evaluate the selected branch against a separate integer oracle, including equality boundaries. Infix arithmetic and grouping are outside the parser's grammar. |
 | UI grid pagination (`src/ui/src/views/grid/model.ts`) | Totals including zero, legal offsets, supported page sizes, and full or partial pages | The last offset is aligned and covers the final row; empty results report no page; displayed ranges never exceed the total under the tested preconditions. |
 
 Use Go's [native fuzzing](https://go.dev/doc/security/fuzz/) for discovery and replayed seeds. Use a fixed, configurable seed and a small case budget for PR properties, with [fast-check](https://fast-check.dev/docs/tutorials/setting-up-your-test-environment/property-based-testing-with-vitest/) as the UI candidate. Keep dependency additions test-only and pin them if adopted. If these pilots pay off, add a differential DuckDB/Go test for a small generated dataset using the existing parity tests as a starting point. Keep it out of the first mutation run.
 
 ## 2. Calibrate mutation runs before expanding scope
 
-Trial [Gremlins](https://github.com/go-gremlins/gremlins) on the binding package and [StrykerJS's Vitest runner](https://stryker-mutator.io/docs/stryker-js/vitest-runner/) on the grid model. Verify compatibility with the repo's Go version, Node 22, Vitest workspace, and lockfile before adopting either tool. Record versions, target files, elapsed time, and counts for killed, surviving, uncovered, invalid, and timed-out mutants where the runner reports them. Mutation runs must use an isolated checkout or sandbox and must not change tracked source. If a runner doesn't work on the current toolchain or within budget, keep the pilot small and use documented manual mutation probes while evaluating an alternative.
+The pilot uses [Gremlins](https://github.com/go-gremlins/gremlins) v0.8.0 on the binding package and [StrykerJS's Vitest runner](https://stryker-mutator.io/docs/stryker-js/vitest-runner/) 10.1.1 on the grid model. Gremlins uses Go overlays, and Stryker uses its sandbox; neither edits source in the checkout. Record tool versions, targets, elapsed time, and killed, surviving, uncovered, invalid, and timed-out mutants where reported.
 
 Run the unchanged suite first to establish that it is green. In isolation, deliberately let a missing required field pass and introduce a last-page off-by-one as positive controls; both must fail for the intended reason. Compare the existing suite with the same suite plus the new properties against the same mutation scope. If property tests merely duplicate existing assertions, improve the generators or choose another target instead of adding redundant tests.
 
@@ -25,10 +45,26 @@ Run the unchanged suite first to establish that it is green. In isolation, delib
 | When | Run | Handling |
 |---|---|---|
 | PR and push | Existing Go and Vitest jobs run bounded, deterministic properties and saved regression cases. Aim to add under 30 seconds to the existing jobs. | An actual property or regression failure blocks the check. Print the seed and replay instructions. |
-| Nightly and manual | Run extended properties with recorded seeds and Go fuzz targets one at a time, initially 60 seconds each. | Upload logs and minimized synthetic counterexamples even on failure. Replay against the same commit before filing a bug. |
-| Weekly and manual | Run scoped mutation jobs, initially capped at 15 minutes per language. | Publish reports for review, with timeouts and uncovered mutants separated from surviving mutants. Do not gate PRs on a global score. |
+| Nightly and manual | Run extended properties with a recorded seed and three Go fuzz targets at 500,000 executions each by default. | Upload logs and minimized synthetic counterexamples even on failure. Replay against the same commit before filing a bug. |
+| Weekly and manual | Run scoped mutations in a separate job capped at 20 minutes. | Publish reports for review, with timeouts and uncovered mutants separated from survivors. Do not gate PRs on a global score. |
 
 Use separate scheduled jobs so discovery time cannot delay normal CI. Give scheduled jobs read-only repository access and no service credentials. Do not persist checkout credentials, commit automatically, or upload real dataset rows. Include the commit, tool versions, package/file, seed and shrink path (or Go corpus entry), expected invariant, and replay command in each finding. A maintainer should review new findings weekly, deduplicate them, and classify them as a product bug, missing assertion, equivalent mutant, or tooling/timeout issue. For a real bug, save the smallest failing case as a normal regression test and verify it fails before fixing production code. For a meaningful survivor, strengthen the test and rerun the scoped mutation job. Record why an equivalent mutant was dismissed rather than excluding an entire file.
+
+## Initial local baseline
+
+Three rounds on Linux (Go 1.25.0, Node 24.24.0) ran 1,000 UI property cases and 200,000 fuzz executions **per target** per round. The Node 22/npm 10 install was checked separately. The same 1,000-case UI budget was used inside the mutation runs. Reports from these runs are local under `.testing-results/baseline-counts/`.
+
+| Property seed | Properties and fuzzing | Go binding mutations | Grid model mutations |
+|---|---|---|---|
+| 131 | Passed; 600,000 fuzz executions | 71 killed, 35 survived | 23 killed, 3 survived |
+| 271 | Passed; 600,000 fuzz executions | 71 killed, 35 survived | 23 killed, 3 survived |
+| 577 | Passed; 600,000 fuzz executions | 71 killed, 35 survived | 23 killed, 3 survived |
+
+There were no uncovered, invalid, timed-out, or errored mutants in these rounds. The mutations that let a missing required column pass or introduced a last-page off-by-one were both killed. A separate run with the generated tests removed (keeping the new null-rate regression) produced identical mutation outcomes in both targets. The generated tests found the boundary bug below, but did not improve this pilot's mutation scores. An earlier wall-clock fuzz run returned a harness deadline without a counterexample; the execution-count runs above completed normally.
+
+- **Found and fixed:** A change from 102 nulls out of 340 rows to 184 out of 460 (30% to 40%) incorrectly triggered null-rate drift. Exact fraction comparison now keeps a 10-point change below the strict warning threshold. Generated cases and an explicit regression cover the boundary.
+- **Confirmed, still open:** A literal `__REFINERY_NULL__` value in a grid filter shares the blank option's key and label. The grid's null marker survived mutation; a direct reproduction confirmed the collision. Follow up with distinct representations for a blank and any literal value, including when turning a filter into a saved step.
+- **Test gaps to review:** Binding survivors include accepting a negative emptied-values limit or rejecting a zero one, and changing how an exact 50% row-count change is classified. Two grid survivors drop zero-only branches that give the same answer for supported nonnegative pagination inputs; do not add tests merely to kill them.
 
 ## Exit criteria for the pilot
 

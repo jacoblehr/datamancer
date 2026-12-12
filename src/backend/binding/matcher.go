@@ -3,6 +3,7 @@ package binding
 
 import (
 	"fmt"
+	"math/big"
 	"sort"
 	"strings"
 	"unicode"
@@ -128,7 +129,7 @@ func tokenSimilarity(a, b []string) float64 {
 // Drift thresholds.
 const (
 	RowCountChangeRatio = 0.5 // ±50% rows
-	NullRateIncrease    = 0.1 // +10 percentage points
+	nullRateIncreasePct = 10  // +10 percentage points
 	MeanShiftStdDevs    = 3.0 // mean moved by more than 3 previous standard deviations
 )
 
@@ -163,7 +164,7 @@ func CompareStats(prev, curr *domain.InputStats) []domain.DriftWarning {
 				Message: fmt.Sprintf("type changed from %s to %s", p.Type, c.Type)})
 		}
 		prevRate, currRate := rate(p.Nulls, prev.Rows), rate(c.Nulls, curr.Rows)
-		if currRate-prevRate > NullRateIncrease {
+		if nullRateIncreased(p.Nulls, prev.Rows, c.Nulls, curr.Rows) {
 			warnings = append(warnings, domain.DriftWarning{Column: c.Name, Kind: domain.DriftKindNullRateChange, Before: prevRate, After: currRate,
 				Message: fmt.Sprintf("null rate rose from %.0f%% to %.0f%%", prevRate*100, currRate*100)})
 		}
@@ -223,6 +224,19 @@ func ApplyDriftPolicies(warnings []domain.DriftWarning, contract *domain.InputCo
 		kept = append(kept, w)
 	}
 	return kept
+}
+
+// Compare the fractions exactly: 40% minus 30% in floating point can
+// exceed 0.1 and incorrectly reject a run with strict drift checking.
+func nullRateIncreased(beforeNulls, beforeRows, afterNulls, afterRows int64) bool {
+	var before, after big.Rat
+	if beforeRows != 0 {
+		before.SetFrac64(beforeNulls, beforeRows)
+	}
+	if afterRows != 0 {
+		after.SetFrac64(afterNulls, afterRows)
+	}
+	return after.Sub(&after, &before).Cmp(big.NewRat(nullRateIncreasePct, 100)) > 0
 }
 
 func rate(count, total int64) float64 {

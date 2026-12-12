@@ -45,6 +45,18 @@ func TestCompareStatsReportsEachKindOfDrift(t *testing.T) {
 	}
 }
 
+func TestCompareStatsNullRateThreshold(t *testing.T) {
+	before := &domain.InputStats{Rows: 340, Columns: []domain.ColumnStats{{Name: "value", Nulls: 102}}}
+	after := &domain.InputStats{Rows: 460, Columns: []domain.ColumnStats{{Name: "value", Nulls: 184}}}
+	if warnings := CompareStats(before, after); len(warnings) > 0 {
+		t.Fatalf("exactly ten percentage points is not drift: %v", warnings)
+	}
+	after.Columns[0].Nulls++
+	if warnings := CompareStats(before, after); len(warnings) != 1 || warnings[0].Kind != domain.DriftKindNullRateChange {
+		t.Fatalf("above ten percentage points should yield only null-rate drift: %v", warnings)
+	}
+}
+
 func TestDriftPoliciesAndTrimmedValues(t *testing.T) {
 	prev := &domain.InputStats{Rows: 10, Columns: []domain.ColumnStats{
 		{Name: "region", Type: domain.ColumnTypeString, Values: []string{"North ", "South"}},

@@ -16,6 +16,8 @@ src/ui/node_modules/
 *.tsbuildinfo
 src/ui/test-results/
 src/ui/playwright-report/
+src/ui/.stryker-tmp/
+/.testing-results/
 
 # Tauri build outputs
 src-tauri/target/

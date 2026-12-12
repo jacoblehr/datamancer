@@ -147,6 +147,9 @@ make test-db         # Database exporter tests against MySQL and Postgres (needs
 make bench-large     # Opt-in large-data benchmark (see Resource limits)
 ```
 
+For the local bug-finding pilot, use `make test-properties`, `make test-fuzz`, and `make test-mutation`.
+See the [testing guide](docs/GENERATIVE-TESTING-PLAN.md) for scope, schedules, results, and replay instructions.
+
 ### Production build
 
 ```bash

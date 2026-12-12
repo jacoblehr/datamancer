@@ -1,0 +1,66 @@
+name: Test discovery
+
+on:
+  schedule:
+    - cron: '21 3 * * *'
+    - cron: '47 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    name: Extended properties and Go fuzzing
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '21 3 * * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: REFINERY_TEST_SEED=$((GITHUB_RUN_ID % 2147483647)) make test-fuzz
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: fuzz-replay
+          include-hidden-files: true
+          path: |
+            .testing-results/*.log
+            src/backend/binding/testdata/fuzz/
+            src/backend/dsl/testdata/fuzz/
+
+  mutation:
+    name: Scoped mutation reports
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '47 3 * * 1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: make test-mutation
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mutation-reports
+          include-hidden-files: true
+          path: |
+            .testing-results/mutation-*.json
+            .testing-results/mutation-*.log
