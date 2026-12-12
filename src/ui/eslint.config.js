@@ -14,7 +14,11 @@ export default tseslint.config(
     plugins: { 'react-hooks': reactHooks },
     languageOptions: { globals: globals.browser },
     rules: {
-      ...reactHooks.configs.recommended.rules,
+      // Only the classic rules. v7's recommended set adds React Compiler
+      // rules (no setState in effects, no ref access in render, ...) that
+      // guide code written for the compiler; this app does not use it.
+      'react-hooks/rules-of-hooks': 'error',
+      'react-hooks/exhaustive-deps': 'warn',
       // tsc (noUnusedLocals/Parameters) already reports these.
       '@typescript-eslint/no-unused-vars': 'off',
       // autoFocus is only used on an input the user has just opened (inline
