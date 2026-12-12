@@ -92,7 +92,13 @@ func readWorkflowFile(path string) (*domain.Workflow, error) {
 	if err != nil {
 		return nil, fmt.Errorf("could not read workflow file: %w", err)
 	}
-	wf, err := recipe.Unmarshal(string(data))
+	return parseRecipe(string(data))
+}
+
+// parseRecipe reads recipe YAML and checks what every consumer relies on: a
+// name and valid input contracts. Callers that run the recipe also compile it.
+func parseRecipe(text string) (*domain.Workflow, error) {
+	wf, err := recipe.Unmarshal(text)
 	if err != nil {
 		return nil, err
 	}

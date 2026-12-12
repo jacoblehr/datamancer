@@ -13,10 +13,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"refinery/src/backend/binding"
 	"refinery/src/backend/domain"
 	"refinery/src/backend/duckdb"
-	"refinery/src/backend/recipe"
 	"refinery/src/backend/workflow"
 )
 
@@ -59,19 +57,9 @@ func (s *Server) RunHeadless(ctx context.Context, recipeYAML, inputPath, outputP
 // ID; the key "" means the primary input. With FailOnDrift, ErrInputDrift is
 // returned alongside the recorded attempt, and outputPath is left untouched.
 func (s *Server) RunHeadlessInputs(ctx context.Context, recipeYAML string, inputPaths map[string]string, outputPath string, options HeadlessOptions) (*HeadlessResult, error) {
-	wf, err := recipe.Unmarshal(recipeYAML)
+	wf, err := parseRecipe(recipeYAML)
 	if err != nil {
 		return nil, err
-	}
-	if strings.TrimSpace(wf.Name) == "" {
-		return nil, fmt.Errorf("recipe: name is required")
-	}
-	for _, contract := range wf.InputContracts {
-		if len(contract.Schema) > 0 {
-			if err := binding.ValidateContract(contract); err != nil {
-				return nil, fmt.Errorf("recipe input %q: %w", contract.ID, err)
-			}
-		}
 	}
 	if _, err := workflow.Compile(wf); err != nil {
 		return nil, fmt.Errorf("recipe: %w", err)

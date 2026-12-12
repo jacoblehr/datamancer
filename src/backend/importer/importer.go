@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"refinery/src/backend/sqlident"
 	"strings"
 
 	"refinery/src/backend/domain"
@@ -62,7 +63,7 @@ func selectQuery(source domain.DatasetSource) (string, error) {
 	if source.Table == "" {
 		return "", fmt.Errorf("importer/%s: table or query is required", source.Type)
 	}
-	return "SELECT * FROM " + quoteQualifiedIdent(source.Table, identQuote(source.Type)), nil
+	return "SELECT * FROM " + sqlident.QuoteQualified(source.Table, sqlident.QuoteChar(source.Type)), nil
 }
 
 func sourceMeta(source domain.DatasetSource) map[string]string {
@@ -77,26 +78,6 @@ func sourceMeta(source domain.DatasetSource) map[string]string {
 		meta["query"] = source.Query
 	}
 	return meta
-}
-
-func identQuote(kind domain.DatasetSourceKind) string {
-	if kind == domain.DatasetSourceMySQL {
-		return "`"
-	}
-	return `"`
-}
-
-func quoteQualifiedIdent(name, quote string) string {
-	parts := strings.Split(name, ".")
-	quoted := make([]string, 0, len(parts))
-	for _, part := range parts {
-		part = strings.TrimSpace(part)
-		if part == "" {
-			continue
-		}
-		quoted = append(quoted, quote+strings.ReplaceAll(part, quote, quote+quote)+quote)
-	}
-	return strings.Join(quoted, ".")
 }
 
 // ListTables opens a connection to the given SQL source and returns the names

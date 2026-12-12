@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"refinery/src/backend/sqlident"
 	"strings"
 
 	"refinery/src/backend/domain"
@@ -92,7 +93,7 @@ func replaceSQLTable(ctx context.Context, db *sql.DB, kind domain.DatasetSourceK
 	}
 	defer tx.Rollback() //nolint:errcheck
 
-	quotedTable := quoteQualifiedIdent(table, identQuote(kind))
+	quotedTable := sqlident.QuoteQualified(table, sqlident.QuoteChar(kind))
 	if _, err := tx.ExecContext(ctx, "DROP TABLE IF EXISTS "+quotedTable); err != nil {
 		return err
 	}
@@ -107,13 +108,13 @@ func replaceSQLTable(ctx context.Context, db *sql.DB, kind domain.DatasetSourceK
 // see either the old or the new table, and a failure before the swap leaves
 // the old table untouched.
 func replaceViaStaging(ctx context.Context, db *sql.DB, kind domain.DatasetSourceKind, table string, columns []domain.Column, rows rowSource) (err error) {
-	q := identQuote(kind)
+	q := sqlident.QuoteChar(kind)
 	suffix, err := randomSuffix()
 	if err != nil {
 		return err
 	}
 	schema, name := splitQualified(table)
-	qualify := func(n string) string { return quoteQualifiedIdent(joinQualified(schema, n), q) }
+	qualify := func(n string) string { return sqlident.QuoteQualified(joinQualified(schema, n), q) }
 	// MySQL identifiers are limited to 64 characters.
 	chars := []rune(name)
 	base := string(chars[:min(len(chars), 40)])
@@ -172,12 +173,12 @@ func replaceViaStaging(ctx context.Context, db *sql.DB, kind domain.DatasetSourc
 
 // createAndLoad creates quotedTable and fills it with multi-row INSERTs.
 func createAndLoad(ctx context.Context, tx *sql.Tx, kind domain.DatasetSourceKind, quotedTable string, columns []domain.Column, rows rowSource) error {
-	q := identQuote(kind)
+	q := sqlident.QuoteChar(kind)
 	colDefs := make([]string, len(columns))
 	colNames := make([]string, len(columns))
 	for i, col := range columns {
-		colDefs[i] = quoteIdent(col.Name, q) + " " + columnSQLType(kind, col.Type)
-		colNames[i] = quoteIdent(col.Name, q)
+		colDefs[i] = sqlident.Quote(col.Name, q) + " " + columnSQLType(kind, col.Type)
+		colNames[i] = sqlident.Quote(col.Name, q)
 	}
 	if _, err := tx.ExecContext(ctx,
 		fmt.Sprintf("CREATE TABLE %s (%s)", quotedTable, strings.Join(colDefs, ", "))); err != nil {
@@ -351,28 +352,4 @@ func placeholder(kind domain.DatasetSourceKind, n int) string {
 		return fmt.Sprintf("$%d", n)
 	}
 	return "?"
-}
-
-func identQuote(kind domain.DatasetSourceKind) string {
-	if kind == domain.DatasetSourceMySQL {
-		return "`"
-	}
-	return `"`
-}
-
-func quoteQualifiedIdent(name, quote string) string {
-	parts := strings.Split(name, ".")
-	quoted := make([]string, 0, len(parts))
-	for _, part := range parts {
-		part = strings.TrimSpace(part)
-		if part == "" {
-			continue
-		}
-		quoted = append(quoted, quote+strings.ReplaceAll(part, quote, quote+quote)+quote)
-	}
-	return strings.Join(quoted, ".")
-}
-
-func quoteIdent(name, quote string) string {
-	return quote + strings.ReplaceAll(name, quote, quote+quote) + quote
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"maps"
 	"net/http"
 	"slices"
@@ -64,7 +65,7 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 		},
 		scheduler.WithIDs(run.ID, wf.ID, ""),
 	); err != nil {
-		_ = s.failRun(run, "could not schedule the run: "+err.Error())
+		s.recordFailure(run, "could not schedule the run: "+err.Error())
 		s.internalError(w, err)
 		return
 	}
@@ -323,7 +324,17 @@ func (s *Server) cancelRun(run *domain.Run, msg string) {
 	run.Status = domain.RunStatusCancelled
 	run.Error = msg
 	run.FinishedAt = &now
-	_ = s.store.SaveRun(run)
+	if err := s.store.SaveRun(run); err != nil {
+		log.Printf("run %s: could not record cancellation: %v", run.ID, err)
+	}
+}
+
+// recordFailure is failRun for paths that are already returning another
+// error: a failure to persist the run is logged instead of being lost.
+func (s *Server) recordFailure(run *domain.Run, msg string) {
+	if err := s.failRun(run, msg); err != nil {
+		log.Printf("run %s: could not record failure %q: %v", run.ID, msg, err)
+	}
 }
 
 // ── Workflow runs list ────────────────────────────────────────────────────────

@@ -55,7 +55,7 @@ func (s *Server) runAutomationFile(ctx context.Context, a *domain.Automation, wf
 	}
 	ev.RunID, job.Event.RunID = run.ID, run.ID
 	if err := s.store.SaveAutomationJob(job); err != nil {
-		_ = s.failRun(run, "could not record the inbox attempt before execution")
+		s.recordFailure(run, "could not record the inbox attempt before execution")
 		return fail(domain.AutomationFailed, "record inbox attempt: "+err.Error())
 	}
 	err := s.executeInboxRun(ctx, run, wf, options)
@@ -116,7 +116,7 @@ func (s *Server) executeInboxRun(ctx context.Context, run *domain.Run, wf *domai
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			s.cancelRun(run, err.Error())
 		} else {
-			_ = s.failRun(run, err.Error())
+			s.recordFailure(run, err.Error())
 		}
 	}
 	return err

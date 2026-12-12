@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"refinery/src/backend/sqlident"
 	"strings"
 	"testing"
 
@@ -127,7 +128,7 @@ func testServerReplace(t *testing.T, env, driver string, kind domain.DatasetSour
 	}
 	defer db.Close() //nolint:errcheck
 	ctx := context.Background()
-	quoted := quoteIdent(table, identQuote(kind))
+	quoted := sqlident.Quote(table, sqlident.QuoteChar(kind))
 	drop := "DROP TABLE IF EXISTS " + quoted
 	if _, err := db.ExecContext(ctx, drop); err != nil {
 		t.Fatal(err)
