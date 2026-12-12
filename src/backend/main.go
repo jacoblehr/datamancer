@@ -4,6 +4,9 @@
 //	                                 IPC server on a random loopback port; prints
 //	                                 TOKEN=<hex> and PORT=<n> for the Tauri shell
 //	refinery-backend run ...         run a recipe headlessly (see runCommand)
+//	refinery-backend validate|preview|inspect|steps|schema
+//	                                 machine-readable helpers for scripts and assistants
+//	                                 (see agent_cmds.go)
 //	refinery-backend automate       watch configured inboxes without a window
 //	refinery-backend restore <file>  restore a backup into the data directory
 //	refinery-backend restore --verify <file>
@@ -54,6 +57,20 @@ func dispatch(args []string) int {
 	if len(args) > 0 && args[0] == "test" {
 		return testCommand(args[1:])
 	}
+	if len(args) > 0 {
+		switch args[0] {
+		case "steps":
+			return stepsCommand(args[1:])
+		case "schema":
+			return schemaCommand(args[1:])
+		case "validate":
+			return validateCommand(args[1:])
+		case "inspect":
+			return inspectCommand(args[1:])
+		case "preview":
+			return previewCommand(args[1:])
+		}
+	}
 	// Verification needs no data directory.
 	if len(args) == 3 && args[0] == "restore" && args[1] == "--verify" {
 		return commandResult(verifyArchive(args[2]))
@@ -71,7 +88,7 @@ func dispatch(args []string) int {
 	case len(args) == 1 && args[0] == "automate":
 		return commandResult(runAutomationWorker(dataDir))
 	default:
-		fmt.Fprintln(os.Stderr, "usage: refinery-backend [run ... | test ... | automate | restore [--verify] <archive>]")
+		fmt.Fprintln(os.Stderr, "usage: refinery-backend [run ... | test ... | validate ... | preview ... | inspect ... | steps | schema | automate | restore [--verify] <archive>]")
 		return exitUsage
 	}
 }
@@ -238,8 +255,9 @@ func runCommand(args []string) int {
 	dataDir := flags.String("data-dir", "", "data directory (default ~/.refinery-cli)")
 	failOnDrift := flags.Bool("fail-on-drift", false, "reject input drift before export and exit 3")
 	reportPath := flags.String("report", "", "also write an HTML run report (written for failed runs too)")
+	asJSON := flags.Bool("json", false, "print a JSON run summary on stdout (exit codes are unchanged)")
 	if err := flags.Parse(args); err != nil || *recipePath == "" || len(inputs) == 0 || (*output == "") == (*targetFile == "") {
-		fmt.Fprintln(os.Stderr, "usage: refinery-backend run --recipe FILE --input FILE [--input NAME=FILE ...] (--out FILE | --target-file JSON) [--data-dir DIR] [--fail-on-drift] [--report FILE]")
+		fmt.Fprintln(os.Stderr, "usage: refinery-backend run --recipe FILE --input FILE [--input NAME=FILE ...] (--out FILE | --target-file JSON) [--data-dir DIR] [--fail-on-drift] [--report FILE] [--json]")
 		return exitUsage
 	}
 	var target *domain.DatasetSource
@@ -279,6 +297,11 @@ func runCommand(args []string) int {
 			writeRunReport(srv, result, err, server.ExpandOutputTemplate(*reportPath, inputs[""], time.Now()))
 		}
 		printDrift(result.Run.Drift)
+	}
+	if *asJSON {
+		if jsonErr := writeJSON(summarizeRun(result, err)); jsonErr != nil {
+			fmt.Fprintln(os.Stderr, "refinery:", jsonErr)
+		}
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "refinery:", err)

@@ -92,6 +92,25 @@ Back up and restore: `refinery-backend restore <archive>` restores a backup from
 
 `refinery-backend restore --verify <archive>` checks archive integrity, SQLite integrity and the presence of archived snapshots referenced by the database. It does not scan Parquet contents or verify snapshots outside the data directory. Invalid archives are rejected before publishing restored data.
 
+### Scripts and assistants
+
+Machine-readable commands let scripts, CI jobs and AI tools write and check recipes without guessing. None needs the desktop app, and none writes anywhere except standard output and a throwaway scratch directory.
+
+| Command | What it does |
+|---|---|
+| `refinery-backend steps [--json]` | Lists every step with its parameters, an example and the [expression language](#expression-language). |
+| `refinery-backend schema` | Prints a JSON Schema for `workflow.v1` recipes, generated from the same catalog. |
+| `refinery-backend validate --recipe FILE [--json]` | Checks a recipe without data and reports errors by step number, step ID and field. Exit `0` valid, `1` invalid. |
+| `refinery-backend inspect --input FILE [--samples]` | Prints row count, inferred column types, null and unique rates, patterns, detected issues and suggested steps as JSON. **No cell values** unless you add `--samples`. |
+| `refinery-backend preview --recipe FILE --input FILE [--limit N]` | Runs the recipe on a scratch copy and prints JSON: rows in and out for every step, values emptied, drift, and the first `N` result rows (default 10, at most 100). Exit codes match `run`. |
+| `run … --json`, `test … --json` | Add a JSON summary on stdout. Exit codes and stderr messages are unchanged. |
+
+`preview` and `inspect` use a temporary data directory, so they never change a contract, baseline or step cache. `preview` returns result rows, so use it only with data you are willing to show the caller. The catalog is checked by tests against the engine's operation list and against every shipped example recipe.
+
+#### Expression language
+
+Expressions (`derived` and `filter_rows` steps) are intentionally small: a value or one comparison (`==`, `!=`, `<`, `<=`, `>`, `>=`) between values, where a value is a literal, a column or a function call such as `lower(trim(email))`. There is no arithmetic and no `and`/`or`; nest `if(...)` or use separate steps. `refinery-backend steps --json` lists the functions.
+
 ### Recipe regression cases
 
 `refinery-backend test --recipe FILE --cases DIR` runs a recipe against case folders, each with a `case.json` (inputs, expected exit code, expected output CSV), and prints a row diff on failure. See `examples/sample-reconciliation/cases`.
@@ -192,8 +211,10 @@ src/
     sqlident/    Identifier quoting for external SQL databases
     datalock/    One-writer lock on the data directory
     sysinfo/     Memory and disk budgets for the engine
+    catalog/     Step catalog, recipe JSON Schema and per-step recipe validation
     main.go      Sidecar entry point (desktop, `run`, `test`, `restore`, `automate`)
     testcmd.go   `refinery-backend test`: recipe regression cases
+    agent_cmds.go  `steps`, `schema`, `validate`, `inspect`, `preview`
   ui/
     src/
       api/       IPC wrappers (one file per backend domain)
@@ -261,6 +282,7 @@ See [Features](#features) for what's available today. Distribution is the next r
 |---|---|---|
 | Next | [10. Release readiness](docs/ROADMAP.md#phase-10--release-readiness) | Clean-machine installation checks and signed, verifiable upgrades. |
 | Done | [20–21. Grid filter fix, recipe regression cases](docs/ROADMAP.md#phase-20--grid-filter-blankliteral-fix) | Blank and literal marker values filter separately; `refinery-backend test` checks recipes against case folders. |
+| In progress | [22. Assisted step suggestions (BYOK)](docs/ROADMAP.md#phase-22--assisted-step-suggestions-byok) | The scripting commands above are done. An optional, bring-your-own-key assistant is gated on an experiment and has not started. |
 | On hold | [16. Plugin architecture](docs/ROADMAP.md#phase-16--plugin-architecture-on-hold) | Pilot one isolated, versioned extension with explicit permissions and desktop/CLI parity. |
 | Deferred | [19. JSON Lines import](docs/ROADMAP.md#phase-19--json-lines-import) | Revisit when a representative producer and fixture are available. |
 

@@ -353,6 +353,8 @@ Ranked by fit to recurring tabular cleanup, reuse of the shared runner, and cost
 | 2 | **Phase 18: Repeatable keyed corrections** | Covers a recurring exception without bringing back mutable cell edits. Named input snapshots and run provenance make the corrections auditable; strict key checks keep the blast radius small. |
 | 3 | **Phase 19: JSON Lines import** | Extends local input coverage without credentials or orchestration changes. Import only, gated on a representative input and a bounded parser with explicit type guarantees. |
 
+Phase 22 Step 1 (scripting commands) is additive tooling outside this ranking. The assistant (Steps 2–4) would enter the ranking only after its Step 0 experiment passes.
+
 The [execution plan](ROADMAP-PLAN.md) specifies the first vertical slice, follow-on tasks, and verification for each promoted phase.
 
 ## Phase 17 — Reconciliation walkthrough
@@ -404,6 +406,52 @@ The [execution plan](ROADMAP-PLAN.md) specifies the first vertical slice, follow
 
 - [x] A deliberately changed recipe fails with a useful diff (`TestRecipeTestCommandCatchesChangedRecipe`).
 - [ ] Revisit only on demand: expected check-failure messages, Parquet/XLSX expected outputs, order-insensitive comparison, and a desktop surface.
+
+## Phase 22 — Assisted step suggestions (BYOK)
+
+**Status: Step 1 done; Steps 0, 2–4 not started.** The assistant itself is gated on the Step 0 experiment, which has not been run. This phase is not a plugin entry point and does not reopen Phase 16. It does not displace Phase 10, which still gates public releases.
+
+An optional assistant that proposes workflow steps from a dataset's schema and profile. Refinery does not bundle a model or run a hosted service: the user supplies their own provider and key, or a local endpoint. The assistant only **proposes** steps; the existing validate, preview, drift and run paths do all the real work, and nothing is applied without an explicit accept.
+
+**Principles**
+- The assistant produces steps in the existing recipe/transform format. It is never a second engine.
+- Off by default. With no provider configured, the app behaves exactly as today.
+- Data leaving the machine is visible and opt-in. Default payload is schema and column profile statistics; sample rows are a separate per-workflow opt-in.
+- Local endpoints (Ollama, LM Studio, vLLM, any OpenAI-compatible URL) are first-class, not an afterthought.
+
+### Step 0 — Experiment (before any UI)
+- [ ] With a throwaway script, give 3–4 models the schema/profile of the four sample projects and ask for cleanup steps as `TransformSpec` JSON. Score: parses, passes `ValidateOperation`, preview succeeds, matches the sample recipe's intent.
+- [ ] Proceed only if a small local model and one hosted model both clear a threshold agreed beforehand. Record results in this section.
+
+### Step 1 — Agent-facing tool package (backend, no AI)
+- [x] A step catalog (`src/backend/catalog`): operations, parameters and examples, exposed as `refinery-backend steps --json`. Tests fail if the catalog and the engine's operation list disagree, if an example does not validate, or if a shipped example recipe fails validation.
+- [x] A JSON Schema for `workflow.v1` recipes generated from the catalog (`refinery-backend schema`).
+- [x] The expression language documented from the parser's own function list. Authoring it exposed that the grammar has no arithmetic or `and`/`or`; the catalog states that and the validator rejects such expressions with a pointer to the docs.
+- [x] `inspect`: row count, types, null and unique rates, patterns, issues and suggested steps. No cell values unless `--samples` (`TestInspectOmitsCellValuesUnlessAsked`).
+- [x] `validate --recipe` with structured step-level errors (step number, ID, field), including unknown fields, missing parameters, enum values, undeclared inputs and expression errors.
+- [x] `preview --recipe --input`: runs in a scratch data directory and returns per-step row counts, emptied values, drift and a bounded result (`TestPreviewReturnsBoundedResultAndStepCounts`).
+- [x] `--json` for `run` and `test`, with unchanged exit codes.
+- [ ] Not done: column-level checking of a recipe against a specific input before running (`preview` finds these by running). Per-step row previews, as in `POST /transform/preview`, are not exposed on the CLI; `preview` shows only the final result.
+
+### Step 2 — Provider layer (backend)
+- [ ] `Provider` interface with an OpenAI-compatible adapter (custom base URL) and an Anthropic adapter. Calls are made by the sidecar, never the webview.
+- [ ] API keys stored in the OS keychain, never in SQLite, recipes, exports, backups or logs. Define the fallback when no keychain is available (for example, refuse to store and accept an environment variable).
+- [ ] Request timeouts, size caps, no automatic retries that resend data, and redacted error messages.
+- [ ] Settings screen with provider, model, base URL and a "Test connection" button that sends no dataset data.
+
+### Step 3 — Assistant panel
+- [ ] "Suggest steps" on a dataset or column, plus "Explain this recipe" and "Suggest a fix" for a failed step or drift report. No open-ended chat in the first release.
+- [ ] A "What will be sent" view before the first request per workflow, listing the exact payload. Sample-row sharing is a separate toggle that is off by default.
+- [ ] The model calls the Step 1 tools (catalog, inspect, validate, preview). Proposals that fail validation are retried once with the error, then shown as failed rather than silently dropped.
+- [ ] Proposals appear as a pending diff over the step list. The user accepts or rejects each step; accepted steps create a normal recipe version and can be restored from **Recipe → Versions**.
+- [ ] A local-only setting that disables non-local providers entirely.
+
+### Step 4 — Evaluation
+- [ ] A small fixed task set reusing the `test --cases` format, runnable against any configured provider, so prompt and model changes can be compared. Not part of the default CI run, which must not need a key or network.
+
+**Out of scope:** a hosted or proxied Refinery AI service; autonomous apply or run; sending row data by default; assistant-written plugins (Phase 16 stays parked); an MCP server (cheap to add over Step 1 later, only on demand).
+
+**Done when:** with a local model configured, a user can ask for suggestions on the sample orders data, see exactly what was sent, preview and accept a valid proposal, and find it in recipe versions; with no provider configured the app is unchanged; no key appears in the database, backup archive or logs (tests); and an invalid or failed proposal never changes the recipe.
 
 ## Audit shortlist (2026-12)
 

@@ -15,6 +15,7 @@ package dsl
 import (
 	"fmt"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -72,6 +73,24 @@ var stdlib = map[string]struct{ minArgs, maxArgs int }{
 	"is_valid_email":       {1, 1},
 	"map":                  {2, 2},
 	"if":                   {3, 3},
+}
+
+// Function describes one standard library function for tools that author
+// expressions. MaxArgs is -1 for variadic functions.
+type Function struct {
+	Name    string `json:"name"`
+	MinArgs int    `json:"minArgs"`
+	MaxArgs int    `json:"maxArgs"`
+}
+
+// Functions lists the standard library in name order.
+func Functions() []Function {
+	out := make([]Function, 0, len(stdlib))
+	for name, fn := range stdlib {
+		out = append(out, Function{Name: name, MinArgs: fn.minArgs, MaxArgs: fn.maxArgs})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
 }
 
 // ── Parser ───────────────────────────────────────────────────────────────────
