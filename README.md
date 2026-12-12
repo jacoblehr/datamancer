@@ -92,6 +92,10 @@ Back up and restore: `refinery-backend restore <archive>` restores a backup from
 
 `refinery-backend restore --verify <archive>` checks archive integrity, SQLite integrity and the presence of archived snapshots referenced by the database. It does not scan Parquet contents or verify snapshots outside the data directory. Invalid archives are rejected before publishing restored data.
 
+### Recipe regression cases
+
+`refinery-backend test --recipe FILE --cases DIR` runs a recipe against case folders, each with a `case.json` (inputs, expected exit code, expected output CSV), and prints a row diff on failure. See `examples/sample-reconciliation/cases`.
+
 ## Architecture
 
 ```
@@ -251,6 +255,7 @@ See [Features](#features) for what's available today. Distribution is the next r
 | Status | Roadmap item | Scope |
 |---|---|---|
 | Next | [10. Release readiness](docs/ROADMAP.md#phase-10--release-readiness) | Clean-machine installation checks and signed, verifiable upgrades. |
+| Done | [20–21. Grid filter fix, recipe regression cases](docs/ROADMAP.md#phase-20--grid-filter-blankliteral-fix) | Blank and literal marker values filter separately; `refinery-backend test` checks recipes against case folders. |
 | On hold | [16. Plugin architecture](docs/ROADMAP.md#phase-16--plugin-architecture-on-hold) | Pilot one isolated, versioned extension with explicit permissions and desktop/CLI parity. |
 | Deferred | [19. JSON Lines import](docs/ROADMAP.md#phase-19--json-lines-import) | Revisit when a representative producer and fixture are available. |
 

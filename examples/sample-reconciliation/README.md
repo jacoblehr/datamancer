@@ -49,3 +49,13 @@ TX-D,500,,missing_in_ledger
 ```
 
 The left join keeps every statement row. A uniqueness check after the join rejects duplicate statement IDs and also catches matching ledger duplicates that would multiply a statement row. The duplicate fixture exits `3` and leaves the previously accepted CSV unchanged. Remove the temporary directory after reviewing the outputs: `rm -r -- "$work"`.
+
+## Regression cases
+
+`cases/` holds three regression cases (January, February, duplicate IDs). Each folder has a `case.json` naming the inputs, the expected exit code and, when the run should export, an expected CSV. Run them after changing the recipe:
+
+```bash
+refinery-backend test --recipe reconciliation.recipe.yaml --cases cases
+```
+
+Each case runs in a fresh data directory. A mismatch prints the exit code or the rows only in the expected (`-`) or actual (`+`) output, and the command exits `1`.

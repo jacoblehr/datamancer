@@ -11,7 +11,6 @@ import (
 	"refinery/src/backend/domain"
 )
 
-
 // gridRowColumn carries each row's position in the snapshot through a query.
 const gridRowColumn = "__refinery_row"
 

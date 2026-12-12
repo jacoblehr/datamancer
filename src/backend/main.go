@@ -51,6 +51,9 @@ func dispatch(args []string) int {
 	if len(args) > 0 && args[0] == "run" {
 		return runCommand(args[1:])
 	}
+	if len(args) > 0 && args[0] == "test" {
+		return testCommand(args[1:])
+	}
 	// Verification needs no data directory.
 	if len(args) == 3 && args[0] == "restore" && args[1] == "--verify" {
 		return commandResult(verifyArchive(args[2]))
@@ -68,7 +71,7 @@ func dispatch(args []string) int {
 	case len(args) == 1 && args[0] == "automate":
 		return commandResult(runAutomationWorker(dataDir))
 	default:
-		fmt.Fprintln(os.Stderr, "usage: refinery-backend [run ... | automate | restore [--verify] <archive>]")
+		fmt.Fprintln(os.Stderr, "usage: refinery-backend [run ... | test ... | automate | restore [--verify] <archive>]")
 		return exitUsage
 	}
 }

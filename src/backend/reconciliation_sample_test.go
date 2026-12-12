@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -30,5 +31,28 @@ func TestReconciliationSample(t *testing.T) {
 		if got, err := os.ReadFile(out); err != nil || string(got) != tc.want {
 			t.Fatalf("%s: output %q, want %q (error %v)", tc.input, got, tc.want, err)
 		}
+	}
+}
+
+func TestRecipeTestCommandCatchesChangedRecipe(t *testing.T) {
+	sample := filepath.Join("..", "..", "examples", "sample-reconciliation")
+	recipe := filepath.Join(sample, "reconciliation.recipe.yaml")
+	cases := filepath.Join(sample, "cases")
+	if code := dispatch([]string{"test", "--recipe", recipe, "--cases", cases}); code != exitOK {
+		t.Fatalf("sample cases: exit %d", code)
+	}
+	text, err := os.ReadFile(recipe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed := filepath.Join(t.TempDir(), "changed.yaml")
+	if err := os.WriteFile(changed, []byte(strings.ReplaceAll(string(text), `"amount_mismatch"`, `"differs"`)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code := dispatch([]string{"test", "--recipe", changed, "--cases", cases}); code != exitFailed {
+		t.Fatalf("changed recipe: exit %d, want %d", code, exitFailed)
+	}
+	if got := lineDiff("a\nb\n", "a\nc\n"); got != "  + c\n  - b" && got != "  - b\n  + c" {
+		t.Fatalf("diff %q", got)
 	}
 }

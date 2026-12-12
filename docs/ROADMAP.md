@@ -388,6 +388,23 @@ The [execution plan](ROADMAP-PLAN.md) specifies the first vertical slice, follow
 
 **Done when:** The validated input can be imported and used by the same recipe on desktop and CLI; malformed input fails with a line number and leaves no published partial snapshot. Without a representative input or a bounded, faithful importer, stop after documenting the feasibility result.
 
+## Phase 20 — Grid filter blank/literal fix
+
+**Status: Done.** The mutation pilot found that a literal `__REFINERY_NULL__` cell value shared the blank option's key, so selecting one selected the other.
+
+- [x] UI filter keys escape any value that could be mistaken for the blank marker (`valueKey`/`keyValue`), so the value-to-key mapping is one-to-one.
+- [x] The grid query sends literal `values` plus an explicit `blank` flag. `GridNullKey` is removed from the backend.
+- [x] Saved steps (`gridToSteps`) unescape keys, so each selection keeps its meaning.
+
+**Done when:** a dataset holding both a blank and the literal marker text filters each separately in the grid and in a saved step. Tests: `TestGridValueListTreatsMarkerTextLiterally`, `toSteps` and `filterOptions` marker cases.
+
+## Phase 21 — Recipe regression cases
+
+**Status: Done (first slice).** `refinery-backend test --recipe FILE --cases DIR` runs each case folder (`case.json` with inputs, expected exit code and expected CSV) in a fresh data directory and prints a row diff on failure. No new recipe schema. The reconciliation sample ships three cases (January, February, duplicate IDs).
+
+- [x] A deliberately changed recipe fails with a useful diff (`TestRecipeTestCommandCatchesChangedRecipe`).
+- [ ] Revisit only on demand: expected check-failure messages, Parquet/XLSX expected outputs, order-insensitive comparison, and a desktop surface.
+
 ## Audit shortlist (2026-12)
 
 This code and UX review was run against `42bba3c` plus the uncommitted Phase 10 workflow changes. `go vet`, `go test ./...`, `tsc` and 76 UI tests pass. Items are ranked by user harm × likelihood, then by cost. P0 items are small correctness fixes, so do them first. P1 items affect trust or accessibility, and can run alongside Phase 10. P2 items are polish and maintainability work, and can wait until P0 and P1 are done.
@@ -487,12 +504,12 @@ Unscheduled backlog candidates. Each needs a small experiment before it becomes 
 
 | Idea | Small experiment and success signal |
 |---|---|
-| **Recipe regression fixtures** | Sketch a local CLI test bundle with synthetic inputs, expected output, and expected check failures. Try it on the reconciliation sample: a deliberately changed recipe must fail the test with a useful diff before deployment. Avoid a new recipe schema until the workflow proves useful. |
+| **Recipe regression fixtures** | Shipped as Phase 21. Extend only on the revisit triggers listed there. |
 | **Explain slow or storage-heavy runs** | On representative large files, capture step timings, cache hits and snapshot sizes without row data. Proceed only if this identifies which step to change in a repeatable case that current metrics do not explain. |
 | **Compare two output snapshots by key** | Use existing SQL on two retained outputs to prototype added, removed and changed counts with bounded examples. Require unique keys and explain inconclusive matches; pursue a UI only if this answers a question the current schema/drift comparison cannot. |
 | **Headless input preflight** | Prototype a bind-only preview for the reconciliation recipe that reports missing inputs and proposed mappings. It should distinguish a ready input, a renamed required column and a missing reference without running steps, saving a contract or changing an export. |
 | **Exception handoff** | Try exporting one explicitly selected exception dataset from the reconciliation sample. Include only approved keys and reason columns; success is a reviewer who can resolve the known exceptions without receiving the full ledger or relying on snapshot row positions. |
 | **Quality trends across runs** | Sketch a view of row counts, check outcomes and emptied-value counts across a few saved runs. Mark recipe or contract changes and missing observations so a user can distinguish a real deterioration from an incomparable run. Start with existing metrics. |
 | **Deep backup verification** | Prototype opt-in Parquet read checks and try them on a valid archive and a repacked archive containing an unreadable snapshot. Keep fast `--verify` unchanged; measure the time and disk cost before choosing how to expose the deeper check. |
-| **Expand property-based and mutation testing** | The binding, DSL and pagination pilot has [local and CI commands and a three-round baseline](GENERATIVE-TESTING-PLAN.md). Review surviving mutations and CI runtime before expanding to DuckDB/Go parity or more UI modules. |
-| **Distinguish blanks from literal grid filter values** | The mutation pilot confirmed that the literal `__REFINERY_NULL__` collides with the blank option. Verify a fix with both values in one dataset and ensure each filter can be saved as a step without changing its meaning. |
+| **Expand property-based and mutation testing** | The binding, DSL and pagination pilot has [local and CI commands and a three-round baseline](GENERATIVE-TESTING-PLAN.md). The blank-filter finding is fixed (Phase 20). Write the pilot report, then review surviving mutations and CI runtime before expanding to DuckDB/Go parity or more UI modules. |
+| **Distinguish blanks from literal grid filter values** | Shipped as Phase 20. |

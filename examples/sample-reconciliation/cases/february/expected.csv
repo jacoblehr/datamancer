@@ -1,0 +1,3 @@
+transaction_id,statement_minor,ledger_minor,status
+TX-C,400,400,matched
+TX-D,500,,missing_in_ledger
