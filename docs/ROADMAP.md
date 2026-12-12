@@ -520,6 +520,25 @@ Remaining, deliberately left:
 - Dependencies behind by a major version: React 19, Tailwind 4, TypeScript 7, ESLint 10, recharts 3, react-table 9, vitest 5, vite 8.4 and `@types/node` 26 (held at 22 to match the supported Node). None is urgent; each is its own change with the Playwright suite as the safety net.
 - A22 (release-machine coverage) still needs macOS and Windows hardware.
 
+## Technical debt round 3 (2026-12)
+
+Baseline at `9e6823d` with the same tools as round 2, plus an import-graph review, shuffled and repeated test runs, a docs link and path check, and a manual review of the scheduler, event hub, schema migrations and Rust supervisor. Package imports are acyclic with `domain` at the base; shuffled and `-race` runs found no order dependence or races; docs had no broken links. Most of the code needed no change, so this round is small.
+
+| Measure | Before | After |
+|---|---|---|
+| staticcheck | 3 findings (copy text), not run in CI | 0 with ST1005 configured off in `staticcheck.conf`; runs in `make lint` and CI |
+| Contract tests between Go and UI | operation names only | operation names plus every UI interface field against the Go struct that serves it |
+| Persist-then-cache pairs in `server` | 9 hand-paired call sites | 1 (`persistDataset` saves and caches) |
+| Other measures (govulncheck, deadcode, cyclomatic/cognitive counts, coverage 80.5%) | | unchanged |
+
+Changes:
+- **Scheduler:** job IDs without a run ID came from `time.Now().UnixNano()`, which coarse clocks (Windows) can repeat; they now use a counter, with a test. Finished-job cleanup uses a timer instead of one sleeping goroutine per job.
+- **Schema version:** the migration stamp is built from `SchemaVersion` instead of a second literal that had to be bumped in step.
+- **Contract test:** `TestUITypesMatchDomainStructs` fails when the UI declares a field the backend never sends, the usual way a renamed Go field breaks the desktop silently. It was shown to fail on an invented field. Fields only the wrapper type `AutomationStatus` serves are listed explicitly.
+- **README:** the project structure listed removed or missing parts (a Diff view, and no `sqlident`, `datalock`, `sysinfo`, hooks or `testcmd.go`); it is current again.
+
+Reviewed and left as is: user-facing 4xx messages that return `err.Error()` (all are meaningful sentences, and 5xx responses use a generic message), `context.Background()` in deferred cleanup (deliberate: cleanup must outlive a cancelled request), the four `exhaustive-deps` suppressions, and the Rust supervisor (bounded restarts, stdin-owned child, tested handshake).
+
 ## Reviewed backlog (not scheduled)
 
 | Idea | Disposition and revisit trigger |
