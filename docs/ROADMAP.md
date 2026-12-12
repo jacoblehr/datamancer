@@ -465,6 +465,72 @@ Built so far for Step 3: **Refine with AI** inside Draft from scan (`AssistPanel
 
 **Done when:** with a local model configured, a user can ask for suggestions on the sample orders data, see exactly what was sent, preview and accept a valid proposal, and find it in recipe versions; with no provider configured the app is unchanged; no key appears in the database, backup archive or logs (tests); and an invalid or failed proposal never changes the recipe.
 
+## Phase 23 — Operation and expression expansion
+
+**Status: Proposed.** Planning only; no code. Written from a read of the engine, not from usage data: the repository has no record of which operations users miss, so every item below is a hypothesis to confirm against a real workflow before it is built. Not a plugin entry point (Phase 16 stays parked), and it does not displace Phase 10.
+
+### What the code shows today
+
+- **33 operations**, and an expression language that is deliberately tiny: one value or one comparison. The evaluator (`dsl.evalBinary`) already implements `+ - * /` and `&& ||`, but the parser cannot produce them, so they are unreachable.
+- **Expressions use text semantics.** `dsl.EvalRow` works on `fmt.Sprint` text, and `duckdb/dsl.go` compiles an expression to SQL only where DuckDB provably gives the same answer. `split`, `parse_date`, `parse_number`, `map`, mixed-type `if` and non-literal regexes fall back to a per-row Go function. That fallback's cost on large files has **not been measured** (the 20M-row benchmark exists; this path has not been run against it).
+- **Adding an operation touches at least six places:** `domain/step.go`, `transform.ValidateOperation` and the Go oracle in `transform.go`, the DuckDB SQL, `catalog/catalog.go`, and the UI (`types/index.ts`, `stepText.ts`, `TransformView.tsx`). Contract tests keep the UI union, the catalog and the engine in step, which is good, but each new operation is expensive.
+- **A policy tension.** Principle 3 says "SQL everywhere, no Go/SQL parity drift"; Phase 3 required a Go parity test per operation, and the Go engine is kept as the oracle. Every new operation would otherwise need two implementations.
+- **The `sql` step already exists** as an escape hatch (one SELECT in an isolated DuckDB with external access off). It can do arithmetic and window functions, but it is opaque: the catalog cannot check it, the UI cannot edit it as a form, and an assistant cannot be told what is safe in it.
+- **Gaps seen in the engine:** joins are inner or left only and the key column must have the same name on both sides; aggregates are `count`, `count_distinct`, `sum`, `avg`, `min`, `max`; checks are `unique`, `not_null`, `row_count`; no window or unpivot operations; casts cover five types; no date arithmetic.
+
+### Decisions needed before building
+
+1. **How to get arithmetic and boolean logic.** Recommended: keep the current expressions **frozen** (saved recipes and replays must keep producing the same results) and add a typed expression mode, chosen per step (for example `lang: sql`), that is a restricted DuckDB scalar expression. DuckDB parses and type-checks it against the input's real column types; a function allow-list is enforced by walking the parsed tree. Models already write SQL fluently, which helps the assistant. The alternative, extending the text-semantics language, makes `+` ambiguous (add or concatenate) and keeps the full parity burden. This depends on a spike (Phase 23.0): whether DuckDB's parse tree is available inside the sandbox with extension loading disabled.
+2. **The parity policy.** Recommended: new operations are SQL-only, tested with golden fixtures and property invariants instead of a second Go implementation; the existing operations keep their oracle until retired. This changes Phase 3's rule and needs your sign-off.
+3. **An admission rule** so scope stays narrow (principle 1). An operation is added only if (a) a workflow in `examples/` or a recorded real case needs it, (b) existing operations cannot do it in two steps without hurting reviewability, and (c) it is deterministic and fits the sandbox.
+
+### Rules that apply to every addition
+
+- **Determinism.** No `random()`, `now()`, `current_date`, `uuid()` or anything else that changes between runs; replay must reproduce a run. Date-relative operations take an explicit as-of date or use the run's recorded start date.
+- **Sandbox.** The allow-list excludes anything that reads files, environment or extensions (`read_csv`, `glob`, `getenv`, ...) and anything that can allocate without bound (`generate_series`, huge `repeat` or padding) unless capped.
+- **Nulls.** Failed conversions become empty and are counted in the run's emptied-values metrics, as today.
+- **Recipes stay `workflow.v1`.** Additions are new operations and an opt-in per-step mode; no existing recipe changes meaning. The engine version is already recorded in run provenance; pin DuckDB and test function behaviour on upgrade.
+
+### Sequence
+
+**23.0 Foundation (about 1–2 weeks).**
+- [ ] One registry entry per operation (metadata, parameters, validation, SQL builder, UI label and form fields), replacing the scattered switches, keeping the existing contract tests.
+- [ ] Spike for decision 1: parse and type-check an expression through DuckDB with external access and extension loading disabled, and walk the tree for an allow-list. Go or no-go recorded here.
+- [ ] Measure the per-row Go fallback on the 20M-row benchmark and on 1M rows, so the cost of the old language is known.
+- [ ] A definition of done for an operation: registry entry, catalog example that validates, golden fixture, property or invariant test, UI form and label, README line.
+
+**23.1 Typed expressions.**
+- [ ] `lang: sql` on `derived` and `filter_rows` (or a `compute` step if the spike favours it): arithmetic, `and`/`or`/`not`, `CASE`, `IN`, rounding, string and date functions from a documented allow-list.
+- [ ] Validation before the run, against the input's column types, with the step, the column and a "did you mean" for misspelled columns; shown in the editor with live preview.
+- [ ] Replay-compatibility test: every recipe under `examples/` runs byte-identical before and after.
+- [ ] Adversarial tests for the allow-list, a fuzz target for the tree walker, and the 20M-row benchmark no slower than the old derived step.
+
+**23.2 First-class cleaning steps**, each subject to the admission rule:
+- Text: regex replace, left/right/substring, pad, concatenate columns, split into columns, strip accents, collapse whitespace (exists in expressions, not as a step).
+- Number and date: round, absolute value, clamp, percent; extract a date part, add days or months, difference between dates, reformat.
+- Empty values: fill from another column, fill down or up (with an explicit ordering column), remove blank rows.
+- Rows: keep the top N per group, keep the row with the largest value, rank.
+
+**23.3 Structure (only on demonstrated need).** Unpivot; right, full, anti and semi joins; joins on differently named keys; more aggregates (median, standard deviation, first, last, string aggregation, count of empties); running totals and lag/lead.
+
+**23.4 More checks.** Value range, regex match, allowed values, values present in a reference input, and a warn-or-fail severity per check.
+
+**23.5 Make the new capability usable by the assistant and the diagnosis.**
+- [ ] Compact the catalog the assistant receives (it is about 23 KB for 33 operations and would grow several times over). Send only operations relevant to the profile's issues, or a short index plus detail on request.
+- [ ] New issue types in the profiler where a step can follow (numbers with units, mixed phone formats, dates in text) and matching rules in `diagnose`.
+- [ ] Re-run the Phase 22 generation experiment against a threshold fixed beforehand.
+
+### Out of scope
+Scripting languages, plugins, network lookups, fuzzy matching, machine learning, random sampling, and the parked regression and Monte Carlo steps.
+
+### Risks
+- SQL semantics (null propagation, integer versus decimal division, case sensitivity) will surprise users used to the old language. Mitigation: show the typed result of an expression in the editor, and document the differences next to the allow-list.
+- A sandbox hole in the expression walker is the highest-impact failure; it gets the heaviest testing and mutation runs.
+- Catalog growth can make the assistant worse, not better, if the prompt balloons; 23.5 is part of the phase, not an afterthought.
+- DuckDB function behaviour can change between versions; pin it and keep golden fixtures.
+
+**Done when:** a recipe can compute a total as `price * quantity` and filter on `a and b`, with the expression checked against column types before the run; old recipes replay identically; every new operation meets the definition of done above; and the sandbox tests show no non-allow-listed function is reachable.
+
 ## Audit shortlist (2026-12)
 
 This code and UX review was run against `42bba3c` plus the uncommitted Phase 10 workflow changes. `go vet`, `go test ./...`, `tsc` and 76 UI tests pass. Items are ranked by user harm × likelihood, then by cost. P0 items are small correctness fixes, so do them first. P1 items affect trust or accessibility, and can run alongside Phase 10. P2 items are polish and maintainability work, and can wait until P0 and P1 are done.

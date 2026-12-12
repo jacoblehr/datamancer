@@ -9,6 +9,7 @@ Focus on the ranked shortlist in the [product roadmap](../docs/ROADMAP.md#ranked
 - [x] **Phase 17: Reconciliation walkthrough** - Teach a safe recurring statement-to-ledger run with existing operations.
 - [x] **Phase 18: Repeatable keyed corrections** - Review and reproduce narrow corrections without mutating input data.
 - [x] **Phase 19: JSON Lines import (feasibility only)** - Gate complete: no-go, format not implemented.
+- [ ] **Phase 23: Operation and expression expansion** - Proposed plan only: typed expressions, a one-file-per-operation registry, and demand-gated new steps. See the product roadmap.
 - [ ] **Phase 22: Assisted step suggestions (BYOK)** - Step 1 (machine-readable CLI: steps, schema, validate, inspect, preview, `--json`) done; the assistant is gated on an unrun experiment. Not a plugin entry point.
 
 ## Phase Details

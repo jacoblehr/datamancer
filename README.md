@@ -312,6 +312,7 @@ See [Features](#features) for what's available today. Distribution is the next r
 | Next | [10. Release readiness](docs/ROADMAP.md#phase-10--release-readiness) | Clean-machine installation checks and signed, verifiable upgrades. |
 | Done | [20–21. Grid filter fix, recipe regression cases](docs/ROADMAP.md#phase-20--grid-filter-blankliteral-fix) | Blank and literal marker values filter separately; `refinery-backend test` checks recipes against case folders. |
 | In progress | [22. Assisted step suggestions (BYOK)](docs/ROADMAP.md#phase-22--assisted-step-suggestions-byok) | The scripting commands, scan-based drafts and an optional bring-your-own-provider assistant are built; its quality is not yet proven. |
+| Proposed | [23. Operation and expression expansion](docs/ROADMAP.md#phase-23--operation-and-expression-expansion) | Typed expressions with arithmetic and boolean logic, cheaper-to-add operations, and new steps only where a real workflow needs them. Planning only. |
 | On hold | [16. Plugin architecture](docs/ROADMAP.md#phase-16--plugin-architecture-on-hold) | Pilot one isolated, versioned extension with explicit permissions and desktop/CLI parity. |
 | Deferred | [19. JSON Lines import](docs/ROADMAP.md#phase-19--json-lines-import) | Revisit when a representative producer and fixture are available. |
 
