@@ -82,7 +82,7 @@ Cost: property and fuzz runs added about 4 seconds; the mutation run added about
 
 Findings from the run:
 - **Validation gap (fixed):** `ValidateExpr` did not check the argument count of `if`, so `if(1, 2)` parsed and validated, then failed at evaluation. It now reports `if: expected 3 args, got N`.
-- **Accepted but ignored arguments (documented, not changed):** the DSL accepts `split`'s index, `regex_extract`'s group and `parse_date`'s format argument, but evaluation ignores all three. The DuckDB compiler mirrors this on purpose, and the existing parity test pins it. Changing it alters recipe results, so it needs a decision: either implement the arguments in both engines or reject them in validation. `eval_test.go` pins the current behaviour.
+- **Accepted but ignored arguments (now rejected when authoring):** the DSL accepted `split`'s index, `regex_extract`'s group and `parse_date`'s format argument, then ignored all three. The DuckDB compiler mirrors the ignoring on purpose. `ValidateExpr` now rejects these forms with an argument-count message. Evaluation still tolerates them, because saved recipes are not validated when they run, so existing recipes keep their results. `eval_test.go` pins both sides.
 - No Go/SQL parity disagreement and no property or fuzz counterexample was found.
 
 **Recommendation:** keep all three. Do not expand mutation testing to `duckdb` or `server` yet: the package tests take seconds each, so a run would exceed the 20-minute cap. Next candidates, in order: cover the DSL function branches the mutation run lists as uncovered, extend parity generation to join and aggregate steps, and scope Go mutation to `grid_query.go` once the tool can select files.

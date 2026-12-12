@@ -170,8 +170,8 @@ func TestParseLexicalForms(t *testing.T) {
 	}
 }
 
-func TestValidateRejectsArgumentsEvaluationIgnores(t *testing.T) {
-	for _, expr := range []string{`if(1, 2)`, `trim()`} {
+func TestValidateRejectsIgnoredArguments(t *testing.T) {
+	for _, expr := range []string{`if(1, 2)`, `trim()`, `parse_date(a, "%Y")`, `split(a, ",", 1)`, `regex_extract(a, "x", 1)`} {
 		parsed, err := Parse(expr)
 		if err != nil {
 			t.Fatalf("Parse(%q): %v", expr, err)

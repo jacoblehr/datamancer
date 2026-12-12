@@ -131,7 +131,7 @@ var dslArity = map[string][2]int{
 	"trim": {1, 1}, "lower": {1, 1}, "upper": {1, 1}, "normalize_whitespace": {1, 1},
 	"replace": {3, 3}, "extract_domain": {1, 1}, "coalesce": {1, -1}, "is_blank": {1, 1},
 	"is_valid_email": {1, 1}, "contains": {2, 2}, "starts_with": {2, 2}, "ends_with": {2, 2},
-	"regex_extract": {2, 3},
+	"regex_extract": {2, 3}, // the group argument is ignored, as in Go evaluation
 }
 
 func (c *dslCompiler) call(e dsl.Expression) (dslValue, error) {

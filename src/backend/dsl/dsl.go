@@ -48,19 +48,21 @@ type Expression struct {
 // ── Stdlib ───────────────────────────────────────────────────────────────────
 
 // stdlib lists the DSL standard library functions (spec §15) with their
-// minimum and maximum argument counts (-1 = variadic). Note: evaluation
-// ignores split's index, regex_extract's group and parse_date's format
-// argument (the DuckDB compiler mirrors this); see eval_test.go.
+// minimum and maximum argument counts (-1 = variadic). A count is only
+// allowed if evaluation honours every argument. split's index, regex_extract's
+// group and parse_date's format were once accepted and silently ignored, so
+// they are rejected when authoring. Evaluation still tolerates them, which
+// keeps saved recipes running with unchanged results.
 var stdlib = map[string]struct{ minArgs, maxArgs int }{
 	"trim":                 {1, 1},
 	"lower":                {1, 1},
 	"upper":                {1, 1},
 	"normalize_whitespace": {1, 1},
 	"replace":              {3, 3},
-	"split":                {2, 3},
-	"regex_extract":        {2, 3},
+	"split":                {2, 2},
+	"regex_extract":        {2, 2},
 	"extract_domain":       {1, 1},
-	"parse_date":           {1, 2},
+	"parse_date":           {1, 1},
 	"parse_number":         {1, 1},
 	"coalesce":             {1, -1},
 	"contains":             {2, 2},

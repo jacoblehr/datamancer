@@ -54,7 +54,11 @@ func TestValidateExpr(t *testing.T) {
 	}{
 		{`lower(trim(email))`, ""},
 		{`coalesce(a, b, c, "x")`, ""},
-		{`split(name, " ", 1)`, ""},
+		{`split(name, " ")`, ""},
+		{`split(name, " ", 1)`, "split"},
+		{`regex_extract(a, "x", 1)`, "regex_extract"},
+		{`parse_date(a, "%Y")`, "parse_date"},
+		{`if(1, 2)`, "if"},
 		{`frobnicate(name)`, "frobnicate"},
 		{`lower()`, "lower"},
 		{`lower(a, b)`, "lower"},
