@@ -1,6 +1,6 @@
 # Property-based and mutation testing plan
 
-**Status:** Pilot implemented; expansion is not scheduled. The goal is to find reproducible product bugs and weak test assertions, not to maximize a mutation score. Property tests check the real implementation over generated inputs. Mutation tools make temporary changes to the implementation and check whether the suite catches them; a survivor is a lead, not proof of a product bug.
+**Status:** Pilot implemented and expanded once (see the expansion round). The goal is to find reproducible product bugs and weak test assertions, not to maximize a mutation score. Property tests check the real implementation over generated inputs. Mutation tools make temporary changes to the implementation and check whether the suite catches them; a survivor is a lead, not proof of a product bug.
 
 ## Run the pilot locally
 
@@ -65,6 +65,20 @@ There were no uncovered, invalid, timed-out, or errored mutants in these rounds.
 - **Found and fixed:** A change from 102 nulls out of 340 rows to 184 out of 460 (30% to 40%) incorrectly triggered null-rate drift. Exact fraction comparison now keeps a 10-point change below the strict warning threshold. Generated cases and an explicit regression cover the boundary.
 - **Confirmed, fixed:** A literal `__REFINERY_NULL__` value in a grid filter shares the blank option's key and label. The grid's null marker survived mutation; a direct reproduction confirmed the collision. Fixed in Phase 20: filter keys escape marker-like values, the backend filter takes an explicit `blank` flag with literal `values`, and saved steps keep each meaning. Tests cover the UI key mapping, the saved step and the DuckDB query.
 - **Test gaps to review:** Binding survivors include accepting a negative emptied-values limit or rejecting a zero one, and changing how an exact 50% row-count change is classified. Two grid survivors drop zero-only branches that give the same answer for supported nonnegative pagination inputs; do not add tests merely to kill them.
+
+## Expansion round (grid filters, transform parity, DSL mutation)
+
+Scope chosen from the pilot's evidence: the blank/literal collision lived in the grid filter modules, and the DuckDB/Go parity oracle already had only a hand-written table.
+
+| Target | Addition | Result |
+|---|---|---|
+| Grid filter modules (`utils.ts`, `filterOptions.ts`, `toSteps.ts`) | `filters.property.test.ts`: key mapping is one-to-one and reversible, one option per distinct value with a single blank option, and a saved step lists exactly the selected values. Plus example tests for conditions, naming, ordering and clipboard helpers. | The properties fail when the Phase 20 escaping is removed. Mutation: 13 survivors and 0 uncovered of 291 mutants (95.6%), up from 63.9% with 40 uncovered. Survivors are zero-only pagination branches, anchors that equal the unanchored regex for these inputs, and arrow-function stubs of helpers whose output the golden SQL tests already pin. |
+| DuckDB vs Go transforms | `TestGeneratedTransformParity` generates random tables (unicode, quotes, whitespace, nulls) and runs 12 column transforms through both engines. | Seeds 131, 271 and 577 at 300 tables each, 900 in total, found no disagreement. The only difference was an empty result (nil vs `[]`), so the comparison treats those as equal. |
+| `dsl` package mutation | Added to `make test-mutation` (about 15 seconds). | 99 killed, 29 survived, 30 not covered (77.3% efficacy). The uncovered mutants are mostly in `evalCall` function branches and `isTruthy`. Review them before adding tests. |
+
+Cost: property and fuzz runs added about 4 seconds; the mutation run added about 15 seconds for the DSL and 10 seconds for the UI.
+
+**Recommendation:** keep all three. Do not expand mutation testing to `duckdb` or `server` yet: the package tests take seconds each, so a run would exceed the 20-minute cap. Next candidates, in order: cover the DSL function branches the mutation run lists as uncovered, extend parity generation to join, sort and derived steps, and scope Go mutation to `grid_query.go` once the tool can select files.
 
 ## Exit criteria for the pilot
 
