@@ -246,7 +246,7 @@ src-tauri/
 
 ## Roadmap
 
-See [Features](#features) for what's available today. Distribution is the next release priority: Linux `.deb` packaging is smoke-tested, but macOS ARM64 and Windows x64 bundle candidates still need on-platform verification. Signing, macOS notarization, and auto-update require release credentials and an update endpoint.
+See [Features](#features) for what's available today. Distribution is the next release priority: Linux `.deb` packaging is smoke-tested, but macOS ARM64 and Windows x64 bundle candidates still need on-platform verification. Signing, macOS notarization, and auto-update require release credentials and an update endpoint. Linux pre-release checks (tests, lint, property/fuzz/mutation, database and 20M-row benchmark runs) all pass.
 
 | Status | Roadmap item | Scope |
 |---|---|---|

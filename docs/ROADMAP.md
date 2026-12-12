@@ -255,7 +255,7 @@ browser against the real backend.
 
 ## Phase 10 — Release readiness
 
-**Status:** The candidate workflow stages native installers with checksums and automated smoke logs. The [installed-app checklist](RELEASE-CHECKS.md#clean-installed-app-check) is ready, but clean native install, gallery export, and relaunch results are still outstanding. Candidate testing does not need production signing credentials. See the [execution plan](ROADMAP-PLAN.md#phase-10--release-readiness).
+**Status:** The candidate workflow stages native installers with checksums and automated smoke logs. The [installed-app checklist](RELEASE-CHECKS.md#clean-installed-app-check) is ready, but clean native install, gallery export, and relaunch results are still outstanding. Candidate testing does not need production signing credentials. Pre-release verification on Linux (2026-12): `go vet`, Go and UI tests, lint, property, fuzz and mutation runs, DB exporter tests against MySQL and Postgres, and the 20M-row `make bench-large` envelope all pass, and `make build` produces the `.deb`. None of this replaces the clean-machine checks below. See the [execution plan](ROADMAP-PLAN.md#phase-10--release-readiness).
 
 **Goal:** turn native build candidates into releases people can install and upgrade safely. This closes F-12, not a new feature track.
 
