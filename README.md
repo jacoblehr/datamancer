@@ -223,12 +223,13 @@ src-tauri/
 | **Export** | CSV, XLSX, Parquet, or a table in SQLite, MySQL, or PostgreSQL. A database export creates or replaces the named table. The headless runner also supports dated file and report names. |
 | **Profile and visualize** | Column types and patterns, null and distinct rates, numeric summaries and percentiles, top values, string lengths, duplicate rows, candidate keys, and suggested fixes. Charts include histograms, categorical counts, and date distributions. |
 | **Explore data** | Paged grid with search, filters, sorting, column pinning, arrow-key navigation, full cell values (including JSON), and compact rows. Turn grid filters or sorting into reusable steps. |
-| **Build workflows** | Save ordered steps, insert or drag to reorder them, and inspect data before or after a step. Preview a step's edits and check the final row count and schema before toggling it. The original data stays unchanged. |
-| **Rerun safely** | Remember one primary input and named reference inputs. Contracts define column types, required fields, and aliases; uncertain mappings require review. Compare schema, values, and statistics against prior successful runs and configure drift handling per column. |
-| **Inspect runs** | Live progress, check results, input mappings, step counts, and side-by-side comparisons. Replay a successful run with its captured recipe and input snapshots. Reusable report templates render inline or export to HTML. |
+| **Build workflows** | Save and reorder steps, inspect data before or after a step, and preview how an edit or toggle changes the result. Turn suggested fixes and cleanup presets into editable steps. The original data stays unchanged. |
+| **Rerun safely** | Remember a primary input and named references. Contracts define types, required fields, and aliases. The CLI keeps the first captured primary schema when none is declared, so a later column rename can ask for review. Compare schema, values, and statistics against prior successful runs and set drift policies per column. |
+| **Inspect runs** | Follow live progress and review input mappings, step counts, and comparisons. Failed checks name the step; duplicate-key and fill-rate checks can show sample row positions without exposing cell values. Replay a successful run with its captured recipe and snapshots. View reusable reports inline or export them to HTML. |
 | **Share and version** | Import and export `workflow.v1` YAML recipes. Compare saved recipe revisions and restore one as a new revision without rewriting run history. Revision numbers track edits, not the recipe file format. Use named references to make recipes portable. |
-| **Automate** | Watch an inbox pattern or use presets and five-field cron schedules in local time. Review recent activity, write templated output files, and run with no window via `refinery-backend automate`. Run standalone recipes from a shell, an OS scheduler, or CI. |
-| **Manage projects and storage** | Project and run overviews, samples, themes, disk-usage warnings, cleanup previews, backup archives, and CLI restore. Cleanup keeps run inputs, outputs, and check evidence; deleted intermediates are recoverable only from an earlier backup. |
+| **Automate** | Watch an inbox pattern or use presets and five-field cron schedules in local time. Review mappings or retry specific inbox jobs, and publish templated output files without overwriting an existing file. Run the inbox worker without a window, or run standalone recipes from a shell, scheduler, or CI. |
+| **Learn by example** | Guided projects cover monthly orders, contact cleanup, inventory, and [bank reconciliation](examples/sample-reconciliation/README.md), including missing ledger entries and amount mismatches. |
+| **Manage projects and storage** | See disk usage and preview cleanup, which preserves run inputs, outputs, and check evidence. Each data directory allows one writer. Verify a backup archive before restoring it, and retry an interrupted restore without manually clearing the destination. |
 
 ### Step catalog
 
@@ -236,27 +237,20 @@ src-tauri/
 - **Parsing and extraction:** parse dates, numbers, currency, booleans, and JSON; extract domains or regex matches; split text; validate email addresses, URLs, or regex patterns.
 - **Reshape:** filter, deduplicate, sort, slice, select/drop/reorder columns, rename, and cast. Join on keys (inner or left) or union by column name.
 - **Summarize:** group and calculate counts, distinct counts, sums, averages, minima, and maxima. Pivot explicit categories into named columns so missing categories don't change the schema.
+- **Apply corrections:** [replace one text field by exact key](docs/KEYED-CORRECTIONS.md) from a bound reference snapshot. Preview the change count and reject ambiguous keys without editing the source.
 - **Compute:** build derived columns with the expression language, or write a SQL step against `input` in an isolated DuckDB sandbox without file or network access.
 - **Enforce quality:** stop a run on duplicate keys, insufficient fill rate, row-count bounds, or an exceeded emptied-values limit. Headless runs can also refuse to publish on input drift.
 
 ## Roadmap
 
-The core cleanup and rerun features from phases 1–9 are shipped. Distribution is the unfinished item: Linux `.deb` packaging is smoke-tested, but macOS ARM64 and Windows x64 bundle candidates still need on-platform verification. Signing, macOS notarization, and auto-update require release credentials and an update endpoint.
+See [Features](#features) for what's available today. Distribution is the next release priority: Linux `.deb` packaging is smoke-tested, but macOS ARM64 and Windows x64 bundle candidates still need on-platform verification. Signing, macOS notarization, and auto-update require release credentials and an update endpoint.
 
 | Status | Roadmap item | Scope |
 |---|---|---|
 | Next | [10. Release readiness](docs/ROADMAP.md#phase-10--release-readiness) | Clean-machine installation checks and signed, verifiable upgrades. |
-| Implemented | [11. Reliable unattended runs](docs/ROADMAP.md#phase-11--reliable-unattended-runs) | Single-writer protection, durable inbox jobs, explicit retry, and collision-safe publishing. |
-| Implemented | [12. Reproducibility and retention](docs/ROADMAP.md#phase-12--reproducibility-and-retention) | Recorded recipes and snapshots, replay, and confirmed cleanup previews. |
-| Implemented | [13. Better imports and review](docs/ROADMAP.md#phase-13--better-imports-and-review) | Import previews, an inbox mapping review, and check diagnostics. |
-| Implemented | [14. Report templates and inline reports](docs/ROADMAP.md#phase-14--report-templates-and-inline-reports) | Reusable reports for exact snapshots and completed runs, inline and standalone. |
-| Implemented | [15. Suggested fixes and cleanup presets](docs/ROADMAP.md#phase-15--suggested-fixes-and-cleanup-presets) | Engine-backed previews and explicitly mapped presets that become editable workflow steps. |
 | On hold | [16. Plugin architecture](docs/ROADMAP.md#phase-16--plugin-architecture-on-hold) | Pilot one isolated, versioned extension with explicit permissions and desktop/CLI parity. |
-| Implemented | [17. Reconciliation walkthrough](docs/ROADMAP.md#phase-17--reconciliation-walkthrough) | A bank statement and ledger sample with known exceptions, on desktop and CLI. |
-| Implemented | [18. Repeatable keyed corrections](docs/ROADMAP.md#phase-18--repeatable-keyed-corrections) | An `apply_corrections` step driven by a bound corrections snapshot. |
-| No-go | [19. JSON Lines import](docs/ROADMAP.md#phase-19--json-lines-import) | Deferred until a representative producer and fixture exist. |
-| In progress | [Audit shortlist](docs/ROADMAP.md#audit-shortlist-2026-12) | Hardening from the 2026-12 code and UX review. |
+| Deferred | [19. JSON Lines import](docs/ROADMAP.md#phase-19--json-lines-import) | Revisit when a representative producer and fixture are available. |
 
-The [reviewed backlog](docs/ROADMAP.md#reviewed-backlog-not-scheduled) and [new ideas](docs/ROADMAP.md#new-ideas-to-explore) are not yet scheduled: new import/export adapters, recipe chaining, and regression and Monte Carlo steps.
+The [reviewed backlog](docs/ROADMAP.md#reviewed-backlog-not-scheduled) and [ideas to explore](docs/ROADMAP.md#new-ideas-to-explore) are unscheduled. Candidates include headless input preflight, exception handoffs, run quality trends, and deeper backup verification.
 
 See the [detailed roadmap](docs/ROADMAP.md) for completed phases, dependencies, and acceptance criteria, and [release checks](docs/RELEASE-CHECKS.md) for package and recipe parity verification.

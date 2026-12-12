@@ -473,9 +473,9 @@ Baseline at `cf62d8c`. Measured with `go vet`, staticcheck, `deadcode`, gocyclo/
 
 | Idea | Disposition and revisit trigger |
 |---|---|
-| **More starter recipes** | Promote the bank reconciliation pack (Phase 17). Add more packs only for a workflow that the current gallery and presets do not already teach. |
-| **Repeatable cell corrections** | Promote a one-key, one-field step (Phase 18); defer bulk field mapping and interactive cell editing. Revisit bulk fields only if chaining separate steps is a demonstrated burden. |
-| **More import/export adapters** | Promote JSON Lines import only (Phase 19). Keep JSON Lines export for a named downstream consumer with round-trip requirements; keep spreadsheet service import for a specific read-only workflow with a credential, pagination and retry policy. |
+| **More starter recipes** | The bank reconciliation pack shipped in Phase 17. Add more packs only for a workflow that the current gallery and presets do not already teach. |
+| **Bulk corrections** | Phase 18 shipped one-key, one-field corrections. Revisit bulk fields only if chaining separate steps is a demonstrated burden. Interactive source editing remains out of scope. |
+| **More import/export adapters** | Phase 19 deferred JSON Lines import pending a representative producer and fixture. Keep JSON Lines export for a named downstream consumer with round-trip requirements; keep spreadsheet service import for a specific read-only workflow with a credential, pagination and retry policy. |
 | **Chain recipes** | Research, not implementation. First document two recurring jobs where named inputs plus the existing CLI are insufficient. Reproduce one as a two-stage CLI wrapper with pinned recipes; evaluate lineage, stop-on-failure, resume and retention before proposing a native scheduler feature. No branching or loops. |
 | **Export modes** | Defer append and keyed merge. Require a concrete target and a transaction/idempotency design that handles lost acknowledgement after commit, duplicate attempts and partial failure. File-output collision protection does not establish safety for database writes. |
 | **Advanced analysis steps** | Park both regression and Monte Carlo: weaker fit than cleanup and more method/validation work. If a recurring user needs it, prototype regression on known fixtures first; keep seeded simulation a separate proposal. |
@@ -483,8 +483,15 @@ Baseline at `cf62d8c`. Measured with `go vet`, staticcheck, `deadcode`, gocyclo/
 
 ## New ideas to explore
 
+Unscheduled backlog candidates. Each needs a small experiment before it becomes a phase.
+
 | Idea | Small experiment and success signal |
 |---|---|
 | **Recipe regression fixtures** | Sketch a local CLI test bundle with synthetic inputs, expected output, and expected check failures. Try it on the reconciliation sample: a deliberately changed recipe must fail the test with a useful diff before deployment. Avoid a new recipe schema until the workflow proves useful. |
 | **Explain slow or storage-heavy runs** | On representative large files, capture step timings, cache hits and snapshot sizes without row data. Proceed only if this identifies which step to change in a repeatable case that current metrics do not explain. |
 | **Compare two output snapshots by key** | Use existing SQL on two retained outputs to prototype added, removed and changed counts with bounded examples. Require unique keys and explain inconclusive matches; pursue a UI only if this answers a question the current schema/drift comparison cannot. |
+| **Headless input preflight** | Prototype a bind-only preview for the reconciliation recipe that reports missing inputs and proposed mappings. It should distinguish a ready input, a renamed required column and a missing reference without running steps, saving a contract or changing an export. |
+| **Exception handoff** | Try exporting one explicitly selected exception dataset from the reconciliation sample. Include only approved keys and reason columns; success is a reviewer who can resolve the known exceptions without receiving the full ledger or relying on snapshot row positions. |
+| **Quality trends across runs** | Sketch a view of row counts, check outcomes and emptied-value counts across a few saved runs. Mark recipe or contract changes and missing observations so a user can distinguish a real deterioration from an incomparable run. Start with existing metrics. |
+| **Deep backup verification** | Prototype opt-in Parquet read checks and try them on a valid archive and a repacked archive containing an unreadable snapshot. Keep fast `--verify` unchanged; measure the time and disk cost before choosing how to expose the deeper check. |
+| **Property-based and mutation testing** | Follow the [testing pilot plan](GENERATIVE-TESTING-PLAN.md): start with binding, the DSL and pagination. Run bounded properties in PRs and scheduled discovery jobs; expand only if findings are reproducible and justify the runtime. |
