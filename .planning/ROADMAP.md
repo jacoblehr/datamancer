@@ -64,7 +64,7 @@ Focus on the ranked shortlist in the [product roadmap](../docs/ROADMAP.md#ranked
 
 ### Phase 999.1: Raw querying imported datasets (BACKLOG)
 
-**Goal:** Let users run raw queries directly against imported datasets to inspect and explore their data.
+**Goal:** Let users run raw queries directly against imported datasets, use query results to define custom metrics and cards, and arrange those cards into custom dashboards.
 **Requirements:** TBD
 **Plans:** 0 plans
 
