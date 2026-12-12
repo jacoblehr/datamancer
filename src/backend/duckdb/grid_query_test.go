@@ -46,7 +46,7 @@ func TestGridQueryFiltersAndSorts(t *testing.T) {
 
 	// Value list with blanks: region '' rows (i % 3 == 2) plus North.
 	page, err := s.QueryGridPage(ctx, path, cols, GridQuery{
-		Filters: []GridFilter{{Column: "region", HasValues: true, Values: []string{GridNullKey}}},
+		Filters: []GridFilter{{Column: "region", HasValues: true, Blank: true}},
 		Limit:   5,
 	}, 0)
 	if err != nil {
@@ -110,7 +110,7 @@ func TestGridQueryMatchesSavedStepSQL(t *testing.T) {
 	}{
 		{GridFilter{Column: "id", Condition: ">= 1990"},
 			`CASE WHEN TRY_CAST(NULLIF(coalesce(CAST("id" AS VARCHAR), ''), '') AS DOUBLE) IS NOT NULL THEN TRY_CAST(NULLIF(coalesce(CAST("id" AS VARCHAR), ''), '') AS DOUBLE) >= 1990 ELSE coalesce(CAST("id" AS VARCHAR), '') >= '1990' END`},
-		{GridFilter{Column: "region", HasValues: true, Values: []string{"North", GridNullKey}},
+		{GridFilter{Column: "region", HasValues: true, Values: []string{"North"}, Blank: true},
 			`coalesce(CAST("region" AS VARCHAR), '') IN ('North') OR (coalesce(CAST("region" AS VARCHAR), '') = '')`},
 		{GridFilter{Column: "label", Condition: "needle"},
 			`contains(lower(coalesce(CAST("label" AS VARCHAR), '')), 'needle')`},
@@ -185,5 +185,32 @@ func TestGridQueryCachesMatchesAcrossPages(t *testing.T) {
 	var tables int
 	if err := s.db.QueryRow("SELECT count(*) FROM duckdb_tables() WHERE table_name LIKE 'grid_matches_%'").Scan(&tables); err != nil || tables != 1 {
 		t.Fatalf("match tables kept: %d (%v)", tables, err)
+	}
+}
+
+func TestGridValueListTreatsMarkerTextLiterally(t *testing.T) {
+	s := openTestStore(t)
+	path := filepath.Join(t.TempDir(), "marker.parquet")
+	q := `COPY (SELECT * FROM (VALUES (0, '__REFINERY_NULL__'), (1, ''), (2, 'x')) t(id, v)) TO ` + quoteLiteral(path) + ` (FORMAT PARQUET)`
+	if err := s.ExecSQL(context.Background(), q); err != nil {
+		t.Fatal(err)
+	}
+	cols := []domain.Column{{Name: "id", Type: domain.ColumnTypeInteger}, {Name: "v"}}
+	for _, tc := range []struct {
+		name   string
+		filter GridFilter
+		want   []int64
+	}{
+		{"literal only", GridFilter{Column: "v", HasValues: true, Values: []string{"__REFINERY_NULL__"}}, []int64{0}},
+		{"blank only", GridFilter{Column: "v", HasValues: true, Blank: true}, []int64{1}},
+		{"both", GridFilter{Column: "v", HasValues: true, Values: []string{"__REFINERY_NULL__"}, Blank: true}, []int64{0, 1}},
+	} {
+		page, err := s.QueryGridPage(context.Background(), path, cols, GridQuery{Filters: []GridFilter{tc.filter}, Limit: 10}, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(page.RowIndexes, tc.want) {
+			t.Fatalf("%s: got %v want %v", tc.name, page.RowIndexes, tc.want)
+		}
 	}
 }

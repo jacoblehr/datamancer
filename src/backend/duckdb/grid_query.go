@@ -11,19 +11,18 @@ import (
 	"refinery/src/backend/domain"
 )
 
-// GridNullKey is the grid's value key for null and empty cells.
-const GridNullKey = "__REFINERY_NULL__"
 
 // gridRowColumn carries each row's position in the snapshot through a query.
 const gridRowColumn = "__refinery_row"
 
 // GridFilter keeps rows of one column, matching the grid's filter popup: a
-// value list (compared as text; GridNullKey selects blanks) and/or a
+// value list (compared as text, literally; Blank also selects blank cells) and/or a
 // condition such as "blank", ">= 10" or a case-insensitive substring.
 type GridFilter struct {
 	Column    string   `json:"column"`
 	Values    []string `json:"values,omitempty"`
 	HasValues bool     `json:"hasValues,omitempty"`
+	Blank     bool     `json:"blank,omitempty"`
 	Condition string   `json:"condition,omitempty"`
 }
 
@@ -218,7 +217,7 @@ func planGridQuery(path string, columns []domain.Column, q GridQuery) (gridPlan,
 			return gridPlan{}, fmt.Errorf("duckdb: unknown column %q", f.Column)
 		}
 		if f.HasValues {
-			clause, args := gridValueList(f.Column, f.Values)
+			clause, args := gridValueList(f.Column, f.Values, f.Blank)
 			where = append(where, clause)
 			plan.args = append(plan.args, args...)
 		}
@@ -261,24 +260,20 @@ func gridText(col string) string { return "coalesce(CAST(" + quoteIdent(col) + "
 
 func gridBlank(col string) string { return "(" + gridText(col) + " = '')" }
 
-// gridValueList keeps rows whose text is one of values; GridNullKey keeps
-// blanks, and an empty list keeps nothing.
-func gridValueList(col string, values []string) (string, []any) {
+// gridValueList keeps rows whose text is one of values, plus blank cells when
+// blank is set; with neither it keeps nothing. Values are literal, so a cell
+// containing any marker text is never confused with a blank.
+func gridValueList(col string, values []string, blank bool) (string, []any) {
 	var options []string
 	var args []any
 	for _, v := range values {
-		if v != GridNullKey {
-			args = append(args, v)
-		}
+		args = append(args, v)
 	}
 	if len(args) > 0 {
 		options = append(options, gridText(col)+" IN ("+strings.TrimSuffix(strings.Repeat("?, ", len(args)), ", ")+")")
 	}
-	for _, v := range values {
-		if v == GridNullKey {
-			options = append(options, gridBlank(col))
-			break
-		}
+	if blank {
+		options = append(options, gridBlank(col))
 	}
 	if len(options) == 0 {
 		return "false", nil

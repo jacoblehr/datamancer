@@ -65,6 +65,8 @@ export interface GridFilter {
   column: string
   hasValues?: boolean
   values?: string[]
+  /** Also keep blank cells (null or empty). */
+  blank?: boolean
   condition?: string
 }
 

@@ -1,8 +1,8 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { isEmptyRowFilter, useIncrementalRows, type RowFilter } from '../../hooks/useIncrementalRows'
 import type { Dataset, Profile } from '../../types'
-import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS, type ColumnFilterState, type FilterDraft, type FilterPopupState, type GridRow, type SortDir } from './model'
-import { isActiveColumnFilter } from './utils'
+import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS, NULL_KEY, type ColumnFilterState, type FilterDraft, type FilterPopupState, type GridRow, type SortDir } from './model'
+import { isActiveColumnFilter, keyValue } from './utils'
 import { filterOptions, selectedFilterValues, type FilterOption } from './filterOptions'
 
 export function useGridQuery(datasetId: string, dataset: Dataset | undefined, profile: Profile | undefined) {
@@ -30,7 +30,7 @@ export function useGridQuery(datasetId: string, dataset: Dataset | undefined, pr
       .filter(([, filter]) => isActiveColumnFilter(filter))
       .map(([column, filter]) => ({
         column,
-        ...(filter.selected ? { hasValues: true, values: filter.selected } : {}),
+        ...(filter.selected ? { hasValues: true, values: filter.selected.filter((v) => v !== NULL_KEY).map(keyValue), blank: filter.selected.includes(NULL_KEY) } : {}),
         ...(filter.condition.trim() ? { condition: filter.condition.trim() } : {}),
       }))
     const query: RowFilter = {

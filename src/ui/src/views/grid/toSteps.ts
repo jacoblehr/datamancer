@@ -1,4 +1,5 @@
 import { NULL_KEY, type ColumnFilterState, type SortDir } from './model'
+import { keyValue } from './utils'
 
 export interface StepDraft {
   name: string
@@ -33,7 +34,7 @@ function conditionSQL(column: string, raw: string): string | null {
 function describeFilter(column: string, filter: ColumnFilterState): string {
   const parts: string[] = []
   if (filter.selected) {
-    const shown = filter.selected.map((v) => (v === NULL_KEY ? 'blank' : v))
+    const shown = filter.selected.map((v) => (v === NULL_KEY ? 'blank' : keyValue(v)))
     parts.push(`${column} is ${shown.length > 3 ? `${shown.slice(0, 3).join(', ')} +${shown.length - 3}` : shown.join(' or ')}`)
   }
   if (filter.condition.trim()) parts.push(`${column} ${filter.condition.trim()}`)
@@ -51,7 +52,7 @@ export function gridToSteps(filters: Record<string, ColumnFilterState>, sortCol:
   for (const [column, filter] of Object.entries(filters)) {
     const parts: string[] = []
     if (filter.selected) {
-      const values = filter.selected.filter((v) => v !== NULL_KEY)
+      const values = filter.selected.filter((v) => v !== NULL_KEY).map(keyValue)
       const options: string[] = []
       if (values.length > 0) options.push(`${text(column)} IN (${values.map(literal).join(', ')})`)
       if (filter.selected.includes(NULL_KEY)) options.push(blank(column))

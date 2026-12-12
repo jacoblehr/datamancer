@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { gridToSteps } from './toSteps'
 import { NULL_KEY } from './model'
+import { valueKey } from './utils'
 
 describe('gridToSteps', () => {
   it('turns value selections, conditions and sort into steps', () => {
@@ -28,5 +29,12 @@ describe('gridToSteps', () => {
 
   it('returns nothing for an unfiltered, unsorted grid', () => {
     expect(gridToSteps({ a: { selected: null, condition: '  ' } }, null, 'asc')).toEqual([])
+  })
+
+  it('keeps a literal marker value distinct from blank', () => {
+    const [step] = gridToSteps({ region: { selected: [valueKey(NULL_KEY)], condition: '' } }, null, 'asc')
+    const query = (step.config.params as { query: string }).query
+    expect(query).toContain(`IN ('${NULL_KEY}')`)
+    expect(query).not.toContain("= ''")
   })
 })
