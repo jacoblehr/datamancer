@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"log"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -102,6 +103,10 @@ func WithIDs(runID, workflowID, nodeID string) JobOption {
 	}
 }
 
+// jobSequence numbers jobs that have no run ID. A clock is not unique enough:
+// coarse timers (Windows) can return the same nanosecond twice.
+var jobSequence atomic.Uint64
+
 // Scheduler manages named job queues with per-queue concurrency limits.
 type Scheduler struct {
 	mu     sync.RWMutex
@@ -152,7 +157,7 @@ func (s *Scheduler) SubmitContext(ctx context.Context, class QueueClass, fn func
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	job := &Job{
-		ID:         fmt.Sprintf("job_%d", time.Now().UnixNano()),
+		ID:         fmt.Sprintf("job_%d", jobSequence.Add(1)),
 		Class:      class,
 		State:      JobStateQueued,
 		QueuedAt:   time.Now(),
@@ -288,13 +293,17 @@ func (s *Scheduler) runJob(j *Job) {
 	})
 }
 
+// jobRetention is how long a finished job stays queryable.
+const jobRetention = 5 * time.Minute
+
+// scheduleCleanup forgets a finished job after jobRetention. A timer, not a
+// sleeping goroutine, so retained jobs cost no goroutines.
 func (s *Scheduler) scheduleCleanup(id string) {
-	go func() {
-		time.Sleep(5 * time.Minute)
+	time.AfterFunc(jobRetention, func() {
 		s.mu.Lock()
 		delete(s.jobs, id)
 		s.mu.Unlock()
-	}()
+	})
 }
 
 // ── queue ─────────────────────────────────────────────────────────────────────

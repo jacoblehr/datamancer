@@ -407,3 +407,21 @@ func TestContextCancelledBeforeFnStarts(t *testing.T) {
 		t.Error("CancelByRun returned true for non-existent run")
 	}
 }
+
+func TestJobsWithoutRunIDsGetDistinctIDs(t *testing.T) {
+	s := New()
+	seen := map[string]bool{}
+	var wg sync.WaitGroup
+	wg.Add(500)
+	for range 500 {
+		job, err := s.Submit(QueueInteractivePreview, func(context.Context) error { wg.Done(); return nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		if seen[job.ID] {
+			t.Fatalf("job ID %s issued twice", job.ID)
+		}
+		seen[job.ID] = true
+	}
+	wg.Wait()
+}
