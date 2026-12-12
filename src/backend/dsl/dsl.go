@@ -48,7 +48,9 @@ type Expression struct {
 // ── Stdlib ───────────────────────────────────────────────────────────────────
 
 // stdlib lists the DSL standard library functions (spec §15) with their
-// minimum and maximum argument counts (-1 = variadic).
+// minimum and maximum argument counts (-1 = variadic). Note: evaluation
+// ignores split's index, regex_extract's group and parse_date's format
+// argument (the DuckDB compiler mirrors this); see eval_test.go.
 var stdlib = map[string]struct{ minArgs, maxArgs int }{
 	"trim":                 {1, 1},
 	"lower":                {1, 1},
@@ -112,6 +114,9 @@ func ValidateExpr(e Expression) []string {
 			errs = append(errs, ValidateExpr(*e.Right)...)
 		}
 	case ExprConditional:
+		if len(e.Args) != 3 {
+			errs = append(errs, fmt.Sprintf("if: expected 3 args, got %d", len(e.Args)))
+		}
 		for _, arg := range e.Args {
 			errs = append(errs, ValidateExpr(arg)...)
 		}

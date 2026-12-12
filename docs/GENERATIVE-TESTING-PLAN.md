@@ -74,11 +74,18 @@ Scope chosen from the pilot's evidence: the blank/literal collision lived in the
 |---|---|---|
 | Grid filter modules (`utils.ts`, `filterOptions.ts`, `toSteps.ts`) | `filters.property.test.ts`: key mapping is one-to-one and reversible, one option per distinct value with a single blank option, and a saved step lists exactly the selected values. Plus example tests for conditions, naming, ordering and clipboard helpers. | The properties fail when the Phase 20 escaping is removed. Mutation: 13 survivors and 0 uncovered of 291 mutants (95.6%), up from 63.9% with 40 uncovered. Survivors are zero-only pagination branches, anchors that equal the unanchored regex for these inputs, and arrow-function stubs of helpers whose output the golden SQL tests already pin. |
 | DuckDB vs Go transforms | `TestGeneratedTransformParity` generates random tables (unicode, quotes, whitespace, nulls) and runs 12 column transforms through both engines. | Seeds 131, 271 and 577 at 300 tables each, 900 in total, found no disagreement. The only difference was an empty result (nil vs `[]`), so the comparison treats those as equal. |
-| `dsl` package mutation | Added to `make test-mutation` (about 15 seconds). | 99 killed, 29 survived, 30 not covered (77.3% efficacy). The uncovered mutants are mostly in `evalCall` function branches and `isTruthy`. Review them before adding tests. |
+| `dsl` package mutation | Added to `make test-mutation` (about 15 seconds). `eval_test.go` pins every stdlib function, binary operator, `isTruthy` and the lexical forms. | 77.3% efficacy (99 killed, 29 survived, 30 not covered) rose to 94.9% (149 killed, 8 survived, 1 not covered). The survivors are bounds checks that other code already guards, plus one `+` operand mutant that gremlins reports as uncovered despite a test. |
 
 Cost: property and fuzz runs added about 4 seconds; the mutation run added about 15 seconds for the DSL and 10 seconds for the UI.
 
-**Recommendation:** keep all three. Do not expand mutation testing to `duckdb` or `server` yet: the package tests take seconds each, so a run would exceed the 20-minute cap. Next candidates, in order: cover the DSL function branches the mutation run lists as uncovered, extend parity generation to join, sort and derived steps, and scope Go mutation to `grid_query.go` once the tool can select files.
+**Larger run (all property, fuzz and mutation targets).** 3,000,000 executions per fuzz target, 20,000 UI property cases and 20,000 generated parity tables passed, and 3,000 further parity tables across six seeds also passed. Parity generation now covers 24 transforms, including title case, split, regex extract and validate, URL validation, number and currency parsing, sort, filter and derived steps. Mutation efficacy: Go binding 67.0% (unchanged), DSL 94.9%, grid filter modules 95.6% (`filterOptions.ts` 100%).
+
+Findings from the run:
+- **Validation gap (fixed):** `ValidateExpr` did not check the argument count of `if`, so `if(1, 2)` parsed and validated, then failed at evaluation. It now reports `if: expected 3 args, got N`.
+- **Accepted but ignored arguments (documented, not changed):** the DSL accepts `split`'s index, `regex_extract`'s group and `parse_date`'s format argument, but evaluation ignores all three. The DuckDB compiler mirrors this on purpose, and the existing parity test pins it. Changing it alters recipe results, so it needs a decision: either implement the arguments in both engines or reject them in validation. `eval_test.go` pins the current behaviour.
+- No Go/SQL parity disagreement and no property or fuzz counterexample was found.
+
+**Recommendation:** keep all three. Do not expand mutation testing to `duckdb` or `server` yet: the package tests take seconds each, so a run would exceed the 20-minute cap. Next candidates, in order: cover the DSL function branches the mutation run lists as uncovered, extend parity generation to join and aggregate steps, and scope Go mutation to `grid_query.go` once the tool can select files.
 
 ## Exit criteria for the pilot
 
