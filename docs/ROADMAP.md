@@ -510,14 +510,18 @@ Changes:
 Follow-ups completed after the first pass:
 - CI and `make vuln` now run `govulncheck` and `npm audit` (high and above), and CI checkouts no longer persist credentials.
 - A server-level regression test covers JSON-column exports. It fails when the fix is removed.
-- In-range npm and Cargo updates, and zustand 5, with lint, unit tests, build and the Playwright suite passing.
+- In-range npm and Cargo updates, then the major upgrades vite 8.4, vitest 5, React 19, recharts 3, `@tanstack/react-table` 9, zustand 5, TypeScript 6 and `eslint-plugin-react-hooks` 7 (classic rules only), and the Go direct dependencies (excelize is now a tagged release), each gated by lint, unit tests, build and the Playwright suite.
 - `WorkflowView` lost its run orchestration (`useWorkflowRun`, with `remapBinding` unit-tested) and three presentational pieces: 665 → 518 lines, `executeRun` out of the component.
 
 Remaining, deliberately left:
 - The largest functions are dispatch switches (`applyOp`, `transformSQL`, `evalCall`, `cellSQL`). Splitting a switch to lower its score would hide the op table, so they stay as they are.
 - `GridView` (complexity 76) and `TransformView` (about 50) are still large components, mostly JSX conditionals around hooks that earlier rounds already extracted. Split them only along seams that have Playwright coverage.
 - `transform.Apply` and `profiler` remain the parity oracle for DuckDB (Phase 3), kept while the SQL forms change.
-- Dependencies behind by a major version: React 19, Tailwind 4, TypeScript 7, ESLint 10, recharts 3, react-table 9, vitest 5, vite 8.4 and `@types/node` 26 (held at 22 to match the supported Node). None is urgent; each is its own change with the Playwright suite as the safety net.
+- Dependencies deliberately held back, each with its reason:
+  - **ESLint 10 and `@eslint/js` 10:** `eslint-plugin-jsx-a11y` supports ESLint up to 9. Revisit when it does.
+  - **TypeScript 7:** `typescript-eslint` supports TypeScript below 6.1. The app is on 6.0.
+  - **Tailwind 4:** it raises the minimum browser (Safari 16.4, Chrome 111), while the build targets ES2020 for older system webviews that are not yet verified on macOS and Windows, and the CSS-variable colour system would need rewriting for no gain. Revisit with the A22 platform checks.
+  - **`@types/node` 26:** held at 22 to match the Node version CI and the docs support.
 - A22 (release-machine coverage) still needs macOS and Windows hardware.
 
 ## Technical debt round 3 (2026-12)
