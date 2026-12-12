@@ -46,7 +46,7 @@
     "category": "Utility",
     "shortDescription": "Local workbench for recurring CSV/XLSX cleanup",
     "longDescription": "Refinery imports spreadsheets and data exports, cleans them with repeatable steps, checks each new month's file against the expected columns, and exports the result.",
-    "license": "MIT",
+    "license": "AGPL-3.0-only",
     "publisher": "Jake Lehr",
     "linux": {
       "deb": {

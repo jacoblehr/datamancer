@@ -24,7 +24,7 @@ Phases 1–9 record completed core work and the distribution gap. Phases 11–15
 - [x] CI (`.github/workflows/ci.yml`): gofmt, `go vet`, `go test -race`, UI lint/test/build,
       and `cargo check` after building the sidecar.
   - [x] Follow-up: pin actions to commit SHAs.
-- [x] LICENSE: MIT.
+- [x] LICENSE: AGPL-3.0-only (moved from MIT; see [licensing notes](LICENSING.md)).
 - [x] Fix the nested `<button>` in `ProjectSidebar.tsx` (`SectionHeader`).
 - [x] Experimental features are already unreachable from the UI: the graph editor components
       (`AddNodeDialog`, `DependencyView`, `WorkflowTreeView`, `NodeDetailPanel`, `ScriptNodeEditor`)

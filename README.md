@@ -267,3 +267,7 @@ See [Features](#features) for what's available today. Distribution is the next r
 The [reviewed backlog](docs/ROADMAP.md#reviewed-backlog-not-scheduled) and [ideas to explore](docs/ROADMAP.md#new-ideas-to-explore) are unscheduled. Candidates include headless input preflight, exception handoffs, run quality trends, and deeper backup verification.
 
 See the [detailed roadmap](docs/ROADMAP.md) for completed phases, dependencies, and acceptance criteria, and [release checks](docs/RELEASE-CHECKS.md) for package and recipe parity verification.
+
+## Licence
+
+Refinery is free software under the [GNU Affero General Public License, version 3 only](LICENSE) (`AGPL-3.0-only`). Copyright (c) 2026 Jake Lehr. You may use, study, modify and redistribute it under those terms; a modified version that you distribute, or offer to users over a network, must be offered to them under the same licence with its source. The "Refinery" name is not licensed for use on modified versions. Third-party components keep their own licences; see [licensing notes](docs/LICENSING.md).
