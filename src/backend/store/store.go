@@ -265,8 +265,8 @@ func (s *Store) migrate(from int) error {
 }
 
 func commitSchema(tx *sql.Tx) error {
-	// PRAGMA takes no bind parameters. TestSchemaVersionStamp verifies the literal.
-	if _, err := tx.Exec(`PRAGMA user_version = 3`); err != nil {
+	// PRAGMA takes no bind parameters; SchemaVersion is a constant integer.
+	if _, err := tx.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, SchemaVersion)); err != nil {
 		return fmt.Errorf("stamp schema version: %w", err)
 	}
 	return tx.Commit()
