@@ -507,11 +507,17 @@ Changes:
 - **Bug found while adding tests:** CSV and XLSX exports of JSON columns wrote Go map formatting (`map[k:1]`). Objects and arrays are now written as JSON text. Regression tests cover CSV and XLSX.
 - **Complexity at cohesive seams:** `previewPrefix` and `previewReferences` out of `materialize`; `countFormats`, `addLengthStats` and `addNumberStats` out of `summarizeColumn` (output pinned by a golden test generated from the old code); row sinks out of `StreamRows`; `canPreviewForm` and `stepConfigFromSpec` out of `TransformView`, with unit tests. The Playwright suite passes (8 of 10, 2 skipped by design).
 
+Follow-ups completed after the first pass:
+- CI and `make vuln` now run `govulncheck` and `npm audit` (high and above), and CI checkouts no longer persist credentials.
+- A server-level regression test covers JSON-column exports. It fails when the fix is removed.
+- In-range npm and Cargo updates, and zustand 5, with lint, unit tests, build and the Playwright suite passing.
+- `WorkflowView` lost its run orchestration (`useWorkflowRun`, with `remapBinding` unit-tested) and three presentational pieces: 665 → 518 lines, `executeRun` out of the component.
+
 Remaining, deliberately left:
 - The largest functions are dispatch switches (`applyOp`, `transformSQL`, `evalCall`, `cellSQL`). Splitting a switch to lower its score would hide the op table, so they stay as they are.
-- `GridView` (complexity 76), `WorkflowView` (53) and `TransformView` (about 50) are still large components. Split them only along seams that have Playwright coverage.
+- `GridView` (complexity 76) and `TransformView` (about 50) are still large components, mostly JSX conditionals around hooks that earlier rounds already extracted. Split them only along seams that have Playwright coverage.
 - `transform.Apply` and `profiler` remain the parity oracle for DuckDB (Phase 3), kept while the SQL forms change.
-- Dependencies behind by a major version: `@tanstack/react-table` 9, `@types/react` 19, `@eslint/js` 10, `@types/node` 26. None is urgent; upgrade deliberately, not in a debt sweep.
+- Dependencies behind by a major version: React 19, Tailwind 4, TypeScript 7, ESLint 10, recharts 3, react-table 9, vitest 5, vite 8.4 and `@types/node` 26 (held at 22 to match the supported Node). None is urgent; each is its own change with the Playwright suite as the safety net.
 - A22 (release-machine coverage) still needs macOS and Windows hardware.
 
 ## Reviewed backlog (not scheduled)
