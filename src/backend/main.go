@@ -4,7 +4,7 @@
 //	                                 IPC server on a random loopback port; prints
 //	                                 TOKEN=<hex> and PORT=<n> for the Tauri shell
 //	refinery-backend run ...         run a recipe headlessly (see runCommand)
-//	refinery-backend validate|preview|inspect|steps|schema
+//	refinery-backend validate|preview|inspect|generate|steps|schema
 //	                                 machine-readable helpers for scripts and assistants
 //	                                 (see agent_cmds.go)
 //	refinery-backend automate       watch configured inboxes without a window
@@ -67,6 +67,8 @@ func dispatch(args []string) int {
 			return validateCommand(args[1:])
 		case "inspect":
 			return inspectCommand(args[1:])
+		case "generate":
+			return generateCommand(args[1:])
 		case "preview":
 			return previewCommand(args[1:])
 		}
@@ -88,7 +90,7 @@ func dispatch(args []string) int {
 	case len(args) == 1 && args[0] == "automate":
 		return commandResult(runAutomationWorker(dataDir))
 	default:
-		fmt.Fprintln(os.Stderr, "usage: refinery-backend [run ... | test ... | validate ... | preview ... | inspect ... | steps | schema | automate | restore [--verify] <archive>]")
+		fmt.Fprintln(os.Stderr, "usage: refinery-backend [run ... | test ... | validate ... | preview ... | inspect ... | generate ... | steps | schema | automate | restore [--verify] <archive>]")
 		return exitUsage
 	}
 }

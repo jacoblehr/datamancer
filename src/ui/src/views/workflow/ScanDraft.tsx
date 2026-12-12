@@ -1,0 +1,99 @@
+import { useState } from 'react'
+import { recipeApi, type RecipeDraft } from '../../api/recipes'
+import { transformApi } from '../../api/transform'
+import { Dialog } from '../../components/Dialog'
+import type { DiffResult } from '../../types'
+import { errorMessage } from '../../lib/errors'
+import { chosenSteps, defaultSelection, previewSpec, type StepDraft } from './scanDraft'
+
+/**
+ * Drafts cleanup steps from the dataset's issue scan. Nothing is added until the
+ * user previews and accepts; steps the scan cannot judge safe start unticked.
+ */
+export function ScanDraft({ datasetId, onAdd }: { datasetId: string; onAdd: (steps: StepDraft[]) => Promise<void> }) {
+  const [draft, setDraft] = useState<RecipeDraft | null>(null)
+  const [selected, setSelected] = useState<number[]>([])
+  const [results, setResults] = useState<DiffResult[] | null>(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const steps = draft?.steps ?? []
+  const picked = chosenSteps(steps, selected)
+
+  function close() {
+    setDraft(null)
+    setResults(null)
+    setError('')
+  }
+  async function open() {
+    setBusy(true)
+    setError('')
+    try {
+      const next = await recipeApi.generate(datasetId)
+      setDraft(next)
+      setSelected(defaultSelection(next.steps))
+      setResults(null)
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function review() {
+    setBusy(true)
+    setError('')
+    try {
+      setResults(await Promise.all(picked.map((step) => transformApi.preview(datasetId, previewSpec(step), 20))))
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function accept() {
+    setBusy(true)
+    setError('')
+    try {
+      await onAdd(picked)
+      close()
+    } catch (err) {
+      setError(errorMessage(err))
+      setResults(null)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <>
+    <button type="button" className="btn-ghost text-xs" disabled={busy} onClick={() => void open()}>Draft from scan</button>
+    {error && !draft && <span role="alert" className="text-xs text-danger">{error}</span>}
+    {draft && <Dialog open onClose={() => { if (!busy) close() }} title="Draft from scan"
+      description="Steps proposed from the issues found in this snapshot. No cell values leave the app. Preview, then add the ones you want.">
+      <div className="mt-3 space-y-2 text-xs">
+        {steps.length === 0 && <p>The scan found nothing to fix.</p>}
+        {steps.map((step, index) => <label key={`${step.name}-${index}`} className="block">
+          <span className="flex items-center gap-2">
+            <input type="checkbox" checked={selected.includes(index)} disabled={busy} onChange={(event) => {
+              setSelected(event.target.checked ? [...selected, index] : selected.filter((i) => i !== index))
+              setResults(null)
+            }} />
+            {step.name}{step.disabled && <em className="text-gray-400"> (off by default)</em>}
+          </span>
+          <span className="block text-gray-400">{step.reason}</span>
+          {results && selected.includes(index) && <span className="block text-gray-400">
+            {results[picked.findIndex((p) => p.name === step.name && p.config === step.config)]?.summary.changedRows ?? 0} changed rows in the first 20 rows
+          </span>}
+        </label>)}
+        {draft.review.length > 0 && <div>
+          <p className="font-medium">Needs your decision (no step proposed)</p>
+          <ul className="list-disc pl-4 text-gray-400">{draft.review.map((item, i) => <li key={i}>{item.reason}</li>)}</ul>
+        </div>}
+        {!draft.validation.valid && <p role="alert" className="text-danger">The draft did not validate: {draft.validation.errors[0]?.message}</p>}
+        {error && <p role="alert" className="text-danger">{error}</p>}
+        <div className="flex gap-2">
+          <button type="button" className="btn-ghost" disabled={picked.length === 0 || busy} onClick={() => void review()}>Preview selected</button>
+          <button type="button" className="btn-primary" disabled={!results || busy} onClick={() => void accept()}>Add selected {picked.length === 1 ? 'step' : 'steps'}</button>
+        </div>
+      </div>
+    </Dialog>}
+  </>
+}

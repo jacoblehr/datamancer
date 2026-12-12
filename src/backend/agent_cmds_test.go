@@ -163,3 +163,28 @@ func TestRunJSONSummary(t *testing.T) {
 		t.Fatalf("run --json: code %d, err %v, %s", code, err, stdout)
 	}
 }
+
+func TestGenerateDraftsRecipeFromIssueScan(t *testing.T) {
+	dir := t.TempDir()
+	input := writeFixture(t, dir, "customers.csv", "name,email\n Ada ,ada@example.com\nBob,bob@example.com\n Cy ,cy@example.com\n Ada ,ada@example.com\n")
+	out := filepath.Join(dir, "draft.yaml")
+	if _, code := captureStdout(t, func() int { return generateCommand([]string{"--input", input, "--out", out}) }); code != exitOK {
+		t.Fatalf("generate: code %d", code)
+	}
+	draft, err := os.ReadFile(out)
+	if err != nil || !strings.Contains(string(draft), "op: trim") {
+		t.Fatalf("draft: %v\n%s", err, draft)
+	}
+	if _, code := captureStdout(t, func() int { return generateCommand([]string{"--input", input, "--out", out}) }); code == exitOK {
+		t.Error("generate overwrote an existing --out file")
+	}
+	// The draft runs and previews like any hand-written recipe.
+	preview, code := captureStdout(t, func() int { return previewCommand([]string{"--recipe", out, "--input", input}) })
+	if code != exitOK || !strings.Contains(preview, `"ok": true`) {
+		t.Fatalf("generated recipe does not preview: code %d, %s", code, preview)
+	}
+	var result PreviewResult
+	if err := json.Unmarshal([]byte(preview), &result); err != nil || result.RowsOut != 3 {
+		t.Errorf("expected duplicates removed (3 rows), got %+v", result.RowsOut)
+	}
+}

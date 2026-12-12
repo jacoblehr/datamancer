@@ -21,6 +21,11 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /profile/{id}", s.handleProfile)
 	s.mux.HandleFunc("GET /profile/{id}", s.handleGetProfile)
 
+	// Recipe assistance: no model, no data changes
+	s.mux.HandleFunc("POST /datasets/{id}/generate-recipe", s.handleGenerateRecipe)
+	s.mux.HandleFunc("POST /recipes/validate", s.handleValidateRecipe)
+	s.mux.HandleFunc("GET /catalog", s.handleCatalog)
+
 	// Workflows
 	s.mux.HandleFunc("GET /workflows", s.handleListWorkflows)
 	s.mux.HandleFunc("POST /workflows", s.handleCreateWorkflow)

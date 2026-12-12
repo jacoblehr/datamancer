@@ -36,6 +36,7 @@ import { ResultButton } from './workflow/ResultButton'
 import { UnsavedChangesNotice } from './workflow/UnsavedChangesNotice'
 import { RunBar } from './workflow/RunBar'
 import { CleanupPresets } from './workflow/CleanupPresets'
+import { ScanDraft } from './workflow/ScanDraft'
 import { CorrectionsEditor } from './workflow/CorrectionsEditor'
 import { SnapshotReport } from '../components/SnapshotReport'
 import { StepTogglePreview } from './workflow/StepTogglePreview'
@@ -369,6 +370,7 @@ export function WorkflowView({ workflowId }: Props) {
         {displayDatasetId && barDataset && mode === 'grid' && (
           <div className="flex gap-2 border-b border-surface-border px-3 py-1">
             <CleanupPresets key={displayDatasetId} datasetId={displayDatasetId} columns={barDataset.columns} onAdd={insertStepsAtCursor} />
+            <ScanDraft key={`scan-${displayDatasetId}`} datasetId={displayDatasetId} onAdd={insertStepsAtCursor} />
             <button type="button" className="btn-ghost text-xs" onClick={() => setStepReport(!stepReport)}>{stepReport ? 'Back to data' : 'Report on this snapshot'}</button>
           </div>
         )}

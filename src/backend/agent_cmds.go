@@ -7,6 +7,7 @@ package main
 //	schema                             JSON Schema for workflow.v1 recipes
 //	validate --recipe FILE [--json]    structural check, no data needed
 //	inspect --input FILE [--samples]   shape and quality of one file (JSON)
+//	generate --input FILE [--out F]    draft a recipe from an issue scan (no model)
 //	preview --recipe FILE --input ...  run on a scratch copy, return a bounded
 //	                                   result and per-step row counts (JSON)
 
@@ -27,6 +28,7 @@ import (
 
 	"refinery/src/backend/catalog"
 	"refinery/src/backend/domain"
+	"refinery/src/backend/generate"
 	"refinery/src/backend/server"
 )
 
@@ -286,4 +288,67 @@ func readCSVHead(path string, limit int) ([]string, [][]string, bool, error) {
 		}
 		rows = append(rows, record)
 	}
+}
+
+// generateCommand drafts a recipe from an issue scan of one file. It never
+// runs the recipe. The recipe goes to stdout (or --out, which must not exist);
+// the reasoning goes to stderr, or to stdout as JSON with --json.
+func generateCommand(args []string) int {
+	flags := flag.NewFlagSet("generate", flag.ContinueOnError)
+	input := flags.String("input", "", "input file (CSV, Parquet, XLSX or JSON)")
+	out := flags.String("out", "", "write the recipe to this new file instead of stdout")
+	asJSON := flags.Bool("json", false, "print recipe, steps, review items and validation as JSON")
+	if err := flags.Parse(args); err != nil || *input == "" || flags.NArg() != 0 {
+		fmt.Fprintln(os.Stderr, "usage: refinery-backend generate --input FILE [--out FILE] [--json]")
+		return exitUsage
+	}
+	var draft *generate.Draft
+	err := withScratch(func(ctx context.Context, srv *server.Server) error {
+		result, err := srv.InspectFile(ctx, *input, false)
+		if err != nil {
+			return err
+		}
+		draft, err = generate.FromInspect(result)
+		return err
+	})
+	if err != nil {
+		return commandResult(err)
+	}
+	if *out != "" {
+		file, err := os.OpenFile(*out, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if err != nil {
+			return commandResult(err)
+		}
+		_, werr := file.WriteString(draft.Recipe)
+		if cerr := file.Close(); werr == nil {
+			werr = cerr
+		}
+		if werr != nil {
+			return commandResult(werr)
+		}
+	}
+	switch {
+	case *asJSON:
+		if err := writeJSON(draft); err != nil {
+			return commandResult(err)
+		}
+	default:
+		if *out == "" {
+			fmt.Print(draft.Recipe)
+		}
+		for _, step := range draft.Steps {
+			fmt.Fprintf(os.Stderr, "step:    %s %s: %s\n", step.Op, step.Column, step.Reason)
+		}
+		for _, item := range draft.Review {
+			fmt.Fprintf(os.Stderr, "review:  %s: %s\n", item.Column, item.Reason)
+		}
+		for _, issue := range draft.Validation.Errors {
+			fmt.Fprintln(os.Stderr, "error:   "+issue.String())
+		}
+		fmt.Fprintln(os.Stderr, "refinery: draft only; check it with `preview` before running")
+	}
+	if !draft.Validation.Valid {
+		return exitFailed
+	}
+	return exitOK
 }
