@@ -486,6 +486,34 @@ Baseline at `cf62d8c`. Measured with `go vet`, staticcheck, `deadcode`, gocyclo/
 - `transform.Apply` and `profiler` keep a second, in-memory engine. It exists only as the parity oracle for the DuckDB SQL (Phase 3) and is worth keeping while the SQL forms change.
 - A22 (release-machine coverage) still needs packaged macOS and Windows builds and release hardware.
 
+## Technical debt round 2 (2026-12)
+
+Baseline at `1645c96`, measured with `govulncheck`, staticcheck, `deadcode -test`, gocyclo/gocognit, jscpd (duplication), knip, clippy, `go mod tidy -diff`, `npm audit`, `go test -race` and Go cross-package coverage.
+
+| Measure | Before | After |
+|---|---|---|
+| `govulncheck` reachable vulnerabilities | 58 (Go 1.25.0 standard library, excelize 2.8.1, x/net, compress, mapstructure) | 0 (Go 1.26.12, excelize 2.11.1 pre-release, x/net 0.64.0) |
+| `go mod tidy` drift | `x/text` listed as indirect | none |
+| Unused UI exports (knip) | 10 functions, plus one 121-line component (`DiffView`) that nothing imported | 0 |
+| Duplicated code (jscpd, 33k lines) | 3 clones, 49 lines | 1 clone (14 lines in `store.go`) |
+| Functions over cognitive 20 | 39 | 37 (`materialize` 59 → 29; `summarizeColumn`, `StreamRows` split into steps) |
+| staticcheck, `deadcode -test`, clippy, `npm audit`, race detector | 3 (copy text), 0, 0, 0, clean | unchanged |
+| Cross-package Go coverage | 80.0% | 80.6% |
+
+Changes:
+- **Toolchain and dependencies:** Go 1.26.12 (the fixes for x/net and most of the standard library need 1.26), and updated excelize, compress, mapstructure and x/text. `x/net` 0.64.0 was the first fixed release.
+- **Duplication:** identifier quoting shared by the importer and exporter now lives in `sqlident`. Recipe parsing and validation is one `parseRecipe` for the desktop import and the headless runner.
+- **Error handling:** a failure to persist a failed or cancelled run was silently dropped in six places. It is now logged (`recordFailure`, `cancelRun`). Every response carries `X-Content-Type-Options: nosniff`.
+- **Bug found while adding tests:** CSV and XLSX exports of JSON columns wrote Go map formatting (`map[k:1]`). Objects and arrays are now written as JSON text. Regression tests cover CSV and XLSX.
+- **Complexity at cohesive seams:** `previewPrefix` and `previewReferences` out of `materialize`; `countFormats`, `addLengthStats` and `addNumberStats` out of `summarizeColumn` (output pinned by a golden test generated from the old code); row sinks out of `StreamRows`; `canPreviewForm` and `stepConfigFromSpec` out of `TransformView`, with unit tests. The Playwright suite passes (8 of 10, 2 skipped by design).
+
+Remaining, deliberately left:
+- The largest functions are dispatch switches (`applyOp`, `transformSQL`, `evalCall`, `cellSQL`). Splitting a switch to lower its score would hide the op table, so they stay as they are.
+- `GridView` (complexity 76), `WorkflowView` (53) and `TransformView` (about 50) are still large components. Split them only along seams that have Playwright coverage.
+- `transform.Apply` and `profiler` remain the parity oracle for DuckDB (Phase 3), kept while the SQL forms change.
+- Dependencies behind by a major version: `@tanstack/react-table` 9, `@types/react` 19, `@eslint/js` 10, `@types/node` 26. None is urgent; upgrade deliberately, not in a debt sweep.
+- A22 (release-machine coverage) still needs macOS and Windows hardware.
+
 ## Reviewed backlog (not scheduled)
 
 | Idea | Disposition and revisit trigger |
