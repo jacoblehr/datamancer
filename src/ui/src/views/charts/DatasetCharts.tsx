@@ -1,4 +1,4 @@
-import { XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, ScatterChart, Scatter, ZAxis } from 'recharts'
+import { XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, ScatterChart, Scatter, ZAxis, type TooltipContentProps } from 'recharts'
 import { CHART_FONT_SIZE, useChartTheme, withAlpha, type ChartTheme } from '../../hooks/useChartTheme'
 import type { ColumnProfile } from '../../types'
 
@@ -67,7 +67,7 @@ export function CardinalityScatter({ columns }: { columns: ColumnProfile[] }) {
           <ZAxis type="number" dataKey="z" range={[40, 40]} />
           <Tooltip
             cursor={{ strokeDasharray: '3 3', stroke: ct.grid }}
-            content={({ payload }) => {
+            content={({ payload }: TooltipContentProps) => {
               if (!payload?.length) return null
               const d = payload[0].payload as { name: string; x: number; y: number }
               return (

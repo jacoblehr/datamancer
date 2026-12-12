@@ -38,8 +38,8 @@ export function CategoricalChart({
           <YAxis type="category" dataKey="name" tick={{ ...ct.tick, fill: ct.label }} width={isExpanded ? 160 : 110} />
           <Tooltip
             {...ct.tooltip}
-            formatter={(value: number, _name: string, item: { payload?: { pct?: number } }) => [
-              `${Number(value).toLocaleString()} (${item.payload?.pct?.toFixed(1) ?? 0}%)`,
+            formatter={(value, _name, item) => [
+              `${Number(value).toLocaleString()} (${(item.payload as { pct?: number } | undefined)?.pct?.toFixed(1) ?? 0}%)`,
               'Count',
             ]}
           />
@@ -47,7 +47,7 @@ export function CategoricalChart({
             <LabelList
               dataKey="pct"
               position="right"
-              formatter={(v: string | number) => `${v}%`}
+              formatter={(v) => `${v}%`}
               style={{ fill: ct.axis, fontSize: CHART_FONT_SIZE }}
             />
           </Bar>
@@ -145,8 +145,8 @@ export function DateAreaChart({
             <YAxis tick={ct.tick} width={32} />
             <Tooltip
               {...ct.tooltip}
-              formatter={(value: number) => [value.toLocaleString(), 'Count']}
-              labelFormatter={(label: string) => formatTick(String(label))}
+              formatter={(value) => [Number(value).toLocaleString(), 'Count']}
+              labelFormatter={(label) => formatTick(String(label))}
             />
             <Area
               type="monotone"
