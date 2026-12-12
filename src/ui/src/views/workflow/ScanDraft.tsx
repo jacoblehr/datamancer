@@ -4,13 +4,13 @@ import { transformApi } from '../../api/transform'
 import { Dialog } from '../../components/Dialog'
 import type { DiffResult } from '../../types'
 import { errorMessage } from '../../lib/errors'
-import { chosenSteps, defaultSelection, previewSpec, type StepDraft } from './scanDraft'
+import { chosenSteps, defaultSelection, isExisting, previewSpec, type StepDraft } from './scanDraft'
 
 /**
  * Drafts cleanup steps from the dataset's issue scan. Nothing is added until the
  * user previews and accepts; steps the scan cannot judge safe start unticked.
  */
-export function ScanDraft({ datasetId, onAdd }: { datasetId: string; onAdd: (steps: StepDraft[]) => Promise<void> }) {
+export function ScanDraft({ datasetId, existing, onAdd }: { datasetId: string; existing: Set<string>; onAdd: (steps: StepDraft[]) => Promise<void> }) {
   const [draft, setDraft] = useState<RecipeDraft | null>(null)
   const [selected, setSelected] = useState<number[]>([])
   const [results, setResults] = useState<DiffResult[] | null>(null)
@@ -30,7 +30,7 @@ export function ScanDraft({ datasetId, onAdd }: { datasetId: string; onAdd: (ste
     try {
       const next = await recipeApi.generate(datasetId)
       setDraft(next)
-      setSelected(defaultSelection(next.steps))
+      setSelected(defaultSelection(next.steps, existing))
       setResults(null)
     } catch (err) {
       setError(errorMessage(err))
@@ -76,7 +76,7 @@ export function ScanDraft({ datasetId, onAdd }: { datasetId: string; onAdd: (ste
               setSelected(event.target.checked ? [...selected, index] : selected.filter((i) => i !== index))
               setResults(null)
             }} />
-            {step.name}{step.disabled && <em className="text-gray-400"> (off by default)</em>}
+            {step.name}{isExisting(step, existing) ? <em className="text-gray-400"> (already in this workflow)</em> : step.disabled && <em className="text-gray-400"> (off by default)</em>}
           </span>
           <span className="block text-gray-400">{step.reason}</span>
           {results && selected.includes(index) && <span className="block text-gray-400">

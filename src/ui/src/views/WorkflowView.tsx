@@ -37,6 +37,7 @@ import { UnsavedChangesNotice } from './workflow/UnsavedChangesNotice'
 import { RunBar } from './workflow/RunBar'
 import { CleanupPresets } from './workflow/CleanupPresets'
 import { ScanDraft } from './workflow/ScanDraft'
+import { coveredKeys } from './workflow/scanDraft'
 import { CorrectionsEditor } from './workflow/CorrectionsEditor'
 import { SnapshotReport } from '../components/SnapshotReport'
 import { StepTogglePreview } from './workflow/StepTogglePreview'
@@ -69,6 +70,7 @@ export function WorkflowView({ workflowId }: Props) {
 
   const workflow = useWorkflowStore((s) => s.byId[workflowId] ?? null)
   const steps = useMemo(() => workflow?.steps ?? [], [workflow])
+  const existingStepKeys = useMemo(() => new Set(steps.filter((step) => step.enabled).flatMap((step) => coveredKeys(step.config))), [steps])
   const referenceIds = useMemo(() => referenceInputIds(steps), [steps])
   const exists = useCallback(async (id: string) => {
     try { await loadDataset(id); return true } catch { return false }
@@ -370,7 +372,7 @@ export function WorkflowView({ workflowId }: Props) {
         {displayDatasetId && barDataset && mode === 'grid' && (
           <div className="flex gap-2 border-b border-surface-border px-3 py-1">
             <CleanupPresets key={displayDatasetId} datasetId={displayDatasetId} columns={barDataset.columns} onAdd={insertStepsAtCursor} />
-            <ScanDraft key={`scan-${displayDatasetId}`} datasetId={displayDatasetId} onAdd={insertStepsAtCursor} />
+            <ScanDraft key={`scan-${displayDatasetId}`} datasetId={displayDatasetId} existing={existingStepKeys} onAdd={insertStepsAtCursor} />
             <button type="button" className="btn-ghost text-xs" onClick={() => setStepReport(!stepReport)}>{stepReport ? 'Back to data' : 'Report on this snapshot'}</button>
           </div>
         )}

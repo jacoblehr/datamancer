@@ -3,9 +3,26 @@ import type { TransformOp, TransformSpec } from '../../types'
 
 export type StepDraft = { name: string; config: Record<string, unknown> }
 
-/** Steps ticked by default: everything the scan judged safe. */
-export function defaultSelection(steps: DraftItem[]): number[] {
-  return steps.flatMap((step, index) => (step.disabled ? [] : [index]))
+/** Identifies a step on one column by what it does, so an existing step is recognised however it is named. */
+export function stepKey(config: { op?: unknown; column?: unknown }): string {
+  return `${String(config.op)}\u0000${typeof config.column === 'string' ? config.column : ''}`
+}
+
+/** Every op-and-column pair a saved step covers; a multi-column step covers each of its columns. */
+export function coveredKeys(config: { op?: unknown; column?: unknown; columns?: unknown }): string[] {
+  const columns = Array.isArray(config.columns) ? config.columns.filter((c): c is string => typeof c === 'string') : []
+  if (typeof config.column === 'string') columns.push(config.column)
+  return columns.length === 0 ? [stepKey(config)] : columns.map((column) => stepKey({ op: config.op, column }))
+}
+
+/** Whether the workflow already has a step doing what the draft step does. */
+export function isExisting(step: DraftItem, existing: Set<string>): boolean {
+  return step.config !== undefined && existing.has(stepKey(step.config))
+}
+
+/** Steps ticked by default: what the scan judged safe and the workflow does not already do. */
+export function defaultSelection(steps: DraftItem[], existing: Set<string> = new Set()): number[] {
+  return steps.flatMap((step, index) => (step.disabled || isExisting(step, existing) ? [] : [index]))
 }
 
 /** The steps to add for the chosen indexes, in draft order. */
