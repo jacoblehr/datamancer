@@ -102,11 +102,25 @@ Machine-readable commands let scripts, CI jobs and AI tools write and check reci
 | `refinery-backend schema` | Prints a JSON Schema for `workflow.v1` recipes, generated from the same catalog. |
 | `refinery-backend validate --recipe FILE [--json]` | Checks a recipe without data and reports errors by step number, step ID and field. Exit `0` valid, `1` invalid. |
 | `refinery-backend inspect --input FILE [--samples]` | Prints row count, inferred column types, null and unique rates, patterns, detected issues and suggested steps as JSON. **No cell values** unless you add `--samples`. |
-| `refinery-backend generate --input FILE [--out FILE] [--json]` | Drafts a recipe from an issue scan of the file: trim, lowercase, email validation, duplicate removal, plus a disabled date-parsing step where formats are mixed. Needs no model and reads no cell values. Problems it can't fix safely (mostly empty columns, mixed types, outliers) are listed for review. It never runs the recipe, so check the draft with `preview`. `--out` refuses to overwrite a file. The desktop app offers the same draft as **Draft from scan** next to *Cleanup presets*: preview each proposed step, then add the ones you want. |
+| `refinery-backend generate --input FILE [--out FILE] [--json]` | Drafts a recipe from an issue scan of the file: trim, lowercase, email validation, duplicate removal, plus a disabled date-parsing step where formats are mixed. Needs no model and reads no cell values. Problems it can't fix safely (mostly empty columns, mixed types, outliers) are listed for review. It never runs the recipe, so check the draft with `preview`. `--out` refuses to overwrite a file. The desktop app offers the same draft as **Draft from scan** next to *Cleanup presets*: preview each proposed step, then add the ones you want. With `--ai` the draft is refined by a model (see [Optional AI assistant](#optional-ai-assistant)). |
 | `refinery-backend preview --recipe FILE --input FILE [--limit N]` | Runs the recipe on a scratch copy and prints JSON: rows in and out for every step, values emptied, drift, and the first `N` result rows (default 10, at most 100). Exit codes match `run`. |
 | `run … --json`, `test … --json` | Add a JSON summary on stdout. Exit codes and stderr messages are unchanged. |
 
 `preview` and `inspect` use a temporary data directory, so they never change a contract, baseline or step cache. `preview` returns result rows, so use it only with data you are willing to show the caller. The catalog is checked by tests against the engine's operation list and against every shipped example recipe.
+
+#### Optional AI assistant
+
+Off by default; nothing leaves your computer until you set a provider up and approve a request. In **Draft from scan**, choose **Set up…** and pick one:
+
+- **Claude or ChatGPT subscription:** Refinery runs your own logged-in `claude` or `codex` command. Subscriptions do not include API access, and Refinery never sees or stores your login. `claude` runs with every tool disabled; `codex` has no such switch, so it runs in a read-only sandbox and can still read files on your computer.
+- **OpenAI-compatible server or API:** OpenAI, OpenRouter, or a local server such as Ollama or LM Studio (a local address keeps data on your computer, and *Local only* refuses anything else).
+- **Anthropic API:** needs an API key, billed separately from a Claude subscription.
+
+API keys go in the operating system's keychain, or are read from an environment variable you name; they are never in the settings file, recipes, backups or logs. If the system has no keychain, use the environment variable.
+
+Before the first request the app shows the exact text it will send: the file's columns, inferred types, null and unique rates, detected problems, the step catalog and the starting draft. **No cell values are sent**, and the app refuses to send a profile that contains them. The server rejects a request whose text differs from the one you were shown. The model only proposes steps: a reply that fails validation is retried once and then reported, never used, and you still preview and add each step yourself.
+
+From a terminal: `refinery-backend generate --input FILE --ai claude --goal "ready to import"` (or `--ai codex`, or `--ai openai --model M --base-url http://localhost:11434/v1`, or `--ai anthropic --model M --key-env ANTHROPIC_API_KEY`). It prints what it is sending to stderr. Whether a provider writes good recipes is unproven beyond a small first experiment; see [Phase 22](docs/ROADMAP.md#phase-22--assisted-step-suggestions-byok).
 
 #### Expression language
 
@@ -216,6 +230,7 @@ src/
     main.go      Sidecar entry point (desktop, `run`, `test`, `restore`, `automate`)
     testcmd.go   `refinery-backend test`: recipe regression cases
     generate/    Draft recipes from an issue scan (no model)
+    assist/      Optional model providers (API, local, subscription CLI), key storage, refinement
     agent_cmds.go  `steps`, `schema`, `validate`, `inspect`, `generate`, `preview`
   ui/
     src/
@@ -284,7 +299,7 @@ See [Features](#features) for what's available today. Distribution is the next r
 |---|---|---|
 | Next | [10. Release readiness](docs/ROADMAP.md#phase-10--release-readiness) | Clean-machine installation checks and signed, verifiable upgrades. |
 | Done | [20–21. Grid filter fix, recipe regression cases](docs/ROADMAP.md#phase-20--grid-filter-blankliteral-fix) | Blank and literal marker values filter separately; `refinery-backend test` checks recipes against case folders. |
-| In progress | [22. Assisted step suggestions (BYOK)](docs/ROADMAP.md#phase-22--assisted-step-suggestions-byok) | The scripting commands above are done. An optional, bring-your-own-key assistant is gated on an experiment and has not started. |
+| In progress | [22. Assisted step suggestions (BYOK)](docs/ROADMAP.md#phase-22--assisted-step-suggestions-byok) | The scripting commands, scan-based drafts and an optional bring-your-own-provider assistant are built; its quality is not yet proven. |
 | On hold | [16. Plugin architecture](docs/ROADMAP.md#phase-16--plugin-architecture-on-hold) | Pilot one isolated, versioned extension with explicit permissions and desktop/CLI parity. |
 | Deferred | [19. JSON Lines import](docs/ROADMAP.md#phase-19--json-lines-import) | Revisit when a representative producer and fixture are available. |
 

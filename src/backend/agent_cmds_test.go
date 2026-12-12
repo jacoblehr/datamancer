@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -208,5 +209,49 @@ func TestGeneratedDraftsPreviewOnTheShippedSamples(t *testing.T) {
 		if code != exitOK {
 			t.Errorf("%s: the draft does not run on its own file: %s", sample, preview)
 		}
+	}
+}
+
+// A stand-in `claude` proves the CLI path end to end: prompt out, recipe in,
+// validated, no cell values sent.
+func TestGenerateWithAIRefinesThroughTheLoggedInCLI(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script stand-in")
+	}
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sent := filepath.Join(dir, "sent.txt")
+	script := "#!/bin/sh\ncat > " + sent + "\ncat <<'EOF'\nversion: workflow.v1\nname: refined\ninputs:\n  - id: main\nsteps:\n  - {id: t, type: transform, op: trim, column: name}\nEOF\n"
+	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	input := writeFixture(t, dir, "people.csv", "name,email\n Ada ,ada@example.com\nBob,bob@example.com\n")
+	out, code := captureStdout(t, func() int {
+		return generateCommand([]string{"--input", input, "--ai", "claude", "--goal", "tidy names", "--json"})
+	})
+	var draft struct {
+		Recipe     string `json:"recipe"`
+		Validation struct {
+			Valid bool `json:"valid"`
+		} `json:"validation"`
+	}
+	if err := json.Unmarshal([]byte(out), &draft); err != nil || code != exitOK || !draft.Validation.Valid || !strings.Contains(draft.Recipe, "name: refined") {
+		t.Fatalf("generate --ai: code %d, err %v, %s", code, err, out)
+	}
+	raw, _ := os.ReadFile(sent)
+	if !strings.Contains(string(raw), "Goal: tidy names") {
+		t.Error("the goal was not sent")
+	}
+	for _, secret := range []string{"ada@example.com", "bob@example.com"} {
+		if strings.Contains(string(raw), secret) {
+			t.Errorf("a cell value reached the provider: %q", secret)
+		}
+	}
+	if _, code := captureStdout(t, func() int { return generateCommand([]string{"--input", input, "--ai", "rm"}) }); code == exitOK {
+		t.Error("an unknown provider kind was accepted")
 	}
 }
