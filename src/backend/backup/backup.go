@@ -18,6 +18,8 @@ import (
 	"strings"
 
 	"refinery/src/backend/datalock"
+
+	_ "modernc.org/sqlite" // archive verification
 )
 
 // DatabaseName is the metadata database's name inside an archive.
@@ -103,6 +105,10 @@ func Create(ctx context.Context, db *sql.DB, dataDir, dest string) error {
 // Restore extracts an archive into dataDir, which must not exist or contain
 // anything other than the writer lock file. It refuses to run alongside a
 // backend using the same data directory.
+//
+// The archive is extracted into a staging directory and verified (see
+// Verify) before anything is moved into place, so a corrupt or truncated
+// archive leaves dataDir as it was and the restore can be retried.
 func Restore(archivePath, dataDir string) error {
 	lock, err := datalock.Acquire(dataDir)
 	if err != nil {
@@ -118,6 +124,51 @@ func Restore(archivePath, dataDir string) error {
 			return fmt.Errorf("restore: %s is not empty; restore into a new directory", dataDir)
 		}
 	}
+
+	// Staging inside dataDir keeps every rename on one filesystem.
+	staging, err := os.MkdirTemp(dataDir, ".restore-*")
+	if err != nil {
+		return fmt.Errorf("restore: %w", err)
+	}
+	defer os.RemoveAll(staging)
+	if err := extract(archivePath, staging); err != nil {
+		return err
+	}
+	if err := verifyDataDir(staging); err != nil {
+		return err
+	}
+
+	// Snapshots first, the database last: a data directory with a database
+	// is a complete one.
+	datasets := filepath.Join(dataDir, "datasets")
+	if err := os.Rename(filepath.Join(staging, "datasets"), datasets); err != nil {
+		return fmt.Errorf("restore: %w", err)
+	}
+	if err := os.Rename(filepath.Join(staging, DatabaseName), filepath.Join(dataDir, DatabaseName)); err != nil {
+		os.RemoveAll(datasets) //nolint:errcheck // back to an empty directory
+		return fmt.Errorf("restore: %w", err)
+	}
+	return nil
+}
+
+// Verify checks an archive without restoring it: every entry is readable, the
+// metadata database passes SQLite's integrity check, and every snapshot the
+// database references is present.
+func Verify(archivePath string) error {
+	staging, err := os.MkdirTemp("", "refinery-verify-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(staging)
+	if err := extract(archivePath, staging); err != nil {
+		return err
+	}
+	return verifyDataDir(staging)
+}
+
+// extract unpacks an archive into the empty directory dir, accepting only the
+// database and top-level dataset snapshots.
+func extract(archivePath, dir string) error {
 	file, err := os.Open(archivePath)
 	if err != nil {
 		return err
@@ -127,8 +178,9 @@ func Restore(archivePath, dataDir string) error {
 	if err != nil {
 		return fmt.Errorf("restore: %w", err)
 	}
+	defer gz.Close() //nolint:errcheck // the checksum is verified by reading, not by Close
 	archive := tar.NewReader(gz)
-	if err := os.MkdirAll(filepath.Join(dataDir, "datasets"), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "datasets"), 0700); err != nil {
 		return err
 	}
 	sawDatabase := false
@@ -138,7 +190,7 @@ func Restore(archivePath, dataDir string) error {
 			break
 		}
 		if err != nil {
-			return fmt.Errorf("restore: %w", err)
+			return fmt.Errorf("restore: archive is damaged or incomplete: %w", err)
 		}
 		name := filepath.FromSlash(header.Name)
 		valid := name == DatabaseName ||
@@ -146,21 +198,78 @@ func Restore(archivePath, dataDir string) error {
 		if header.Typeflag != tar.TypeReg || !valid {
 			return fmt.Errorf("restore: unexpected archive entry %q", header.Name)
 		}
-		out, err := os.OpenFile(filepath.Join(dataDir, name), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-		if err != nil {
-			return err
-		}
-		if _, err := io.Copy(out, archive); err != nil {
-			out.Close()
-			return err
-		}
-		if err := out.Close(); err != nil {
-			return err
+		if err := writeEntry(filepath.Join(dir, name), archive); err != nil {
+			return fmt.Errorf("restore: archive is damaged or incomplete: %s: %w", header.Name, err)
 		}
 		sawDatabase = sawDatabase || name == DatabaseName
 	}
+	// tar stops at its end marker, before gzip necessarily reads and checks
+	// its footer. Reading through gzip EOF detects a missing or bad checksum.
+	const maxTarPadding = 64 << 10
+	n, err := io.Copy(io.Discard, io.LimitReader(gz, maxTarPadding+1))
+	if err != nil {
+		return fmt.Errorf("restore: archive is damaged or incomplete: %w", err)
+	}
+	if n > maxTarPadding {
+		return fmt.Errorf("restore: excessive padding after archive end")
+	}
 	if !sawDatabase {
 		return fmt.Errorf("restore: archive has no %s", DatabaseName)
+	}
+	return nil
+}
+
+func writeEntry(path string, r io.Reader) error {
+	out, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, r); err != nil {
+		out.Close()
+		return err
+	}
+	return out.Close()
+}
+
+// verifyDataDir checks an extracted data directory's database and that each
+// relative snapshot path it records exists.
+func verifyDataDir(dir string) error {
+	db, err := sql.Open("sqlite", filepath.Join(dir, DatabaseName))
+	if err != nil {
+		return fmt.Errorf("restore: open database: %w", err)
+	}
+	defer db.Close()
+	var integrity string
+	if err := db.QueryRow("PRAGMA integrity_check").Scan(&integrity); err != nil {
+		return fmt.Errorf("restore: database is unreadable: %w", err)
+	}
+	if integrity != "ok" {
+		return fmt.Errorf("restore: database failed its integrity check: %s", integrity)
+	}
+	rows, err := db.Query(`SELECT id, json_extract(data, '$.snapshotPath') FROM datasets
+		WHERE coalesce(json_extract(data, '$.snapshotPath'), '') != ''`)
+	if err != nil {
+		return fmt.Errorf("restore: read datasets: %w", err)
+	}
+	defer rows.Close()
+	var missing []string
+	for rows.Next() {
+		var id, path string
+		if err := rows.Scan(&id, &path); err != nil {
+			return err
+		}
+		if filepath.IsAbs(path) {
+			continue // outside the data directory; never archived
+		}
+		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(path))); err != nil {
+			missing = append(missing, id)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("restore: archive is missing %d dataset snapshot(s), e.g. dataset %s", len(missing), missing[0])
 	}
 	return nil
 }

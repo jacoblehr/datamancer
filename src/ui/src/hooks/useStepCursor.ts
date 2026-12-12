@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { workflowApi } from '../api/workflow'
 import { useDatasetStore } from '../store/datasetStore'
 import type { MaterializeResult, StepCursor, WorkflowStep } from '../types'
+import { errorMessage } from '../lib/errors'
 
 export interface StepCursorState {
   /** Dataset to show at the cursor; the input itself for the 'input' cursor. */
@@ -88,7 +89,7 @@ export function useStepCursor(
         })
         .catch((err) => {
           if (latest.current !== requested) return
-          setState({ datasetId: null, result: null, loading: false, error: err instanceof Error ? err.message : String(err) })
+          setState({ datasetId: null, result: null, loading: false, error: errorMessage(err) })
         })
     }, 150)
     return () => clearTimeout(timer)

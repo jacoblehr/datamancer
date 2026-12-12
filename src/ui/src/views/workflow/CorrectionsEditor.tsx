@@ -5,6 +5,7 @@ import type { CorrectionDraft, Dataset, Workflow, WorkflowStep } from '../../typ
 import { GridView } from '../GridView'
 import { DatasetSelect } from './InputsSection'
 import { nextCorrectionInput, suggestCorrectionFields, type CorrectionFields } from './correctionFields'
+import { errorMessage } from '../../lib/errors'
 
 type Props = {
   workflow: Workflow
@@ -81,7 +82,7 @@ export function CorrectionsEditor({ workflow, step, primaryId, input, references
       rememberDataset(result.dataset)
       setPreview({ key: previewKey, id: result.dataset.id, changed: result.correctionRowsChanged })
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(errorMessage(err))
     } finally {
       setBusy(false)
     }
@@ -94,7 +95,7 @@ export function CorrectionsEditor({ workflow, step, primaryId, input, references
       const updated = await workflowApi.saveCorrection(workflow.id, referenceId, draft)
       onSave(updated, name, referenceId)
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(errorMessage(err))
     } finally {
       setBusy(false)
     }

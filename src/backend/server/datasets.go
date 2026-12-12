@@ -225,6 +225,20 @@ func (s *Server) persistDataset(ds *domain.Dataset) error {
 	return s.store.SaveDataset(ds)
 }
 
+// queryError reports a failed preview or grid query over a snapshot: an
+// oversized page is 413, cancellation and time-outs map like other dataset
+// errors, and anything else (an invalid step, an unknown column) is 400.
+func (s *Server) queryError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, duckdb.ErrPageTooLarge):
+		writeError(w, http.StatusRequestEntityTooLarge, "page exceeds 16 MiB of cell values; request fewer rows")
+	case errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded):
+		s.datasetError(w, err)
+	default:
+		writeError(w, http.StatusBadRequest, err.Error())
+	}
+}
+
 func (s *Server) datasetError(w http.ResponseWriter, err error) {
 	if errors.Is(err, errSnapshotBusy) {
 		writeError(w, http.StatusConflict, err.Error())

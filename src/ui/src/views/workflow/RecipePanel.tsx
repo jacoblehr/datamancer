@@ -6,6 +6,7 @@ import { useToast } from '../../components/ToastProvider'
 import { EXIT_CODES, headlessCommand } from './headlessCommand'
 import { RecipeVersions } from './RecipeVersions'
 import type { Dataset, Workflow } from '../../types'
+import { errorMessage } from '../../lib/errors'
 
 interface Props {
   workflow: Workflow
@@ -55,7 +56,7 @@ export function RecipePanel({ workflow, primary, references, onCopied, onWorkflo
       try { localStorage.setItem(recipeKey(workflow.id), path) } catch { /* ignore */ }
       toast.success(`Recipe saved to ${fileName(path)}`)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err))
+      toast.error(errorMessage(err))
     }
   }
 

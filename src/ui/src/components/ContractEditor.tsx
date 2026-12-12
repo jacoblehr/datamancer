@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import type { ColumnContract, ColumnType, DriftPolicy, InputContract } from '../types'
+import { errorMessage } from '../lib/errors'
 
 const TYPES: ColumnType[] = ['string', 'integer', 'float', 'boolean', 'date', 'json', 'unknown']
 
@@ -55,7 +56,7 @@ export function ContractEditor({ contract, onSave }: Props) {
     try {
       await onSave(draftToSchema(rows))
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(errorMessage(e))
     } finally {
       setSaving(false)
     }

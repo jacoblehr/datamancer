@@ -10,12 +10,13 @@ import {
   MinusSquare,
   Download,
 } from 'lucide-react'
+import type { FilterOption } from './filterOptions'
 import { VALUE_LIST_LIMIT, type FilterDraft, type FilterPopupState, type SortDir } from './model'
 
 export interface FilterPopoutProps {
   state: FilterPopupState
   draft: FilterDraft
-  options: Array<{ key: string; label: string; count: number }>
+  options: FilterOption[]
   totalOptionCount: number
   sortDir: SortDir | null
   onDraftChange: (draft: FilterDraft) => void
@@ -80,7 +81,7 @@ export function FilterPopout({ state, draft, options, totalOptionCount, sortDir,
   return (
     <div
       data-filter-popout="true"
-      className="fixed z-50 w-[300px] overflow-hidden rounded-lg border border-surface-border bg-surface-raised shadow-2xl shadow-black/50"
+      className="fixed z-50 max-h-[calc(100vh-12px)] w-[min(300px,calc(100vw-12px))] overflow-y-auto rounded-lg border border-surface-border bg-surface-raised shadow-2xl shadow-black/50"
       style={{ left: state.left, top: state.top }}
     >
       <div className="flex items-center justify-between border-b border-surface-border px-3 py-2">
@@ -107,8 +108,9 @@ export function FilterPopout({ state, draft, options, totalOptionCount, sortDir,
       </div>
 
       <div className="space-y-2 border-b border-surface-border/60 p-2">
-        <label className="block text-2xs font-medium uppercase text-gray-500">Condition</label>
+        <label htmlFor="grid-filter-condition" className="block text-2xs font-medium uppercase text-gray-500">Condition</label>
         <input
+          id="grid-filter-condition"
           className="field-input h-7 py-0 font-mono text-2xs"
           placeholder="contains text, >10, != blank"
           value={draft.condition}
@@ -122,6 +124,7 @@ export function FilterPopout({ state, draft, options, totalOptionCount, sortDir,
           <input
             className="field-input h-7 py-0 pl-6 pr-2 text-2xs"
             placeholder="Search values..."
+            aria-label="Search values"
             value={draft.search}
             onChange={(event) => onDraftChange({ ...draft, search: event.target.value })}
             autoFocus
@@ -143,6 +146,8 @@ export function FilterPopout({ state, draft, options, totalOptionCount, sortDir,
               return (
                 <button
                   key={option.key}
+                  type="button"
+                  aria-pressed={selected}
                   className="flex w-full items-center gap-2 rounded px-1.5 py-1 text-left text-xs text-gray-300 hover:bg-surface-overlay"
                   onClick={() => {
                     const next = new Set(draft.selected)
@@ -153,15 +158,18 @@ export function FilterPopout({ state, draft, options, totalOptionCount, sortDir,
                 >
                   {selected ? <CheckSquare size={13} aria-hidden /> : <Square size={13} aria-hidden />}
                   <span className="min-w-0 flex-1 truncate font-mono">{option.label}</span>
-                  <span className="text-2xs tabular-nums text-gray-500">{option.count}</span>
+                  {option.count > 0 && <span className="text-2xs tabular-nums text-gray-500">
+                    {option.count.toLocaleString()}{option.scope === 'page' ? ' on page' : ''}
+                  </span>}
                 </button>
               )
             })
           )}
         </div>
         {options.length > VALUE_LIST_LIMIT && (
-          <p className="mt-1 text-2xs text-gray-500">{VALUE_LIST_LIMIT.toLocaleString()} of {totalOptionCount.toLocaleString()} values shown</p>
+          <p className="mt-1 text-2xs text-gray-500">{VALUE_LIST_LIMIT.toLocaleString()} of {totalOptionCount.toLocaleString()} suggested values shown</p>
         )}
+        <p className="mt-1 text-2xs text-gray-500">Common values and values on this page. Use Condition to match other values across all rows.</p>
       </div>
 
       <div className="flex items-center justify-between border-t border-surface-border bg-surface/70 px-3 py-2">

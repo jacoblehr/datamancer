@@ -17,9 +17,11 @@ describe('gridToSteps', () => {
     expect(steps[0].name).toBe("Keep rows where region is North or O'Neil or blank; amount >= 100; email example")
     expect((steps[0].config.params as { query: string }).query).toBe([
       'SELECT * FROM input',
-      `WHERE (CAST("region" AS VARCHAR) IN ('North', 'O''Neil') OR ("region" IS NULL OR CAST("region" AS VARCHAR) = ''))`,
-      '  AND (TRY_CAST("amount" AS DOUBLE) >= 100)',
-      `  AND (contains(lower(CAST("email" AS VARCHAR)), 'example'))`,
+      `WHERE (coalesce(CAST("region" AS VARCHAR), '') IN ('North', 'O''Neil') OR (coalesce(CAST("region" AS VARCHAR), '') = ''))`,
+      `  AND (CASE WHEN TRY_CAST(NULLIF(coalesce(CAST("amount" AS VARCHAR), ''), '') AS DOUBLE) IS NOT NULL`
+        + ` THEN TRY_CAST(NULLIF(coalesce(CAST("amount" AS VARCHAR), ''), '') AS DOUBLE) >= 100`
+        + ` ELSE coalesce(CAST("amount" AS VARCHAR), '') >= '100' END)`,
+      `  AND (contains(lower(coalesce(CAST("email" AS VARCHAR), '')), 'example'))`,
     ].join('\n'))
     expect(steps[1]).toEqual({ name: 'Sort by amount (descending)', config: { op: 'sort_rows', column: '', columns: [], params: { column: 'amount', direction: 'desc' } } })
   })

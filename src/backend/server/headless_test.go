@@ -55,19 +55,36 @@ func TestRunHeadlessAppliesRecipeAndKeepsHistory(t *testing.T) {
 	}
 
 	noAlias := strings.Replace(headlessRecipe, ", aliases: [customer_name]", "", 1)
-	if _, err := s.RunHeadless(t.Context(), noAlias, m2, out); !IsBindingNotReady(err) {
+	if _, err := s.RunHeadless(t.Context(), noAlias, m2, out); !IsBindingNotReady(err) || !strings.HasPrefix(err.Error(), `input "main":`) {
 		t.Fatalf("renamed column without alias: %v", err)
 	}
 	for name, bad := range map[string]string{
-		"bad yaml":     "version: [",
-		"unsupported version":  "version: workflow.v2\nname: x\n",
-		"no name":      "version: workflow.v1\n",
-		"bad contract": "version: workflow.v1\nname: x\ninputs: [{id: main, columns: [{name: a}, {name: A}]}]\n",
-		"bad step":     "version: workflow.v1\nname: x\nsteps: [{id: s, type: transform, op: nope}]\n",
+		"bad yaml":            "version: [",
+		"unsupported version": "version: workflow.v2\nname: x\n",
+		"no name":             "version: workflow.v1\n",
+		"bad contract":        "version: workflow.v1\nname: x\ninputs: [{id: main, columns: [{name: a}, {name: A}]}]\n",
+		"bad step":            "version: workflow.v1\nname: x\nsteps: [{id: s, type: transform, op: nope}]\n",
 	} {
 		if _, err := s.RunHeadless(t.Context(), bad, m1, out); err == nil {
 			t.Errorf("%s accepted", name)
 		}
+	}
+}
+
+func TestRunHeadlessNamesImportAndUnnamedStepFailures(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := lifecycleServer(t, filepath.Join(dir, "refinery.db"))
+	input := filepath.Join(dir, "input.csv")
+	out := filepath.Join(dir, "out.csv")
+	if _, err := s.RunHeadless(t.Context(), headlessRecipe, input, out); err == nil || !strings.HasPrefix(err.Error(), "import "+input+": ") {
+		t.Fatalf("expected import error for %s, got %v", input, err)
+	}
+	if err := os.WriteFile(input, []byte("name,email\n Ada ,a@x.io\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	badStep := strings.Replace(headlessRecipe, "column: name, op: trim", "column: absent, op: trim", 1)
+	if _, err := s.RunHeadless(t.Context(), badStep, input, out); err == nil || !strings.HasPrefix(err.Error(), `step "trim":`) {
+		t.Fatalf("expected unnamed step's ID in error, got %v", err)
 	}
 }
 

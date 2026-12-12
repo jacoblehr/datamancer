@@ -5,6 +5,7 @@ import type { DatasetSource, DatasetSourceType } from '../types'
 import { importApi } from '../api/import'
 import { Dialog } from './Dialog'
 import { createRequestTracker, getAutoSelectedTable, withTimeout } from './requestTracking'
+import { errorMessage } from '../lib/errors'
 
 type SQLSourceType = Extract<DatasetSourceType, 'sqlite' | 'mysql' | 'postgres'>
 type QueryMode = 'table' | 'query'
@@ -54,6 +55,8 @@ export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onD
 
   const selectedType = SQL_TYPES.find((t) => t.value === sourceType) ?? SQL_TYPES[0]
   const connectionValue = sourceType === 'sqlite' ? filePath.trim() || dsn.trim() : dsn.trim()
+  // A SQLite file path is sent as filePath; every other connection as a DSN.
+  const connectionField = sourceType === 'sqlite' && filePath.trim() ? 'filePath' : 'dsn'
   const targetValue = queryMode === 'table' ? table.trim() : query.trim()
   const queryLooksSelect = queryMode !== 'query' || query.trim().toLowerCase().startsWith('select')
   const canSubmit = connectionValue.length > 0 && targetValue.length > 0 && queryLooksSelect && !submitting
@@ -85,18 +88,19 @@ export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onD
 
   // Auto-detect tables whenever the active connection string changes
   useEffect(() => {
+    const tracker = tableLookupTrackerRef.current
     if (debounceRef.current) {
       clearTimeout(debounceRef.current)
       debounceRef.current = null
     }
 
     if (!open) {
-      tableLookupTrackerRef.current.invalidate()
+      tracker.invalidate()
       return
     }
 
     if (!connectionValue) {
-      tableLookupTrackerRef.current.invalidate()
+      tracker.invalidate()
       setConnStatus('idle')
       setConnError(null)
       setAvailableTables(null)
@@ -108,22 +112,17 @@ export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onD
     setConnError(null)
     setAvailableTables(null)
 
-    const requestToken = tableLookupTrackerRef.current.begin()
+    const requestToken = tracker.begin()
 
     debounceRef.current = setTimeout(async () => {
       try {
-        const source: Pick<DatasetSource, 'type' | 'filePath' | 'dsn'> = {
-          type: sourceType,
-          ...(sourceType === 'sqlite'
-            ? filePath.trim() ? { filePath: filePath.trim() } : { dsn: dsn.trim() }
-            : { dsn: dsn.trim() }),
-        }
+        const source: Pick<DatasetSource, 'type' | 'filePath' | 'dsn'> = { type: sourceType, [connectionField]: connectionValue }
         const result = await withTimeout(
           importApi.listSQLTables(source),
           5000,
           'Connection timed out after 5s',
         )
-        if (!tableLookupTrackerRef.current.isCurrent(requestToken)) return
+        if (!tracker.isCurrent(requestToken)) return
         setAvailableTables(result.tables)
         setConnStatus('ok')
         setConnError(null)
@@ -132,9 +131,9 @@ export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onD
           setTable(nextTable)
         }
       } catch (err) {
-        if (!tableLookupTrackerRef.current.isCurrent(requestToken)) return
+        if (!tracker.isCurrent(requestToken)) return
         setConnStatus('error')
-        setConnError(err instanceof Error ? err.message : String(err))
+        setConnError(errorMessage(err))
         setAvailableTables(null)
       }
     }, 700)
@@ -144,9 +143,9 @@ export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onD
         clearTimeout(debounceRef.current)
         debounceRef.current = null
       }
-      tableLookupTrackerRef.current.invalidate()
+      tracker.invalidate()
     }
-  }, [connectionValue, open, sourceType])
+  }, [connectionField, connectionValue, open, sourceType])
 
   // Reset table auto-selection when source type changes
   useEffect(() => {
@@ -196,7 +195,7 @@ export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onD
       setQuery('')
       setName('')
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(errorMessage(err))
     } finally {
       setSubmitting(false)
     }
@@ -221,8 +220,8 @@ export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onD
         <div className="space-y-4 px-4 py-4">
           {/* Connector type picker */}
           <div>
-            <label className="mb-1.5 block text-2xs font-semibold uppercase text-gray-500">Connector</label>
-            <div className="grid grid-cols-3 gap-2">
+            <p id="import-connector-label" className="mb-1.5 block text-2xs font-semibold uppercase text-gray-500">Connector</p>
+            <div role="group" aria-labelledby="import-connector-label" className="grid grid-cols-3 gap-2">
               {SQL_TYPES.map((type) => (
                 <button
                   key={type.value}
@@ -299,8 +298,8 @@ export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onD
 
           {/* Import target */}
           <div>
-            <label className="mb-1.5 block text-2xs font-semibold uppercase text-gray-500">Import</label>
-            <div className="mb-2 inline-flex rounded-lg border border-surface-border bg-surface-overlay/70 p-0.5">
+            <p id="import-target-label" className="mb-1.5 block text-2xs font-semibold uppercase text-gray-500">Import</p>
+            <div role="group" aria-labelledby="import-target-label" className="mb-2 inline-flex rounded-lg border border-surface-border bg-surface-overlay/70 p-0.5">
               <button
                 type="button"
                 className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs transition-colors ${
@@ -384,8 +383,9 @@ export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onD
 
           {/* Dataset name */}
           <div>
-            <label className="mb-1.5 block text-2xs font-semibold uppercase text-gray-500">Dataset name</label>
+            <label htmlFor="import-dataset-name" className="mb-1.5 block text-2xs font-semibold uppercase text-gray-500">Dataset name</label>
             <input
+              id="import-dataset-name"
               className="field-input"
               value={name}
               onChange={(e) => setName(e.target.value)}

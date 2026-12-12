@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { transformApi } from '../../api/transform'
 import { Dialog } from '../../components/Dialog'
 import type { Column, DiffResult, TransformOp } from '../../types'
+import { errorMessage } from '../../lib/errors'
 
 const presets: Record<string, { role: string; name: string; op: TransformOp }[]> = {
   'Contact cleanup': [{ role: 'Display name', name: 'Trim names', op: 'trim' }, { role: 'Email address', name: 'Validate email addresses', op: 'validate_email' }],
@@ -37,7 +38,7 @@ export function CleanupPresets({ datasetId, columns, onAdd }: { datasetId: strin
     try {
       setResults(await Promise.all(steps.map(({ role, op }) => transformApi.preview(datasetId, { column: mapping[role], op }, 20))))
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(errorMessage(err))
     } finally {
       setBusy(false)
     }
@@ -49,7 +50,7 @@ export function CleanupPresets({ datasetId, columns, onAdd }: { datasetId: strin
       await onAdd(steps.map(({ role, name, op }) => ({ name, config: { column: mapping[role], op } })))
       select('')
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(errorMessage(err))
       setResults(null)
     } finally {
       setBusy(false)

@@ -7,6 +7,7 @@ import { useToast } from './ToastProvider'
 import { RunComparisonDialog } from '../views/workflow/RunComparisonDialog'
 import { workflowApi } from '../api/workflow'
 import type { Run } from '../types'
+import { errorMessage } from '../lib/errors'
 
 interface Props {
   workflowId: string
@@ -65,7 +66,7 @@ export function RunHistory({ workflowId, refreshKey, onOpenDataset, onExportData
       setRuns((list) => [queued, ...list.filter((item) => item.id !== queued.id)])
       toast.success('Replay queued with its original recipe and inputs')
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err))
+      toast.error(errorMessage(err))
     } finally {
       setReplaying(false)
     }
@@ -79,23 +80,28 @@ export function RunHistory({ workflowId, refreshKey, onOpenDataset, onExportData
       await workflowApi.runReport(run.id, path)
       toast.success(`Report saved to ${path.split(/[\\/]/).pop() ?? path}`)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err))
+      toast.error(errorMessage(err))
     }
   }
   useEffect(() => {
     let current = true
     workflowApi.listRuns(workflowId)
       .then((list) => { if (current) { setRuns(list); setError(null) } })
-      .catch((e: unknown) => { if (current) setError(e instanceof Error ? e.message : String(e)) })
+      .catch((e: unknown) => { if (current) setError(errorMessage(e)) })
     return () => { current = false }
   }, [workflowId, refreshKey])
 
+  // While a run is live, poll; after repeated failures say the list may be
+  // stale instead of failing silently. The last good list stays visible.
   const live = runs.some((run) => run.status === 'running')
+  const [pollFailures, setPollFailures] = useState(0)
   useEffect(() => {
     if (!live) return
     let active = true
     const timer = window.setInterval(() => {
-      void workflowApi.listRuns(workflowId).then((list) => { if (active) setRuns(list) }).catch(() => {})
+      workflowApi.listRuns(workflowId)
+        .then((list) => { if (active) { setRuns(list); setPollFailures(0) } })
+        .catch(() => { if (active) setPollFailures((n) => n + 1) })
     }, 1800)
     return () => { active = false; window.clearInterval(timer) }
   }, [live, workflowId])
@@ -105,6 +111,9 @@ export function RunHistory({ workflowId, refreshKey, onOpenDataset, onExportData
   return (
     <>
     {comparing && <RunComparisonDialog older={comparing[0]} newer={comparing[1]} onClose={() => setComparing(null)} />}
+    {live && pollFailures >= 3 && (
+      <p role="status" className="mb-2 text-xs text-warning">Can't refresh run status; the list may be out of date.</p>
+    )}
     <RowCountTrend runs={runs} />
     <ol className="space-y-2">
       {runs.map((run, index) => {

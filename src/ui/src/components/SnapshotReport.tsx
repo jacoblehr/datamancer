@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { save as saveDialog } from '@tauri-apps/plugin-dialog'
 import { api } from '../api'
+import { errorMessage } from '../lib/errors'
 
 interface Template {
   id?: string
@@ -50,7 +51,7 @@ export function SnapshotReport({ source }: { source: Selection }) {
         if (outputPath) await api('POST', '/reports/snapshot', { ...source, template: preview.template, outputPath })
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(errorMessage(err))
     } finally {
       setBusy(false)
     }

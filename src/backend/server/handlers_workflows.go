@@ -245,16 +245,29 @@ func (s *Server) handleDeleteWorkflow(w http.ResponseWriter, r *http.Request) {
 
 // ── Steps ─────────────────────────────────────────────────────────────────────
 
+// handleAddStep appends a step, or inserts it at the optional `insertAt`
+// index, as one recipe version.
 func (s *Server) handleAddStep(w http.ResponseWriter, r *http.Request) {
-	var step domain.WorkflowStep
-	if err := readBody(w, r, &step); err != nil {
+	var req struct {
+		domain.WorkflowStep
+		InsertAt *int `json:"insertAt,omitempty"`
+	}
+	if err := readBody(w, r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
+	step := req.WorkflowStep
 	step.ID, step.Enabled = uuid.NewString(), true
 	wf := s.editRecipe(w, r, func(wf *domain.Workflow) error {
-		step.Position = len(wf.Steps)
-		wf.Steps = append(wf.Steps, step)
+		pos := len(wf.Steps)
+		if req.InsertAt != nil {
+			pos = min(max(*req.InsertAt, 0), len(wf.Steps))
+		}
+		wf.Steps = slices.Insert(wf.Steps, pos, step)
+		for i := range wf.Steps {
+			wf.Steps[i].Position = i
+		}
+		step.Position = pos
 		return validateWorkflowSteps(wf)
 	})
 	if wf != nil {

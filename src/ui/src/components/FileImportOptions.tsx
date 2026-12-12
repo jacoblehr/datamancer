@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api } from '../api'
 import type { DatasetSource, ImportOptions } from '../types'
 import { Dialog } from './Dialog'
+import { errorMessage } from '../lib/errors'
 
 export function supportsImportPreview(path: string) {
   return /\.(csv|tsv|xlsx)$/i.test(path)
@@ -54,7 +55,7 @@ export function FileImportOptions({ path, initial, onClose, onImport }: {
       await onImport({ type: 'file', filePath: path, import: settings })
       onClose()
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(errorMessage(err))
       setBusy(false)
     }
   }

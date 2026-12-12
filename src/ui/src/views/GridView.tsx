@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import {
   useReactTable,
@@ -25,16 +25,17 @@ import {
   Plus,
 } from 'lucide-react'
 import { useDatasetStore } from '../store/datasetStore'
-import { useToast } from '../components/ToastProvider'
 import { ColumnInspector } from '../components/ColumnInspector'
 import { Dialog } from '../components/Dialog'
-import { useIncrementalRows } from '../hooks/useIncrementalRows'
 import type { ColumnProfile, TransformSpec } from '../types'
 import { gridToSteps, type StepDraft } from './grid/toSteps'
-import { DATA_COLUMN_WIDTH, DEFAULT_PAGE_SIZE, NULL_KEY, PAGE_SIZE_OPTIONS, ROW_HEADER_WIDTH, type ColumnFilterState, type CompiledColumnFilter, type FilterDraft, type FilterPopupState, type GridRow, type SortDir } from './grid/model'
-import { compareValues, formatTsvCell, isActiveColumnFilter, matchesCondition, valueKey, valueLabel } from './grid/utils'
+import { DATA_COLUMN_WIDTH, PAGE_SIZE_OPTIONS, ROW_HEADER_WIDTH, lastPageOffset, type GridRow } from './grid/model'
+import { isActiveColumnFilter } from './grid/utils'
 import { ColumnHeader, MemoGridCell, MemoSelectableRowHeaderCell, MemoVirtualRow } from './grid/cells'
 import { ExportButton, FilterPopout } from './grid/controls'
+import { useGridQuery } from './grid/useGridQuery'
+import { useGridSelection } from './grid/useGridSelection'
+import { useGridKeyboard } from './grid/useGridKeyboard'
 
 interface Props {
   datasetId: string
@@ -55,340 +56,37 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
     activeColumnName,
     setActiveColumn,
   } = useDatasetStore()
-  const toast = useToast()
-  const [offset, setOffset] = useState(0)
-  const [pageSize, setPageSize] = useState<number>(() => {
-    try {
-      const stored = Number(localStorage.getItem('grid-page-size') || DEFAULT_PAGE_SIZE)
-      return PAGE_SIZE_OPTIONS.includes(stored as typeof PAGE_SIZE_OPTIONS[number]) ? stored : DEFAULT_PAGE_SIZE
-    } catch {
-      return DEFAULT_PAGE_SIZE
-    }
-  })
-  const [sortCol, setSortCol] = useState<string | null>(null)
-  const [sortDir, setSortDir] = useState<SortDir>('asc')
-  const [filterQuery, setFilterQuery] = useState('')
-  const [columnFilters, setColumnFilters] = useState<Record<string, ColumnFilterState>>({})
-  const [filterPopup, setFilterPopup] = useState<FilterPopupState | null>(null)
-  const [filterDraft, setFilterDraft] = useState<FilterDraft | null>(null)
-  const [copiedCellId, setCopiedCellId] = useState<string | null>(null)
-  const [selectedCellId, setSelectedCellId] = useState<string | null>(null)
-  const [cellDetail, setCellDetail] = useState<{ column: string; text: string } | null>(null)
   const [pinnedColumn, setPinnedColumn] = useState<string | null>(null)
   const [dense, setDense] = useState(() => localStorage.getItem('grid-dense') === 'true')
   const changeDensity = () => {
     localStorage.setItem('grid-dense', String(!dense))
     setDense(!dense)
   }
-  const [selectedRows, setSelectedRows] = useState<Set<number>>(() => new Set())
   const tableContainerRef = useRef<HTMLDivElement>(null)
-  const filterInputRef = useRef<HTMLInputElement>(null)
-
-  // Stable refs for cell-state values used inside dataColumns cell renderers.
-  // Using refs prevents dataColumns from being re-created whenever a cell is
-  // selected/copied/edited — keeping TanStack Table's row model stable during
-  // scroll and avoiding unnecessary re-renders of off-screen rows.
-  const selectedCellIdRef = useRef(selectedCellId)
-  selectedCellIdRef.current = selectedCellId
-  const copiedCellIdRef = useRef(copiedCellId)
-  copiedCellIdRef.current = copiedCellId
-
   const dataset = datasets[datasetId]
   const profile = profiles[datasetId]
-  const { rows: visibleRows, total: streamTotal, loading, error: rowFetchError } = useIncrementalRows(datasetId, offset, pageSize)
-  const deferredFilterQuery = useDeferredValue(filterQuery)
-  const deferredColumnFilters = useDeferredValue(columnFilters)
   const dataColumnNames = useMemo(() => (dataset?.columns ?? []).map((col) => col.name), [dataset?.columns])
 
-  useEffect(() => {
-    setOffset(0)
-    setActiveColumn(null)
-    setSortCol(null)
-    setSortDir('asc')
-    setFilterQuery('')
-    setColumnFilters({})
-    setFilterPopup(null)
-    setFilterDraft(null)
-    setSelectedCellId(null)
-    setCellDetail(null)
-    setPinnedColumn(null)
-    setSelectedRows(new Set())
-  }, [datasetId, setActiveColumn])
+  const {
+    offset, setOffset, pageSize, setPageSize, sortCol, setSortCol, sortDir, setSortDir, filterQuery, setFilterQuery,
+    columnFilters, filterPopup, filterDraft, setFilterDraft, closeFilter, rowFilter, visibleRows, streamTotal, loading,
+    rowFetchError, filterInputRef, pageRows, activeColumnFilterCount, toggleSort, clearColumnFilter,
+    clearAllColumnFilters, openColumnFilter, applyFilterDraft, isFiltered, filteredDraftOptions, openFilterOptions,
+  } = useGridQuery(datasetId, dataset, profile)
+  const {
+    selectedCellId, setSelectedCellId, selectedCellIdRef, copiedCellIdRef, cellDetail, setCellDetail,
+    selectedRows, allVisibleRowsSelected, someVisibleRowsSelected, toggleAllVisibleRows,
+    toggleRowSelection, copyCell, copySelectedRows, activeRowIndices,
+  } = useGridSelection(datasetId, offset, pageRows, dataColumnNames)
 
   useEffect(() => {
-    setSelectedCellId(null)
-    setSelectedRows(new Set())
-    setFilterPopup(null)
-    setFilterDraft(null)
-  }, [offset])
+    setActiveColumn(null)
+    setPinnedColumn(null)
+  }, [datasetId, setActiveColumn])
 
   useEffect(() => {
     if (datasetId && !profile) profileDataset(datasetId)
   }, [datasetId, profile, profileDataset])
-
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      const ctrl = event.ctrlKey || event.metaKey
-      const tag = (event.target as HTMLElement | null)?.tagName
-      if (ctrl && event.key.toLowerCase() === 'f' && tag !== 'INPUT' && tag !== 'TEXTAREA') {
-        event.preventDefault()
-        filterInputRef.current?.focus()
-        filterInputRef.current?.select()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [])
-
-  useEffect(() => {
-    if (!filterPopup) return
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as HTMLElement | null
-      if (target?.closest('[data-filter-popout="true"]') || target?.closest('[data-filter-trigger="true"]')) return
-      setFilterPopup(null)
-      setFilterDraft(null)
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setFilterPopup(null)
-        setFilterDraft(null)
-      }
-    }
-    window.addEventListener('pointerdown', onPointerDown)
-    window.addEventListener('keydown', onKeyDown)
-    return () => {
-      window.removeEventListener('pointerdown', onPointerDown)
-      window.removeEventListener('keydown', onKeyDown)
-    }
-  }, [filterPopup])
-
-  const pageRows = useMemo<GridRow[]>(() => {
-    return visibleRows.map((row, pageIndex) => {
-      const rowIndex = offset + pageIndex
-      return {
-        ...row,
-        __rowIndex: rowIndex,
-      }
-    })
-  }, [visibleRows, offset])
-
-  const pageRowsByIndex = useMemo(() => {
-    const map = new Map<number, GridRow>()
-    for (const row of pageRows) map.set(row.__rowIndex, row)
-    return map
-  }, [pageRows])
-
-  const uniqueValuesForColumn = useCallback((column: string) => {
-    const counts = new Map<string, number>()
-    for (const row of pageRows) {
-      const key = valueKey(row[column])
-      counts.set(key, (counts.get(key) ?? 0) + 1)
-    }
-    return Array.from(counts.entries())
-      .sort(([aKey, aCount], [bKey, bCount]) => {
-        if (aKey === NULL_KEY) return -1
-        if (bKey === NULL_KEY) return 1
-        if (aCount !== bCount) return bCount - aCount
-        return valueLabel(aKey).localeCompare(valueLabel(bKey))
-      })
-      .map(([key, count]) => ({ key, label: valueLabel(key), count }))
-  }, [pageRows])
-
-  const activeColumnFilterCount = useMemo(() => {
-    return Object.values(columnFilters).filter(isActiveColumnFilter).length
-  }, [columnFilters])
-
-  const activeColumnFilters = useMemo<CompiledColumnFilter[]>(() => {
-    return Object.entries(deferredColumnFilters).reduce<CompiledColumnFilter[]>((filters, [column, filter]) => {
-      if (!isActiveColumnFilter(filter)) return filters
-      filters.push({
-        column,
-        selected: filter.selected ? new Set(filter.selected) : null,
-        condition: filter.condition.trim(),
-      })
-      return filters
-    }, [])
-  }, [deferredColumnFilters])
-
-  const filterNeedle = deferredFilterQuery.trim().toLowerCase()
-  const pageSearchIndex = useMemo(() => {
-    if (!filterNeedle) return null
-    const index = new Map<number, string>()
-    for (const row of pageRows) {
-      index.set(
-        row.__rowIndex,
-        dataColumnNames
-          .map((name) => {
-            const value = row[name]
-            return value == null ? '' : String(value).toLowerCase()
-          })
-          .join('\u0000'),
-      )
-    }
-    return index
-  }, [dataColumnNames, filterNeedle, pageRows])
-
-  const processedRows = useMemo(() => {
-    let rows = pageRows
-    if (filterNeedle && pageSearchIndex) {
-      rows = rows.filter((row) => pageSearchIndex.get(row.__rowIndex)?.includes(filterNeedle))
-    }
-
-    for (const filter of activeColumnFilters) {
-      rows = rows.filter((row) => {
-        if (filter.selected && !filter.selected.has(valueKey(row[filter.column]))) return false
-        if (filter.condition && !matchesCondition(row[filter.column], filter.condition)) return false
-        return true
-      })
-    }
-
-    if (sortCol) {
-      rows = [...rows].sort((a, b) => compareValues(a[sortCol], b[sortCol], sortDir))
-    }
-    return rows
-  }, [activeColumnFilters, filterNeedle, pageRows, pageSearchIndex, sortCol, sortDir])
-
-  const processedRowIndexes = useMemo(() => processedRows.map((row) => row.__rowIndex), [processedRows])
-  const selectedVisibleCount = useMemo(
-    () => processedRowIndexes.filter((rowIndex) => selectedRows.has(rowIndex)).length,
-    [processedRowIndexes, selectedRows],
-  )
-  const allVisibleRowsSelected = processedRowIndexes.length > 0 && selectedVisibleCount === processedRowIndexes.length
-  const someVisibleRowsSelected = selectedVisibleCount > 0 && !allVisibleRowsSelected
-  const selectedLoadedRows = useMemo(() => (
-    Array.from(selectedRows)
-      .sort((a, b) => a - b)
-      .map((rowIndex) => pageRowsByIndex.get(rowIndex))
-      .filter((row): row is GridRow => Boolean(row))
-  ), [pageRowsByIndex, selectedRows])
-
-  const toggleAllVisibleRows = useCallback(() => {
-    setSelectedRows((prev) => {
-      const next = new Set(prev)
-      if (allVisibleRowsSelected) {
-        for (const rowIndex of processedRowIndexes) next.delete(rowIndex)
-      } else {
-        for (const rowIndex of processedRowIndexes) next.add(rowIndex)
-      }
-      return next
-    })
-  }, [allVisibleRowsSelected, processedRowIndexes])
-
-  const toggleRowSelection = useCallback((rowIndex: number) => {
-    setSelectedRows((prev) => {
-      const next = new Set(prev)
-      if (next.has(rowIndex)) next.delete(rowIndex)
-      else next.add(rowIndex)
-      return next
-    })
-  }, [])
-
-  const toggleSort = useCallback((colName: string, dir?: SortDir) => {
-    if (dir) {
-      setSortCol(colName)
-      setSortDir(dir)
-      return
-    }
-    if (sortCol === colName) {
-      if (sortDir === 'asc') {
-        setSortDir('desc')
-      } else {
-        setSortCol(null)
-        setSortDir('asc')
-      }
-    } else {
-      setSortCol(colName)
-      setSortDir('asc')
-    }
-  }, [sortCol, sortDir])
-
-  const clearColumnFilter = useCallback((column: string) => {
-    setColumnFilters((prev) => {
-      const next = { ...prev }
-      delete next[column]
-      return next
-    })
-  }, [])
-
-  const clearAllColumnFilters = useCallback(() => {
-    setColumnFilters({})
-    setFilterPopup(null)
-    setFilterDraft(null)
-  }, [])
-
-  const openColumnFilter = useCallback((column: string, event: MouseEvent<HTMLButtonElement>) => {
-    event.stopPropagation()
-    const rect = event.currentTarget.getBoundingClientRect()
-    const options = uniqueValuesForColumn(column)
-    const active = columnFilters[column]
-    const selected = active?.selected
-      ? new Set(active.selected)
-      : new Set(options.map((option) => option.key))
-    setFilterDraft({
-      column,
-      search: '',
-      selected,
-      condition: active?.condition ?? '',
-    })
-    setFilterPopup({
-      column,
-      left: Math.min(rect.left, window.innerWidth - 312),
-      top: Math.min(rect.bottom + 6, window.innerHeight - 420),
-    })
-  }, [columnFilters, uniqueValuesForColumn])
-
-  const applyFilterDraft = useCallback(() => {
-    if (!filterDraft) return
-    const options = uniqueValuesForColumn(filterDraft.column)
-    const allKeys = options.map((option) => option.key)
-    const selected = allKeys.length > 0 && allKeys.every((key) => filterDraft.selected.has(key))
-      ? null
-      : Array.from(filterDraft.selected)
-    const nextFilter: ColumnFilterState = {
-      selected,
-      condition: filterDraft.condition.trim(),
-    }
-
-    setColumnFilters((prev) => {
-      if (!isActiveColumnFilter(nextFilter)) {
-        const next = { ...prev }
-        delete next[filterDraft.column]
-        return next
-      }
-      return { ...prev, [filterDraft.column]: nextFilter }
-    })
-    setFilterPopup(null)
-    setFilterDraft(null)
-  }, [filterDraft, uniqueValuesForColumn])
-
-  const copyCell = useCallback(async (value: unknown, cellId: string) => {
-    const text = value == null ? '' : String(value)
-    try {
-      await navigator.clipboard.writeText(text)
-      setCopiedCellId(cellId)
-      window.setTimeout(() => setCopiedCellId((prev) => (prev === cellId ? null : prev)), 1500)
-    } catch {
-      // clipboard not available
-    }
-  }, [])
-
-  const copySelectedRows = useCallback(async () => {
-    if (selectedLoadedRows.length === 0) {
-      toast.error('Selected rows are not loaded on this page.')
-      return
-    }
-    const lines = [
-      dataColumnNames.join('\t'),
-      ...selectedLoadedRows.map((row) => dataColumnNames.map((name) => formatTsvCell(row[name])).join('\t')),
-    ]
-    try {
-      await navigator.clipboard.writeText(lines.join('\n'))
-      toast.success(`Copied ${selectedLoadedRows.length.toLocaleString()} row${selectedLoadedRows.length === 1 ? '' : 's'} as TSV`)
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Clipboard is not available')
-    }
-  }, [dataColumnNames, selectedLoadedRows, toast])
-
   const dataColumns = useMemo<ColumnDef<GridRow>[]>(() => {
     const defs: ColumnDef<GridRow>[] = (dataset?.columns ?? []).map((col, colIndex) => ({
       id: col.name,
@@ -428,6 +126,9 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
     activeColumnName,
     columnFilters,
     copyCell,
+    copiedCellIdRef,
+    selectedCellIdRef,
+    setSelectedCellId,
     dataset?.columns,
     openColumnFilter,
     pinnedColumn,
@@ -467,25 +168,13 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
   const columns = useMemo(() => [rowNumCol, ...dataColumns], [rowNumCol, dataColumns])
 
   const table = useReactTable({
-    data: processedRows,
+    data: pageRows,
     columns,
     getCoreRowModel: getCoreRowModel(),
     getRowId: (row) => String(row.__rowIndex),
   })
 
   const tableRows = table.getRowModel().rows
-
-  const activeRowIndices = useMemo(() => {
-    const indices = new Set<number>()
-    const addFromCellId = (cellId: string | null) => {
-      if (!cellId) return
-      const ri = Number(cellId.split('::')[0])
-      if (!Number.isNaN(ri)) indices.add(ri)
-    }
-    addFromCellId(selectedCellId)
-    addFromCellId(copiedCellId)
-    return indices
-  }, [selectedCellId, copiedCellId])
 
   const rowVirtualizer = useVirtualizer({
     count: tableRows.length,
@@ -539,8 +228,10 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
     ? scrollableWidth - virtualColumnItems[virtualColumnItems.length - 1].end
     : scrollableWidth
 
-  const total = streamTotal || (dataset?.rowCount ?? 0)
-  const maxOffset = Math.max(0, total - pageSize)
+  const datasetRows = dataset?.rowCount ?? streamTotal
+  // With a filter, paging covers the matches.
+  const total = rowFilter ? streamTotal : (streamTotal || datasetRows)
+  const maxOffset = lastPageOffset(total, pageSize)
   const showingFrom = total === 0 ? 0 : offset + 1
   const showingTo = total === 0 ? 0 : Math.min(offset + visibleRows.length, total)
   const currentPage = total === 0 ? 0 : Math.floor(offset / pageSize) + 1
@@ -550,18 +241,8 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
     : null
 
   const isLive = loading
-  const isFiltered = filterQuery.trim().length > 0 || activeColumnFilterCount > 0
-  const filterDraftColumn = filterDraft?.column ?? null
-  const filterDraftSearch = useDeferredValue(filterDraft?.search ?? '')
-  const openFilterOptions = useMemo(
-    () => filterDraftColumn ? uniqueValuesForColumn(filterDraftColumn) : [],
-    [filterDraftColumn, uniqueValuesForColumn],
-  )
-  const filteredDraftOptions = useMemo(() => {
-    const query = filterDraftSearch.trim().toLowerCase()
-    if (!query) return openFilterOptions
-    return openFilterOptions.filter((option) => option.label.toLowerCase().includes(query))
-  }, [filterDraftSearch, openFilterOptions])
+  const onGridKeyDown = useGridKeyboard({ selectedCellId, setSelectedCellId, setOffset, maxOffset, pageSize,
+    openCellDetail, copyCell, table, tableRows, dataColumns, rowVirtualizer, columnVirtualizer, pinCount })
 
   return (
     <div className="flex h-full overflow-hidden">
@@ -577,12 +258,12 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
                 {isLive && <span className="live-dot" aria-hidden />}
               </div>
               <p className="text-xs text-gray-400">
-                {total.toLocaleString()} rows / {(dataset?.columns.length ?? 0).toLocaleString()} columns
+                {datasetRows.toLocaleString()} rows / {(dataset?.columns.length ?? 0).toLocaleString()} columns
                 {loading && visibleRows.length > 0 && (
                   <span className="ml-1 text-brand/70">/ {visibleRows.length.toLocaleString()} loaded</span>
                 )}
                 {isFiltered && !loading && (
-                  <span className="ml-1 text-brand/70">/ {processedRows.length.toLocaleString()} matching</span>
+                  <span className="ml-1 text-brand/70">/ {total.toLocaleString()} matching</span>
                 )}
               </p>
             </div>
@@ -593,10 +274,10 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
             <input
               ref={filterInputRef}
               className="field-input h-7 w-40 py-0 pl-7 pr-6 text-xs"
-              placeholder="Search loaded rows..."
+              placeholder="Search all rows..."
               value={filterQuery}
               onChange={(event) => setFilterQuery(event.target.value)}
-              aria-label="Filter rows on current page"
+              aria-label="Search all rows"
             />
             {filterQuery && (
               <button className="icon-btn absolute right-0.5 h-6 w-6" onClick={() => setFilterQuery('')} aria-label="Clear filter">
@@ -628,7 +309,7 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
               <button
                 className="inline-flex items-center gap-1 rounded-md border border-brand/20 bg-brand/10 px-2.5 py-0.5 text-brand hover:bg-brand/15"
                 onClick={copySelectedRows}
-                title="Copy selected loaded rows as TSV"
+                title="Copy selected rows on this page as TSV"
               >
                 <Copy size={10} aria-hidden />
                 {selectedRows.size.toLocaleString()} row{selectedRows.size === 1 ? '' : 's'}
@@ -665,13 +346,13 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
               </button>
             )}
             {!sortCol && activeColumnFilterCount === 0 && selectedRows.size === 0 && !selectedCellId && (
-              <span className="truncate text-gray-400">Filter and sort apply to the loaded rows</span>
+              <span className="truncate text-gray-400">Search, filter and sort cover all rows</span>
             )}
           </div>
         </div>
 
         <Dialog open={cellDetail !== null} onClose={() => setCellDetail(null)} title={cellDetail?.column ?? 'Cell value'} className="w-full max-w-2xl p-4">
-          <pre tabIndex={0} className="max-h-[60vh] overflow-auto whitespace-pre-wrap break-all rounded border border-surface-border bg-surface p-3 text-xs text-gray-200">{cellDetail?.text}</pre>
+          <pre role="region" aria-label="Full cell value" tabIndex={0} className="max-h-[60vh] overflow-auto whitespace-pre-wrap break-all rounded border border-surface-border bg-surface p-3 text-xs text-gray-200">{cellDetail?.text}</pre>
           <button type="button" className="btn-ghost mt-2" onClick={() => setCellDetail(null)}>Close</button>
         </Dialog>
         {filterPopup && filterDraft && (
@@ -686,13 +367,9 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
             onApply={applyFilterDraft}
             onClear={() => {
               clearColumnFilter(filterDraft.column)
-              setFilterPopup(null)
-              setFilterDraft(null)
+              closeFilter(true)
             }}
-            onClose={() => {
-              setFilterPopup(null)
-              setFilterDraft(null)
-            }}
+            onClose={() => closeFilter(true)}
           />
         )}
 
@@ -734,7 +411,7 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
           </div>
         )}
 
-        {!loading && visibleRows.length === 0 && (
+        {!loading && !rowFetchError && visibleRows.length === 0 && !isFiltered && (
           <div className="flex h-full flex-col items-center justify-center text-sm">
             <Columns3 size={30} className="mb-3 text-gray-500" aria-hidden />
             <p className="font-medium text-gray-400">No rows to display</p>
@@ -744,7 +421,7 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
           </div>
         )}
 
-        {!loading && visibleRows.length > 0 && processedRows.length === 0 && (
+        {!loading && !rowFetchError && visibleRows.length === 0 && isFiltered && (
           <div className="flex h-full flex-col items-center justify-center text-sm">
             <Search size={28} className="mb-3 text-gray-500" aria-hidden />
             <p className="font-medium text-gray-400">No rows match the current filters</p>
@@ -754,69 +431,17 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
           </div>
         )}
 
-        {visibleRows.length > 0 && processedRows.length > 0 && (
+        {pageRows.length > 0 && (
+          // The focusable, scrollable table region owns cell navigation
+          // (arrow keys, Enter, Page Up/Down) for the cells inside it.
+          // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
           <div
             ref={tableContainerRef}
+            role="region"
             tabIndex={0}
             aria-label="Data table. Use arrow keys to select a cell and Enter to view its value."
             className={`scan-overlay flex-1 overflow-auto bg-surface focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand${isLive ? ' is-live' : ''}${dense ? ' grid-dense' : ''}`}
-            onKeyDown={(event) => {
-              if (event.target !== event.currentTarget) return
-              if (event.key === 'PageDown') {
-                event.preventDefault()
-                setOffset((current) => Math.min(maxOffset, current + pageSize))
-                return
-              }
-              if (event.key === 'PageUp') {
-                event.preventDefault()
-                setOffset((current) => Math.max(0, current - pageSize))
-                return
-              }
-              if (!selectedCellId) {
-                if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key) && tableRows.length && dataColumns.length) {
-                  event.preventDefault()
-                  setSelectedCellId(`${tableRows[0].id}::${dataColumns[0].id}`)
-                  rowVirtualizer.scrollToIndex(0)
-                  if (!pinCount) columnVirtualizer.scrollToIndex(0)
-                }
-                return
-              }
-              if (event.key === 'Enter') {
-                event.preventDefault()
-                openCellDetail(selectedCellId)
-                return
-              }
-              const [rowId, colId] = selectedCellId.split('::')
-              const colIds = dataColumns.map((column) => String(column.id))
-              const rows = table.getRowModel().rows
-              const rowIds = rows.map((row) => row.id)
-              const rowIdx = rowIds.indexOf(rowId)
-              const colIdx = colIds.indexOf(colId)
-              if (event.key === 'Escape') {
-                event.preventDefault()
-                setSelectedCellId(null)
-                return
-              }
-              if ((event.ctrlKey || event.metaKey) && event.key === 'c') {
-                const row = rows[rowIdx]
-                if (row) {
-                  event.preventDefault()
-                  void copyCell(row.getValue(colId), selectedCellId)
-                }
-                return
-              }
-              if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key) || rowIdx < 0 || colIdx < 0) return
-              event.preventDefault()
-              let nextRow = rowIdx
-              let nextCol = colIdx
-              if (event.key === 'ArrowDown') nextRow = Math.min(rowIdx + 1, rowIds.length - 1)
-              else if (event.key === 'ArrowUp') nextRow = Math.max(rowIdx - 1, 0)
-              else if (event.key === 'ArrowRight') nextCol = Math.min(colIdx + 1, colIds.length - 1)
-              else if (event.key === 'ArrowLeft') nextCol = Math.max(colIdx - 1, 0)
-              setSelectedCellId(`${rowIds[nextRow]}::${colIds[nextCol]}`)
-              rowVirtualizer.scrollToIndex(nextRow, { align: 'auto' })
-              if (nextCol >= pinCount) columnVirtualizer.scrollToIndex(nextCol - pinCount, { align: 'auto' })
-            }}
+            onKeyDown={onGridKeyDown}
           >
             <table
               className="table-fixed border-collapse"
@@ -909,20 +534,23 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
           </div>
         )}
 
-        <div className="flex flex-shrink-0 items-center gap-3 border-t border-surface-border bg-surface-raised/45 px-4 py-2 text-xs text-gray-400">
+        {/* The pager keeps one line as the pane narrows: labels and the page
+            jump drop out by container width. */}
+        <div className="@container flex-shrink-0">
+        <div className="flex items-center gap-3 border-t border-surface-border bg-surface-raised/45 px-4 py-2 text-xs text-gray-400">
           <button className="icon-btn h-7 w-7 disabled:opacity-40" disabled={offset === 0 || loading} onClick={() => setOffset(0)} title="First page" aria-label="First page">
             <ChevronsLeft size={14} aria-hidden />
           </button>
-          <button className="btn-ghost px-2 py-0.5 disabled:opacity-40" disabled={offset === 0 || loading} onClick={() => setOffset(Math.max(0, offset - pageSize))}>
+          <button className="btn-ghost px-2 py-0.5 disabled:opacity-40" disabled={offset === 0 || loading} onClick={() => setOffset(Math.max(0, offset - pageSize))} aria-label="Previous page">
             <ChevronLeft size={14} aria-hidden />
-            Prev
+            <span className="hidden @xl:inline">Prev</span>
           </button>
-          <span className="min-w-0 flex-1 text-center">
+          <span className="min-w-0 flex-1 truncate whitespace-nowrap text-center">
             {isFiltered
-              ? `${processedRows.length.toLocaleString()} of ${visibleRows.length.toLocaleString()} rows match filters`
+              ? `Matches ${showingFrom}-${showingTo} of ${total.toLocaleString()}`
               : `Rows ${showingFrom}-${showingTo} of ${total.toLocaleString()}`}
-            {totalPages > 1 && !isFiltered && (
-              <span className="ml-2 inline-flex items-center gap-1 text-gray-500">
+            {totalPages > 1 && (
+              <span className="ml-2 hidden items-center gap-1 text-gray-500 @lg:inline-flex">
                 /
                 <form
                   className="inline-flex items-center gap-1"
@@ -949,9 +577,9 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
                 </form>
               </span>
             )}
-            {totalPages === 1 && !isFiltered && <span className="text-gray-500"> / page 1 of 1</span>}
+            {totalPages === 1 && <span className="hidden text-gray-500 @2xl:inline"> / page 1 of 1</span>}
           </span>
-          <label className="hidden items-center gap-1 text-gray-500 md:flex">
+          <label className="hidden items-center gap-1 text-gray-500 @xl:flex">
             <span>Rows</span>
             <select
               className="h-6 rounded border border-surface-border/60 bg-surface px-1 text-xs text-gray-300 focus:border-brand/50 focus:outline-none"
@@ -969,14 +597,15 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
               ))}
             </select>
           </label>
-          <button className="btn-ghost px-2 py-0.5 disabled:opacity-40" disabled={offset >= maxOffset || loading} onClick={() => setOffset(Math.min(maxOffset, offset + pageSize))}>
-            Next
+          <button className="btn-ghost px-2 py-0.5 disabled:opacity-40" disabled={offset >= maxOffset || loading} onClick={() => setOffset(Math.min(maxOffset, offset + pageSize))} aria-label="Next page">
+            <span className="hidden @xl:inline">Next</span>
             <ChevronRight size={14} aria-hidden />
           </button>
           <button className="icon-btn h-7 w-7 disabled:opacity-40" disabled={offset >= maxOffset || loading} onClick={() => setOffset(maxOffset)} title="Last page" aria-label="Last page">
             <ChevronsRight size={14} aria-hidden />
           </button>
           {onExport && <ExportButton onExport={onExport} />}
+        </div>
         </div>
       </div>
 

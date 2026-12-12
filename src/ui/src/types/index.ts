@@ -60,6 +60,31 @@ export interface PagedRows {
   limit: number
 }
 
+/** One grid column filter; `values` (when `hasValues`) are compared as text. */
+export interface GridFilter {
+  column: string
+  hasValues?: boolean
+  values?: string[]
+  condition?: string
+}
+
+/** Search, filters and sort applied to a whole dataset by the backend. */
+export interface GridQuery {
+  search?: string
+  filters?: GridFilter[]
+  sortColumn?: string
+  sortDirection?: 'asc' | 'desc'
+  offset: number
+  limit: number
+}
+
+export interface GridPage {
+  rows: Row[]
+  /** Each row's zero-based position in the unfiltered dataset. */
+  rowIndexes: number[]
+  total: number
+}
+
 // ─── Workflow ────────────────────────────────────────────────────────────────
 
 export type StepType =

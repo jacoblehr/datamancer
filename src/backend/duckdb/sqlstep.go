@@ -96,7 +96,7 @@ func (s *Store) sqlStepRelation(ctx context.Context, inputPath, query string) (s
 		}
 		_ = os.RemoveAll(dir)
 	}
-	if err := runSandbox(ctx, file, filepath.Join(dir, "spill"), inputPath, q); err != nil {
+	if err := runSandbox(ctx, s.budget, file, filepath.Join(dir, "spill"), inputPath, q); err != nil {
 		cleanup()
 		return "", nil, err
 	}
@@ -108,24 +108,20 @@ func (s *Store) sqlStepRelation(ctx context.Context, inputPath, query string) (s
 	return "SELECT * FROM " + quoteIdent(alias) + ".result", cleanup, nil
 }
 
-func runSandbox(ctx context.Context, file, spill, inputPath, query string) error {
+func runSandbox(ctx context.Context, budget Budget, file, spill, inputPath, query string) error {
 	db, err := sql.Open("duckdb", file)
 	if err != nil {
 		return err
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(1)
-	setup := []string{
-		"SET memory_limit = '256MB'",
-		"SET threads = 2",
-		"SET temp_directory = " + quoteLiteral(spill),
-		"SET max_temp_directory_size = '1GB'",
+	setup := append(budget.settings(spill),
 		"SET autoinstall_known_extensions = false",
 		"SET autoload_known_extensions = false",
-		"CREATE TABLE input AS SELECT * FROM " + SnapshotSource(inputPath),
+		"CREATE TABLE input AS SELECT * FROM "+SnapshotSource(inputPath),
 		"SET enable_external_access = false",
 		"SET lock_configuration = true",
-	}
+	)
 	for _, stmt := range setup {
 		if _, err := db.ExecContext(ctx, stmt); err != nil {
 			return fmt.Errorf("sql step sandbox: %w", err)

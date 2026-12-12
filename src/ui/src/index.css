@@ -28,6 +28,7 @@
     --gray-900: 17 24 39;
     --gray-950: 3 7 18;
     --body-top: 19 21 24;
+    --chart-accent: 129 140 248;
   }
 
   :root[data-theme='light'] {
@@ -57,6 +58,7 @@
     --gray-900: 243 244 246;
     --gray-950: 255 255 255;
     --body-top: 251 252 253;
+    --chart-accent: 79 70 229;
   }
 
   :root {

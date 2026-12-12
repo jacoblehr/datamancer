@@ -64,6 +64,7 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 		},
 		scheduler.WithIDs(run.ID, wf.ID, ""),
 	); err != nil {
+		_ = s.failRun(run, "could not schedule the run: "+err.Error())
 		s.internalError(w, err)
 		return
 	}
@@ -168,9 +169,13 @@ func (s *Server) executeRunWithOptions(ctx context.Context, run *domain.Run, wf 
 			s.cancelRun(run, "cancelled")
 			return ctx.Err()
 		}
+		stepLabel := planned.Step.Name
+		if stepLabel == "" {
+			stepLabel = planned.Step.ID
+		}
 		spec, err := resolveInputs(planned.Spec, references)
 		if err != nil {
-			s.failRun(run, fmt.Sprintf("step %q: %s", planned.Step.Name, err))
+			s.failRun(run, fmt.Sprintf("step %q: %s", stepLabel, err))
 			return err
 		}
 		newDS, err := s.applyDatasetTransform(ctx, current, spec)
@@ -181,9 +186,9 @@ func (s *Server) executeRunWithOptions(ctx context.Context, run *domain.Run, wf 
 				if spec.Op == domain.OpAssert && IsCheckFailed(err) {
 					run.CheckFailure = checkFailure(planned.Step, current.ID, spec, err)
 				}
-				s.failRun(run, fmt.Sprintf("step %q: %s", planned.Step.Name, err))
+				s.failRun(run, fmt.Sprintf("step %q: %s", stepLabel, err))
 			}
-			return fmt.Errorf("step %q: %w", planned.Step.Name, err)
+			return fmt.Errorf("step %q: %w", stepLabel, err)
 		}
 		newDS.ProjectID = wf.ProjectID
 		s.tagRunProduced(newDS, run)

@@ -124,8 +124,8 @@ func TestEngineLimitsCancellationAndSpillCleanup(t *testing.T) {
 	}
 	dir := s.tempDir
 	var threads int
-	if err := s.DB().QueryRow("SELECT current_setting('threads')").Scan(&threads); err != nil || threads != 2 {
-		t.Fatalf("threads %d: %v", threads, err)
+	if err := s.DB().QueryRow("SELECT current_setting('threads')").Scan(&threads); err != nil || threads != s.Budget().Threads {
+		t.Fatalf("threads %d, budget %s: %v", threads, s.Budget(), err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()

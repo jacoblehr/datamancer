@@ -160,6 +160,9 @@ export interface GridCellProps {
 export function GridCell({ value, cellId, columnId, copied, selected, onSelect, onCopy }: GridCellProps) {
   const displayValue = value == null ? '' : String(value)
   return (
+    // Mouse selection; keyboard users move the selection with the arrow keys
+    // handled by the table container in GridView.
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
     <div
       className={`grid-data-cell group relative min-h-7 cursor-default px-2 py-1.5 transition-colors ${selected ? 'bg-brand/10 ring-1 ring-inset ring-brand/70' : 'hover:bg-brand/5'}`}
       onClick={onSelect}

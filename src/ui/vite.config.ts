@@ -1,4 +1,6 @@
+/// <reference types="vitest/config" />
 import { defineConfig } from 'vite'
+import { configDefaults } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 
 // https://vitejs.dev/config/
@@ -47,5 +49,10 @@ export default defineConfig({
         },
       },
     },
+  },
+
+  // Unit tests only; e2e/ holds the Playwright browser tests (npm run e2e).
+  test: {
+    exclude: [...configDefaults.exclude, 'e2e/**'],
   },
 })

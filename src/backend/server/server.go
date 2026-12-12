@@ -75,6 +75,8 @@ func New(st *store.Store, hub *events.Hub, sched *scheduler.Scheduler) *Server {
 	dk, dkErr := duckdb.OpenIn("", tempRoot)
 	if dkErr != nil {
 		log.Printf("server: open duckdb (large-file support disabled): %v", dkErr)
+	} else {
+		log.Printf("server: engine budget: %s", dk.Budget())
 	}
 
 	s := &Server{
@@ -87,9 +89,31 @@ func New(st *store.Store, hub *events.Hub, sched *scheduler.Scheduler) *Server {
 		duckDB:    dk,
 		csvTables: make(map[string]string),
 	}
+	s.recoverOrphanedRuns()
 	s.registerSchedulerEvents()
 	s.registerRoutes()
 	return s
+}
+
+// interruptedRunMessage marks runs a previous backend left unfinished.
+const interruptedRunMessage = "interrupted: Refinery stopped before this run finished; no output was recorded for it"
+
+// recoverOrphanedRuns fails runs still recorded as pending or running. Each
+// data directory has a single writer, so at startup no job can own them.
+func (s *Server) recoverOrphanedRuns() {
+	if s.store == nil {
+		return
+	}
+	runs, err := s.store.ListUnfinishedRuns()
+	if err != nil {
+		log.Printf("server: list unfinished runs: %v", err)
+		return
+	}
+	for _, run := range runs {
+		if err := s.failRun(run, interruptedRunMessage); err != nil {
+			log.Printf("server: mark run %s interrupted: %v", run.ID, err)
+		}
+	}
 }
 
 func (s *Server) registerSchedulerEvents() {

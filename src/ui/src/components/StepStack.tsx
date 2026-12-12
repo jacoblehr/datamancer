@@ -386,10 +386,7 @@ function StepRow({
           <Trash2 size={13} aria-hidden />
         </button>
         {confirmRemoveId === step.id && (
-          <span
-            className="absolute right-2 top-full z-10 mt-1 flex items-center gap-1 rounded-md border border-surface-border bg-surface-raised px-2 py-1 shadow-lg"
-            onClick={(e) => e.stopPropagation()}
-          >
+          <span className="absolute right-2 top-full z-10 mt-1 flex items-center gap-1 rounded-md border border-surface-border bg-surface-raised px-2 py-1 shadow-lg">
             <span className="text-2xs text-gray-300 mr-1">Remove?</span>
             <button
               className="rounded px-1.5 py-0.5 text-2xs font-medium bg-danger/90 text-white hover:bg-danger"
@@ -427,7 +424,7 @@ function StepIcon({
     <span className={clsx('relative flex h-8 w-8 flex-none items-center justify-center rounded-md bg-surface', colorClass)}>
       <Icon size={15} aria-hidden />
       {!isRunning && !runActivity && (
-        <span className="absolute -bottom-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-surface-overlay border border-surface-border text-[8px] font-bold text-gray-500 leading-none">
+        <span className="absolute -bottom-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-surface-overlay border border-surface-border px-0.5 text-2xs font-bold text-gray-400 leading-none tabular-nums">
           {index + 1}
         </span>
       )}

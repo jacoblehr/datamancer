@@ -34,6 +34,7 @@ import { ConfirmDialog, Dialog } from '../components/Dialog'
 import type { Dataset, DatasetSource, ProjectOverview, Workflow as WorkflowType, WorkflowHealth } from '../types'
 import { RunHealth } from '../components/RunHealth'
 import type { Tab } from '../store/tabStore'
+import { errorMessage } from '../lib/errors'
 
 interface Props {
   projectId: string
@@ -112,7 +113,7 @@ export function WorkspaceView({ projectId, initialTab, onBack, onOpenSample }: P
       .then((workflows) => {
         if (current) pruneTabs((t) => t.type !== 'workflow' || workflows.some((w) => w.id === t.resourceId))
       })
-      .catch(() => {})
+      .catch(() => { /* best effort: stale tabs are pruned on the next load */ })
     return () => { current = false }
   }, [projectId, pruneTabs])
 
@@ -189,7 +190,7 @@ export function WorkspaceView({ projectId, initialTab, onBack, onOpenSample }: P
       openTab({ id: ds.id, type: 'dataset', resourceId: ds.id, title: ds.name })
       toast.success(`Imported "${ds.name}"`)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err))
+      toast.error(errorMessage(err))
     }
   }
 
@@ -205,7 +206,7 @@ export function WorkspaceView({ projectId, initialTab, onBack, onOpenSample }: P
       await loadProjectWorkflows(projectId)
       toast.success(`Imported workflow "${wf.name}"`)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err))
+      toast.error(errorMessage(err))
     }
   }
 
@@ -216,7 +217,7 @@ export function WorkspaceView({ projectId, initialTab, onBack, onOpenSample }: P
       openTab({ id: ds.id, type: 'dataset', resourceId: ds.id, title: ds.name })
       toast.success(`Connected "${ds.name}"`)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err))
+      toast.error(errorMessage(err))
     }
   }
 
@@ -436,7 +437,7 @@ export function WorkspaceView({ projectId, initialTab, onBack, onOpenSample }: P
         onImportDataset={handleImportDataset}
         onConnectSQL={() => setConnectDialogOpen(true)}
         onImportWorkflow={handleImportWorkflow}
-        onOpenSample={onOpenSample ? () => onOpenSample().catch((err: unknown) => toast.error(err instanceof Error ? err.message : String(err))) : undefined}
+        onOpenSample={onOpenSample ? () => onOpenSample().catch((err: unknown) => toast.error(errorMessage(err))) : undefined}
         onCloseTab={() => { if (activeTabId) requestCloseTab(activeTabId) }}
       />
       {confirmClose && (
@@ -518,7 +519,7 @@ function EmptyWorkspace({
   const [overview, setOverview] = useState<ProjectOverview | null>(null)
   useEffect(() => {
     let current = true
-    projectApi.overview(projectId).then((o) => { if (current) setOverview(o) }).catch(() => {})
+    projectApi.overview(projectId).then((o) => { if (current) setOverview(o) }).catch(() => { /* best effort: cards fall back to counts */ })
     return () => { current = false }
   }, [projectId])
   const workflows = overview?.workflows ?? []

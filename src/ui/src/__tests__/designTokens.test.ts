@@ -16,6 +16,18 @@ describe('design tokens', () => {
     expect(offenders).toEqual([])
   })
 
+  it('uses no text smaller than 11px', () => {
+    const offenders = files.filter((f) =>
+      /text-\[(?:[0-9]|10)px\]/.test(f.text) || /fontSize:\s*(?:[0-9]|10)\b/.test(f.text)).map((f) => f.path)
+    expect(offenders).toEqual([])
+  })
+
+  it('takes colours from theme tokens, not hex literals, in components', () => {
+    // Hex colours ignore the light theme; charts use hooks/useChartTheme.
+    const offenders = files.filter((f) => /\.tsx$/.test(f.path) && /#[0-9a-fA-F]{6}\b/.test(f.text)).map((f) => f.path)
+    expect(offenders).toEqual([])
+  })
+
   it('only uses component classes that exist', () => {
     const offenders = files.filter((f) => /className=["'`]input\b/.test(f.text)).map((f) => f.path)
     expect(offenders).toEqual([])

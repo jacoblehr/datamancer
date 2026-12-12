@@ -1,0 +1,206 @@
+import { useState } from 'react'
+import { AlertTriangle, CheckCircle2, Filter, Loader2, Sparkles } from 'lucide-react'
+import type { ColumnDiff, DiffResult, TransformOp } from '../../types'
+
+export function TransformPreview({ preview, previewLoading, error, op, columns, outputColumn, canPreview }: {
+  preview: DiffResult | null
+  previewLoading: boolean
+  error: string | null
+  op: TransformOp
+  columns: string[]
+  outputColumn: string
+  canPreview: boolean
+}) {
+  const [showChangedOnly, setShowChangedOnly] = useState(true)
+  return (
+    <div role="region" aria-label="Step preview" className="min-h-48 min-w-0 flex-1 p-4 @xl:min-h-0 @xl:overflow-y-auto">
+      {preview ? (
+        <>
+          {/* Summary stats + changed-only toggle */}
+          <div className="mb-3 grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-2 text-xs">
+            <PreviewStat label="Total rows" value={preview.summary.totalRows.toLocaleString()} />
+            <PreviewStat label="Changed" value={preview.summary.changedRows.toLocaleString()} tone={preview.summary.changedRows > 0 ? 'warning' : undefined} />
+            <PreviewStat label="New rows" value={preview.summary.addedRows.toLocaleString()} tone={preview.summary.addedRows > 0 ? 'success' : undefined} />
+            <PreviewStat label="Removed" value={preview.summary.removedRows.toLocaleString()} tone={preview.summary.removedRows > 0 ? 'danger' : undefined} />
+          </div>
+          <div className="mb-4 flex justify-end">
+            <button
+              className={`flex items-center gap-1 text-2xs px-2 py-0.5 rounded border transition-colors ${
+                showChangedOnly
+                  ? 'bg-brand/20 border-brand/50 text-brand'
+                  : 'border-surface-border/50 text-gray-500 hover:text-gray-300 hover:border-surface-border'
+              }`}
+              onClick={() => setShowChangedOnly((v) => !v)}
+              aria-pressed={showChangedOnly}
+            >
+              <Filter size={10} aria-hidden />
+              {showChangedOnly ? 'Changed rows only' : 'All rows'}
+            </button>
+          </div>
+
+          {/* Warnings */}
+          {preview.summary.warnings && preview.summary.warnings.length > 0 && (
+            <div className="mb-4 space-y-1.5">
+              {preview.summary.warnings.map((w, i) => (
+                <div key={i} className="flex items-start gap-2 rounded border border-warning/30 bg-warning/5 px-2.5 py-1.5 text-xs text-warning">
+                  <AlertTriangle size={13} className="flex-shrink-0 mt-0.5" aria-hidden />
+                  {w}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Zero-changes callout */}
+          {preview.summary.changedRows === 0 && (
+            <div className="mb-4 flex items-center gap-2 rounded border border-surface-border/50 bg-surface-raised/40 px-3 py-2 text-xs text-gray-500">
+              <CheckCircle2 size={13} className="text-gray-500" aria-hidden />
+              No rows would be changed by this transform.
+            </div>
+          )}
+
+          {/* Per-column diff tables */}
+          {(op === 'derived' ? ['derived'] : columns).map((col) => {
+            const srcCol = col === 'derived' ? '' : col
+            const outCol = (columns.length === 1 && outputColumn) ? outputColumn : (col === 'derived' ? outputColumn : col)
+            const colDiff = preview.summary.columnDiffs?.find(
+              (d) => d.name === outCol || d.name === srcCol,
+            )
+            return (
+              <div key={col} className={columns.length > 1 ? 'mb-6' : ''}>
+                {columns.length > 1 && (
+                  <p className="text-xs text-gray-500 font-mono mb-1.5">{col}</p>
+                )}
+                <DiffTable diff={preview} srcCol={srcCol} outCol={outCol} showChangedOnly={showChangedOnly} />
+                {colDiff && <ColumnDiffStats diff={colDiff} />}
+              </div>
+            )
+          })}
+        </>
+      ) : previewLoading ? (
+        <div className="flex items-center justify-center h-full gap-2 text-gray-500">
+          <Loader2 size={20} className="animate-spin" aria-hidden />
+          <span className="text-sm">Generating preview…</span>
+        </div>
+      ) : error ? (
+        <div className="flex flex-col items-center justify-center h-full gap-3 px-6 text-center">
+          <AlertTriangle size={28} className="text-danger" aria-hidden />
+          <p className="text-sm font-medium text-danger">Preview failed</p>
+          <p className="text-xs text-gray-500 break-words max-w-sm">{error}</p>
+        </div>
+      ) : (
+        <div className="flex flex-col items-center justify-center h-full gap-2 text-gray-500">
+          <Sparkles size={30} aria-hidden />
+          <p className="text-sm font-medium text-gray-500">
+            {op === 'derived'
+              ? 'Enter an expression and output column name'
+              : canPreview
+              ? 'Preview will appear here…'
+              : 'Select at least one column to get started'}
+          </p>
+          <p className="text-xs text-gray-500">
+            {canPreview
+              ? 'Or press ⌘/Ctrl+Enter to preview immediately.'
+              : 'Changes will be shown as a before/after diff.'}
+          </p>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function DiffTable({ diff, srcCol, outCol, showChangedOnly }: { diff: DiffResult; srcCol: string; outCol: string; showChangedOnly: boolean }) {
+  const beforeRows = diff.before.rows ?? []
+  const afterRows = diff.after.rows ?? []
+
+  const allPairs = beforeRows.map((beforeRow, i) => {
+    const afterRow = afterRows[i] ?? {}
+    const before = String(beforeRow[srcCol || outCol] ?? '')
+    const after = String(afterRow[outCol] ?? '')
+    return { before, after, changed: before !== after, idx: i }
+  })
+  const shownPairs = showChangedOnly ? allPairs.filter((p) => p.changed) : allPairs
+  const changedCount = allPairs.filter((p) => p.changed).length
+
+  return (
+    <>
+      {showChangedOnly && changedCount < allPairs.length && (
+        <p className="text-2xs text-gray-500 mb-1.5">
+          {changedCount} of {allPairs.length} preview rows changed
+        </p>
+      )}
+      <table className="w-full overflow-hidden rounded-lg border border-surface-border text-xs font-mono">
+        <thead className="bg-surface-raised">
+          <tr className="border-b border-surface-border text-gray-400">
+            <th className="text-left px-3 py-2">{srcCol || outCol} (before)</th>
+            <th className="text-left px-3 py-2">{outCol} (after)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {shownPairs.length === 0 && (
+            <tr>
+              <td colSpan={2} className="px-3 py-4 text-center text-2xs text-gray-500">
+                No changed rows in this preview sample.
+              </td>
+            </tr>
+          )}
+          {shownPairs.map((pair) => (
+            <tr key={pair.idx} className={`border-b border-surface-border/25 last:border-b-0 ${pair.changed ? 'bg-warning/5' : ''}`}>
+              <td className="px-3 py-2 text-gray-400">{pair.before || <em className="text-gray-500">null</em>}</td>
+              <td className={`px-3 py-2 ${pair.changed ? 'text-success' : 'text-gray-300'}`}>
+                {pair.after || <em className="text-gray-500">null</em>}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  )
+}
+
+function ColumnDiffStats({ diff }: { diff: ColumnDiff }) {
+  const typeChanged = diff.typeBefore !== diff.typeAfter
+  const nullDelta = diff.nullsAfter - diff.nullsBefore
+  const uniqueDelta = diff.uniquesAfter - diff.uniquesBefore
+
+  const items: { label: string; value: string; tone?: 'warning' | 'success' | 'danger' }[] = []
+  if (typeChanged) items.push({ label: 'Type', value: `${diff.typeBefore} → ${diff.typeAfter}`, tone: 'warning' })
+  items.push({ label: 'Nulls', value: nullDelta === 0 ? String(diff.nullsAfter) : `${diff.nullsBefore} → ${diff.nullsAfter}`, tone: nullDelta > 0 ? 'danger' : nullDelta < 0 ? 'success' : undefined })
+  items.push({ label: 'Unique', value: uniqueDelta === 0 ? String(diff.uniquesAfter) : `${diff.uniquesBefore} → ${diff.uniquesAfter}` })
+  if (diff.parseFailures != null && diff.parseFailures > 0) {
+    items.push({ label: 'Parse failures', value: String(diff.parseFailures), tone: 'danger' })
+  }
+
+  return (
+    <div className="mt-2 flex flex-wrap gap-2">
+      {items.map((item) => (
+        <span
+          key={item.label}
+          className={`text-2xs px-2 py-0.5 rounded border ${
+            item.tone === 'danger' ? 'border-danger/30 bg-danger/5 text-danger'
+            : item.tone === 'warning' ? 'border-warning/30 bg-warning/5 text-warning'
+            : item.tone === 'success' ? 'border-success/30 bg-success/5 text-success'
+            : 'border-surface-border/50 bg-surface/50 text-gray-500'
+          }`}
+        >
+          <span className="text-gray-500">{item.label}: </span>{item.value}
+        </span>
+      ))}
+    </div>
+  )
+}
+
+function PreviewStat({ label, value, tone }: { label: string; value: string; tone?: 'warning' | 'success' | 'danger' }) {
+  return (
+    <div className="panel-soft px-3 py-2">
+      <p className="truncate text-xs text-gray-400" title={label}>{label}</p>
+      <p className={`mt-1 text-sm font-semibold ${
+        tone === 'warning' ? 'text-warning'
+        : tone === 'success' ? 'text-success'
+        : tone === 'danger' ? 'text-danger'
+        : 'text-gray-100'
+      }`}>
+        {value}
+      </p>
+    </div>
+  )
+}

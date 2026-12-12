@@ -11,10 +11,18 @@ interface Toast {
   message: string
   /** Auto-dismiss after ms. Default 4000. Pass 0 to disable. */
   duration?: number
+  action?: ToastAction
+}
+
+export interface ToastAction {
+  label: string
+  onClick: () => void
 }
 
 interface ToastContextValue {
-  showToast: (message: string, variant?: ToastVariant, duration?: number) => void
+  showToast: (message: string, variant?: ToastVariant, duration?: number, action?: ToastAction) => void
+  /** A toast with one action button (e.g. Undo), shown a little longer. */
+  withAction: (message: string, action: ToastAction, variant?: ToastVariant) => void
   success: (message: string) => void
   error: (message: string) => void
   warning: (message: string) => void
@@ -42,9 +50,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const showToast = useCallback(
-    (message: string, variant: ToastVariant = 'info', duration = 4000) => {
+    (message: string, variant: ToastVariant = 'info', duration = 4000, action?: ToastAction) => {
       const id = `toast-${++counterRef.current}`
-      setToasts((prev) => [...prev.slice(-4), { id, variant, message, duration }])
+      setToasts((prev) => [...prev.slice(-4), { id, variant, message, duration, action }])
       if (duration > 0) setTimeout(() => dismiss(id), duration)
     },
     [dismiss],
@@ -52,6 +60,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   const ctx: ToastContextValue = {
     showToast,
+    withAction: (msg, action, variant = 'success') => showToast(msg, variant, 8000, action),
     success: (msg) => showToast(msg, 'success'),
     error: (msg) => showToast(msg, 'error', 6000),
     warning: (msg) => showToast(msg, 'warning'),
@@ -69,10 +78,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 // ─── Container ────────────────────────────────────────────────────────────────
 
 const VARIANT_STYLES: Record<ToastVariant, string> = {
-  success: 'border-success/30 bg-success/10 text-success',
-  error:   'border-danger/30 bg-danger/10 text-danger',
-  warning: 'border-warning/30 bg-warning/10 text-warning',
-  info:    'border-info/30 bg-info/10 text-info',
+  // Opaque surface with a coloured border: text never mixes with what's behind.
+  success: 'border-success/50 text-success',
+  error:   'border-danger/50 text-danger',
+  warning: 'border-warning/50 text-warning',
+  info:    'border-info/50 text-info',
 }
 const VARIANT_ICONS: Record<ToastVariant, React.ElementType> = {
   success: CheckCircle2,
@@ -85,10 +95,13 @@ function ToastContainer({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id
   if (toasts.length === 0) return null
   return (
     <div
+      role="region"
       aria-live="polite"
       aria-atomic="false"
       aria-label="Notifications"
-      className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"
+      // Above the workflow's 44px run bar and the grid pager, so a toast never
+      // covers the run summary or its Details button.
+      className="fixed bottom-14 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"
     >
       {toasts.map((t) => {
         const Icon = VARIANT_ICONS[t.variant]
@@ -97,14 +110,24 @@ function ToastContainer({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id
             key={t.id}
             role="status"
             className={`
-              pointer-events-auto flex items-start gap-3 rounded-lg border px-3 py-2.5 text-xs shadow-lg shadow-black/30
-              backdrop-blur-sm animate-in slide-in-from-right-4 fade-in duration-200
+              pointer-events-auto flex items-start gap-3 rounded-lg border bg-surface-raised px-3 py-2.5 text-xs shadow-lg shadow-black/30
+              animate-in slide-in-from-right-4 fade-in duration-200
               ${VARIANT_STYLES[t.variant]}
             `}
           >
             <Icon size={14} className="flex-none mt-px" aria-hidden />
             <span className="flex-1 leading-relaxed">{t.message}</span>
+            {t.action && (
+              <button
+                type="button"
+                className="flex-none font-semibold underline underline-offset-2 hover:opacity-80"
+                onClick={() => { onDismiss(t.id); t.action?.onClick() }}
+              >
+                {t.action.label}
+              </button>
+            )}
             <button
+              type="button"
               className="flex-none opacity-60 hover:opacity-100 transition-opacity -mr-0.5"
               onClick={() => onDismiss(t.id)}
               aria-label="Dismiss notification"

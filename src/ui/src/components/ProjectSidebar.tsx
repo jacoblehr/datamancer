@@ -21,6 +21,7 @@ import { useProjectStore } from '../store/projectStore'
 import { useDatasetStore } from '../store/datasetStore'
 import type { Dataset, DatasetSource, Workflow as WorkflowType } from '../types'
 import type { Tab } from '../store/tabStore'
+import { errorMessage } from '../lib/errors'
 
 interface Props {
   projectId: string
@@ -81,7 +82,7 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
       await deleteWorkflowFromProject(wfId)
       toast.success(`Deleted "${wfName}"`)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err))
+      toast.error(errorMessage(err))
     } finally {
       setConfirmDeleteWfId(null)
     }
@@ -92,7 +93,7 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
       await deleteProjectDataset(dsId)
       toast.success(`Deleted "${dsName}"`)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err))
+      toast.error(errorMessage(err))
     } finally {
       setConfirmDeleteDsId(null)
     }
@@ -111,7 +112,7 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
       onOpenTab({ id: ds.id, type: 'dataset', resourceId: ds.id, title: ds.name })
       toast.success(`Imported "${ds.name}"`)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err))
+      toast.error(errorMessage(err))
     } finally {
       setImporting(false)
     }
@@ -125,7 +126,7 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
       onOpenTab({ id: ds.id, type: 'dataset', resourceId: ds.id, title: ds.name })
       toast.success(`Connected "${ds.name}"`)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err))
+      toast.error(errorMessage(err))
     } finally {
       setImporting(false)
     }
@@ -337,33 +338,28 @@ function SectionHeader({
   onToggle: () => void
   action?: React.ReactNode
 }) {
-  // A div row, not a button: the action slot holds its own buttons, and
-  // <button> may not contain interactive content. The row handles mouse
-  // clicks anywhere; the inner button provides keyboard focus/activation
-  // (its click bubbles to the row, so it needs no handler of its own).
+  // The toggle button and the action slot are siblings: <button> may not
+  // contain the action's own buttons.
   return (
-    <div
-      className="group flex w-full cursor-pointer items-center gap-1.5 px-3 py-1.5 text-gray-500 transition-colors hover:bg-surface-overlay/50 hover:text-gray-300"
-      onClick={onToggle}
-    >
+    <div className="group flex w-full items-center gap-1.5 px-3 py-1.5 text-gray-500 transition-colors hover:bg-surface-overlay/50 hover:text-gray-300">
       <button
         type="button"
         className="flex flex-1 items-center gap-1.5 text-left"
         aria-expanded={open}
+        onClick={onToggle}
       >
         <span className="flex-none text-gray-500">{icon}</span>
         <span className="flex-1 font-semibold text-2xs uppercase tracking-wider">{label}</span>
         <span className="text-2xs text-gray-500 tabular-nums">{count}</span>
       </button>
       {action && (
-        <span
-          className="opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
-          onClick={(e) => e.stopPropagation()}
-        >
+        <span className="opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
           {action}
         </span>
       )}
-      {open ? <ChevronDown size={11} aria-hidden /> : <ChevronRight size={11} aria-hidden />}
+      <button type="button" className="flex-none" onClick={onToggle} tabIndex={-1} aria-hidden>
+        {open ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+      </button>
     </div>
   )
 }

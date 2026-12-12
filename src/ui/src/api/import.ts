@@ -1,5 +1,5 @@
 import { api } from './index'
-import type { Dataset, DatasetSource, PagedRows } from '../types'
+import type { Dataset, DatasetSource, GridPage, GridQuery, PagedRows } from '../types'
 
 export const importApi = {
   /** Import a file from the local filesystem into a Dataset. */
@@ -25,6 +25,11 @@ export const importApi = {
   /** Fetch a page of rows from a dataset. */
   getRows(id: string, offset = 0, limit = 100): Promise<PagedRows> {
     return api('GET', `/datasets/${id}/rows?offset=${offset}&limit=${limit}`)
+  },
+
+  /** Search, filter and sort the whole dataset; returns one page. */
+  queryRows(id: string, query: GridQuery): Promise<GridPage> {
+    return api('POST', `/datasets/${id}/query`, query)
   },
 
   /** Remove a dataset from the backend cache. */

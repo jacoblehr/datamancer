@@ -434,16 +434,26 @@ func (s *Store) GetRun(id string) (*domain.Run, error) {
 	return &run, json.Unmarshal([]byte(data), &run)
 }
 
+// ListUnfinishedRuns returns runs still recorded as pending or running.
+func (s *Store) ListUnfinishedRuns() ([]*domain.Run, error) {
+	return s.queryRuns(`SELECT data FROM runs WHERE status IN (?, ?)`,
+		string(domain.RunStatusPending), string(domain.RunStatusRunning))
+}
+
 // ListRuns returns all runs for a workflow, newest first.
 func (s *Store) ListRuns(workflowID string) ([]*domain.Run, error) {
-	rows, err := s.db.Query(
-		`SELECT data FROM runs WHERE workflow_id = ? ORDER BY started_at DESC`, workflowID)
+	return s.queryRuns(`SELECT data FROM runs WHERE workflow_id = ? ORDER BY started_at DESC`, workflowID)
+}
+
+// queryRuns decodes the runs selected by query (one `data` column). The
+// result is never nil, so an empty list encodes as [] in JSON.
+func (s *Store) queryRuns(query string, args ...any) ([]*domain.Run, error) {
+	rows, err := s.db.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-
-	result := make([]*domain.Run, 0)
+	runs := make([]*domain.Run, 0)
 	for rows.Next() {
 		var data string
 		if err := rows.Scan(&data); err != nil {
@@ -453,9 +463,9 @@ func (s *Store) ListRuns(workflowID string) ([]*domain.Run, error) {
 		if err := json.Unmarshal([]byte(data), &run); err != nil {
 			return nil, err
 		}
-		result = append(result, &run)
+		runs = append(runs, &run)
 	}
-	return result, rows.Err()
+	return runs, rows.Err()
 }
 
 // ── Profiles ──────────────────────────────────────────────────────────────────
@@ -585,24 +595,7 @@ func (s *Store) ListAllDatasets() ([]*domain.Dataset, error) {
 
 // ListAllRuns returns every run, newest first.
 func (s *Store) ListAllRuns() ([]*domain.Run, error) {
-	rows, err := s.db.Query(`SELECT data FROM runs ORDER BY started_at DESC`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var result []*domain.Run
-	for rows.Next() {
-		var data string
-		if err := rows.Scan(&data); err != nil {
-			return nil, err
-		}
-		var run domain.Run
-		if err := json.Unmarshal([]byte(data), &run); err != nil {
-			return nil, err
-		}
-		result = append(result, &run)
-	}
-	return result, rows.Err()
+	return s.queryRuns(`SELECT data FROM runs ORDER BY started_at DESC`)
 }
 
 // DeleteDataset removes dataset metadata by ID.

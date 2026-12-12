@@ -3,7 +3,6 @@ package duckdb
 import (
 	"context"
 	"database/sql"
-	"strings"
 
 	"refinery/src/backend/domain"
 )
@@ -56,11 +55,8 @@ func (s *Store) SnapshotPageValueBytes(ctx context.Context, path string, columns
 }
 
 func (s *Store) snapshotBytes(ctx context.Context, path string, columns []domain.Column, offset, limit int) (int64, error) {
-	terms := []string{}
-	for _, column := range columns {
-		terms = append(terms, "octet_length(encode(coalesce(CAST("+quoteIdent(column.Name)+" AS VARCHAR), '')))::BIGINT")
-	}
-	if len(terms) == 0 {
+	rowBytes := rowBytesSQL(columns)
+	if rowBytes == "" {
 		return 0, nil
 	}
 	var size int64
@@ -71,6 +67,6 @@ func (s *Store) snapshotBytes(ctx context.Context, path string, columns []domain
 		args = append(args, limit, offset)
 	}
 	source += ") sampled"
-	err := s.db.QueryRowContext(ctx, "SELECT coalesce(sum("+strings.Join(terms, "+")+"), 0)::BIGINT FROM "+source, args...).Scan(&size)
+	err := s.db.QueryRowContext(ctx, "SELECT coalesce(sum("+rowBytes+"), 0)::BIGINT FROM "+source, args...).Scan(&size)
 	return size, err
 }

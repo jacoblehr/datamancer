@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"refinery/src/backend/domain"
+	"refinery/src/backend/duckdb"
 	"refinery/src/backend/store"
 )
 
@@ -83,6 +84,39 @@ func (s *Server) handleGetRows(w http.ResponseWriter, r *http.Request) {
 		Offset: offset,
 		Limit:  limit,
 	})
+}
+
+// handleQueryRows searches, filters and sorts a whole snapshot and returns
+// one page with each row's position in the snapshot.
+func (s *Server) handleQueryRows(w http.ResponseWriter, r *http.Request) {
+	var q duckdb.GridQuery
+	if err := readBody(w, r, &q); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid body")
+		return
+	}
+	q.Offset = max(q.Offset, 0)
+	if q.Limit <= 0 || q.Limit > 1000 {
+		q.Limit = 100
+	}
+	meta, err := s.bindingDataset(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.datasetError(w, err)
+		return
+	}
+	if meta.SnapshotPath == "" || s.duckDB == nil {
+		writeError(w, http.StatusConflict, "this dataset has no snapshot to search")
+		return
+	}
+	if err := materializationShape(meta, q.Limit); err != nil {
+		s.datasetError(w, err)
+		return
+	}
+	page, err := s.duckDB.QueryGridPage(r.Context(), meta.SnapshotPath, meta.Columns, q, maxGoValueBytes)
+	if err != nil {
+		s.queryError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, page)
 }
 
 // ── Profile ───────────────────────────────────────────────────────────────────

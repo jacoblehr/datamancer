@@ -122,7 +122,7 @@ func (s *Server) prepareRunInputs(ctx context.Context, run *domain.Run, wf *doma
 	}
 	primary, err := s.prepareInput(ctx, run, wf, primaryKey, false, run.Binding, snapshotsOnly)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("input %q: %w", primaryKey, err)
 	}
 	bound := make(map[string]*domain.Dataset, len(references))
 	run.ReferenceInputs = make(map[string]*domain.RunReferenceInput, len(references))

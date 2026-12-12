@@ -10,6 +10,7 @@ import {
   ReferenceLine,
 } from 'recharts'
 import type { ColumnProfile, Issue, TransformSpec } from '../types'
+import { useChartTheme } from '../hooks/useChartTheme'
 
 interface Props {
   profile: ColumnProfile
@@ -18,16 +19,11 @@ interface Props {
   onApplyFix?: (spec: TransformSpec) => void
 }
 
-const TOOLTIP_STYLE = {
-  contentStyle: { backgroundColor: '#1a1d27', border: '1px solid #2e3147', fontSize: 11, borderRadius: 6 },
-  labelStyle: { color: '#9ca3af' },
-  itemStyle: { color: '#5eead4' },
-}
-
 /**
  * Right-panel inspector for a single column's profile data.
  */
 export function ColumnInspector({ profile, issues, onClose, onApplyFix }: Props) {
+  const ct = useChartTheme()
   const isNumeric = profile.inferredType === 'integer' || profile.inferredType === 'float'
   const isString = profile.inferredType === 'string'
 
@@ -111,14 +107,14 @@ export function ColumnInspector({ profile, issues, onClose, onApplyFix }: Props)
                   data={profile.distribution.map((b) => ({ name: b.label, count: b.count }))}
                   margin={{ top: 4, right: 4, bottom: 4, left: 0 }}
                 >
-                  <XAxis dataKey="name" tick={{ fontSize: 8, fill: '#6b7280' }} interval="preserveStartEnd" />
-                  <YAxis tick={{ fontSize: 9, fill: '#6b7280' }} width={28} />
-                  <Tooltip {...TOOLTIP_STYLE} />
-                  <Bar dataKey="count" fill="#2dd4bf" radius={[2, 2, 0, 0]} fillOpacity={0.85} />
+                  <XAxis dataKey="name" tick={ct.tick} interval="preserveStartEnd" />
+                  <YAxis tick={ct.tick} width={28} />
+                  <Tooltip {...ct.tooltip} />
+                  <Bar dataKey="count" fill={ct.brand} radius={[2, 2, 0, 0]} fillOpacity={0.85} />
                   {profile.mean !== undefined && (
                     <ReferenceLine
                       x={profile.mean.toFixed(2)}
-                      stroke="#2dd4bf"
+                      stroke={ct.brand}
                       strokeDasharray="3 2"
                       strokeWidth={1.5}
                     />
@@ -126,7 +122,7 @@ export function ColumnInspector({ profile, issues, onClose, onApplyFix }: Props)
                   {profile.median !== undefined && (
                     <ReferenceLine
                       x={profile.median.toFixed(2)}
-                      stroke="#38bdf8"
+                      stroke={ct.info}
                       strokeDasharray="3 2"
                       strokeWidth={1.5}
                     />

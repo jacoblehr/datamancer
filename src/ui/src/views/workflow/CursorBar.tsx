@@ -19,18 +19,21 @@ interface Props {
  */
 export function CursorBar({ label, cursor, dataset, result, loading, error, onShowInput, onShowResult }: Props) {
   return (
-    <div className="flex-none flex min-h-9 items-center gap-3 border-b border-surface-border bg-surface-raised/40 px-4 py-1.5 text-xs">
+    // Secondary facts drop out as the pane narrows (container queries), so the
+    // label naming the point in the workflow keeps its room.
+    <div className="@container flex-none">
+    <div className="flex min-h-9 items-center gap-3 border-b border-surface-border bg-surface-raised/40 px-4 py-1.5 text-xs">
       <span className="min-w-[6rem] shrink truncate font-medium text-gray-200" title={label}>{label}</span>
       {dataset && !error && (
-        <span className="flex-none tabular-nums text-gray-400 whitespace-nowrap">
+        <span className="hidden flex-none tabular-nums text-gray-400 whitespace-nowrap @lg:inline">
           {dataset.rowCount.toLocaleString()} rows · {dataset.columns.length} columns
         </span>
       )}
       {result && result.total > 0 && cursor.kind !== 'input' && (
-        <span className="hidden flex-none text-gray-500 whitespace-nowrap lg:inline">{result.applied} of {result.total} steps applied</span>
+        <span className="hidden flex-none text-gray-500 whitespace-nowrap @2xl:inline">{result.applied} of {result.total} steps applied</span>
       )}
       {result?.bound && (
-        <span className="hidden flex-none items-center gap-1 text-gray-400 whitespace-nowrap xl:inline-flex" title="Columns were matched to the workflow's input contract (renames and aliases) before the steps ran.">
+        <span className="hidden flex-none items-center gap-1 text-gray-400 whitespace-nowrap @4xl:inline-flex" title="Columns were matched to the workflow's input contract (renames and aliases) before the steps ran.">
           <Link2 size={12} aria-hidden /> mapped to contract
         </span>
       )}
@@ -63,6 +66,7 @@ export function CursorBar({ label, cursor, dataset, result, loading, error, onSh
           Result
         </button>
       </div>
+    </div>
     </div>
   )
 }

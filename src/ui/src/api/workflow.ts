@@ -22,8 +22,9 @@ export const workflowApi = {
     return api('DELETE', `/workflows/${id}`)
   },
 
-  addStep(workflowId: string, step: Partial<WorkflowStep>): Promise<WorkflowStep> {
-    return api('POST', `/workflows/${workflowId}/steps`, step)
+  /** Appends a step, or inserts it at `insertAt`, as one recipe version. */
+  addStep(workflowId: string, step: Partial<WorkflowStep>, insertAt?: number): Promise<WorkflowStep> {
+    return api('POST', `/workflows/${workflowId}/steps`, insertAt === undefined ? step : { ...step, insertAt })
   },
 
   removeStep(workflowId: string, stepId: string): Promise<void> {
@@ -151,8 +152,9 @@ export const workflowApi = {
   },
 
   /** Make an old version's steps and contracts current again (as a new version). */
-  restoreVersion(workflowId: string, version: number): Promise<Workflow> {
-    return api('POST', `/workflows/${workflowId}/versions/${version}/restore`)
+  restoreVersion(workflowId: string, version: number, expectedVersion?: number): Promise<Workflow> {
+    const query = expectedVersion === undefined ? '' : `?expectedVersion=${expectedVersion}`
+    return api('POST', `/workflows/${workflowId}/versions/${version}/restore${query}`)
   },
 
   /** Export a workflow as a YAML recipe (.yaml or .yml). */

@@ -81,15 +81,22 @@ func (s *Store) Preview(ctx context.Context, input *domain.Dataset, spec domain.
 // ErrPageTooLarge means a preview or grid page exceeds its byte budget.
 var ErrPageTooLarge = fmt.Errorf("page exceeds its cell-value budget")
 
+// rowBytesSQL is a row's encoded cell size: every column as UTF-8 text, null
+// as empty. Page budgets sum it before rows are read into Go. It is "" when
+// there are no columns.
+func rowBytesSQL(columns []domain.Column) string {
+	terms := make([]string, len(columns))
+	for i, c := range columns {
+		terms[i] = "octet_length(encode(coalesce(CAST(" + quoteIdent(c.Name) + " AS VARCHAR), '')))::BIGINT"
+	}
+	return strings.Join(terms, "+")
+}
+
 func (s *Store) previewRows(ctx context.Context, source string, columns []domain.Column, limit int, maxBytes int64) (*domain.Dataset, error) {
 	page := fmt.Sprintf("(SELECT * FROM %s LIMIT %d)", source, limit)
-	terms := []string{}
-	for _, c := range columns {
-		terms = append(terms, "octet_length(encode(coalesce(CAST("+quoteIdent(c.Name)+" AS VARCHAR), '')))::BIGINT")
-	}
-	if len(terms) > 0 {
+	if rowBytes := rowBytesSQL(columns); rowBytes != "" {
 		var size int64
-		if err := s.db.QueryRowContext(ctx, "SELECT coalesce(sum("+strings.Join(terms, "+")+"), 0)::BIGINT FROM "+page).Scan(&size); err != nil {
+		if err := s.db.QueryRowContext(ctx, "SELECT coalesce(sum("+rowBytes+"), 0)::BIGINT FROM "+page).Scan(&size); err != nil {
 			return nil, err
 		}
 		if size > maxBytes {

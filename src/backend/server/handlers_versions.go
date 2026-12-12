@@ -71,7 +71,19 @@ func (s *Server) handleRestoreVersion(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	var expected *int
+	if raw := r.URL.Query().Get("expectedVersion"); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "expectedVersion must be a number")
+			return
+		}
+		expected = &v
+	}
 	current := s.editRecipe(w, r, func(wf *domain.Workflow) error {
+		if expected != nil && wf.Version != *expected {
+			return workflowProblem{http.StatusConflict, "The recipe changed after this step was removed. Compare versions in Recipe to review the changes."}
+		}
 		applyWorkflowRecipe(wf, old)
 		return nil
 	})

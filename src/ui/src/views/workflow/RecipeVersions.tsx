@@ -6,6 +6,7 @@ import { useToast } from '../../components/ToastProvider'
 import { formatRelativeTime } from '../../lib/format'
 import { diffStats, lineDiff } from '../../lib/lineDiff'
 import type { Workflow, WorkflowVersion } from '../../types'
+import { errorMessage } from '../../lib/errors'
 
 interface Props {
   workflow: Workflow
@@ -42,7 +43,7 @@ export function RecipeVersions({ workflow, onRestored }: Props) {
       ])
       setComparison({ version, before: old.recipe, after: current.recipe })
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err))
+      toast.error(errorMessage(err))
     }
   }
 
@@ -54,7 +55,7 @@ export function RecipeVersions({ workflow, onRestored }: Props) {
       setComparison(null)
       toast.success(`Restored version ${version} as version ${updated.version}`)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err))
+      toast.error(errorMessage(err))
     } finally {
       setBusy(false)
     }

@@ -3,6 +3,7 @@ import { importApi } from '../../api/import'
 import { workflowApi } from '../../api/workflow'
 import { Dialog } from '../../components/Dialog'
 import type { AutomationJob, ColumnMapping, InboxApproval, InputBinding } from '../../types'
+import { errorMessage } from '../../lib/errors'
 
 interface Item { binding: InputBinding; columns: string[] }
 
@@ -43,7 +44,7 @@ export function InboxReview({ job, onClose, onApprove }: {
       await onApprove({ runId, mappings: edits, saveAliases })
       onClose()
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(errorMessage(err))
     } finally {
       setBusy(false)
     }

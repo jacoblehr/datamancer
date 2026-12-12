@@ -3,6 +3,7 @@ import { save as saveDialog } from '@tauri-apps/plugin-dialog'
 import { AlertTriangle, HardDrive } from 'lucide-react'
 import { formatBytes, maintenanceApi, type CleanupPlan, type DiskUsage } from '../api/maintenance'
 import { useToast } from './ToastProvider'
+import { errorMessage } from '../lib/errors'
 
 /** Data directory size, a low-free-space warning, cleanup and backup. */
 export function StorageStatus() {
@@ -33,7 +34,7 @@ export function StorageStatus() {
       setPlan(await maintenanceApi.previewCleanup(count))
     } catch (e) {
       setPlan(null)
-      toast.error(e instanceof Error ? e.message : String(e))
+      toast.error(errorMessage(e))
     } finally {
       setBusy(false)
     }
@@ -49,7 +50,7 @@ export function StorageStatus() {
       await refresh()
     } catch (e) {
       setPlan(null)
-      toast.error(e instanceof Error ? e.message : String(e))
+      toast.error(errorMessage(e))
     } finally {
       setBusy(false)
     }
@@ -63,7 +64,7 @@ export function StorageStatus() {
       await maintenanceApi.backup(path)
       toast.success('Backup written')
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : String(e))
+      toast.error(errorMessage(e))
     } finally {
       setBusy(false)
     }

@@ -7,10 +7,12 @@ export interface StepDraft {
 
 const ident = (name: string) => `"${name.replace(/"/g, '""')}"`
 const literal = (value: string) => `'${value.replace(/'/g, "''")}'`
-const text = (column: string) => `CAST(${ident(column)} AS VARCHAR)`
-const blank = (column: string) => `(${ident(column)} IS NULL OR ${text(column)} = '')`
+// These mirror the backend grid query (duckdb/grid_query.go), so a saved step
+// keeps exactly the rows the grid showed.
+const text = (column: string) => `coalesce(CAST(${ident(column)} AS VARCHAR), '')`
+const blank = (column: string) => `(${text(column)} = '')`
 
-/** SQL for one grid condition, matching the grid's matchesCondition rules. */
+/** SQL for one grid condition: numeric when both sides are numbers, else text. */
 function conditionSQL(column: string, raw: string): string | null {
   const condition = raw.trim()
   if (!condition) return null
@@ -22,7 +24,8 @@ function conditionSQL(column: string, raw: string): string | null {
   const op = match[1] === '<>' ? '!=' : match[1]
   const rhs = match[2].trim()
   if (rhs !== '' && !Number.isNaN(Number(rhs))) {
-    return `TRY_CAST(${ident(column)} AS DOUBLE) ${op} ${Number(rhs)}`
+    const num = `TRY_CAST(NULLIF(${text(column)}, '') AS DOUBLE)`
+    return `CASE WHEN ${num} IS NOT NULL THEN ${num} ${op} ${Number(rhs)} ELSE ${text(column)} ${op} ${literal(rhs)} END`
   }
   return `${text(column)} ${op} ${literal(rhs)}`
 }

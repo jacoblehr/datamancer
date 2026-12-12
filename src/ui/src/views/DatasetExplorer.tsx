@@ -12,6 +12,7 @@ import { useProjectStore } from '../store/projectStore'
 import { useTabStore } from '../store/tabStore'
 import { describeConfig } from './workflow/stepText'
 import { SELECTED_PRIMARY_INPUT, type TransformSpec } from '../types'
+import { errorMessage } from '../lib/errors'
 
 type ExplorerTab = 'grid' | 'profile' | 'chart' | 'report'
 
@@ -57,7 +58,7 @@ export function DatasetExplorer({ datasetId }: Props) {
       }
       openTab({ id: wf.id, type: 'workflow', resourceId: wf.id, title: wf.name })
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err))
+      toast.error(errorMessage(err))
     } finally {
       setCreating(false)
     }
@@ -127,7 +128,7 @@ export function DatasetExplorer({ datasetId }: Props) {
                 await workflowApi.exportDataset(datasetId, savePath)
                 toast.success(`Exported to ${savePath.split('/').pop() ?? savePath}`)
               } catch (err) {
-                toast.error(err instanceof Error ? err.message : String(err))
+                toast.error(errorMessage(err))
               }
             }}
           />

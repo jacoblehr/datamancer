@@ -4,6 +4,11 @@ export const DEFAULT_PAGE_SIZE = 100
 
 export const PAGE_SIZE_OPTIONS = [50, 100, 250, 500, 1000] as const
 
+/** Start of the last page, including when it contains fewer than pageSize rows. */
+export function lastPageOffset(total: number, pageSize: number) {
+  return Math.max(0, Math.ceil(total / pageSize) - 1) * pageSize
+}
+
 export const ROW_HEADER_WIDTH = 76
 
 export const DATA_COLUMN_WIDTH = 156
@@ -16,12 +21,6 @@ export type SortDir = 'asc' | 'desc'
 
 export interface ColumnFilterState {
   selected: string[] | null
-  condition: string
-}
-
-export interface CompiledColumnFilter {
-  column: string
-  selected: Set<string> | null
   condition: string
 }
 

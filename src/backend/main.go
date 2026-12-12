@@ -6,6 +6,8 @@
 //	refinery-backend run ...         run a recipe headlessly (see runCommand)
 //	refinery-backend automate       watch configured inboxes without a window
 //	refinery-backend restore <file>  restore a backup into the data directory
+//	refinery-backend restore --verify <file>
+//	                                 check a backup without restoring it
 package main
 
 import (
@@ -46,37 +48,63 @@ const (
 // submitted by HTTP handlers can outlive the HTTP server's shutdown.
 var desktopWriterLock *os.File
 
-func main() {
-	if len(os.Args) >= 2 && os.Args[1] == "run" {
-		os.Exit(runCommand(os.Args[2:]))
+func main() { os.Exit(dispatch(os.Args[1:])) }
+
+func dispatch(args []string) int {
+	if len(args) > 0 && args[0] == "run" {
+		return runCommand(args[1:])
+	}
+	// Verification needs no data directory.
+	if len(args) == 3 && args[0] == "restore" && args[1] == "--verify" {
+		return commandResult(verifyArchive(args[2]))
 	}
 	dataDir, err := resolveDataDir()
 	if err != nil {
-		log.Fatalf("refinery-backend: resolve data dir: %v", err)
+		return commandResult(fmt.Errorf("resolve data dir: %w", err))
 	}
-	// refinery-backend restore <archive>: restore a backup into the (empty)
-	// data directory, then exit. Run while the app is closed.
-	if len(os.Args) == 3 && os.Args[1] == "restore" {
-		if err := backup.Restore(os.Args[2], dataDir); err != nil {
-			log.Fatalf("refinery-backend: %v", err)
-		}
-		log.Printf("refinery-backend: restored %s into %s", os.Args[2], dataDir)
-		return
+	switch {
+	case len(args) == 0:
+		runDesktop(dataDir)
+		return exitOK
+	case len(args) == 2 && args[0] == "restore":
+		return commandResult(restoreArchive(args[1], dataDir))
+	case len(args) == 1 && args[0] == "automate":
+		return commandResult(runAutomationWorker(dataDir))
+	default:
+		fmt.Fprintln(os.Stderr, "usage: refinery-backend [run ... | automate | restore [--verify] <archive>]")
+		return exitUsage
 	}
-	if len(os.Args) == 2 && os.Args[1] == "automate" {
-		if err := runAutomationWorker(dataDir); err != nil {
-			log.Fatalf("refinery-backend: %v", err)
-		}
-		return
-	}
-	if len(os.Args) > 1 {
-		fmt.Fprintf(os.Stderr, "usage: refinery-backend [run ... | automate | restore <archive>]\n")
-		os.Exit(exitUsage)
-	}
+}
 
+func commandResult(err error) int {
+	if err != nil {
+		log.Printf("refinery-backend: %v", err)
+		return exitFailed
+	}
+	return exitOK
+}
+
+func verifyArchive(archive string) error {
+	if err := backup.Verify(archive); err != nil {
+		return err
+	}
+	log.Printf("refinery-backend: %s is a complete, readable backup", archive)
+	return nil
+}
+
+func restoreArchive(archive, dataDir string) error {
+	if err := backup.Restore(archive, dataDir); err != nil {
+		return err
+	}
+	log.Printf("refinery-backend: restored %s into %s", archive, dataDir)
+	return nil
+}
+
+func runDesktop(dataDir string) {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	ctx = stopWithParent(ctx)
+	var err error
 	desktopWriterLock, err = datalock.Acquire(dataDir)
 	if err != nil {
 		log.Fatalf("refinery-backend: %v", err)

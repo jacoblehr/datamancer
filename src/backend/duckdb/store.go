@@ -13,6 +13,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,7 +28,12 @@ import (
 type Store struct {
 	db         *sql.DB
 	tempDir    string
+	budget     Budget   // shared by the engine and each SQL step sandbox
 	countCache sync.Map // tableName (string) → int64; invalidated on writes
+
+	gridMu    sync.Mutex // guards gridCache and gridSeq
+	gridCache gridMatches
+	gridSeq   int
 }
 
 // Open opens (or creates) the DuckDB database at path, spilling to a private
@@ -79,13 +85,11 @@ func OpenIn(path, tempRoot string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	settings := []string{
-		"SET memory_limit = '256MB'",
-		"SET threads = 2",
-		"SET preserve_insertion_order = true",
-		"SET temp_directory = " + quoteLiteral(tempDir),
-		"SET max_temp_directory_size = '1GB'",
+	budget, err := HostBudget(tempRoot)
+	if err != nil {
+		log.Printf("duckdb: ignoring invalid override: %v", err)
 	}
+	settings := append(budget.settings(tempDir), "SET preserve_insertion_order = true")
 	for _, setting := range settings {
 		if _, err := db.Exec(setting); err != nil {
 			db.Close()
@@ -98,8 +102,11 @@ func OpenIn(path, tempRoot string) (*Store, error) {
 		os.RemoveAll(tempDir)
 		return nil, err
 	}
-	return &Store{db: db, tempDir: tempDir}, nil
+	return &Store{db: db, tempDir: tempDir, budget: budget}, nil
 }
+
+// Budget reports the resource limits this store applies.
+func (s *Store) Budget() Budget { return s.budget }
 
 // Close shuts down DuckDB and removes its private spill directory.
 func (s *Store) Close() error {

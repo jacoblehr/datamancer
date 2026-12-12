@@ -1,4 +1,4 @@
-.PHONY: dev build test lint go-build go-test ui-test install
+.PHONY: dev build test lint go-build go-test ui-test test-db bench-large install
 
 # ── Dev ──────────────────────────────────────────────────────────────────────
 dev:
@@ -19,6 +19,17 @@ go-test:
 
 ui-test:
 	npm test
+
+# Exporter tests against disposable MySQL and Postgres containers.
+test-db:
+	bash scripts/test-db.sh
+
+# Headless run over a generated ~1.3 GB CSV (20M rows); logs the engine budget
+# and timings. Override the size with REFINERY_BENCH_ROWS.
+bench-large:
+	mkdir -p target/bench
+	TMPDIR=$(CURDIR)/target/bench REFINERY_BENCH_ROWS=$${REFINERY_BENCH_ROWS:-20000000} \
+		go test -count=1 -timeout 2h ./src/backend/server -run LargeDataEnvelope -v
 
 # ── Lint ─────────────────────────────────────────────────────────────────────
 lint:

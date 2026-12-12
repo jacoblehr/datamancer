@@ -8,6 +8,7 @@ import { AutomationActivity } from './AutomationActivity'
 import { InboxReview } from './InboxReview'
 import type { Automation, AutomationJob, AutomationSettings, AutomationTrigger, InboxApproval, Workflow } from '../../types'
 import { PRESETS, parsePreset, presetCron, type SchedulePreset } from './schedulePresets'
+import { errorMessage } from '../../lib/errors'
 
 interface Props {
   workflow: Workflow
@@ -68,9 +69,12 @@ export function AutomationPanel({ workflow, onRan }: Props) {
       setLoading(false)
     }).catch((err: unknown) => {
       if (request !== statusRequest.current) return
-      setError(err instanceof Error ? err.message : String(err))
+      setError(errorMessage(err))
       setLoading(false)
     })
+    // statusRequest is a counter shared by every status read, not a DOM ref:
+    // bumping its latest value on cleanup is what discards this read.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     return () => { ++statusRequest.current }
   }, [workflow.id, resetSettings])
 
@@ -126,7 +130,7 @@ export function AutomationPanel({ workflow, onRan }: Props) {
       resetSettings(saved)
       toast.success(saved.enabled ? (saved.trigger === 'watch' ? 'Watching the folder' : 'Schedule saved') : 'Automation paused')
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(errorMessage(err))
     } finally {
       setBusy(null)
     }
@@ -140,7 +144,7 @@ export function AutomationPanel({ workflow, onRan }: Props) {
       resetSettings(null)
       toast.success('Automation removed')
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err))
+      toast.error(errorMessage(err))
     } finally {
       setBusy(null)
     }
@@ -156,7 +160,7 @@ export function AutomationPanel({ workflow, onRan }: Props) {
       if (failed) toast.error(`${failed} automated run(s) did not succeed — see Recent activity`)
       else toast.success(result.events?.some((e) => e.status === 'succeeded') ? 'Ran new files' : 'No new files ready')
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err))
+      toast.error(errorMessage(err))
     } finally {
       setBusy(null)
     }
@@ -172,7 +176,7 @@ export function AutomationPanel({ workflow, onRan }: Props) {
       else toast.error(job.event.message ?? 'Inbox job did not succeed')
     } catch (err) {
       if (approval) throw err // Display approval errors in the review dialog.
-      toast.error(err instanceof Error ? err.message : String(err))
+      toast.error(errorMessage(err))
     } finally {
       setBusy(null)
     }
@@ -218,15 +222,15 @@ export function AutomationPanel({ workflow, onRan }: Props) {
         <div className="flex gap-1.5">
           <input className="field-input-mono min-w-0 flex-1" value={draft.folder} placeholder="/path/to/inbox"
             aria-label="Inbox folder" onChange={(e) => update({ folder: e.target.value })} />
-          <button type="button" className="btn-ghost flex-none border border-surface-border px-2 text-xs" onClick={() => void chooseFolder()}>
+          <button type="button" className="btn-ghost flex-none border border-surface-border px-2 text-xs" onClick={() => void chooseFolder()} aria-label="Choose inbox folder">
             <FolderOpen size={12} aria-hidden /> Choose…
           </button>
         </div>
         <label className="block space-y-1">
           <span className="text-gray-300">Files to pick up</span>
-          <input className="field-input-mono" value={draft.pattern} onChange={(e) => update({ pattern: e.target.value })} />
-          <span className="block text-gray-400">A file pattern, e.g. <code className="font-mono">{'incoming-*.{csv,json,parquet}'}</code>. Files already in the folder are skipped.</span>
+          <input className="field-input-mono" aria-label="Files to pick up" aria-describedby="automation-pattern-help" value={draft.pattern} onChange={(e) => update({ pattern: e.target.value })} />
         </label>
+        <p id="automation-pattern-help" className="text-gray-400">A file pattern, e.g. <code className="font-mono">{'incoming-*.{csv,json,parquet}'}</code>. Files already in the folder are skipped.</p>
       </section>
 
       <section className="space-y-2" aria-labelledby="automation-when">
@@ -250,7 +254,7 @@ export function AutomationPanel({ workflow, onRan }: Props) {
               </label>
             ) : (
               <label className="flex items-center gap-1 text-gray-300">at
-                <input type="time" className="field-input-mono w-24" value={time} onChange={(e) => setTime(e.target.value)} />
+                <input type="time" aria-label="Scheduled time" className="field-input-mono w-24" value={time} onChange={(e) => setTime(e.target.value)} />
               </label>
             )}
             <code className="font-mono text-gray-400">{schedule}</code>
@@ -263,7 +267,7 @@ export function AutomationPanel({ workflow, onRan }: Props) {
         <div className="flex gap-1.5">
           <input className="field-input-mono min-w-0 flex-1" value={draft.outputPath} placeholder="Keep in Refinery only"
             aria-label="Output file" onChange={(e) => update({ outputPath: e.target.value })} />
-          <button type="button" className="btn-ghost flex-none border border-surface-border px-2 text-xs" onClick={() => void chooseOutput()}>
+          <button type="button" className="btn-ghost flex-none border border-surface-border px-2 text-xs" onClick={() => void chooseOutput()} aria-label="Choose output file">
             Choose…
           </button>
         </div>

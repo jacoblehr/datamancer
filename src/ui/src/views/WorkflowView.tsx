@@ -3,34 +3,24 @@ import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialo
 import clsx from 'clsx'
 import { useShallow } from 'zustand/react/shallow'
 import {
-  Activity,
-  BarChart3,
-  ChevronDown,
   Database,
-  Download,
-  FileCode2,
-  FileDown,
   FlagTriangleRight,
-  FolderInput,
-  History,
   Loader2,
-  Pencil,
-  Play,
-  ScrollText,
-  Settings2,
-  Table2,
   Upload,
   X,
 } from 'lucide-react'
 import { FileImportOptions, supportsImportPreview } from '../components/FileImportOptions'
 import { Layout } from '../components/Layout'
 import { StepStack } from '../components/StepStack'
+import { WorkflowToolbar } from './workflow/WorkflowToolbar'
+import { WorkflowInspector } from './workflow/WorkflowInspector'
+import { useStepMutations } from './workflow/useStepMutations'
+import type { Inspector, PanelMode, ViewMode } from './workflow/workbenchModes'
 import { ProfileView } from './ProfileView'
 import { TransformView } from './TransformView'
 import { GridView } from './GridView'
 import { ChartView } from './ChartView'
 import { BindingReview } from '../components/BindingReview'
-import { ContractEditor } from '../components/ContractEditor'
 import { useWorkflowStore } from '../store/workflowStore'
 import { useDatasetStore } from '../store/datasetStore'
 import { useProjectStore } from '../store/projectStore'
@@ -39,43 +29,24 @@ import { useTabStore } from '../store/tabStore'
 import { useRunStream } from '../hooks/useRunStream'
 import { describeCursor, useStepCursor } from '../hooks/useStepCursor'
 import { workflowApi } from '../api/workflow'
+import { errorMessage } from '../lib/errors'
 import { checkRunInputs, referenceInputIds } from './workflow/runInputs'
 import { useWorkflowInputs } from './workflow/useWorkflowInputs'
 import { InputsSection } from './workflow/InputsSection'
 import { CursorBar } from './workflow/CursorBar'
 import { RunBar, emptiedValues, formatDuration } from './workflow/RunBar'
-import { RunsPanel } from './workflow/RunsPanel'
-import { RecipePanel } from './workflow/RecipePanel'
 import { CleanupPresets } from './workflow/CleanupPresets'
 import { CorrectionsEditor } from './workflow/CorrectionsEditor'
 import { SnapshotReport } from '../components/SnapshotReport'
-import { AutomationPanel } from './workflow/AutomationPanel'
 import { StepTogglePreview } from './workflow/StepTogglePreview'
 import { SampleChecklist } from './workflow/SampleChecklist'
 import { useSampleChecklist } from './workflow/sampleChecklist'
 import { useToast } from '../components/ToastProvider'
 import type { InputBinding, Run, StepCursor, StepMetrics, TransformSpec, WorkflowStep } from '../types'
 
-type ViewMode = 'grid' | 'profile' | 'chart'
-type PanelMode = ViewMode | 'transform' | 'binding'
-type Inspector = 'contract' | 'runs' | 'automate' | 'recipe'
-
 interface Props {
   workflowId: string
 }
-
-const VIEW_TABS: ReadonlyArray<{ mode: ViewMode; label: string; Icon: typeof Table2 }> = [
-  { mode: 'grid', label: 'Data', Icon: Table2 },
-  { mode: 'profile', label: 'Profile', Icon: Activity },
-  { mode: 'chart', label: 'Charts', Icon: BarChart3 },
-]
-
-const INSPECTORS: ReadonlyArray<{ id: Inspector; label: string; Icon: typeof Table2; title: string }> = [
-  { id: 'contract', label: 'Contract', Icon: ScrollText, title: 'Columns, types and aliases expected from each input' },
-  { id: 'runs', label: 'Runs', Icon: History, title: 'Latest run details and run history' },
-  { id: 'automate', label: 'Automate', Icon: FolderInput, title: 'Run new files from a folder automatically, or on a schedule' },
-  { id: 'recipe', label: 'Recipe', Icon: FileCode2, title: 'Export the YAML recipe and run it headless' },
-]
 
 /**
  * Workflow workbench. Left: the pipeline (inputs → steps → result).
@@ -83,9 +54,9 @@ const INSPECTORS: ReadonlyArray<{ id: Inspector; label: string; Icon: typeof Tab
  * optional inspector (contract, runs, recipe). Bottom: the latest run.
  */
 export function WorkflowView({ workflowId }: Props) {
-  const { loadWorkflow, addStep, removeStep, reorderStep, updateStep, acceptWorkflow } = useWorkflowStore(useShallow(
-    ({ loadWorkflow, addStep, removeStep, reorderStep, updateStep, acceptWorkflow }) => ({
-      loadWorkflow, addStep, removeStep, reorderStep, updateStep, acceptWorkflow,
+  const { loadWorkflow, reorderStep, updateStep, acceptWorkflow } = useWorkflowStore(useShallow(
+    ({ loadWorkflow, reorderStep, updateStep, acceptWorkflow }) => ({
+      loadWorkflow, reorderStep, updateStep, acceptWorkflow,
     }),
   ))
   const { loadDataset, importFile, importSource, datasets } = useDatasetStore()
@@ -124,10 +95,19 @@ export function WorkflowView({ workflowId }: Props) {
   const reviewIndex = pendingBindings?.findIndex((b) => b.status !== 'ready') ?? -1
   const activeBinding = pendingBindings?.[reviewIndex]
   const [bindingBusy, setBindingBusy] = useState(false)
-  const [contractSelection, setContractSelection] = useState('')
-  const [editingName, setEditingName] = useState(false)
-  const [nameValue, setNameValue] = useState('')
-  const [exportOpen, setExportOpen] = useState(false)
+  const { mutate, removeStepWithUndo, addNewStep, insertStepsAtCursor, handleApplyFix } = useStepMutations({
+    workflowId, version: workflow?.version, steps, cursor, activeStepId: activeStep?.id,
+    onSelect: (step, edit) => {
+      setActiveStep(step)
+      setCursor({ kind: 'through', stepId: step.id })
+      if (edit) setMode('transform')
+    },
+    onClear: () => {
+      setActiveStep(null)
+      setCursor({ kind: 'input' })
+      setMode((m) => m === 'transform' ? 'grid' : m)
+    },
+  })
   const [dirty, setDirtyState] = useState(false)
   const [pendingNav, setPendingNav] = useState<(() => void) | null>(null)
   const pendingSpecRef = useRef<TransformSpec | null>(null)
@@ -146,8 +126,6 @@ export function WorkflowView({ workflowId }: Props) {
 
   // ── Loading and resets ─────────────────────────────────────────────────
   useEffect(() => { loadWorkflow(workflowId) }, [workflowId, loadWorkflow])
-  const savedName = workflow?.name
-  useEffect(() => { if (savedName !== undefined) setNameValue(savedName) }, [savedName])
   // Bumped after automated runs (watched folder / schedule).
   const [runsVersion, setRunsVersion] = useState(0)
   const onAutomatedRun = useCallback(() => {
@@ -158,7 +136,7 @@ export function WorkflowView({ workflowId }: Props) {
     let current = true
     workflowApi.listRuns(workflowId)
       .then((runs) => { if (current) setLastRun(runs.find((r) => r.status === 'succeeded') ?? null) })
-      .catch(() => {})
+      .catch(() => { /* best effort: the Runs panel reports list errors */ })
     return () => { current = false }
   }, [workflowId, runsVersion])
   useEffect(() => {
@@ -258,7 +236,7 @@ export function WorkflowView({ workflowId }: Props) {
         setRunError(completed.error || `Run ${completed.status}`)
       }
     } catch (err) {
-      if (isCurrent()) setRunError(err instanceof Error ? err.message : String(err))
+      if (isCurrent()) setRunError(errorMessage(err))
     } finally {
       setRunning(false)
     }
@@ -285,7 +263,7 @@ export function WorkflowView({ workflowId }: Props) {
       void loadWorkflow(workflowId)
       await reviewOrRun(bindings)
     } catch (err) {
-      if (inputContextRef.current === inputContext) setRunError(err instanceof Error ? err.message : String(err))
+      if (inputContextRef.current === inputContext) setRunError(errorMessage(err))
     } finally {
       setBindingBusy(false)
     }
@@ -301,23 +279,21 @@ export function WorkflowView({ workflowId }: Props) {
       if (inputContextRef.current !== inputContext) return
       await reviewOrRun(pendingBindings.map((b, i) => i === reviewIndex ? reviewed : b))
     } catch (err) {
-      if (inputContextRef.current === inputContext) setRunError(err instanceof Error ? err.message : String(err))
+      if (inputContextRef.current === inputContext) setRunError(errorMessage(err))
     } finally {
       setBindingBusy(false)
     }
   }
 
   // ── Editing ────────────────────────────────────────────────────────────
-  async function handleSaveName() {
-    setEditingName(false)
-    const name = nameValue.trim()
-    if (!name || name === wf.name) {
-      setNameValue(wf.name)
-      return
+  async function handleSaveName(name: string) {
+    try {
+      const updated = await workflowApi.update(wf.id, { name })
+      acceptWorkflow(updated)
+      updateTabTitle(wf.id, updated.name)
+    } catch (err) {
+      toast.error(errorMessage(err))
     }
-    const updated = await workflowApi.update(wf.id, { name })
-    acceptWorkflow(updated)
-    updateTabTitle(wf.id, updated.name)
   }
 
   function selectStep(step: WorkflowStep) {
@@ -341,51 +317,6 @@ export function WorkflowView({ workflowId }: Props) {
     guard(() => setMode(next))
   }
 
-  async function addNewStep(step: Partial<WorkflowStep>) {
-    const created = await addStep(workflowId, { type: 'transform', enabled: true, ...step })
-    setActiveStep(created)
-    setCursor({ kind: 'through', stepId: created.id })
-    setMode('transform')
-    return created
-  }
-
-  /**
-   * Adds steps right after the point the data view shows (the start for the
-   * input, the end for the result), in order, then shows their result.
-   */
-  async function insertStepsAtCursor(drafts: { name: string; config: Record<string, unknown> }[]) {
-    if (drafts.length === 0) return
-    const sorted = [...steps].sort((a, b) => a.position - b.position)
-    let index = cursor.kind === 'input' ? 0
-      : cursor.kind === 'end' ? sorted.length
-      : sorted.findIndex((s) => s.id === cursor.stepId) + (cursor.kind === 'through' ? 1 : 0)
-    let last: WorkflowStep | null = null
-    for (const draft of drafts) {
-      const created = await addStep(workflowId, { type: 'transform', enabled: true, ...draft })
-      await reorderStep(workflowId, created.id, index)
-      index++
-      last = created
-    }
-    if (last) {
-      setActiveStep(last)
-      setCursor({ kind: 'through', stepId: last.id })
-    }
-    toast.success(`Added ${drafts.length} step${drafts.length === 1 ? '' : 's'}`)
-  }
-
-  /** From ProfileView "Apply fix": add a pre-configured step and open it. */
-  async function handleApplyFix(spec: TransformSpec) {
-    await addNewStep({
-      name: `Fix: ${spec.op}${spec.column ? ` (${spec.column})` : ''}`,
-      config: {
-        column: spec.column,
-        op: spec.op,
-        ...(spec.params ? { params: spec.params } : {}),
-        ...(spec.outputColumn ? { outputColumn: spec.outputColumn } : {}),
-      },
-    })
-  }
-
   async function importInputFile(referenceId?: string) {
     try {
       const selected = await openDialog({
@@ -403,7 +334,7 @@ export function WorkflowView({ workflowId }: Props) {
       else inputs.setPrimary(dataset.id)
       toast.success(`Imported "${dataset.name}"`)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err))
+      toast.error(errorMessage(err))
     }
   }
 
@@ -417,7 +348,7 @@ export function WorkflowView({ workflowId }: Props) {
       await workflowApi.exportDataset(datasetId, savePath)
       toast.success(`Exported to ${savePath.split(/[\\/]/).pop() ?? savePath}`)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err))
+      toast.error(errorMessage(err))
     }
   }
 
@@ -569,200 +500,7 @@ export function WorkflowView({ workflowId }: Props) {
     )
   }
 
-  // ── Inspector ──────────────────────────────────────────────────────────
-  function renderInspector() {
-    if (!inspector) return null
-    let content: React.ReactNode = null
-    if (inspector === 'contract') {
-      const contracts = wf.inputContracts ?? []
-      const contract = contracts.find((input) => input.id === contractSelection)
-        ?? contracts.find((input) => !referenceIds.includes(input.id)) ?? contracts[0]
-      content = !contract ? (
-        <p className="p-3 text-xs text-gray-400">
-          No input contract yet. The first run captures it from the selected input; then you can add aliases and
-          drift settings here.
-        </p>
-      ) : (
-        <div className="space-y-3 p-3">
-          {contracts.length > 1 && (
-            <label className="block space-y-1 text-xs text-gray-300">
-              <span>Input</span>
-              <select className="field-input" value={contract.id} onChange={(e) => setContractSelection(e.target.value)}>
-                {contracts.map((input) => <option key={input.id} value={input.id}>{input.id}</option>)}
-              </select>
-            </label>
-          )}
-          <ContractEditor
-            key={`${wf.id}:${wf.version}:${contract.id}`}
-            contract={contract}
-            onSave={async (schema) => {
-              const updated = await workflowApi.updateContractSchema(wf.id, contract.id, schema)
-              acceptWorkflow(updated)
-              toast.success('Input contract saved')
-            }}
-          />
-        </div>
-      )
-    } else if (inspector === 'runs') {
-      content = (
-        <RunsPanel
-          workflowId={wf.id}
-          run={run ?? lastRun}
-          logs={runStream.logs}
-          onOpenDataset={(id, title) => openTab({ id, type: 'dataset', resourceId: id, title })}
-          onExportDataset={(id) => void exportDataset(id, `${wf.name}-output`)}
-        />
-      )
-    } else if (inspector === 'automate') {
-      content = <AutomationPanel key={wf.id} workflow={wf} onRan={onAutomatedRun} />
-    } else {
-      content = (
-        <RecipePanel
-          workflow={wf}
-          primary={primaryId ? datasets[primaryId] ?? projectDatasets.find((d) => d.id === primaryId) : undefined}
-          references={referenceIds.map((id) => [id, inputs.references[id] ? datasets[inputs.references[id]] ?? projectDatasets.find((d) => d.id === inputs.references[id]) : undefined] as const)}
-          onCopied={() => mark('headless')}
-          onWorkflowChange={acceptWorkflow}
-        />
-      )
-    }
-    const meta = INSPECTORS.find((i) => i.id === inspector)!
-    return (
-      <div className="flex h-full flex-col">
-        <div className="flex h-9 flex-none items-center gap-2 border-b border-surface-border px-3">
-          <meta.Icon size={13} className="text-gray-400" aria-hidden />
-          <h2 className="text-xs font-semibold text-gray-200">{meta.label}</h2>
-          <button type="button" className="icon-btn ml-auto h-6 w-6" onClick={() => setInspector(null)} aria-label={`Close ${meta.label}`}>
-            <X size={13} aria-hidden />
-          </button>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto">{content}</div>
-      </div>
-    )
-  }
-
-  // ── Layout ─────────────────────────────────────────────────────────────
-  const topBar = (
-    <div className="flex h-full w-full min-w-0 items-center gap-2">
-      {editingName ? (
-        <form onSubmit={(e) => { e.preventDefault(); void handleSaveName() }} className="flex items-center">
-          <input
-            autoFocus
-            aria-label="Workflow name"
-            className="field-input w-48 py-0.5 text-sm"
-            value={nameValue}
-            onChange={(e) => setNameValue(e.target.value)}
-            onBlur={() => void handleSaveName()}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') {
-                e.preventDefault()
-                setNameValue(wf.name)
-                setEditingName(false)
-              }
-            }}
-          />
-        </form>
-      ) : (
-        <button
-          className="group inline-flex max-w-[240px] min-w-0 items-center gap-1.5 rounded px-1 py-0.5 text-sm font-semibold text-gray-100 transition-colors hover:text-brand"
-          onClick={() => setEditingName(true)}
-          title="Rename workflow"
-        >
-          <span className="truncate">{wf.name}</span>
-          <Pencil size={12} className="flex-none text-gray-500 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden />
-        </button>
-      )}
-      <span className="hidden whitespace-nowrap text-xs text-gray-400 lg:inline">{enabledSteps} step{enabledSteps === 1 ? '' : 's'}</span>
-
-      <div className="flex min-w-0 flex-1 justify-center">
-        <div className="tab-bar" role="tablist" aria-label="Data views">
-          {VIEW_TABS.map(({ mode: m, label, Icon }, i) => (
-            <button
-              key={m}
-              role="tab"
-              aria-selected={mode === m}
-              onClick={() => showView(m)}
-              className={mode === m ? 'tab-item-active' : 'tab-item-inactive'}
-              title={`${label} (Ctrl+${i + 1})`}
-            >
-              <Icon size={14} aria-hidden />
-              <span className="hidden md:inline">{label}</span>
-            </button>
-          ))}
-          {activeStep && (
-            <button
-              role="tab"
-              aria-selected={mode === 'transform'}
-              onClick={() => selectStep(activeStep)}
-              className={mode === 'transform' ? 'tab-item-active' : 'tab-item-inactive'}
-              title="Edit the selected step"
-            >
-              <Settings2 size={14} aria-hidden />
-              <span className="hidden md:inline">Edit step</span>
-            </button>
-          )}
-        </div>
-      </div>
-
-      <div className="flex flex-none items-center gap-1">
-        <div
-          className="relative"
-          onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setExportOpen(false) }}
-        >
-          <button
-            className="btn-ghost px-2 py-1 text-xs disabled:opacity-40"
-            disabled={!displayDatasetId}
-            onClick={() => setExportOpen((o) => !o)}
-            aria-haspopup="menu"
-            aria-expanded={exportOpen}
-            title="Export the data shown"
-          >
-            <Download size={14} aria-hidden />
-            <span className="hidden xl:inline">Export</span>
-            <ChevronDown size={13} aria-hidden />
-          </button>
-          {exportOpen && displayDatasetId && (
-            <div className="menu absolute right-0 top-full z-20 mt-1 min-w-52" role="menu">
-              <p className="border-b border-surface-border px-3 py-1.5 text-xs text-gray-400">{describeCursor(cursor, steps)}</p>
-              {(['csv', 'xlsx', 'parquet'] as const).map((format) => (
-                <button
-                  key={format}
-                  role="menuitem"
-                  className="menu-item"
-                  onClick={() => { setExportOpen(false); void exportDataset(displayDatasetId, wf.name, format) }}
-                >
-                  <FileDown size={14} aria-hidden /> Export {format.toUpperCase()}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-        <span className="mx-1 h-5 w-px bg-surface-border" aria-hidden />
-        {INSPECTORS.map(({ id, label, Icon, title }) => (
-          <button
-            key={id}
-            className={clsx('btn-ghost px-2 py-1 text-xs', inspector === id && 'bg-surface-overlay text-gray-100')}
-            onClick={() => setInspector((current) => current === id ? null : id)}
-            aria-pressed={inspector === id}
-            title={title}
-          >
-            <Icon size={14} aria-hidden />
-            <span className="hidden xl:inline">{label}</span>
-          </button>
-        ))}
-        <button
-          className="btn-primary ml-1 px-4 py-1.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
-          disabled={running || bindingBusy || Boolean(runDisabledReason)}
-          onClick={() => void handleRunRef.current()}
-          title={runDisabledReason ?? 'Run the workflow on the selected inputs (Ctrl+Enter)'}
-        >
-          {running || bindingBusy ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Play size={14} aria-hidden />}
-          {running ? 'Running…' : bindingBusy ? 'Checking…' : 'Run'}
-        </button>
-      </div>
-    </div>
-  )
-
+  const findDataset = (id: string | null | undefined) => id ? datasets[id] ?? projectDatasets.find((d) => d.id === id) : undefined
   const left = (
     <div className="flex h-full flex-col">
       {checklist.visible && <SampleChecklist done={checklist.done} onDismiss={() => checklist.setDismissed(true)} />}
@@ -788,9 +526,12 @@ export function WorkflowView({ workflowId }: Props) {
               className="btn-primary px-2 py-1 text-xs"
               onClick={async () => {
                 if (pendingSpecRef.current && activeStep) {
-                  // SAFETY: a TransformSpec (column/columns/op/params/outputColumn) is a valid
-                  // step config; the backend decodes step configs into TransformSpec.
-                  await updateStep(workflowId, activeStep.id, { config: pendingSpecRef.current as unknown as Record<string, unknown> })
+                  try {
+                    await updateStep(workflowId, activeStep.id, { config: { ...pendingSpecRef.current } })
+                  } catch (err) {
+                    toast.error(errorMessage(err))
+                    return
+                  }
                 }
                 const next = pendingNav
                 setDirtyState(false)
@@ -822,25 +563,25 @@ export function WorkflowView({ workflowId }: Props) {
         activeRunStepId={runStream.activeStepId}
         metrics={stepMetrics}
         onSelect={selectStep}
-        onAdd={() => { void addNewStep({ name: 'New step', config: {} }) }}
-        onRemove={(id) => removeStep(workflowId, id)}
+        onAdd={() => guard(() => mutate(addNewStep({ name: 'New step', config: {} })))}
+        onRemove={(id) => guard(() => mutate(removeStepWithUndo(id)))}
         onReorder={(id, dir) => {
           const sorted = [...steps].sort((a, b) => a.position - b.position)
           const idx = sorted.findIndex((s) => s.id === id)
           const swapIdx = dir === 'up' ? idx - 1 : idx + 1
           if (swapIdx < 0 || swapIdx >= sorted.length) return
-          reorderStep(workflowId, id, sorted[swapIdx].position)
+          guard(() => mutate(reorderStep(workflowId, id, sorted[swapIdx].position)))
         }}
-        onMove={(id, index) => guard(() => { void reorderStep(workflowId, id, index) })}
+        onMove={(id, index) => guard(() => mutate(reorderStep(workflowId, id, index)))}
         onInsertAfter={(id) => guard(() => {
           const index = [...steps].sort((a, b) => a.position - b.position).findIndex((s) => s.id === id)
-          void addNewStep({ name: 'New step', config: {} }).then((created) => reorderStep(workflowId, created.id, index + 1))
+          mutate(addNewStep({ name: 'New step', config: {} }, index + 1))
         })}
         onToggle={(id, enabled) => guard(() => {
           const step = steps.find((candidate) => candidate.id === id)
           if (step) setPendingToggle({ id, name: step.name, enabled })
         })}
-        onRename={(stepId, name) => updateStep(workflowId, stepId, { name })}
+        onRename={(stepId, name) => mutate(updateStep(workflowId, stepId, { name }))}
       />
       <div className="space-y-2 px-3 pb-3">
         <button
@@ -896,10 +637,21 @@ export function WorkflowView({ workflowId }: Props) {
         }} />
     )}
     <Layout
-      topBar={topBar}
+      topBar={<WorkflowToolbar name={wf.name} enabledSteps={enabledSteps} mode={mode} inspector={inspector}
+        hasActiveStep={Boolean(activeStep)} displayDatasetId={displayDatasetId} cursorLabel={describeCursor(cursor, steps)}
+        running={running} bindingBusy={bindingBusy} runDisabledReason={runDisabledReason}
+        onRename={handleSaveName} onShowView={showView} onEditStep={() => { if (activeStep) selectStep(activeStep) }}
+        onInspectorChange={setInspector} onRun={() => void handleRunRef.current()}
+        onExport={(format) => { if (displayDatasetId) void exportDataset(displayDatasetId, wf.name, format) }} />}
       left={left}
       center={renderCentre()}
-      right={renderInspector()}
+      right={inspector && <WorkflowInspector inspector={inspector} workflow={wf}
+        primary={findDataset(primaryId)} referenceIds={referenceIds}
+        references={referenceIds.map((id) => [id, findDataset(inputs.references[id])] as const)}
+        run={run ?? lastRun} logs={runStream.logs} acceptWorkflow={acceptWorkflow}
+        onOpenDataset={(id, title) => openTab({ id, type: 'dataset', resourceId: id, title })}
+        onExportDataset={(id) => void exportDataset(id, `${wf.name}-output`)}
+        onAutomatedRun={onAutomatedRun} onCopied={() => mark('headless')} onClose={() => setInspector(null)} />}
       rightPanelKey="workflow-inspector-width"
       bottomAuto
       bottom={run || runError ? (

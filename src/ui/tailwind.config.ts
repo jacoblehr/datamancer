@@ -1,4 +1,5 @@
 import type { Config } from 'tailwindcss'
+import containerQueries from '@tailwindcss/container-queries'
 
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
@@ -48,5 +49,7 @@ export default {
       },
     },
   },
-  plugins: [],
+  // Container queries (@container, @lg:…) size panes that shrink when an
+  // inspector opens, independent of the window width.
+  plugins: [containerQueries],
 } satisfies Config

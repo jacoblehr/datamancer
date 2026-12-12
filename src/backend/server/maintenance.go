@@ -14,6 +14,7 @@ import (
 
 	"refinery/src/backend/backup"
 	"refinery/src/backend/domain"
+	"refinery/src/backend/sysinfo"
 )
 
 // Dataset provenance used by garbage collection.
@@ -244,7 +245,7 @@ func (s *Server) diskUsage() (DiskUsage, error) {
 			usage.DatabaseBytes += info.Size()
 		}
 	}
-	free, err := freeBytes(dir)
+	free, err := sysinfo.FreeDiskBytes(dir)
 	if err != nil {
 		return usage, err
 	}

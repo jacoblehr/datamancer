@@ -5,6 +5,7 @@ import { IssueList } from '../components/IssueList'
 import { ColumnInspector } from '../components/ColumnInspector'
 import { useDatasetStore } from '../store/datasetStore'
 import type { ColumnProfile, TransformSpec } from '../types'
+import { errorMessage } from '../lib/errors'
 
 type SortBy = 'name' | 'null_rate' | 'unique_rate' | 'type'
 
@@ -41,7 +42,7 @@ export function ProfileView({ datasetId, onNavigateToTransform }: Props) {
     if (datasetId && !profile) {
       setProfileError(null)
       profileDataset(datasetId).catch((err) => {
-        setProfileError(err instanceof Error ? err.message : String(err))
+        setProfileError(errorMessage(err))
       })
     }
   }, [datasetId, profile, profileDataset])
@@ -69,13 +70,13 @@ export function ProfileView({ datasetId, onNavigateToTransform }: Props) {
       <div className="flex flex-col items-center justify-center h-full gap-3 text-sm">
         <AlertTriangle size={28} className="text-danger" aria-hidden />
         <p className="font-medium text-gray-300">Could not load profile</p>
-        <p className="text-xs text-gray-500 max-w-xs text-center">{profileError}</p>
+        <p className="text-xs text-gray-500 max-w-xs text-center" role="alert">{profileError}</p>
         <button
           className="btn-ghost text-xs px-3 py-1.5 mt-1"
           onClick={() => {
             setProfileError(null)
             profileDataset(datasetId).catch((err) => {
-              setProfileError(err instanceof Error ? err.message : String(err))
+              setProfileError(errorMessage(err))
             })
           }}
         >
@@ -259,6 +260,7 @@ export function ProfileView({ datasetId, onNavigateToTransform }: Props) {
                 <button
                   key={value}
                   className={columnFilter === value ? 'tab-item-active' : 'tab-item-inactive'}
+                  aria-pressed={columnFilter === value}
                   onClick={() => setColumnFilter(value)}
                 >
                   {label}
@@ -266,7 +268,8 @@ export function ProfileView({ datasetId, onNavigateToTransform }: Props) {
               ))}
             </div>
             {/* Sort */}
-            <label className="relative block" aria-label="Sort columns">
+            <label className="relative block">
+              <span className="sr-only">Sort columns</span>
               <ArrowUpDown size={12} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-500" aria-hidden />
               <select
                 className="field-input text-xs pl-7 pr-2"
@@ -287,6 +290,7 @@ export function ProfileView({ datasetId, onNavigateToTransform }: Props) {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Find column…"
+                aria-label="Find column"
               />
               {query && (
                 <button
@@ -319,6 +323,7 @@ export function ProfileView({ datasetId, onNavigateToTransform }: Props) {
                   activeColumnName === col.name && 'border-brand',
                 )}
                 style={{ animationDelay: `${Math.min(idx, 10) * 0.03}s` }}
+                aria-pressed={activeColumnName === col.name}
                 onClick={() => setActiveColumn(activeColumnName === col.name ? null : col.name)}
               >
                 <div className="flex items-center gap-2 mb-1">

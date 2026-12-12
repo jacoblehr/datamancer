@@ -14,6 +14,8 @@ node_modules/
 src/ui/dist/
 src/ui/node_modules/
 *.tsbuildinfo
+src/ui/test-results/
+src/ui/playwright-report/
 
 # Tauri build outputs
 src-tauri/target/

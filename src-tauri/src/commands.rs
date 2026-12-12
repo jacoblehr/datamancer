@@ -1,8 +1,35 @@
+use std::sync::OnceLock;
+
 use reqwest::Method;
+use serde::Serialize;
 use serde_json::Value;
 use tauri::State;
 
 use crate::sidecar::{Backend, BackendConnection};
+
+/// A failed backend call as the frontend receives it. `status` is the HTTP
+/// status, or 0 when the request never got a response (backend restarting,
+/// connection refused, invalid request).
+#[derive(Debug, Serialize, PartialEq)]
+pub struct BackendError {
+    pub status: u16,
+    pub message: String,
+}
+
+impl BackendError {
+    fn local(message: impl Into<String>) -> Self {
+        Self {
+            status: 0,
+            message: message.into(),
+        }
+    }
+}
+
+/// One HTTP client for every call, so connections to the backend are reused.
+fn client() -> &'static reqwest::Client {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    CLIENT.get_or_init(reqwest::Client::new)
+}
 
 /// Return the backend port and auth token. Used by the frontend to open a
 /// direct WebSocket connection, which cannot go through `invoke_backend`.
@@ -18,16 +45,17 @@ pub async fn get_backend_connection(
 /// Proxies a request to the Go backend, adding the launch token.
 ///
 /// Called from the frontend via `invoke("invoke_backend", { method, path, body })`.
-/// Returns the raw JSON response from the backend.
+/// Returns the backend's JSON response, or a [`BackendError`] with the HTTP
+/// status and the backend's message.
 #[tauri::command]
 pub async fn invoke_backend(
     method: String,
     path: String,
     body: Option<Value>,
     backend: State<'_, Backend>,
-) -> Result<Value, String> {
-    validate_backend_path(&path)?;
-    let backend = backend.current()?;
+) -> Result<Value, BackendError> {
+    validate_backend_path(&path).map_err(BackendError::local)?;
+    let backend = backend.current().map_err(BackendError::local)?;
 
     let url = format!("http://127.0.0.1:{}{}", backend.port, path);
     let method = match method.to_uppercase().as_str() {
@@ -36,10 +64,10 @@ pub async fn invoke_backend(
         "PUT" => Method::PUT,
         "PATCH" => Method::PATCH,
         "DELETE" => Method::DELETE,
-        other => return Err(format!("unsupported method: {other}")),
+        other => return Err(BackendError::local(format!("unsupported method: {other}"))),
     };
 
-    let mut req = reqwest::Client::new()
+    let mut req = client()
         .request(method.clone(), &url)
         .bearer_auth(&backend.token);
     if method != Method::GET {
@@ -51,29 +79,42 @@ pub async fn invoke_backend(
     let resp = req
         .send()
         .await
-        .map_err(|e| format!("backend request failed: {e}"))?;
-
-    let status = resp.status();
-
+        .map_err(|e| BackendError::local(format!("backend request failed: {e}")))?;
+    let status = resp.status().as_u16();
     // No-content responses have no body to parse.
-    if status.as_u16() == 204 {
+    if status == 204 {
         return Ok(Value::Null);
     }
+    let text = resp.text().await.map_err(|e| BackendError {
+        status,
+        message: format!("could not read the backend response: {e}"),
+    })?;
+    response_value(status, &text)
+}
 
-    let json: Value = resp
-        .json()
-        .await
-        .map_err(|e| format!("failed to parse backend response: {e}"))?;
-
-    if !status.is_success() {
-        let msg = json
-            .get("error")
-            .and_then(|v| v.as_str())
-            .unwrap_or("backend error");
-        return Err(msg.to_string());
+/// Interprets a backend response body. Error bodies are `{"error": "..."}`;
+/// anything else (a proxy page, a panic trace) is reported as text rather
+/// than as a JSON parse failure.
+fn response_value(status: u16, text: &str) -> Result<Value, BackendError> {
+    let json = serde_json::from_str::<Value>(text);
+    if (200..300).contains(&status) {
+        return json.map_err(|e| BackendError {
+            status,
+            message: format!("the backend sent an unreadable response: {e}"),
+        });
     }
-
-    Ok(json)
+    let message = json
+        .ok()
+        .and_then(|v| v.get("error").and_then(Value::as_str).map(str::to_owned))
+        .unwrap_or_else(|| {
+            let trimmed = text.trim();
+            if trimmed.is_empty() {
+                format!("backend error (HTTP {status})")
+            } else {
+                trimmed.chars().take(500).collect()
+            }
+        });
+    Err(BackendError { status, message })
 }
 
 fn validate_backend_path(path: &str) -> Result<(), String> {
@@ -88,7 +129,38 @@ fn validate_backend_path(path: &str) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::validate_backend_path;
+    use super::{response_value, validate_backend_path, BackendError};
+    use serde_json::json;
+
+    #[test]
+    fn response_value_keeps_status_and_message() {
+        assert_eq!(response_value(200, r#"{"a":1}"#), Ok(json!({"a": 1})));
+        assert_eq!(
+            response_value(409, r#"{"error":"storage is busy"}"#),
+            Err(BackendError {
+                status: 409,
+                message: "storage is busy".into()
+            })
+        );
+        assert_eq!(
+            response_value(502, "Bad Gateway\n"),
+            Err(BackendError {
+                status: 502,
+                message: "Bad Gateway".into()
+            })
+        );
+        assert_eq!(
+            response_value(500, ""),
+            Err(BackendError {
+                status: 500,
+                message: "backend error (HTTP 500)".into()
+            })
+        );
+        assert!(response_value(200, "not json")
+            .unwrap_err()
+            .message
+            .contains("unreadable"));
+    }
 
     #[test]
     fn backend_path_accepts_relative_api_paths() {

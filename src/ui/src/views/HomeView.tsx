@@ -18,6 +18,7 @@ import { formatRelativeTime } from '../lib/format'
 import { getThemePreference, setThemePreference, type ThemePreference } from '../lib/theme'
 import { RunHealth } from '../components/RunHealth'
 import { projectApi } from '../api/project'
+import { errorMessage } from '../lib/errors'
 
 interface Props {
   onOpenProject: (projectId: string) => void
@@ -50,7 +51,7 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
     try {
       await onOpenSample(id)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err))
+      toast.error(errorMessage(err))
     } finally {
       setSampleLoading(null)
     }
@@ -60,7 +61,7 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
     try {
       await onNewProject()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err))
+      toast.error(errorMessage(err))
     }
   }
   const dragDepthRef = useRef(0)
@@ -75,7 +76,7 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
       await deleteProject(projectId)
       toast.success(`Deleted "${projectName}"`)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err))
+      toast.error(errorMessage(err))
     } finally {
       setDeletingId(null)
     }
@@ -128,7 +129,7 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
     try {
       await onImportFileToNewProject(filePath)
     } catch (err) {
-      setImportError(err instanceof Error ? err.message : String(err))
+      setImportError(errorMessage(err))
     } finally {
       setLoading(false)
     }
@@ -167,9 +168,18 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
         </div>
       </header>
 
-      {/* Drop zone */}
+      {/* Drop zone: also a button that opens the file picker. */}
       <div
+        role="button"
+        tabIndex={0}
+        aria-label="Choose a file to import, or drop one here"
         onClick={openFilePicker}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            openFilePicker()
+          }
+        }}
         onDragEnter={(e) => {
           e.preventDefault()
           dragDepthRef.current += 1
@@ -184,7 +194,7 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
         onDrop={handleDrop}
         className={`
           relative w-full max-w-3xl border border-dashed rounded-xl p-8 flex flex-col items-center gap-5
-          transition-all cursor-pointer select-none panel-soft
+          transition-all cursor-pointer select-none panel-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand
           ${dragging
             ? 'border-brand bg-brand/10 scale-[1.01] shadow-lg shadow-brand/10'
             : 'hover:border-brand/50 hover:bg-surface-raised/80'}
@@ -197,11 +207,11 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
         </div>
         <div className="text-center">
           <p className="text-base text-gray-200 font-semibold">
-            {dragging ? 'Drop to create a project' : 'Drop a CSV, XLSX, JSON, or Parquet file here'}
+            {dragging ? 'Drop to create a project' : 'Drop a file here, or click to choose one'}
           </p>
-          <p className="text-xs text-gray-400 mt-1.5">Refinery creates a project and a workflow that uses this file as its input.</p>
+          <p className="text-xs text-gray-400 mt-1.5">Refinery creates a project and a workflow that uses this file as its input. Database tables can be imported from a project.</p>
           <div className="mt-4 flex justify-center gap-2">
-            {['CSV', 'XLSX', 'JSON', 'Parquet'].map((format) => (
+            {['CSV', 'TSV', 'XLSX', 'JSON', 'Parquet'].map((format) => (
               <span key={format} className="rounded-full border border-surface-border bg-surface px-2.5 py-1 text-xs font-medium text-gray-400">
                 {format}
               </span>
@@ -250,7 +260,7 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
                       ? <Loader2 size={14} className="mt-0.5 flex-none animate-spin text-brand" aria-hidden />
                       : <Boxes size={14} className="mt-0.5 flex-none text-brand" aria-hidden />}
                     <span className="min-w-0">
-                      <span className="block text-xs font-medium text-gray-100">{pack.projectName.replace(/^Sample: /, '')}</span>
+                      <span className="block text-xs font-medium text-gray-100">{sampleTitle(pack.projectName)}</span>
                       <span className="mt-0.5 block text-xs text-gray-400">{pack.summary}</span>
                     </span>
                   </button>
@@ -402,4 +412,10 @@ function latestRun(overview?: ProjectOverview) {
     .map((w) => w.lastRun)
     .filter((r) => r !== undefined)
     .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0]
+}
+
+/** "Sample: contact list cleanup" → "Contact list cleanup". */
+export function sampleTitle(projectName: string): string {
+  const name = projectName.replace(/^Sample:\s*/, '')
+  return name.charAt(0).toUpperCase() + name.slice(1)
 }

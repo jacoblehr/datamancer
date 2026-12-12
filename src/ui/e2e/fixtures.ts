@@ -1,0 +1,128 @@
+/**
+ * Playwright fixtures: a real backend per test and a stand-in for the Tauri
+ * bridge, so the UI runs in a plain browser exactly as it does in the app.
+ *
+ * The Rust shell normally proxies `invoke_backend` with the launch token;
+ * here a Node-side function does the same, so no CORS or token reaches the
+ * page. Native dialogs and OS events are not available.
+ */
+import { test as base, type Page } from '@playwright/test'
+import { execFileSync, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
+
+interface Backend {
+  port: number
+  token: string
+  dataDir: string
+}
+
+let binary: string | null = null
+
+/** Builds the backend once per Playwright worker. */
+function backendBinary(): string {
+  if (binary) return binary
+  const dir = mkdtempSync(join(tmpdir(), 'refinery-e2e-bin-'))
+  process.once('exit', () => rmSync(dir, { recursive: true, force: true }))
+  const out = join(dir, process.platform === 'win32' ? 'refinery-backend.exe' : 'refinery-backend')
+  execFileSync('go', ['build', '-o', out, './src/backend'], { cwd: repoRoot, stdio: 'inherit' })
+  binary = out
+  return out
+}
+
+function startBackend(): Promise<{ backend: Backend; child: ChildProcessWithoutNullStreams }> {
+  const dataDir = mkdtempSync(join(tmpdir(), 'refinery-e2e-data-'))
+  const child = spawn(backendBinary(), [], { env: { ...process.env, REFINERY_DATA_DIR: dataDir } })
+  return new Promise((resolvePromise, reject) => {
+    let out = ''
+    let token = ''
+    const timer = setTimeout(() => reject(new Error(`backend did not start:\n${out}`)), 30_000)
+    child.stderr.on('data', (chunk: Buffer) => { if (process.env.E2E_BACKEND_LOGS) process.stderr.write(chunk) })
+    child.stdout.on('data', (chunk: Buffer) => {
+      out += chunk.toString()
+      token ||= /TOKEN=([0-9a-f]+)/.exec(out)?.[1] ?? ''
+      const port = /PORT=(\d+)/.exec(out)?.[1]
+      if (token && port) {
+        clearTimeout(timer)
+        resolvePromise({ backend: { port: Number(port), token, dataDir }, child })
+      }
+    })
+    child.on('exit', (code) => { clearTimeout(timer); reject(new Error(`backend exited (${code}):\n${out}`)) })
+  })
+}
+
+/** Installs the Tauri bridge stand-in before any app script runs. */
+async function installTauriShim(page: Page, backend: Backend) {
+  await page.exposeFunction('__refineryBackend', async (method: string, path: string, body: unknown) => {
+    if (process.env.E2E_TRACE) console.log('->', method, path)
+    const res = await fetch(`http://127.0.0.1:${backend.port}${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${backend.token}`, ...(body != null && method !== 'GET' ? { 'Content-Type': 'application/json' } : {}) },
+      body: body != null && method !== 'GET' ? JSON.stringify(body) : undefined,
+    })
+    if (process.env.E2E_TRACE) console.log('<-', res.status, method, path)
+    if (res.status === 204) return { ok: true, value: null }
+    const text = await res.text()
+    let json: unknown = null
+    try { json = text ? JSON.parse(text) : null } catch { /* reported below */ }
+    if (!res.ok) {
+      // Same shape as the Rust proxy's BackendError.
+      const message = (json as { error?: string } | null)?.error ?? (text.trim() || `backend error (HTTP ${res.status})`)
+      return { ok: false, value: { status: res.status, message } }
+    }
+    return { ok: true, value: json }
+  })
+  await page.addInitScript(({ port, token }) => {
+    let callbackId = 0
+    // SAFETY: the shim adds untyped globals (Tauri internals, callbacks and the
+    // exposed backend function) that the app reads by name.
+    const w = window as unknown as Record<string, unknown>
+    w.__TAURI_INTERNALS__ = {
+      metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main', windowLabel: 'main' } },
+      transformCallback(callback: (value: unknown) => void) {
+        const id = ++callbackId
+        w[`_${id}`] = callback
+        return id
+      },
+      async invoke(cmd: string, args: Record<string, unknown> = {}) {
+        if (cmd === 'invoke_backend') {
+          const call = w.__refineryBackend as (m: unknown, p: unknown, b: unknown) => Promise<{ ok: boolean; value: unknown }>
+          const result = await call(args.method, args.path, args.body)
+          if (!result.ok) throw result.value
+          return result.value
+        }
+        if (cmd === 'get_backend_connection') return { port, token }
+        if (cmd.startsWith('plugin:event|')) return callbackId
+        if (cmd.startsWith('plugin:notification|')) return cmd.endsWith('is_permission_granted') ? false : 'denied'
+        throw new Error(`e2e: Tauri command ${cmd} is not available in the browser`)
+      },
+    }
+  }, { port: backend.port, token: backend.token })
+}
+
+export const test = base.extend<{ backend: Backend }>({
+  backend: async ({ page }, use) => {
+    const { backend, child } = await startBackend()
+    try {
+      await installTauriShim(page, backend)
+      await use(backend)
+    } finally {
+      // Node's stdio can use sockets, not the named pipe the Rust shell uses.
+      // Ask the backend to shut down explicitly instead of waiting for EOF.
+      if (child.exitCode === null && child.signalCode === null) {
+        const exited = new Promise((r) => child.once('exit', r))
+        child.kill('SIGTERM')
+        const killer = setTimeout(() => child.kill('SIGKILL'), 15_000)
+        await exited
+        clearTimeout(killer)
+      }
+      rmSync(backend.dataDir, { recursive: true, force: true })
+    }
+  },
+})
+
+export { expect } from '@playwright/test'

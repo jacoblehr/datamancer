@@ -68,9 +68,12 @@ export function Dialog({ open, onClose, title, hideTitle, description, children,
 
   if (!open) return null
   return (
+    // The backdrop closes on a click outside the panel; keyboard users close
+    // with Escape (handled above).
     <div
+      role="presentation"
       className={`fixed inset-0 z-50 flex justify-center bg-black/50 px-4 backdrop-blur-sm ${placement === 'top' ? 'items-start pt-[12vh]' : 'items-center'}`}
-      onMouseDown={onClose}
+      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}
     >
       <div
         ref={panelRef}
@@ -80,7 +83,6 @@ export function Dialog({ open, onClose, title, hideTitle, description, children,
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
         className={`rounded-lg border border-surface-border bg-surface-raised shadow-2xl shadow-black/50 outline-none ${className}`}
-        onMouseDown={(e) => e.stopPropagation()}
       >
         <h2 id={titleId} className={hideTitle ? 'sr-only' : 'text-sm font-semibold text-gray-100'}>{title}</h2>
         {description && <p id={descriptionId} className="mt-1 text-xs text-gray-400">{description}</p>}

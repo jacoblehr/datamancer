@@ -37,8 +37,14 @@ func TestWorkflowVersionsListDiffAndRestore(t *testing.T) {
 		t.Fatalf("version 2 recipe: %+v", v2)
 	}
 
+	path := "/workflows/" + wf.ID + "/versions/2/restore"
+	stale := httptest.NewRecorder()
+	s.mux.ServeHTTP(stale, httptest.NewRequest(http.MethodPost, path+"?expectedVersion=2", nil))
+	if stale.Code != http.StatusConflict {
+		t.Fatalf("stale restore: %d %s", stale.Code, stale.Body.String())
+	}
 	var restored domain.Workflow
-	lifecycleRequest(t, s, http.MethodPost, "/workflows/"+wf.ID+"/versions/2/restore", nil, &restored)
+	lifecycleRequest(t, s, http.MethodPost, path+"?expectedVersion=3", nil, &restored)
 	if restored.Version != 4 || len(restored.Steps) != 1 || restored.Steps[0].Name != "Trim name" {
 		t.Fatalf("restored = %+v", restored)
 	}
@@ -51,5 +57,34 @@ func TestWorkflowVersionsListDiffAndRestore(t *testing.T) {
 	s.mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/workflows/"+wf.ID+"/versions/99/restore", nil))
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("restore missing version: %d", rec.Code)
+	}
+}
+
+// insertAt places a new step in one recipe version instead of append+reorder.
+func TestAddStepInsertAtIsOneVersion(t *testing.T) {
+	s, _ := lifecycleServer(t, filepath.Join(t.TempDir(), "metadata.db"))
+	var wf domain.Workflow
+	lifecycleRequest(t, s, http.MethodPost, "/workflows", map[string]any{"name": "Orders"}, &wf)
+	for _, name := range []string{"First", "Last"} {
+		lifecycleRequest(t, s, http.MethodPost, "/workflows/"+wf.ID+"/steps",
+			map[string]any{"name": name, "type": "transform", "config": map[string]any{}}, nil)
+	}
+	var created domain.WorkflowStep
+	lifecycleRequest(t, s, http.MethodPost, "/workflows/"+wf.ID+"/steps",
+		map[string]any{"name": "Middle", "type": "transform", "config": map[string]any{}, "insertAt": 1}, &created)
+	if created.Position != 1 {
+		t.Fatalf("created position = %d", created.Position)
+	}
+	var got domain.Workflow
+	lifecycleRequest(t, s, http.MethodGet, "/workflows/"+wf.ID, nil, &got)
+	var names []string
+	for i, step := range got.Steps {
+		if step.Position != i {
+			t.Fatalf("step %q position %d at index %d", step.Name, step.Position, i)
+		}
+		names = append(names, step.Name)
+	}
+	if strings.Join(names, ",") != "First,Middle,Last" || got.Version != 4 {
+		t.Fatalf("steps %v version %d", names, got.Version)
 	}
 }

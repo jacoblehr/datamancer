@@ -1,0 +1,187 @@
+package backup
+
+import (
+	"archive/tar"
+	"compress/gzip"
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"refinery/src/backend/datalock"
+	"refinery/src/backend/domain"
+	"refinery/src/backend/store"
+)
+
+// liveDataDir builds a data directory with one dataset snapshot and returns
+// a backup archive of it.
+func liveDataDir(t *testing.T) (archive string) {
+	t.Helper()
+	dataDir := t.TempDir()
+	st, err := store.Open(filepath.Join(dataDir, DatabaseName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close() //nolint:errcheck
+	snapshot := st.DatasetSnapshotPath("ds-1")
+	if err := os.MkdirAll(filepath.Dir(snapshot), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(snapshot, []byte("PAR1 snapshot bytes"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveDataset(&domain.Dataset{ID: "ds-1", Name: "orders", SnapshotPath: snapshot}); err != nil {
+		t.Fatal(err)
+	}
+	archive = filepath.Join(t.TempDir(), "backup.tar.gz")
+	if err := Create(context.Background(), st.DB(), dataDir, archive); err != nil {
+		t.Fatal(err)
+	}
+	return archive
+}
+
+// onlyLockLeft reports whether dir holds nothing but the writer lock.
+func onlyLockLeft(t *testing.T, dir string) bool {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if e.Name() != datalock.FileName {
+			return false
+		}
+	}
+	return true
+}
+
+func TestRestoreRoundTrip(t *testing.T) {
+	archive := liveDataDir(t)
+	if err := Verify(archive); err != nil {
+		t.Fatalf("verify: %v", err)
+	}
+	dest := filepath.Join(t.TempDir(), "restored")
+	if err := Restore(archive, dest); err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(filepath.Join(dest, DatabaseName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close() //nolint:errcheck
+	ds, err := st.GetDataset("ds-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(ds.SnapshotPath); err != nil || string(got) != "PAR1 snapshot bytes" {
+		t.Fatalf("restored snapshot %q: %q, %v", ds.SnapshotPath, got, err)
+	}
+}
+
+func TestTruncatedArchiveLeavesDestinationRetryable(t *testing.T) {
+	archive := liveDataDir(t)
+	data, err := os.ReadFile(archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	truncated := filepath.Join(t.TempDir(), "truncated.tar.gz")
+	if err := os.WriteFile(truncated, data[:len(data)/2], 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Verify(truncated); err == nil {
+		t.Fatal("verify accepted a truncated archive")
+	}
+	dest := filepath.Join(t.TempDir(), "restored")
+	if err := Restore(truncated, dest); err == nil || !strings.Contains(err.Error(), "damaged or incomplete") {
+		t.Fatalf("restore truncated: %v", err)
+	}
+	if !onlyLockLeft(t, dest) {
+		t.Fatal("failed restore left files behind")
+	}
+	if err := Restore(archive, dest); err != nil {
+		t.Fatalf("retry after failure: %v", err)
+	}
+}
+
+func TestVerifyChecksGzipFooter(t *testing.T) {
+	data, err := os.ReadFile(liveDataDir(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "backup.tar.gz")
+	data[len(data)-8] ^= 1 // corrupt the checksum, not any tar entry
+	for _, contents := range [][]byte{data, data[:len(data)-8]} {
+		if err := os.WriteFile(path, contents, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := Verify(path); err == nil || !strings.Contains(err.Error(), "damaged or incomplete") {
+			t.Fatalf("verify accepted a missing or corrupt gzip footer: %v", err)
+		}
+	}
+}
+
+// writeArchive builds an archive from name → contents.
+func writeArchive(t *testing.T, files map[string][]byte) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "crafted.tar.gz")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gz := gzip.NewWriter(f)
+	tw := tar.NewWriter(gz)
+	for name, body := range files {
+		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0600, Size: int64(len(body)), Typeflag: tar.TypeReg}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.Write(body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []interface{ Close() error }{tw, gz, f} {
+		if err := c.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return path
+}
+
+// extractDB returns the database bytes from a real archive.
+func extractDB(t *testing.T, archive string) []byte {
+	t.Helper()
+	dir := t.TempDir()
+	if err := extract(archive, dir); err != nil {
+		t.Fatal(err)
+	}
+	db, err := os.ReadFile(filepath.Join(dir, DatabaseName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return db
+}
+
+func TestRestoreRejectsMissingSnapshotsAndCorruptDatabase(t *testing.T) {
+	db := extractDB(t, liveDataDir(t))
+	cases := map[string]struct {
+		files map[string][]byte
+		want  string
+	}{
+		"missing snapshot": {map[string][]byte{DatabaseName: db}, "missing 1 dataset snapshot"},
+		"corrupt database": {map[string][]byte{DatabaseName: []byte("not a database")}, "database"},
+		"no database":      {map[string][]byte{"datasets/x.parquet": []byte("x")}, "has no refinery.db"},
+		"unexpected entry": {map[string][]byte{"../escape": []byte("x")}, "unexpected archive entry"},
+	}
+	for name, tc := range cases {
+		archive := writeArchive(t, tc.files)
+		if err := Verify(archive); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: verify = %v, want %q", name, err, tc.want)
+		}
+		dest := filepath.Join(t.TempDir(), "restored")
+		if err := Restore(archive, dest); err == nil {
+			t.Errorf("%s: restore succeeded", name)
+		} else if !onlyLockLeft(t, dest) {
+			t.Errorf("%s: failed restore left files behind", name)
+		}
+	}
+}

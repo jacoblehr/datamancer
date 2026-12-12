@@ -9,8 +9,8 @@ Import files or database tables, inspect data quality, and save repeatable steps
 
 > Workflows are ordered lists of saved steps. Imports become immutable Parquet
 > snapshots; DuckDB runs transforms, profiles and exports against them. The runner
-> checks each input's schema and reports drift on rerun. Memory and spill settings
-> are cooperative limits, not an OS-level memory cap. See the [roadmap](docs/ROADMAP.md).
+> checks each input's schema and reports drift on rerun. See [resource limits](#resource-limits)
+> for data sizes and the [roadmap](docs/ROADMAP.md) for what's next.
 
 ---
 
@@ -18,9 +18,10 @@ Import files or database tables, inspect data quality, and save repeatable steps
 
 Open **Refinery → Open sample** to try the guided [monthly orders workflow](examples/sample-orders/README.md).
 The sample comes with a 12-step cleanup, a price list to join, and next month's export. The home screen also offers
-[contact list cleanup](examples/sample-contacts/README.md) and a [stock reorder report](examples/sample-inventory/README.md).
+[contact list cleanup](examples/sample-contacts/README.md), a [stock reorder report](examples/sample-inventory/README.md)
+and a [bank statement reconciliation](examples/sample-reconciliation/README.md).
 
-![Refinery home screen with the three built-in sample projects](docs/screenshots/sample-gallery.png)
+![Refinery home screen with the built-in sample projects](docs/screenshots/sample-gallery.png)
 
 Run the orders workflow, then switch to **Result** to see its output. The first export goes from 39 rows to 30.
 Use **Runs** to compare it with the next month's run or save a self-contained HTML report. In **Recipe → Versions**,
@@ -71,7 +72,21 @@ Drift is advisory without `--fail-on-drift`. In **Contract**, set an emptied-val
 column) to fail when the run reports more newly emptied values than allowed. This uses per-step net null increases,
 not a count of distinct rows affected.
 
-Back up and restore: the app's sidebar writes a backup archive; `refinery-backend restore <archive>` restores it into an empty data directory (`REFINERY_DATA_DIR`, default `~/.refinery`) while the app is closed.
+### Resource limits
+
+Refinery processes snapshot-backed data in DuckDB, which can spill to disk for supported operations. At startup the
+backend sizes its engine from the host and logs the result (`engine budget: …`): a quarter of physical memory
+(256 MiB–8 GiB), half the CPUs (2–8 threads) and half the free disk space under the data directory for spill files
+(1–64 GiB). These are cooperative limits, not an OS-level cap. Override them with `REFINERY_DUCKDB_MEMORY` (e.g.
+`4GB`), `REFINERY_DUCKDB_THREADS` and `REFINERY_DUCKDB_SPILL`.
+
+Reference measurement (Linux, 16 CPUs, 27 GB RAM, NVMe): a 1.3 GB, 20M-row CSV ran import, trim, lowercase, a full sort,
+deduplication, group-by and export headlessly in about 34 s. On that snapshot, the first grid page took about 0.9 s
+for a numeric sort or filter and 2.2 s for free-text search across all columns. These are measurements, not size or
+speed guarantees. Reproduce them with `make bench-large` (`REFINERY_BENCH_ROWS` changes the size). Allow disk
+space for snapshots, intermediate results and spill; the amount depends on the recipe and data.
+
+Back up and restore: `refinery-backend restore <archive>` restores a backup from the app's sidebar into an empty data directory (`REFINERY_DATA_DIR`, default `~/.refinery`) while the app is closed. `refinery-backend restore --verify <archive>` checks archive integrity, SQLite integrity and the presence of archived snapshots referenced by the database. It does not scan Parquet contents or verify snapshots outside the data directory. Invalid archives are rejected before publishing restored data.
 
 ## Architecture
 
@@ -124,6 +139,8 @@ npm run dev          # Rebuilds the Go sidecar, then starts Tauri + UI hot-reloa
 ```bash
 go test ./...        # Go unit tests
 npm test             # Frontend tests (Vitest)
+make test-db         # Database exporter tests against MySQL and Postgres (needs Docker)
+make bench-large     # Opt-in large-data benchmark (see Resource limits)
 ```
 
 ### Production build
@@ -230,8 +247,12 @@ The core cleanup and rerun features from phases 1–9 are shipped. Distribution 
 | Implemented | [13. Better imports and review](docs/ROADMAP.md#phase-13--better-imports-and-review) | Import previews, an inbox mapping review, and check diagnostics. |
 | Implemented | [14. Report templates and inline reports](docs/ROADMAP.md#phase-14--report-templates-and-inline-reports) | Reusable reports for exact snapshots and completed runs, inline and standalone. |
 | Implemented | [15. Suggested fixes and cleanup presets](docs/ROADMAP.md#phase-15--suggested-fixes-and-cleanup-presets) | Engine-backed previews and explicitly mapped presets that become editable workflow steps. |
-| Later | [16. Plugin architecture](docs/ROADMAP.md#phase-16--plugin-architecture) | Pilot one isolated, versioned extension with explicit permissions and desktop/CLI parity. |
+| On hold | [16. Plugin architecture](docs/ROADMAP.md#phase-16--plugin-architecture-on-hold) | Pilot one isolated, versioned extension with explicit permissions and desktop/CLI parity. |
+| Implemented | [17. Reconciliation walkthrough](docs/ROADMAP.md#phase-17--reconciliation-walkthrough) | A bank statement and ledger sample with known exceptions, on desktop and CLI. |
+| Implemented | [18. Repeatable keyed corrections](docs/ROADMAP.md#phase-18--repeatable-keyed-corrections) | An `apply_corrections` step driven by a bound corrections snapshot. |
+| No-go | [19. JSON Lines import](docs/ROADMAP.md#phase-19--json-lines-import) | Deferred until a representative producer and fixture exist. |
+| In progress | [Audit shortlist](docs/ROADMAP.md#audit-shortlist-2026-12) | Hardening from the 2026-12 code and UX review. |
 
-[Ideas for consideration](docs/ROADMAP.md#ideas-for-consideration), not yet scheduled: new import/export adapters, recipe chaining, and regression and Monte Carlo steps.
+The [reviewed backlog](docs/ROADMAP.md#reviewed-backlog-not-scheduled) and [new ideas](docs/ROADMAP.md#new-ideas-to-explore) are not yet scheduled: new import/export adapters, recipe chaining, and regression and Monte Carlo steps.
 
 See the [detailed roadmap](docs/ROADMAP.md) for completed phases, dependencies, and acceptance criteria, and [release checks](docs/RELEASE-CHECKS.md) for package and recipe parity verification.

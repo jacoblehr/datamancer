@@ -14,6 +14,7 @@ func (s *Server) registerRoutes() {
 	// Datasets
 	s.mux.HandleFunc("GET /datasets/{id}", s.handleGetDataset)
 	s.mux.HandleFunc("GET /datasets/{id}/rows", s.handleGetRows)
+	s.mux.HandleFunc("POST /datasets/{id}/query", s.handleQueryRows)
 	s.mux.HandleFunc("DELETE /datasets/{id}", s.handleDeleteDataset)
 
 	// Profile
