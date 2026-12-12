@@ -9,6 +9,7 @@ Focus on the ranked shortlist in the [product roadmap](../docs/ROADMAP.md#ranked
 - [x] **Phase 17: Reconciliation walkthrough** - Teach a safe recurring statement-to-ledger run with existing operations.
 - [x] **Phase 18: Repeatable keyed corrections** - Review and reproduce narrow corrections without mutating input data.
 - [x] **Phase 19: JSON Lines import (feasibility only)** - Gate complete: no-go, format not implemented.
+- [ ] **Phase 22: Assisted step suggestions (BYOK)** - Step 1 (machine-readable CLI: steps, schema, validate, inspect, preview, `--json`) done; the assistant is gated on an unrun experiment. Not a plugin entry point.
 
 ## Phase Details
 
@@ -52,6 +53,14 @@ Focus on the ranked shortlist in the [product roadmap](../docs/ROADMAP.md#ranked
 
 - [x] 19-01: [Feasibility gate — no-go](phases/19-json-lines-import/19-01-SUMMARY.md).
 
+### Phase 22: Assisted step suggestions (BYOK)
+
+**Goal**: Give scripts and an optional bring-your-own-key assistant a safe way to propose recipe steps, reusing the existing validate, preview, drift and run paths.
+**Depends on**: Existing recipe format, `workflow.Compile` and the engine. No dependency on Phase 16 (plugins stays on hold).
+**Details**: [Phase 22 in the product roadmap](../docs/ROADMAP.md#phase-22--assisted-step-suggestions-byok).
+
+**Plans**: Step 1 done; Steps 0, 2–4 unplanned.
+
 ## Progress
 
 | Phase | Plans Complete | Status | Completed |
@@ -59,6 +68,7 @@ Focus on the ranked shortlist in the [product roadmap](../docs/ROADMAP.md#ranked
 | 17. Reconciliation walkthrough | 1/1 | Verified (CLI and desktop API) | 2026-12-12 |
 | 18. Repeatable keyed corrections | 1/1 | Verified (CLI, desktop API and UI build/tests) | 2026-12-12 |
 | 19. JSON Lines import | 1/1 | Gate complete — no-go, implementation deferred | 2026-12-12 |
+| 22. Assisted step suggestions | Step 1 of 4 | Step 1 verified (`go test ./src/backend/...`); assistant gated on Step 0 | — |
 
 ## Backlog
 

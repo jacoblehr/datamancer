@@ -25,8 +25,9 @@ func testCommand(args []string) int {
 	flags := flag.NewFlagSet("test", flag.ContinueOnError)
 	recipePath := flags.String("recipe", "", "workflow recipe (YAML, workflow.v1)")
 	casesDir := flags.String("cases", "", "directory of case folders, each holding case.json")
+	asJSON := flags.Bool("json", false, "print a JSON report on stdout")
 	if err := flags.Parse(args); err != nil || *recipePath == "" || *casesDir == "" {
-		fmt.Fprintln(os.Stderr, "usage: refinery-backend test --recipe FILE --cases DIR")
+		fmt.Fprintln(os.Stderr, "usage: refinery-backend test --recipe FILE --cases DIR [--json]")
 		return exitUsage
 	}
 	entries, err := os.ReadDir(*casesDir)
@@ -35,6 +36,12 @@ func testCommand(args []string) int {
 		return exitFailed
 	}
 	failed, total := 0, 0
+	type caseResult struct {
+		Name    string `json:"name"`
+		OK      bool   `json:"ok"`
+		Message string `json:"message,omitempty"`
+	}
+	results := []caseResult{}
 	for _, e := range entries {
 		dir := filepath.Join(*casesDir, e.Name())
 		if !e.IsDir() {
@@ -44,7 +51,9 @@ func testCommand(args []string) int {
 			continue
 		}
 		total++
-		if msg := runRecipeCase(*recipePath, dir); msg != "" {
+		msg := runRecipeCase(*recipePath, dir)
+		results = append(results, caseResult{Name: e.Name(), OK: msg == "", Message: msg})
+		if msg != "" {
 			failed++
 			fmt.Fprintf(os.Stderr, "FAIL %s\n%s\n", e.Name(), msg)
 		} else {
@@ -54,6 +63,11 @@ func testCommand(args []string) int {
 	if total == 0 {
 		fmt.Fprintln(os.Stderr, "refinery: no cases found (each folder needs a case.json)")
 		return exitUsage
+	}
+	if *asJSON {
+		if err := writeJSON(map[string]any{"ok": failed == 0, "total": total, "failed": failed, "cases": results}); err != nil {
+			fmt.Fprintln(os.Stderr, "refinery:", err)
+		}
 	}
 	if failed > 0 {
 		fmt.Fprintf(os.Stderr, "refinery: %d of %d cases failed\n", failed, total)
