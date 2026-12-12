@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog'
-import clsx from 'clsx'
 import { useShallow } from 'zustand/react/shallow'
 import {
-  FlagTriangleRight,
   Loader2,
   X,
 } from 'lucide-react'
@@ -22,18 +20,21 @@ import { BindingReview } from '../components/BindingReview'
 import { useWorkflowStore } from '../store/workflowStore'
 import { useDatasetStore } from '../store/datasetStore'
 import { useProjectStore } from '../store/projectStore'
-import { useRunStore } from '../store/runStore'
 import { useTabStore } from '../store/tabStore'
 import { useRunStream } from '../hooks/useRunStream'
 import { describeCursor, useStepCursor } from '../hooks/useStepCursor'
 import { workflowApi } from '../api/workflow'
 import { errorMessage } from '../lib/errors'
-import { checkRunInputs, referenceInputIds } from './workflow/runInputs'
+import { referenceInputIds } from './workflow/runInputs'
 import { useWorkflowInputs } from './workflow/useWorkflowInputs'
+import { useWorkflowRun } from './workflow/useWorkflowRun'
 import { InputsSection } from './workflow/InputsSection'
 import { WorkflowInputChooser } from './workflow/WorkflowInputChooser'
 import { CursorBar } from './workflow/CursorBar'
-import { RunBar, emptiedValues, formatDuration } from './workflow/RunBar'
+import { CentreMessage } from './workflow/CentreMessage'
+import { ResultButton } from './workflow/ResultButton'
+import { UnsavedChangesNotice } from './workflow/UnsavedChangesNotice'
+import { RunBar } from './workflow/RunBar'
 import { CleanupPresets } from './workflow/CleanupPresets'
 import { CorrectionsEditor } from './workflow/CorrectionsEditor'
 import { SnapshotReport } from '../components/SnapshotReport'
@@ -41,7 +42,7 @@ import { StepTogglePreview } from './workflow/StepTogglePreview'
 import { SampleChecklist } from './workflow/SampleChecklist'
 import { useSampleChecklist } from './workflow/sampleChecklist'
 import { useToast } from '../components/ToastProvider'
-import type { InputBinding, Run, StepCursor, StepMetrics, TransformSpec, WorkflowStep } from '../types'
+import type { Run, StepCursor, StepMetrics, TransformSpec, WorkflowStep } from '../types'
 
 interface Props {
   workflowId: string
@@ -63,7 +64,6 @@ export function WorkflowView({ workflowId }: Props) {
   const [inputImport, setInputImport] = useState<{ path: string; referenceId?: string } | null>(null)
   const { addProjectDataset, projectDatasets, activeProject } = useProjectStore()
   const { updateTabTitle, openTab, setDirty } = useTabStore()
-  const { startRun, pollUntilDone, pruneRuns } = useRunStore()
   const toast = useToast()
 
   const workflow = useWorkflowStore((s) => s.byId[workflowId] ?? null)
@@ -86,14 +86,6 @@ export function WorkflowView({ workflowId }: Props) {
   const [cursor, setCursor] = useState<StepCursor>({ kind: 'input' })
   const [inspector, setInspector] = useState<Inspector | null>(null)
   const [pendingToggle, setPendingToggle] = useState<{ id: string; name: string; enabled: boolean } | null>(null)
-  const [running, setRunning] = useState(false)
-  const [run, setRun] = useState<Run | null>(null)
-  const [lastRun, setLastRun] = useState<Run | null>(null)
-  const [runError, setRunError] = useState<string | null>(null)
-  const [pendingBindings, setPendingBindings] = useState<InputBinding[] | null>(null)
-  const reviewIndex = pendingBindings?.findIndex((b) => b.status !== 'ready') ?? -1
-  const activeBinding = pendingBindings?.[reviewIndex]
-  const [bindingBusy, setBindingBusy] = useState(false)
   const { mutate, removeStepWithUndo, addNewStep, insertStepsAtCursor, handleApplyFix } = useStepMutations({
     workflowId, version: workflow?.version, steps, cursor, activeStepId: activeStep?.id,
     onSelect: (step, edit) => {
@@ -112,36 +104,33 @@ export function WorkflowView({ workflowId }: Props) {
   const pendingSpecRef = useRef<TransformSpec | null>(null)
 
   const inputContext = JSON.stringify([workflowId, primaryId, referencePairs])
-  const inputContextRef = useRef(inputContext)
-  inputContextRef.current = inputContext
 
   // Only compute what is on screen: the step editor shows the step's input instead.
   const view = useStepCursor(workflowId, steps, mode === 'transform' ? null : primaryId, referenceMap, cursor)
   const stepCursor: StepCursor = mode !== 'transform' ? { kind: 'input' }
     : activeStep ? { kind: 'before', stepId: activeStep.id } : { kind: 'end' }
   const stepInput = useStepCursor(workflowId, steps, mode === 'transform' ? primaryId : null, referenceMap, stepCursor)
-  const runStream = useRunStream(run?.id ?? null)
   const checklist = useSampleChecklist(activeProject?.id, activeProject?.sample === 'orders')
+  const { mark } = checklist
+  const {
+    running, run, lastRun, runError, dismissRunError, bindingBusy, activeBinding, cancelReview,
+    handleRun, handleBindingConfirm, updateReviewMapping, onAutomatedRun,
+  } = useWorkflowRun({
+    workflowId, primaryId, referenceMap, referencePairs, inputContext, mark,
+    onSucceeded: () => {
+      setCursor({ kind: 'end' })
+      setActiveStep(null)
+      setMode('grid')
+    },
+    onNeedsReview: () => setMode('binding'),
+    onReviewCleared: () => setMode((m) => m === 'binding' ? 'grid' : m),
+  })
+  const runStream = useRunStream(run?.id ?? null)
 
   // ── Loading and resets ─────────────────────────────────────────────────
   useEffect(() => { loadWorkflow(workflowId) }, [workflowId, loadWorkflow])
-  // Bumped after automated runs (watched folder / schedule).
-  const [runsVersion, setRunsVersion] = useState(0)
-  const onAutomatedRun = useCallback(() => {
-    setRunsVersion((v) => v + 1)
-    loadWorkflow(workflowId)
-  }, [workflowId, loadWorkflow])
   useEffect(() => {
-    let current = true
-    workflowApi.listRuns(workflowId)
-      .then((runs) => { if (current) setLastRun(runs.find((r) => r.status === 'succeeded') ?? null) })
-      .catch(() => { /* best effort: the Runs panel reports list errors */ })
-    return () => { current = false }
-  }, [workflowId, runsVersion])
-  useEffect(() => {
-    setPendingBindings(null)
     setMode((current) => current === 'binding' ? 'grid' : current)
-    setRunError(null)
   }, [inputContext])
   useEffect(() => { setDirty(workflowId, dirty) }, [workflowId, dirty, setDirty])
   // A removed step can't stay selected.
@@ -154,7 +143,6 @@ export function WorkflowView({ workflowId }: Props) {
   }, [steps, activeStep])
 
   // ── Sample walkthrough progress ────────────────────────────────────────
-  const { mark } = checklist
   useEffect(() => { if (mode === 'profile') mark('profile') }, [mode, mark])
   useEffect(() => {
     const latest = run ?? lastRun
@@ -167,6 +155,13 @@ export function WorkflowView({ workflowId }: Props) {
     if (dirty) setPendingNav(() => action)
     else action()
   }, [dirty])
+
+  /** Continue to the navigation held back by unsaved edits. */
+  function leaveStep(next: () => void) {
+    setDirtyState(false)
+    setPendingNav(null)
+    next()
+  }
 
   // ── Keyboard shortcuts ─────────────────────────────────────────────────
   const handleRunRef = useRef<() => Promise<void>>(() => Promise.resolve())
@@ -201,88 +196,7 @@ export function WorkflowView({ workflowId }: Props) {
   }
   const wf = workflow
 
-  // ── Running ────────────────────────────────────────────────────────────
-  /** Execute only approvals tied to this workflow's selected inputs. */
-  async function executeRun([primary, ...lookups]: InputBinding[]) {
-    const isCurrent = () => inputContextRef.current === inputContext
-    if (!isCurrent() || !primaryId || primary.datasetId !== primaryId) return
-    const files = { ...referenceMap, [primary.contractId]: primaryId }
-    const approvals = lookups.length ? Object.fromEntries(lookups.map((b) => [b.contractId, b])) : undefined
-    setRunning(true)
-    setRunError(null)
-    setRun(null)
-    try {
-      const started = await startRun(workflowId, files, primary, approvals)
-      if (isCurrent()) setRun(started)
-      const completed = await pollUntilDone(started.id, (r) => { if (isCurrent()) setRun({ ...r }) })
-      if (!isCurrent()) return
-      setRun({ ...completed })
-      pruneRuns()
-      if (completed.status === 'succeeded') {
-        setLastRun(completed)
-        setCursor({ kind: 'end' })
-        setActiveStep(null)
-        setMode('grid')
-        mark('run')
-        const primaryName = (datasets[primaryId] ?? projectDatasets.find((d) => d.id === primaryId))?.name ?? ''
-        if (completed.previousRunId && /2025-02/.test(primaryName)) mark('february')
-        const emptied = emptiedValues(completed)
-        const summary = `Run complete: ${completed.metrics.rowsOut.toLocaleString()} rows out in ${formatDuration(completed.metrics.duration)}`
-        if (emptied > 0 || (completed.drift?.length ?? 0) > 0) toast.info(`${summary}. Review the warnings below.`)
-        else toast.success(summary)
-        void loadWorkflow(workflowId) // the first run captures the input contract
-      } else {
-        setRunError(completed.error || `Run ${completed.status}`)
-      }
-    } catch (err) {
-      if (isCurrent()) setRunError(errorMessage(err))
-    } finally {
-      setRunning(false)
-    }
-  }
-
-  async function reviewOrRun(bindings: InputBinding[]) {
-    if (bindings.some((b) => b.status !== 'ready')) {
-      setPendingBindings(bindings)
-      setMode('binding')
-      return
-    }
-    setPendingBindings(null)
-    setMode((m) => m === 'binding' ? 'grid' : m)
-    await executeRun(bindings)
-  }
-
-  async function handleRun() {
-    if (running || bindingBusy || !primaryId) return
-    setRunError(null)
-    setBindingBusy(true)
-    try {
-      const bindings = await checkRunInputs(workflowId, primaryId, referencePairs)
-      if (inputContextRef.current !== inputContext) return
-      void loadWorkflow(workflowId)
-      await reviewOrRun(bindings)
-    } catch (err) {
-      if (inputContextRef.current === inputContext) setRunError(errorMessage(err))
-    } finally {
-      setBindingBusy(false)
-    }
-  }
   handleRunRef.current = () => new Promise<void>((resolve) => guard(() => { void handleRun().then(resolve) }))
-
-  async function handleBindingConfirm() {
-    if (!pendingBindings || !activeBinding || bindingBusy || running) return
-    setBindingBusy(true)
-    setRunError(null)
-    try {
-      const reviewed = await workflowApi.bind(workflowId, activeBinding.datasetId, activeBinding.columnMappings, activeBinding.contractId)
-      if (inputContextRef.current !== inputContext) return
-      await reviewOrRun(pendingBindings.map((b, i) => i === reviewIndex ? reviewed : b))
-    } catch (err) {
-      if (inputContextRef.current === inputContext) setRunError(errorMessage(err))
-    } finally {
-      setBindingBusy(false)
-    }
-  }
 
   // ── Editing ────────────────────────────────────────────────────────────
   async function handleSaveName(name: string) {
@@ -373,16 +287,10 @@ export function WorkflowView({ workflowId }: Props) {
           binding={activeBinding}
           availableColumns={(datasets[activeBinding.datasetId] ?? projectDatasets.find((d) => d.id === activeBinding.datasetId))?.columns.map((column) => column.name)}
           busy={bindingBusy || running}
-          onUpdateMapping={(expectedName, actualName) => {
-            const updated = activeBinding.columnMappings.map((m) =>
-              m.expectedName === expectedName ? { ...m, actualName, missing: actualName === '', typeMismatch: false, reason: 'manual' } : m,
-            )
-            // The backend recomputes all flags and collisions on confirmation.
-            setPendingBindings((current) => current?.map((b, i) => i === reviewIndex ? { ...b, columnMappings: updated, status: 'needs_review', problems: [] } : b) ?? null)
-          }}
+          onUpdateMapping={updateReviewMapping}
           onConfirm={handleBindingConfirm}
           onCancel={() => {
-            setPendingBindings(null)
+            cancelReview()
             setMode('grid')
             toast.info('Column review cancelled; the run did not start.')
           }}
@@ -487,43 +395,21 @@ export function WorkflowView({ workflowId }: Props) {
         onImport={(ref) => void importInputFile(ref)}
       />
       {pendingNav && (
-        <div className="mx-3 mt-3 rounded border border-warning/30 bg-warning/[0.08] px-3 py-2 text-xs" role="alertdialog" aria-labelledby="unsaved-title">
-          <p id="unsaved-title" className="mb-1 font-semibold text-warning">Unsaved step changes</p>
-          <p className="mb-2 text-gray-300">Save or discard them before leaving this step.</p>
-          <div className="flex gap-2">
-            <button
-              className="btn-primary px-2 py-1 text-xs"
-              onClick={async () => {
-                if (pendingSpecRef.current && activeStep) {
-                  try {
-                    await updateStep(workflowId, activeStep.id, { config: { ...pendingSpecRef.current } })
-                  } catch (err) {
-                    toast.error(errorMessage(err))
-                    return
-                  }
-                }
-                const next = pendingNav
-                setDirtyState(false)
-                setPendingNav(null)
-                next()
-              }}
-            >
-              Save
-            </button>
-            <button
-              className="btn-ghost px-2 py-1 text-xs"
-              onClick={() => {
-                const next = pendingNav
-                setDirtyState(false)
-                setPendingNav(null)
-                next()
-              }}
-            >
-              Discard
-            </button>
-            <button className="btn-ghost ml-auto px-2 py-1 text-xs" onClick={() => setPendingNav(null)}>Keep editing</button>
-          </div>
-        </div>
+        <UnsavedChangesNotice
+          onSave={async () => {
+            if (pendingSpecRef.current && activeStep) {
+              try {
+                await updateStep(workflowId, activeStep.id, { config: { ...pendingSpecRef.current } })
+              } catch (err) {
+                toast.error(errorMessage(err))
+                return
+              }
+            }
+            leaveStep(pendingNav)
+          }}
+          onDiscard={() => leaveStep(pendingNav)}
+          onKeepEditing={() => setPendingNav(null)}
+        />
       )}
       <StepStack
         steps={steps}
@@ -557,27 +443,13 @@ export function WorkflowView({ workflowId }: Props) {
           disabled={!primaryId || running || bindingBusy}
           onClick={() => guard(() => { setActiveStep(null); setCursor({ kind: 'end' }); setMode('transform') })}
         >Quick add corrections…</button>
-        <button
-          type="button"
+        <ResultButton
+          selected={cursor.kind === 'end' && mode !== 'transform'}
           disabled={!primaryId}
+          rowCount={cursor.kind === 'end' && shownDataset ? shownDataset.rowCount : null}
+          enabledSteps={enabledSteps}
           onClick={() => showCursor({ kind: 'end' })}
-          className={clsx(
-            'flex w-full items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors disabled:opacity-50',
-            cursor.kind === 'end' && mode !== 'transform' ? 'border-brand/50 bg-brand/10' : 'border-surface-border bg-surface/40 hover:bg-surface-overlay/60',
-          )}
-        >
-          <span className="flex h-8 w-8 flex-none items-center justify-center rounded-md bg-surface text-success">
-            <FlagTriangleRight size={15} aria-hidden />
-          </span>
-          <span className="min-w-0">
-            <span className="block text-xs font-semibold uppercase tracking-wider text-gray-400">Result</span>
-            <span className="block truncate text-sm text-gray-100">
-              {cursor.kind === 'end' && shownDataset
-                ? `${shownDataset.rowCount.toLocaleString()} rows after ${enabledSteps} step${enabledSteps === 1 ? '' : 's'}`
-                : enabledSteps === 1 ? 'After the step' : `After all ${enabledSteps} steps`}
-            </span>
-          </span>
-        </button>
+        />
       </div>
     </div>
   )
@@ -626,7 +498,7 @@ export function WorkflowView({ workflowId }: Props) {
           {runError && !run && (
             <div className="flex h-10 items-center gap-2 border-t border-danger/30 bg-danger/10 px-4 text-xs text-danger" role="alert">
               <span className="truncate" title={runError}>{runError}</span>
-              <button type="button" className="icon-btn ml-auto h-6 w-6" onClick={() => setRunError(null)} aria-label="Dismiss"><X size={12} aria-hidden /></button>
+              <button type="button" className="icon-btn ml-auto h-6 w-6" onClick={dismissRunError} aria-label="Dismiss"><X size={12} aria-hidden /></button>
             </div>
           )}
           {run && <RunBar run={run} rowsProcessed={runStream.rowsProcessed} onOpenDetails={() => setInspector('runs')} />}
@@ -643,23 +515,4 @@ function useMemoMetrics(run: Run | null): Record<string, StepMetrics> | undefine
     if (!run?.stepMetrics) return undefined
     return Object.fromEntries(run.stepMetrics.map((m) => [m.stepId, m]))
   }, [run])
-}
-
-function CentreMessage({ loading, error }: { loading: boolean; error: string | null }) {
-  if (error) {
-    return (
-      <div className="flex h-full items-center justify-center p-6">
-        <div className="max-w-md rounded-lg border border-danger/30 bg-danger/10 p-3 text-xs text-danger" role="alert">
-          <p className="font-semibold">Could not compute the data at this point</p>
-          <p className="mt-1 break-words text-gray-300">{error}</p>
-          <p className="mt-2 text-gray-400">Fix or disable the failing step, or choose a different input.</p>
-        </div>
-      </div>
-    )
-  }
-  return (
-    <div className="flex h-full items-center justify-center gap-2 text-sm text-gray-400">
-      <Loader2 size={14} className={loading ? 'animate-spin' : ''} aria-hidden /> Preparing data…
-    </div>
-  )
 }

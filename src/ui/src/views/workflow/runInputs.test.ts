@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { workflowApi } from '../../api/workflow'
 import type { InputBinding, WorkflowStep } from '../../types'
-import { checkRunInputs, referenceInputIds } from './runInputs'
+import { checkRunInputs, referenceInputIds, remapBinding } from './runInputs'
 
 const primary: InputBinding = { datasetId: 'primary', contractId: 'orders', status: 'ready', confidence: 1, columnMappings: [] }
 const prices: InputBinding = { ...primary, datasetId: 'lookup', contractId: 'prices', status: 'needs_review' }
@@ -36,5 +36,27 @@ describe('workflow input selection', () => {
     const bind = vi.spyOn(workflowApi, 'bind')
     await expect(checkRunInputs('workflow', 'primary', [['prices', '']])).rejects.toThrow('Select a dataset')
     expect(bind).not.toHaveBeenCalled()
+  })
+})
+
+describe('remapBinding', () => {
+  const mapping = (expectedName: string, actualName: string) => ({ expectedName, actualName, confidence: 1, missing: false, typeMismatch: true, reason: 'alias' })
+  const reviewed: InputBinding = {
+    ...primary, status: 'ready',
+    columnMappings: [mapping('sku', 'code'), mapping('qty', 'quantity')],
+    problems: [{ kind: 'missing', message: 'x' }] as unknown as InputBinding['problems'],
+  }
+
+  it('changes only the chosen mapping and returns the input to review', () => {
+    const next = remapBinding(reviewed, 'sku', 'item')
+    expect(next.columnMappings[0]).toMatchObject({ expectedName: 'sku', actualName: 'item', missing: false, typeMismatch: false, reason: 'manual' })
+    expect(next.columnMappings[1]).toEqual(reviewed.columnMappings[1])
+    expect(next.status).toBe('needs_review')
+    expect(next.problems).toEqual([])
+    expect(reviewed.status).toBe('ready')
+  })
+
+  it('marks a column missing when the choice is cleared', () => {
+    expect(remapBinding(reviewed, 'qty', '').columnMappings[1]).toMatchObject({ actualName: '', missing: true })
   })
 })

@@ -23,3 +23,18 @@ export async function checkRunInputs(workflowId: string, primary: string, refere
   }
   return bindings
 }
+
+/**
+ * A binding after the user picks a column for one expected name. The backend
+ * recomputes every flag and collision on confirmation, so the binding goes
+ * back to needing review with its problems cleared.
+ */
+export function remapBinding(binding: InputBinding, expectedName: string, actualName: string): InputBinding {
+  return {
+    ...binding,
+    columnMappings: binding.columnMappings.map((m) =>
+      m.expectedName === expectedName ? { ...m, actualName, missing: actualName === '', typeMismatch: false, reason: 'manual' } : m),
+    status: 'needs_review',
+    problems: [],
+  }
+}
