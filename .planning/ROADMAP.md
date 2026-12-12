@@ -84,4 +84,23 @@ Plans:
 
 **Suggested first experiment:** In the reconciliation sample, save one read-only query against a pinned snapshot, show its exception count in a card, and open the same exceptions in the grid. Keep queries bounded and limited to explicitly selected local snapshots, with no source writes, external file reads, or network access.
 
-**Decisions for later:** Pinned snapshot versus latest successful output; project-scoped versus workflow-scoped saved queries; which definitions belong in portable recipes; how cards show schema changes, stale data, or missing snapshots.
+#### Candidate delivery order (not scheduled)
+
+| Slice | Candidate scope | Signal to continue |
+| --- | --- | --- |
+| 1. Explore and save | Start from a dataset, preview a bounded read-only query in the existing grid, and save the query against a pinned snapshot. Show its input, preview limits, and state if the snapshot is unavailable. | Reopen the reconciliation query and get the same result without changing any source or workflow. |
+| 2. Build a dashboard | Reuse saved queries across cards. Start with a single-value metric and a drill-down table; add a chart only where the sample benefits. Preview edits and distinguish zero, no rows, and a failed query. | A reviewer can answer how many exceptions exist and identify the affected rows without writing SQL or leaving the project. |
+| 3. Follow recurring runs | Offer an explicit choice between pinning a snapshot and following a workflow's latest successful output. Record the run, snapshot, and query revision behind each observation. | Across two successful runs and one rejected run, a reviewer can compare like-for-like values, reopen the previous result, and tell why the dashboard is stale. |
+| 4. Reuse results outside the dashboard | Try a frozen HTML report and selected-column exception export first. Evaluate recipe promotion, CLI metrics, or blocking checks separately so viewing a dashboard cannot change run behavior. | A reviewer can act on the exported exceptions without receiving the full source data; a recipe owner can reproduce any behavior they explicitly adopt. |
+
+#### Extensions to revisit on evidence
+
+| Option | Revisit when |
+| --- | --- |
+| Shared dashboard filters and typed query parameters | Multiple cards need the same period, category, or status selector and users are maintaining nearly identical queries by hand. |
+| Named inputs and saved derived datasets | A second real workflow needs to join snapshots or reuse one query result as a workflow input. Require explicit dataset bindings and lineage before materializing results. |
+| Reusable dashboard templates | A second project can reuse the reconciliation layout with different inputs. Test rebinding against contracts and ship definitions without embedding source data or credentials. |
+| Query caching and background refresh | Representative datasets make manual refresh too slow. Measure first, then evaluate reuse by query revision, snapshot identities, and parameters. |
+| Alerts and metric thresholds | Users repeatedly act on an advisory signal. Try an in-app flag before notifications or checks that block output. |
+
+**Decisions for later:** Project-scoped versus workflow-scoped saved queries; which definitions belong in portable recipes; whether pinned snapshots are retained automatically or must be managed explicitly; how cards show incompatible schema changes. Keep live database querying, source write-back, and hosted sharing outside these candidate slices.
