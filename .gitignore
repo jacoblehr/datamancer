@@ -1,7 +1,7 @@
 # Rust / Tauri
 target/
 **/*.rs.bk
-Cargo.lock
+# Cargo.lock is committed: Refinery is an application, so builds pin their dependencies.
 
 # Go
 src/backend/vendor/

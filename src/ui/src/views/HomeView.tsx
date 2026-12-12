@@ -332,6 +332,10 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
           </ul>
         )}
       </section>
+      <footer className="mt-auto pt-8 text-center text-2xs text-gray-500">
+        Refinery is free software under the GNU Affero General Public License, version 3. Source code and licence notices:{' '}
+        <span className="select-all">https://github.com/jacoblehr/refinery</span>
+      </footer>
     </div>
   )
 }

@@ -1,4 +1,4 @@
-.PHONY: vuln dev build test lint go-build go-test ui-test test-db bench-large install test-properties test-fuzz test-mutation
+.PHONY: notices vuln dev build test lint go-build go-test ui-test test-db bench-large install test-properties test-fuzz test-mutation
 
 # ── Dev ──────────────────────────────────────────────────────────────────────
 dev:
@@ -43,6 +43,9 @@ bench-large:
 		go test -count=1 -timeout 2h ./src/backend/server -run LargeDataEnvelope -v
 
 # ── Lint ─────────────────────────────────────────────────────────────────────
+notices:
+	node scripts/third-party-notices.mjs
+
 vuln:
 	go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 	npm audit --omit=dev --audit-level=high

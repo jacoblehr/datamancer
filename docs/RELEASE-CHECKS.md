@@ -1,5 +1,14 @@
 # Release checks
 
+## Licence obligations (every release)
+
+Refinery is AGPL-3.0-only; see [licensing notes](LICENSING.md).
+
+1. Run `make notices` and commit `THIRD-PARTY-NOTICES.md` if it changed. Dependencies change licence terms rarely but not never, so read the diff for any new licence or any `GPL`, `SSPL`, source-available or non-commercial term that has no permissive alternative.
+2. Tag the release commit. The tag is the source offer for that build: put the repository URL and the tag in the release notes.
+3. Confirm the package carries the notices: `dpkg-deb -c <deb> | grep doc/refinery` shows `copyright` (the licence) and `THIRD-PARTY-NOTICES.md`.
+4. The app's home screen states the licence and where the source is; keep that text accurate if the repository moves.
+
 ## Recipe parity
 
 `go test ./src/backend/server -run TestDesktopRecipeExportMatchesHeadlessAcrossMonths` imports a YAML recipe into a project, exports it through the same file endpoint the desktop uses, and runs two months through the desktop API and headless runner. The second month renames columns in both the primary and reference inputs. The test compares output CSV bytes and verifies that a restored backup can re-export the first run.

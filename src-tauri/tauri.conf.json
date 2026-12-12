@@ -50,7 +50,11 @@
     "publisher": "Jake Lehr",
     "linux": {
       "deb": {
-        "section": "utils"
+        "section": "utils",
+        "files": {
+          "/usr/share/doc/refinery/copyright": "../LICENSE",
+          "/usr/share/doc/refinery/THIRD-PARTY-NOTICES.md": "../THIRD-PARTY-NOTICES.md"
+        }
       }
     }
   }
