@@ -76,7 +76,6 @@ func (s *Server) handleTransformCommit(w http.ResponseWriter, r *http.Request) {
 	}
 	// Undo needs only metadata: the input's immutable snapshot is durable.
 	s.storeSnapshot(req.DatasetID, req.StepID, ds)
-	s.cacheDataset(newDS)
 	writeJSON(w, http.StatusOK, datasetSummary(newDS))
 }
 

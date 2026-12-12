@@ -96,7 +96,6 @@ func (s *Server) sqlDataset(ctx context.Context, input *domain.Dataset, query st
 	if err := s.persistDataset(out); err != nil {
 		return nil, err
 	}
-	s.cacheDataset(out)
 	published = true
 	return out, nil
 }
@@ -144,7 +143,6 @@ func (s *Server) recordStepCache(out *domain.Dataset, key string) error {
 	if err := s.persistDataset(out); err != nil {
 		return err
 	}
-	s.cacheDataset(out)
 	return nil
 }
 

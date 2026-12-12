@@ -71,7 +71,6 @@ func (s *Server) importDatasetLocked(ctx context.Context, source domain.DatasetS
 		if err := s.persistDataset(ds); err != nil {
 			return nil, err
 		}
-		s.cacheDataset(ds)
 		keep = true
 		return ds, nil
 	}
@@ -129,7 +128,6 @@ func (s *Server) snapshotStream(ctx context.Context, ds *domain.Dataset, source 
 	if err := s.persistDataset(ds); err != nil {
 		return err
 	}
-	s.cacheDataset(ds)
 	published = true
 	return nil
 }
@@ -197,7 +195,8 @@ func (s *Server) loadDataset(ctx context.Context, id string, limit int) (*domain
 	return &ds, nil
 }
 
-// persistDataset must succeed before a commit or run is reported as successful.
+// persistDataset saves a dataset's metadata and caches it. It must succeed
+// before a commit or run is reported as successful.
 func (s *Server) persistDataset(ds *domain.Dataset) error {
 	if ds.SnapshotPath == "" {
 		return fmt.Errorf("refusing to persist dataset %q without a snapshot", ds.ID)
@@ -205,7 +204,11 @@ func (s *Server) persistDataset(ds *domain.Dataset) error {
 	if len(ds.Columns) > maxColumns {
 		return fmt.Errorf("%w: more than 1024 columns", errMaterializationLimit)
 	}
-	return s.store.SaveDataset(ds)
+	if err := s.store.SaveDataset(ds); err != nil {
+		return err
+	}
+	s.cacheDataset(ds)
+	return nil
 }
 
 // queryError reports a failed preview or grid query over a snapshot: an

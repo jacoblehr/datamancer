@@ -295,6 +295,5 @@ func (s *Server) tagPreview(ds *domain.Dataset, started time.Time) error {
 	if err := s.persistDataset(ds); err != nil {
 		return err
 	}
-	s.cacheDataset(ds)
 	return nil
 }

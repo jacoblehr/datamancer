@@ -149,7 +149,6 @@ func (s *Server) runWorkflow(ctx context.Context, run *domain.Run, wf *domain.Wo
 	if err := s.persistDataset(current); err != nil {
 		return err
 	}
-	s.cacheDataset(current)
 	run.InputDatasetID = current.ID
 	if err := s.recordInputDrift(ctx, run, wf, current, references); err != nil {
 		return err
@@ -175,7 +174,6 @@ func (s *Server) runWorkflow(ctx context.Context, run *domain.Run, wf *domain.Wo
 		if err := s.persistDataset(next); err != nil {
 			return err
 		}
-		s.cacheDataset(next)
 		run.StepDatasetIDs = append(run.StepDatasetIDs, next.ID)
 		metrics, nulls, err := s.stepMetrics(ctx, planned, current, next, currentNulls)
 		if err != nil {
@@ -195,7 +193,6 @@ func (s *Server) runWorkflow(ctx context.Context, run *domain.Run, wf *domain.Wo
 	if err := s.persistDataset(current); err != nil {
 		return err
 	}
-	s.cacheDataset(current)
 
 	finish := time.Now()
 	run.Status = domain.RunStatusSucceeded
