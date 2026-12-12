@@ -47,6 +47,8 @@ func withLocalAuth(token string, port int, next http.Handler) http.Handler {
 	}
 	want := []byte(token)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Responses are data (JSON, YAML, CSV): never let a client sniff them as HTML.
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 		if !allowedHosts[r.Host] {
 			writeError(w, http.StatusForbidden, "forbidden host")
 			return

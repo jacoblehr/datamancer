@@ -13,7 +13,7 @@ export interface StepCursorState {
 }
 
 /** Stable key: any saved step change or input change recomputes the cursor. */
-export function cursorKey(
+function cursorKey(
   workflowId: string,
   steps: WorkflowStep[],
   inputId: string | null,
@@ -27,7 +27,7 @@ export function cursorKey(
 }
 
 /** Ordered enabled steps, numbered from 1 the way the step list shows them. */
-export function stepNumber(steps: WorkflowStep[], stepId: string): number {
+function stepNumber(steps: WorkflowStep[], stepId: string): number {
   const sorted = [...steps].sort((a, b) => a.position - b.position)
   return sorted.findIndex((s) => s.id === stepId) + 1
 }

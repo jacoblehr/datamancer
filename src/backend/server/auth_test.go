@@ -58,6 +58,9 @@ func TestLocalAuthRequiresHostAndToken(t *testing.T) {
 			if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "" {
 				t.Fatalf("unexpected CORS header %q", got)
 			}
+			if got := rec.Header().Get("X-Content-Type-Options"); got != "nosniff" {
+				t.Fatalf("X-Content-Type-Options = %q, want nosniff (also on rejections)", got)
+			}
 		})
 	}
 }

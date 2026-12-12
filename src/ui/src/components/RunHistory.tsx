@@ -17,7 +17,7 @@ interface Props {
   onExportDataset: (datasetId: string) => void
 }
 
-export function outputDatasetId(run: Run): string | undefined {
+function outputDatasetId(run: Run): string | undefined {
   const id = run.artifacts?.[0]?.meta?.datasetId
   return typeof id === 'string' ? id : undefined
 }

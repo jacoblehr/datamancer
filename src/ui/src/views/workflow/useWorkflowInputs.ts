@@ -37,7 +37,7 @@ export function initialSelection(
 }
 
 /** Dataset IDs initialSelection could pick, to verify before choosing. */
-export function candidateIds(workflow: Pick<Workflow, 'selectedInputs'>, runs: Run[]): string[] {
+function candidateIds(workflow: Pick<Workflow, 'selectedInputs'>, runs: Run[]): string[] {
   const latest = runs.find((run) => run.status === 'succeeded')
   return [...new Set([...Object.values(workflow.selectedInputs ?? {}), ...Object.values(latest?.inputFiles ?? {})])]
 }

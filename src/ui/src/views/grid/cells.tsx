@@ -31,7 +31,7 @@ export interface VirtualRowProps {
   colPaddingRight: number
 }
 
-export function VirtualRowInner({ row, evenIndex, isRowSelected, activeColumnName, pinnedColumn, ROW_HEADER_WIDTH, DATA_COLUMN_WIDTH, virtualColumnItems, colPaddingLeft, colPaddingRight }: VirtualRowProps) {
+function VirtualRowInner({ row, evenIndex, isRowSelected, activeColumnName, pinnedColumn, ROW_HEADER_WIDTH, DATA_COLUMN_WIDTH, virtualColumnItems, colPaddingLeft, colPaddingRight }: VirtualRowProps) {
   const allCells = row.getVisibleCells()
   // allCells[0] is always __rownum (sticky); allCells[1..] are data columns.
   const rowHeaderCell = allCells[0]
@@ -157,7 +157,7 @@ export interface GridCellProps {
 
 // Cells are read-only: datasets are immutable snapshots, and changes are made
 // with transform steps.
-export function GridCell({ value, cellId, columnId, copied, selected, onSelect, onCopy }: GridCellProps) {
+function GridCell({ value, cellId, columnId, copied, selected, onSelect, onCopy }: GridCellProps) {
   const displayValue = value == null ? '' : String(value)
   return (
     // Mouse selection; keyboard users move the selection with the arrow keys
@@ -201,7 +201,7 @@ export interface SelectableRowHeaderCellProps {
   onToggle: (rowIndex: number) => void
 }
 
-export function SelectableRowHeaderCell({ rowIndex, selected, onToggle }: SelectableRowHeaderCellProps) {
+function SelectableRowHeaderCell({ rowIndex, selected, onToggle }: SelectableRowHeaderCellProps) {
   return (
     <div className={`grid-row-label flex min-h-7 items-center gap-1.5 px-1.5 py-1.5 ${selected ? 'text-brand' : 'text-gray-500'}`}>
       <button
@@ -222,7 +222,7 @@ export const MemoSelectableRowHeaderCell = memo(SelectableRowHeaderCell, (prev, 
   prev.selected === next.selected
 ))
 
-export function TypeIcon({ type }: { type: string }) {
+function TypeIcon({ type }: { type: string }) {
   const config: Record<string, { label: string; cls: string }> = {
     string:  { label: 'T',  cls: 'text-sky-400' },
     integer: { label: '#',  cls: 'text-violet-400' },
