@@ -93,7 +93,7 @@ export function useStepCursor(
         })
     }, 150)
     return () => clearTimeout(timer)
-  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [key]) // oxlint-disable-line react-hooks/exhaustive-deps
 
   return state
 }

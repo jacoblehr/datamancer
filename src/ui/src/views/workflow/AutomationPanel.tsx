@@ -74,7 +74,7 @@ export function AutomationPanel({ workflow, onRan }: Props) {
     })
     // statusRequest is a counter shared by every status read, not a DOM ref:
     // bumping its latest value on cleanup is what discards this read.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
     return () => { ++statusRequest.current }
   }, [workflow.id, resetSettings])
 

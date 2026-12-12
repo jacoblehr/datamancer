@@ -14,7 +14,7 @@ What is welcome now, with no agreement needed:
 
 ## Working on the code (maintainer and forks)
 
-- `make test` runs Go and UI tests; `make lint` runs `go vet`, staticcheck and the UI linters; `make vuln` checks dependencies for known vulnerabilities.
+- `make test` runs Go and UI tests; `make lint` runs `go vet`, staticcheck, TypeScript 7 type-checking and oxlint; `make vuln` checks dependencies for known vulnerabilities.
 - `make test-properties`, `make test-fuzz` and `make test-mutation` run the generative tests described in [the testing guide](docs/GENERATIVE-TESTING-PLAN.md).
 - After changing dependencies, regenerate the licence notices with `make notices` and review any new licence (see [licensing notes](docs/LICENSING.md)).
 

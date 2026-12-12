@@ -61,7 +61,7 @@ export function useTransformPreview(spec: TransformSpec, datasetId: string, canP
     }
     // Keyed on the spec's JSON, not its identity, so an equal spec does not
     // restart the debounce.
-  }, [specSnapshot, canPreview, datasetId]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [specSnapshot, canPreview, datasetId]) // oxlint-disable-line react-hooks/exhaustive-deps
 
   return { preview, setPreview, previewLoading, error, setError, handlePreview }
 }

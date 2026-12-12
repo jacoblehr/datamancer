@@ -423,7 +423,7 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
         {pageRows.length > 0 && (
           // The focusable, scrollable table region owns cell navigation
           // (arrow keys, Enter, Page Up/Down) for the cells inside it.
-          // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+          // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
           <div
             ref={tableContainerRef}
             role="region"

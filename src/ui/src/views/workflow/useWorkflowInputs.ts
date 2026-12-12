@@ -75,7 +75,7 @@ export function useWorkflowInputs(
       setRestored(true)
     })()
     return () => { current = false }
-  }, [workflowId, referenceKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [workflowId, referenceKey]) // oxlint-disable-line react-hooks/exhaustive-deps
 
   const persist = useCallback((next: InputSelection) => {
     if (!workflowId) return
