@@ -1,6 +1,5 @@
 import type { KeyboardEventHandler } from 'react'
-import type { ColumnDef, Row, Table } from '@tanstack/react-table'
-import type { GridRow } from './model'
+import type { GridColumnDef, GridTable, GridTableRow } from './table'
 
 interface ScrollToIndex {
   scrollToIndex: (i: number, options?: { align: 'auto' }) => void
@@ -15,9 +14,9 @@ export function useGridKeyboard({ selectedCellId, setSelectedCellId, setOffset, 
   pageSize: number
   openCellDetail: (id: string) => void
   copyCell: (value: unknown, id: string) => Promise<void>
-  table: Table<GridRow>
-  tableRows: Row<GridRow>[]
-  dataColumns: ColumnDef<GridRow>[]
+  table: GridTable
+  tableRows: GridTableRow[]
+  dataColumns: GridColumnDef[]
   rowVirtualizer: ScrollToIndex
   columnVirtualizer: ScrollToIndex
   pinCount: number

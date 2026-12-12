@@ -1,11 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import {
-  useReactTable,
-  getCoreRowModel,
-  flexRender,
-  type ColumnDef,
-} from '@tanstack/react-table'
+import { useTable, flexRender } from '@tanstack/react-table'
+import { gridFeatures, type GridColumnDef, type GridFeatures } from './grid/table'
 import {
   Columns3,
   TableProperties,
@@ -84,8 +80,8 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
   useEffect(() => {
     if (datasetId && !profile) profileDataset(datasetId)
   }, [datasetId, profile, profileDataset])
-  const dataColumns = useMemo<ColumnDef<GridRow>[]>(() => {
-    const defs: ColumnDef<GridRow>[] = (dataset?.columns ?? []).map((col, colIndex) => ({
+  const dataColumns = useMemo<GridColumnDef[]>(() => {
+    const defs: GridColumnDef[] = (dataset?.columns ?? []).map((col, colIndex) => ({
       id: col.name,
       accessorKey: col.name,
       header: () => (
@@ -135,7 +131,7 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
     toggleSort,
   ])
 
-  const rowNumCol = useMemo<ColumnDef<GridRow>>(() => ({
+  const rowNumCol = useMemo<GridColumnDef>(() => ({
     id: '__rownum',
     header: () => (
       <div className="flex h-full items-center justify-center px-1">
@@ -164,10 +160,10 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
 
   const columns = useMemo(() => [rowNumCol, ...dataColumns], [rowNumCol, dataColumns])
 
-  const table = useReactTable({
+  const table = useTable<GridFeatures, GridRow>({
+    features: gridFeatures,
     data: pageRows,
     columns,
-    getCoreRowModel: getCoreRowModel(),
     getRowId: (row) => String(row.__rowIndex),
   })
 

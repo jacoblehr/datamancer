@@ -13,11 +13,12 @@ import {
   CheckSquare,
 } from 'lucide-react'
 import type { Column } from '../../types'
-import type { GridRow, SortDir } from './model'
+import type { SortDir } from './model'
+import type { GridTableRow } from './table'
 import { columnLabel } from './utils'
 
 export interface VirtualRowProps {
-  row: import('@tanstack/react-table').Row<GridRow>
+  row: GridTableRow
   evenIndex: boolean
   isRowSelected: boolean
   isRowActive: boolean
