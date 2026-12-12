@@ -125,7 +125,7 @@ The Go backend binds to a random loopback port and hands the Tauri shell the por
 | Tool | Version |
 |------|---------|
 | Node.js | 20.19+ or 22.12+ (Vite 8 requirement) |
-| Go | ≥ 1.25 |
+| Go | ≥ 1.26.12 |
 | Rust | stable (via `rustup`) |
 | Tauri CLI | `npm install` installs it |
 
