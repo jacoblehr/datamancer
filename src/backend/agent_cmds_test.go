@@ -188,3 +188,25 @@ func TestGenerateDraftsRecipeFromIssueScan(t *testing.T) {
 		t.Errorf("expected duplicates removed (3 rows), got %+v", result.RowsOut)
 	}
 }
+
+// A draft must run on the file it was generated from. Types in the contract
+// once blocked three of these samples at binding.
+func TestGeneratedDraftsPreviewOnTheShippedSamples(t *testing.T) {
+	for _, sample := range []string{
+		"../../examples/sample-contacts/contacts-2025-q1.csv",
+		"../../examples/sample-orders/orders-2025-01.csv",
+		"../../examples/sample-inventory/stock-2025-05.csv",
+		"../../examples/sample-reconciliation/statement-2025-01.csv",
+		"../../examples/monthly-customers.csv",
+	} {
+		out := filepath.Join(t.TempDir(), "draft.yaml")
+		if _, code := captureStdout(t, func() int { return generateCommand([]string{"--input", sample, "--out", out}) }); code != exitOK {
+			t.Errorf("%s: generate exit %d", sample, code)
+			continue
+		}
+		preview, code := captureStdout(t, func() int { return previewCommand([]string{"--recipe", out, "--input", sample}) })
+		if code != exitOK {
+			t.Errorf("%s: the draft does not run on its own file: %s", sample, preview)
+		}
+	}
+}

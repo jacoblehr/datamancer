@@ -74,12 +74,12 @@ func FromInspect(result *domain.InspectResult) (*Draft, error) {
 	base := strings.TrimSuffix(filepath.Base(result.File), filepath.Ext(result.File))
 	r := recipe.Recipe{Version: "workflow.v1", Name: "Clean " + base}
 	input := recipe.InputSpec{ID: "main", Name: base}
+	// Column names only. The profile's inferred types are not the importer's
+	// column types, and a contract that disagrees with the importer blocks the
+	// run on the very file the draft was made from. Types can be added once
+	// the user has reviewed the draft.
 	for _, c := range result.Columns {
-		column := recipe.ColumnSpec{Name: c.Name}
-		if c.Type != "" && c.Type != domain.ColumnTypeUnknown {
-			column.Type = string(c.Type)
-		}
-		input.Columns = append(input.Columns, column)
+		input.Columns = append(input.Columns, recipe.ColumnSpec{Name: c.Name})
 	}
 	r.Inputs = []recipe.InputSpec{input}
 
