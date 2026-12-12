@@ -23,6 +23,14 @@ describe('grid utils', () => {
     expect(valueLabel(valueKey(NULL_KEY))).toBe(NULL_KEY)
   })
 
+  it('keeps blanks, the literal marker and prefixed values distinct', () => {
+    const values = [NULL_KEY, `\u0001${NULL_KEY}`, '\u0001', '\u0001\u0001']
+    const keys = [valueKey(null), ...values.map(valueKey)]
+    expect(new Set(keys).size).toBe(keys.length)
+    expect(keys.slice(1).map(keyValue)).toEqual(values)
+    expect(keys.slice(1).map(valueLabel)).toEqual(values)
+  })
+
   it('flattens tabs and newlines for clipboard cells', () => {
     expect(formatTsvCell(null)).toBe('')
     expect(formatTsvCell(undefined)).toBe('')

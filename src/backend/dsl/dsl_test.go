@@ -1,6 +1,7 @@
 package dsl
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -53,7 +54,9 @@ func TestValidateExpr(t *testing.T) {
 		want string // substring of the first problem; "" = valid
 	}{
 		{`lower(trim(email))`, ""},
+		{`coalesce(a)`, ""},
 		{`coalesce(a, b, c, "x")`, ""},
+		{`coalesce()`, "coalesce: expected 1 or more args, got 0"},
 		{`split(name, " ")`, ""},
 		{`split(name, " ", 1)`, "split"},
 		{`regex_extract(a, "x", 1)`, "regex_extract"},
@@ -80,6 +83,31 @@ func TestValidateExpr(t *testing.T) {
 		if len(problems) == 0 || !strings.Contains(problems[0], tc.want) {
 			t.Errorf("ValidateExpr(%q) = %v, want a problem mentioning %q", tc.expr, problems, tc.want)
 		}
+	}
+}
+
+func TestValidateExprChecksBothComparisonOperands(t *testing.T) {
+	e, err := Parse(`lower() == missing(name)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"lower: expected 1-1 args, got 0", "unknown function: missing"}
+	if got := ValidateExpr(e); !slices.Equal(got, want) {
+		t.Fatalf("ValidateExpr() = %v, want %v", got, want)
+	}
+}
+
+func TestFunctionsExposeSortedAuthoringSignatures(t *testing.T) {
+	want := []Function{
+		{"coalesce", 1, -1}, {"contains", 2, 2}, {"ends_with", 2, 2},
+		{"extract_domain", 1, 1}, {"if", 3, 3}, {"is_blank", 1, 1},
+		{"is_valid_email", 1, 1}, {"lower", 1, 1}, {"map", 2, 2},
+		{"normalize_whitespace", 1, 1}, {"parse_date", 1, 1}, {"parse_number", 1, 1},
+		{"regex_extract", 2, 2}, {"replace", 3, 3}, {"split", 2, 2},
+		{"starts_with", 2, 2}, {"trim", 1, 1}, {"upper", 1, 1},
+	}
+	if got := Functions(); !slices.Equal(got, want) {
+		t.Fatalf("Functions() = %v, want %v", got, want)
 	}
 }
 

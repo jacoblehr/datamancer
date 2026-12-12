@@ -69,3 +69,48 @@ Focus on the ranked shortlist in the [product roadmap](../docs/ROADMAP.md#ranked
 | 18. Repeatable keyed corrections | 1/1 | Verified (CLI, desktop API and UI build/tests) | 2026-12-12 |
 | 19. JSON Lines import | 1/1 | Gate complete — no-go, implementation deferred | 2026-12-12 |
 | 22. Assisted step suggestions | Step 1 of 4 | Step 1 verified (`go test ./src/backend/...`); assistant gated on Step 0 | — |
+
+## Backlog
+
+### Phase 999.1: Raw querying imported datasets (BACKLOG)
+
+**Goal:** Let users run raw queries directly against imported datasets, use query results to define custom metrics and cards, and arrange those cards into custom dashboards.
+**Requirements:** TBD
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (promote with /gsd:review-backlog when ready)
+
+#### Potential integrations (unscheduled)
+
+| Existing feature | Backlog option |
+| --- | --- |
+| Grid, Profile, and Charts | Start a query from the current grid filter or a profile finding. Save the result as a KPI, chart, or table card, and let a card open the matching rows in the grid. |
+| Workflow and SQL steps | Explore an imported snapshot, a named reference, or a workflow result. Offer explicit promotion of a suitable saved query into the existing SQL step, with preview against the recipe's input contract. Editing a dashboard should never change a recipe. |
+| Runs, replay, and HTML reports | Pin a metric to a run's snapshots and query revision so it can be reproduced. Compare compatible runs in a trend card, distinguish missing values from zero, and optionally include frozen card results in the existing HTML report. Extends [quality trends across runs and keyed snapshot comparisons](../docs/ROADMAP.md#new-ideas-to-explore). |
+| Data checks and contracts | Let users review a metric as an advisory signal first, then explicitly promote it into a threshold check if it proves useful. If promoted, use the existing desktop/headless rejection behavior; simply adding a metric to a dashboard must not block publication. |
+| Inbox automation and headless runs | Refresh cards from the latest successful run and show its timestamp. A failed or rejected run leaves the last good values visible but flagged. Later, evaluate emitting the same metrics from CLI/CI without opening the desktop. |
+| Reconciliation and exports | Use the existing reconciliation sample for a dashboard with unmatched counts and amount differences. Drill into exceptions, then export only selected keys and reason columns for review, building on the [exception handoff idea](../docs/ROADMAP.md#new-ideas-to-explore). |
+
+**Suggested first experiment:** In the reconciliation sample, save one read-only query against a pinned snapshot, show its exception count in a card, and open the same exceptions in the grid. Keep queries bounded and limited to explicitly selected local snapshots, with no source writes, external file reads, or network access.
+
+#### Candidate delivery order (not scheduled)
+
+| Slice | Candidate scope | Signal to continue |
+| --- | --- | --- |
+| 1. Explore and save | Start from a dataset, preview a bounded read-only query in the existing grid, and save the query against a pinned snapshot. Show its input, preview limits, and state if the snapshot is unavailable. | Reopen the reconciliation query and get the same result without changing any source or workflow. |
+| 2. Build a dashboard | Reuse saved queries across cards. Start with a single-value metric and a drill-down table; add a chart only where the sample benefits. Preview edits and distinguish zero, no rows, and a failed query. | A reviewer can answer how many exceptions exist and identify the affected rows without writing SQL or leaving the project. |
+| 3. Follow recurring runs | Offer an explicit choice between pinning a snapshot and following a workflow's latest successful output. Record the run, snapshot, and query revision behind each observation. | Across two successful runs and one rejected run, a reviewer can compare like-for-like values, reopen the previous result, and tell why the dashboard is stale. |
+| 4. Reuse results outside the dashboard | Try a frozen HTML report and selected-column exception export first. Evaluate recipe promotion, CLI metrics, or blocking checks separately so viewing a dashboard cannot change run behavior. | A reviewer can act on the exported exceptions without receiving the full source data; a recipe owner can reproduce any behavior they explicitly adopt. |
+
+#### Extensions to revisit on evidence
+
+| Option | Revisit when |
+| --- | --- |
+| Shared dashboard filters and typed query parameters | Multiple cards need the same period, category, or status selector and users are maintaining nearly identical queries by hand. |
+| Named inputs and saved derived datasets | A second real workflow needs to join snapshots or reuse one query result as a workflow input. Require explicit dataset bindings and lineage before materializing results. |
+| Reusable dashboard templates | A second project can reuse the reconciliation layout with different inputs. Test rebinding against contracts and ship definitions without embedding source data or credentials. |
+| Query caching and background refresh | Representative datasets make manual refresh too slow. Measure first, then evaluate reuse by query revision, snapshot identities, and parameters. |
+| Alerts and metric thresholds | Users repeatedly act on an advisory signal. Try an in-app flag before notifications or checks that block output. |
+
+**Decisions for later:** Project-scoped versus workflow-scoped saved queries; which definitions belong in portable recipes; whether pinned snapshots are retained automatically or must be managed explicitly; how cards show incompatible schema changes. Keep live database querying, source write-back, and hosted sharing outside these candidate slices.

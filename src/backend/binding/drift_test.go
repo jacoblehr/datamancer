@@ -45,6 +45,44 @@ func TestCompareStatsReportsEachKindOfDrift(t *testing.T) {
 	}
 }
 
+func TestCompareStatsRowCountThreshold(t *testing.T) {
+	before := &domain.InputStats{Rows: 100}
+	for _, rows := range []int64{0, 49, 50, 51, 149, 150, 151} {
+		warnings := CompareStats(before, &domain.InputStats{Rows: rows})
+		if rows >= 50 && rows <= 150 {
+			if len(warnings) != 0 {
+				t.Errorf("100 → %d: unexpected drift: %+v", rows, warnings)
+			}
+			continue
+		}
+		if len(warnings) != 1 || warnings[0].Kind != domain.DriftKindRowCountChange ||
+			warnings[0].Before != before.Rows || warnings[0].After != rows {
+			t.Errorf("100 → %d: expected one row-count warning with both counts, got %+v", rows, warnings)
+		}
+	}
+	if warnings := CompareStats(&domain.InputStats{}, before); len(warnings) != 0 {
+		t.Errorf("empty baseline has no relative row-count change, got %+v", warnings)
+	}
+}
+
+func TestCompareStatsMeanShiftThreshold(t *testing.T) {
+	before := &domain.InputStats{Rows: 10, Columns: []domain.ColumnStats{{Name: "amount", Mean: f(20), StdDev: f(2)}}}
+	for _, mean := range []float64{13, 14, 15, 25, 26, 27} {
+		after := &domain.InputStats{Rows: 10, Columns: []domain.ColumnStats{{Name: "amount", Mean: f(mean)}}}
+		warnings := CompareStats(before, after)
+		if mean >= 14 && mean <= 26 {
+			if len(warnings) != 0 {
+				t.Errorf("mean %v: unexpected drift: %+v", mean, warnings)
+			}
+			continue
+		}
+		if len(warnings) != 1 || warnings[0].Kind != domain.DriftKindDistributionChange ||
+			warnings[0].Before != float64(20) || warnings[0].After != mean {
+			t.Errorf("mean %v: expected one distribution warning with both means, got %+v", mean, warnings)
+		}
+	}
+}
+
 func TestCompareStatsNullRateThreshold(t *testing.T) {
 	before := &domain.InputStats{Rows: 340, Columns: []domain.ColumnStats{{Name: "value", Nulls: 102}}}
 	after := &domain.InputStats{Rows: 460, Columns: []domain.ColumnStats{{Name: "value", Nulls: 184}}}

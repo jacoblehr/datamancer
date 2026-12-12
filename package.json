@@ -11,7 +11,8 @@
     "lint": "npm run lint --workspace=src/ui"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.1.0"
+    "@tauri-apps/cli": "^2.1.0",
+    "typescript": "6.0.3"
   },
   "workspaces": ["src/ui"]
 }

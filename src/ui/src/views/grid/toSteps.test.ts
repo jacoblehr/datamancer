@@ -86,6 +86,11 @@ describe('gridToSteps', () => {
     expect(query({ c: { selected: null, condition: '>=3 x' } }).sql).not.toContain('TRY_CAST(NULLIF(coalesce(CAST("c" AS VARCHAR), \'\'), \'\') AS DOUBLE) IS NOT NULL THEN')
   })
 
+  it('does not truncate a multiline filter into a numeric comparison', () => {
+    expect(query({ c: { selected: null, condition: '>=3\nnext' } }).sql)
+      .toBe(`SELECT * FROM input\nWHERE (contains(lower(${T('c')}), '>=3\nnext'))`)
+  })
+
   it('does not name a step after a blank condition', () => {
     expect(query({ r: { selected: ['a'], condition: '   ' } }).name).toBe('Keep rows where r is a')
   })
