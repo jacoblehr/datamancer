@@ -126,8 +126,9 @@ def main():
         prompt = f"""You write data-cleaning recipes for Refinery (format workflow.v1, YAML).
 Reply with ONLY the complete recipe YAML, no prose and no code fences.
 
-Rules: use only operations from the catalog; the expression language is limited as described in it
-(no arithmetic, no and/or); declare an input with id main; every step needs a unique id and type: transform.
+Rules: use only operations from the catalog. For any derived or filter_rows step write lang: sql and a SQL
+expression using only the functions the catalog lists (text in single quotes, = tests equality). Declare an
+input with id main; every step needs a unique id and type: transform.
 Do not invent columns: use only the columns in the profile.
 
 Goal: {goal}
@@ -159,6 +160,8 @@ A deterministic starting draft built from the same scan (improve it for the goal
                     row.update({"valid": False, "preview": False, "recall": None, "extra": None, "note": "timeout"})
             results.append(row)
             print(json.dumps(row), flush=True)
+            if row.get("note"):
+                print("   note:", row["note"][:300], flush=True)
     print("\n%-15s %-9s %-6s %-8s %-7s %-6s %s" % ("sample", "provider", "valid", "preview", "recall", "extra", "retried/note"))
     for r in results:
         print("%-15s %-9s %-6s %-8s %-7s %-6s %s" % (r["sample"], r["provider"], r["valid"], r["preview"], r["recall"], r["extra"], ("retry; " if r["retried"] else "") + r["note"][:70]))

@@ -265,3 +265,22 @@ func TestClassicStepsFailWithAMigrationMessage(t *testing.T) {
 		t.Errorf("the SQL form must be valid: %+v", report.Errors)
 	}
 }
+
+// The cookbook is how most "new cleaning steps" are done: one derived or
+// filter step. Each entry must validate as a step, and the duckdb tests run it.
+func TestCookbookIsPublishedAndEveryEntryValidatesAsAStep(t *testing.T) {
+	doc := Expressions()
+	if len(doc.Cookbook) < 15 {
+		t.Fatalf("the published cookbook is thin: %d entries", len(doc.Cookbook))
+	}
+	for _, item := range doc.Cookbook {
+		expression := "\"" + strings.ReplaceAll(strings.ReplaceAll(item.Expression, `\`, `\\`), `"`, `\"`) + "\""
+		body := "op: derived\n    outputColumn: out\n    params: {lang: sql, expression: " + expression + "}"
+		if item.Filter {
+			body = "op: filter_rows\n    params: {lang: sql, expression: " + expression + "}"
+		}
+		if report := Validate(step(body)); !report.Valid {
+			t.Errorf("%s: %v", item.Task, report.Errors)
+		}
+	}
+}

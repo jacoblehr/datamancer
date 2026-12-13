@@ -18,7 +18,11 @@ test('a derived column with a typed SQL expression: choose, preview, save', asyn
   await expect(page.getByText(/an empty value stays empty/)).toBeVisible()
   await expect(page.getByText('Expression language')).toHaveCount(0)
 
-  await page.getByPlaceholder('round(quantity * unit_price, 2)').fill('round(amount * 1.2, 2)')
+  // An example from the tested cookbook goes straight into the expression field.
+  const expression = page.getByPlaceholder('round(quantity * unit_price, 2)')
+  await page.getByLabel('Insert an example').selectOption({ label: 'Round a computed amount' })
+  await expect(expression).toHaveValue('round(price * quantity, 2)')
+  await expression.fill('round(amount * 1.2, 2)')
   await page.getByPlaceholder('new column name').fill('amount_with_tax')
   await page.getByRole('button', { name: 'Preview', exact: true }).click()
   await expect(page.getByText(/amount_with_tax/).first()).toBeVisible()

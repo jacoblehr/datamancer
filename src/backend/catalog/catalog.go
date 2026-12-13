@@ -317,13 +317,30 @@ type SQLExpressionDoc struct {
 	Functions map[string][]string `json:"functions"`
 	Notes     []string            `json:"notes"`
 	Examples  []string            `json:"examples"`
+	// Cookbook lists common cleaning tasks as expressions. Each one is run
+	// against the real engine by a test, so none of them is aspirational.
+	Cookbook []CookbookItem `json:"cookbook"`
+}
+
+// CookbookItem is one tested recipe: a task and the expression that does it.
+type CookbookItem struct {
+	Task       string `json:"task"`
+	Expression string `json:"expression"`
+	Note       string `json:"note,omitempty"`
+	// Filter marks a condition for filter_rows; otherwise it is a derived column.
+	Filter bool `json:"filter,omitempty"`
 }
 
 // Expressions describes the expression language of derived and filter_rows
 // steps: SQL, checked by DuckDB and limited to an allow-list. The function list
 // comes from that allow-list.
 func Expressions() SQLExpressionDoc {
+	cookbook := []CookbookItem{}
+	for _, entry := range duckdb.SQLExpressionCookbook() {
+		cookbook = append(cookbook, CookbookItem{Task: entry.Task, Expression: entry.Expression, Note: entry.Note, Filter: entry.Filter})
+	}
 	return SQLExpressionDoc{
+		Cookbook:  cookbook,
 		Functions: duckdb.SQLExpressionFunctions(),
 		Notes: []string{
 			"Write lang: sql on every derived or filter_rows step.",

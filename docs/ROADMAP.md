@@ -506,6 +506,15 @@ Built so far for Step 3: **Refine with AI** inside Draft from scan (`AssistPanel
 - [ ] Replay-compatibility test: every recipe under `examples/` runs byte-identical before and after.
 - [ ] Adversarial tests for the allow-list, a fuzz target for the tree walker, and the 20M-row benchmark no slower than the old derived step.
 
+**23.2 decision: no new first-class cleaning steps on current evidence.** The admission rule asks for a real workflow that needs a step and cannot do it in two steps. Looking for that evidence:
+- **The shipped samples need nothing new.** Each of the four sample recipes is expressible with existing steps and SQL expressions, and the contacts sample does not even clean its phone or company columns, so there is no recorded demand there.
+- **The assistant did not hit a capability wall.** The Step 0 generation experiment was rerun on the SQL-first catalog (claude and codex, four samples, one validation retry allowed): all 8 recipes were valid on the first try, none used the `sql` escape hatch, none invented an operation, and 7 of 8 ran on the sample file (the eighth added an `assert` that its own data fails, as before). They used the existing operations plus simple SQL expressions. This is one run per cell with no agreed pass threshold, so it shows nothing is obviously missing, not that quality is good.
+- **Most of the planned steps are one expression.** Regex replace, substring, concatenation, padding-free formatting, rounding, date parts and differences, fill from another column, and accent stripping are each a single `derived` step. Instead of building steps, `duckdb.SQLExpressionCookbook` lists 18 such tasks, and a test runs every entry through the real engine and checks its stated result (a deliberately wrong expectation or expression was shown to fail it). The catalog publishes the cookbook, and the editor has an "Insert an example" picker so someone who does not write SQL can start from one.
+- **One thing the experiment surfaced:** both models wrote `on_hand <= reorder_point` for the inventory sample. In SQL that silently drops the row whose count is unreadable, which the hand-written recipe keeps on purpose. Neither is wrong; only the hand-written one says what empty means. The expression notes and the cookbook now say to use `coalesce` for that.
+
+What an expression cannot do is a different matter: **operations over sets of rows** (fill down or up, rank or top-N per group, running totals, unpivot, joins other than inner and left, more aggregates). Those belong to 23.3 and stay gated on a real workflow that needs them. Revisit this decision when one appears, or when a form-based step is wanted purely for people who will not write SQL (a discoverability argument, which the example picker only partly answers).
+
+Original 23.2 list, kept for reference (not scheduled):
 **23.2 First-class cleaning steps**, each subject to the admission rule:
 - Text: regex replace, left/right/substring, pad, concatenate columns, split into columns, strip accents, collapse whitespace (exists in expressions, not as a step).
 - Number and date: round, absolute value, clamp, percent; extract a date part, add days or months, difference between dates, reformat.
@@ -519,7 +528,7 @@ Built so far for Step 3: **Refine with AI** inside Draft from scan (`AssistPanel
 **23.5 Make the new capability usable by the assistant and the diagnosis.**
 - [ ] Compact the catalog the assistant receives (it is about 23 KB for 33 operations and would grow several times over). Send only operations relevant to the profile's issues, or a short index plus detail on request.
 - [ ] New issue types in the profiler where a step can follow (numbers with units, mixed phone formats, dates in text) and matching rules in `diagnose`.
-- [ ] Re-run the Phase 22 generation experiment against a threshold fixed beforehand.
+- [ ] Re-run the Phase 22 generation experiment against a threshold fixed beforehand. *Rerun once on the SQL-first catalog (results under 23.2); still no threshold was agreed beforehand, so this item stays open.*
 
 ### Decision: the classic expression language is removed
 
