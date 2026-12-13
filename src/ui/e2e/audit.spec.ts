@@ -62,7 +62,7 @@ for (const { width, height, theme } of [
     const expression = page.getByRole('textbox', { name: 'Filter expression' })
     await expect(expression).toBeVisible()
     await expect(page.getByRole('combobox', { name: 'Mode' })).toBeVisible()
-    await expression.pressSequentially('order_id != "ORD-1001"')
+    await expression.pressSequentially("order_id <> 'ORD-1001'") // new steps use SQL: text in single quotes
     const save = page.getByRole('button', { name: 'Save step', exact: true })
     await expect(save).toBeEnabled()
     await activate(save)

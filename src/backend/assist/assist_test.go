@@ -282,3 +282,14 @@ func TestCLIProviderReportsMissingAndFailingCommands(t *testing.T) {
 		t.Errorf("failing command: %v", err)
 	}
 }
+
+func TestAssistantIsToldToUseSQLExpressionsNeverClassic(t *testing.T) {
+	for _, want := range []string{"lang: sql", "Never use the classic expression language", "legacy"} {
+		if !strings.Contains(System, want) {
+			t.Errorf("the system prompt should say %q", want)
+		}
+	}
+	if strings.Contains(System, "no arithmetic, no and/or).") {
+		t.Error("the system prompt still describes the classic limits as the rule")
+	}
+}

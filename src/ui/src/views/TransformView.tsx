@@ -13,7 +13,7 @@ import { MappingOptions } from './transform/MappingOptions'
 import { Field } from './transform/Field'
 import { TransformPreview } from './transform/TransformPreview'
 import { useTransformPreview } from './transform/useTransformPreview'
-import { aggregationsFromParams, canPreviewForm, isRowOp, stepConfigFromSpec, makeSpec, pairsFromParams, picksColumns, savedColumns, stringifyParams, type Aggregation, type EnumPair } from './transform/spec'
+import { aggregationsFromParams, canPreviewForm, isRowOp, stepConfigFromSpec, makeSpec, pairsFromParams, picksColumns, savedColumns, stringifyParams, withDefaultExpressionLanguage, type Aggregation, type EnumPair } from './transform/spec'
 
 interface Props {
   /** The data as it arrives at this step (output of every earlier enabled step). */
@@ -117,6 +117,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
 
   function selectOp(next: TransformOp) {
     setOp(next)
+    setParams((current) => withDefaultExpressionLanguage(next, current))
     setPreview(null)
     markEdited()
   }
@@ -466,8 +467,8 @@ function operationHint(op: TransformOp) {
     validate_email: 'Null-out values that are not valid email addresses.',
     validate_url: 'Null-out values that are not valid http/https URLs.',
     validate_regex: 'Null-out values that do not match a pattern.',
-    derived: 'Compute a new column from an expression across all columns.',
-    filter_rows: 'Keep or remove rows where a DSL expression is truthy.',
+    derived: 'Compute a new column from an expression, such as round(price * quantity, 2).',
+    filter_rows: 'Keep or remove rows where an expression is true.',
     dedup_rows: 'Remove duplicate rows, keeping the first or last occurrence.',
     sort_rows: 'Sort all rows by a column value (ascending or descending).',
     slice_rows: 'Keep a contiguous range of rows by position.',

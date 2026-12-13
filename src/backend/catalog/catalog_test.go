@@ -172,9 +172,9 @@ func TestSchemaListsEveryOperation(t *testing.T) {
 }
 
 func TestExpressionLanguageIsDocumentedAndEnforced(t *testing.T) {
-	doc := Expressions()
-	if len(doc.Functions) < 10 || len(doc.Notes) == 0 {
-		t.Fatalf("expression doc is thin: %+v", doc)
+	doc := Expressions().Classic
+	if len(doc.Functions) < 10 || len(doc.Notes) == 0 || !strings.Contains(doc.Status, "legacy") {
+		t.Fatalf("classic expression doc is thin or does not say it is legacy: %+v", doc)
 	}
 	for _, example := range doc.Examples {
 		if report := Validate(step("op: filter_rows\n    params: {expression: '" + strings.ReplaceAll(example, "'", "''") + "'}")); !report.Valid {
@@ -227,5 +227,50 @@ func TestSQLExpressionsAreValidatedPerStep(t *testing.T) {
 		if report := Validate(step(body)); !report.Valid {
 			t.Errorf("documented example %q is invalid: %v", example, report.Errors)
 		}
+	}
+}
+
+// Stage 1 of the language convergence: SQL leads everywhere new steps are
+// authored from, and classic is labelled legacy without being broken.
+func TestSQLIsThePrimaryExpressionLanguage(t *testing.T) {
+	if Expressions().Recommended != "sql" {
+		t.Errorf("recommended language = %q", Expressions().Recommended)
+	}
+	for _, op := range []string{"derived", "filter_rows"} {
+		entry, ok := ByOp(domain.TransformOp(op))
+		if !ok {
+			t.Fatalf("%s missing from the catalog", op)
+		}
+		params, _ := entry.Example["params"].(map[string]any)
+		if params["lang"] != "sql" {
+			t.Errorf("the %s example must show lang: sql, got %v", op, params)
+		}
+		var describesSQL bool
+		for _, p := range entry.Params {
+			if p.Name == "lang" && strings.Contains(p.Description, "Always set to sql") {
+				describesSQL = true
+			}
+		}
+		if !describesSQL {
+			t.Errorf("the %s lang parameter should tell authors to always set sql", op)
+		}
+	}
+}
+
+func TestClassicExpressionsStillValidateButAreNotedAsLegacy(t *testing.T) {
+	classic := Validate(step("op: filter_rows\n    params: {expression: 'status == \"paid\"'}"))
+	if !classic.Valid || len(classic.Notes) != 1 || classic.Notes[0].Step != 1 || !strings.Contains(classic.Notes[0].Message, "legacy") {
+		t.Errorf("a classic step stays valid and gets one legacy note: %+v", classic)
+	}
+	if len(classic.Warnings) != 0 {
+		t.Errorf("legacy is a note, not a warning: %+v", classic.Warnings)
+	}
+	modern := Validate(step("op: filter_rows\n    params: {lang: sql, expression: \"status = 'paid'\"}"))
+	if !modern.Valid || len(modern.Notes) != 0 {
+		t.Errorf("a SQL step has no note: %+v", modern)
+	}
+	other := Validate(step("op: trim\n    column: a"))
+	if len(other.Notes) != 0 {
+		t.Errorf("other operations have no note: %+v", other.Notes)
 	}
 }

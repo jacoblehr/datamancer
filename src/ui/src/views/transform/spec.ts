@@ -85,6 +85,16 @@ function buildParams(op: TransformOp, params: Record<string, string>, enumPairs:
   return Object.keys(out).length ? out : undefined
 }
 
+/**
+ * New derived and filter steps use typed SQL expressions. A step that already
+ * has an expression, or already chose a language, is left exactly as saved: an
+ * omitted language means the legacy classic one and must keep meaning that.
+ */
+export function withDefaultExpressionLanguage(op: TransformOp, params: Record<string, string>): Record<string, string> {
+  if ((op !== 'derived' && op !== 'filter_rows') || params.lang !== undefined || params.expression?.trim()) return params
+  return { ...params, lang: 'sql' }
+}
+
 export function stringifyParams(value: unknown): Record<string, string> {
   if (!value || typeof value !== 'object') return {}
   return Object.fromEntries(

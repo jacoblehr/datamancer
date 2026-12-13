@@ -532,16 +532,16 @@ Built so far for Step 3: **Refine with AI** inside Draft from scan (`AssistPanel
 
 **Stages.** Each stage stands alone; stop at any point.
 
-*Stage 1: SQL is the default; classic is legacy (about 3 days).*
-- [ ] The editor's language selector defaults to SQL for new derived and filter steps. Classic stays selectable and is labelled "Classic (legacy)". An existing step shows its stored language.
-- [ ] Recipes written by the app, the generator and the assistant carry an explicit `lang: sql`. An omitted `lang` still means classic, forever: changing that would change old recipes.
-- [ ] The catalog and the assistant prompt lead with SQL and move classic to a short legacy section. The Step 0 generation experiment is re-run on the new catalog (23.5).
-- [ ] `validate` reports an informational note, never an error, for a classic expression: "legacy; see migrate".
+*Stage 1: SQL is the default; classic is legacy (about 3 days). **Done** except the generation experiment re-run, which belongs to 23.5.*
+- [x] The editor's language selector defaults to SQL for new derived and filter steps. Classic stays selectable and is labelled "Classic (legacy)". An existing step shows its stored language.
+- [x] Recipes written by the app, the generator and the assistant carry an explicit `lang: sql`. An omitted `lang` still means classic, forever: changing that would change old recipes.
+- [x] The catalog and the assistant prompt lead with SQL and move classic to a short legacy section. The Step 0 generation experiment is re-run on the new catalog (23.5; **not yet done**).
+- [x] `validate` reports an informational note, never an error, for a classic expression: "legacy; see migrate".
 - Done when: a new recipe made through any surface uses SQL, and no recipe that already exists changes behaviour (examples replay byte-identical).
 
-*Stage 2: classic is frozen and pinned (about 1 day).*
-- [ ] A policy line in the docs: no new classic functions or behaviour.
-- [ ] A test pinning the classic function list and arities, so a change needs an explicit, reviewed edit. Existing parity tests already pin behaviour.
+*Stage 2: classic is frozen and pinned (about 1 day). **Done**: `dsl/frozen_test.go` pins the function table and the grammar, and the package comment says why.*
+- [x] A policy line in the docs: no new classic functions or behaviour.
+- [x] A test pinning the classic function list and arities, so a change needs an explicit, reviewed edit. Existing parity tests already pin behaviour.
 
 *Stage 3: verified migration (1–2 weeks).*
 - [ ] A translator from the classic syntax tree to idiomatic SQL for a conservative subset: string functions, `if` to `CASE`, text equality, `is_blank`, `coalesce`. Anything involving the text-number coercions is flagged "needs review", not translated silently.

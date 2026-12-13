@@ -1,4 +1,12 @@
-// Package dsl implements the Refinery DSL parser and expression IR.
+// Package dsl implements the classic Refinery expression language: a parser,
+// expression IR and Go evaluator.
+//
+// This language is FROZEN. It exists so that saved recipes and replayed runs
+// keep producing exactly the results they always did; its rules (values compare
+// as printed text, an empty value prints as "<nil>", < and > parse numbers)
+// differ from SQL's and cannot be changed without changing old recipes. Do not
+// add functions or syntax here: new capability belongs to typed SQL expressions
+// (params.lang: "sql"; see package duckdb). frozen_test.go enforces this.
 //
 // DSL is safe authoring syntax over Expression IR (per technical spec §15).
 // It is not arbitrary code — it is a constrained expression language that

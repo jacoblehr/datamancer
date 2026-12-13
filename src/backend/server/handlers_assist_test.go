@@ -55,7 +55,7 @@ func TestValidateRecipeAndCatalogEndpoints(t *testing.T) {
 		Expressions catalog.ExpressionDoc `json:"expressions"`
 	}
 	lifecycleRequest(t, s, http.MethodGet, "/catalog", nil, &cat)
-	if len(cat.Steps) != len(catalog.Steps()) || len(cat.Expressions.Functions) == 0 {
+	if len(cat.Steps) != len(catalog.Steps()) || len(cat.Expressions.Classic.Functions) == 0 || cat.Expressions.Recommended != "sql" || len(cat.Expressions.SQL.Functions) == 0 {
 		t.Fatalf("catalog: %d steps", len(cat.Steps))
 	}
 }
