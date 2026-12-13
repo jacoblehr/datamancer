@@ -1,0 +1,6 @@
+order_id,item,quantity,unit_price,status,shipped
+A-1,Widget,3,2.50,paid,2025-01-10
+A-2,Gadget,10,1.20,paid,2025-01-12
+A-3,Widget,,2.50,paid,2025-01-15
+A-4,Gizmo,2,19.99,refunded,2025-01-20
+A-5,Gadget,120,1.10,shipped,2025-02-01

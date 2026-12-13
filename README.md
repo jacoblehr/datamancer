@@ -124,7 +124,12 @@ From a terminal: `refinery-backend generate --input FILE --ai claude --goal "rea
 
 #### Expression language
 
-Expressions (`derived` and `filter_rows` steps) are intentionally small: a value or one comparison (`==`, `!=`, `<`, `<=`, `>`, `>=`) between values, where a value is a literal, a column or a function call such as `lower(trim(email))`. There is no arithmetic and no `and`/`or`; nest `if(...)` or use separate steps. `refinery-backend steps --json` lists the functions.
+`derived` and `filter_rows` steps take an expression in one of two languages, chosen per step.
+
+- **SQL (`lang: sql`)** is typed: arithmetic (`+ - * /`, `//` for integer division, `%`), `AND` / `OR` / `NOT`, comparisons, `IN`, `BETWEEN`, `LIKE`, `CASE`, `coalesce`, `CAST` / `TRY_CAST`, and string, number and date functions such as `round(price * 1.2, 2)`, `lower(trim(name))`, `year(d)` or `date_diff('day', a, b)`. An empty value is NULL and propagates (`NULL * 2` is NULL); in a filter, an empty result counts as not true, so *keep* drops those rows and *remove* keeps them. See `examples/line-totals.recipe.yaml`.
+- **Classic (no `lang`)** is the original language: a value or one comparison between values, with `lower(trim(email))`-style calls, compared as text. It has no arithmetic and no `and`/`or`; nest `if(...)` or use separate steps. It is kept exactly as it was so saved recipes and replays give the same results.
+
+A SQL expression is parsed by DuckDB and accepted only if every part is on an allow-list, so it cannot read files or the environment, run subqueries, aggregates or window functions, or use anything that changes between runs (`random`, `now`, `current_date`, `uuid`): a replayed run must reproduce the original. Use a fixed date instead of today's. `refinery-backend steps --json` lists the allowed functions, and `validate` checks an expression before any data is read; a misspelled column is reported when the step previews or runs, with DuckDB's suggestion.
 
 ### Suggest a fix for a failed run
 
@@ -300,7 +305,7 @@ src-tauri/
 - **Reshape:** filter, deduplicate, sort, slice, select/drop/reorder columns, rename, and cast. Join on keys (inner or left) or union by column name.
 - **Summarize:** group and calculate counts, distinct counts, sums, averages, minima, and maxima. Pivot explicit categories into named columns so missing categories don't change the schema.
 - **Apply corrections:** [replace one text field by exact key](docs/KEYED-CORRECTIONS.md) from a bound reference snapshot. Preview the change count and reject ambiguous keys without editing the source.
-- **Compute:** build derived columns with the expression language, or write a SQL step against `input` in an isolated DuckDB sandbox without file or network access.
+- **Compute:** build derived columns and row filters with the expression language (including typed SQL expressions with arithmetic and `and`/`or`), or write a SQL step against `input` in an isolated DuckDB sandbox without file or network access.
 - **Enforce quality:** stop a run on duplicate keys, insufficient fill rate, row-count bounds, or an exceeded emptied-values limit. Headless runs can also refuse to publish on input drift.
 
 ## Roadmap

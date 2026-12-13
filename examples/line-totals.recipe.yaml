@@ -1,0 +1,48 @@
+# Typed SQL expressions: arithmetic, comparisons, and/or, CASE and dates.
+#   refinery-backend run --recipe examples/line-totals.recipe.yaml \
+#     --input examples/line-totals.csv --out line-totals.out.csv
+# Steps without `lang: sql` use the classic expression language, unchanged.
+version: workflow.v1
+name: Line totals
+inputs:
+  - id: main
+    name: line-totals
+    columns:
+      - {name: order_id}
+      - {name: item}
+      - {name: quantity}
+      - {name: unit_price}
+      - {name: status}
+      - {name: shipped}
+steps:
+  - id: keep-billable
+    type: transform
+    name: Drop refunded orders
+    op: filter_rows
+    params:
+      lang: sql
+      expression: "status IN ('paid', 'shipped') AND unit_price > 0"
+  - id: total
+    type: transform
+    name: Line total
+    op: derived
+    outputColumn: line_total
+    params:
+      lang: sql
+      expression: "round(quantity * unit_price, 2)"
+  - id: size
+    type: transform
+    name: Order size
+    op: derived
+    outputColumn: size
+    params:
+      lang: sql
+      expression: "CASE WHEN quantity >= 100 THEN 'bulk' WHEN quantity >= 10 THEN 'regular' ELSE 'small' END"
+  - id: month
+    type: transform
+    name: Ship month
+    op: derived
+    outputColumn: ship_month
+    params:
+      lang: sql
+      expression: "strftime(CAST(shipped AS DATE), '%Y-%m')"

@@ -13,6 +13,7 @@ import (
 
 	"refinery/src/backend/domain"
 	"refinery/src/backend/dsl"
+	"refinery/src/backend/duckdb"
 )
 
 // Param describes one entry of a step's params map.
@@ -162,7 +163,10 @@ func Steps() []Step {
 		{
 			Op: domain.OpDerived, Category: "derived", Summary: "Compute a new column from an expression over other columns.",
 			Target: TargetDerived,
-			Params: []Param{text("expression", "Expression in the Refinery expression language, e.g. coalesce(nickname, name). See `refinery-backend steps --json` expressions.", true)},
+			Params: []Param{
+				text("expression", "Expression in the Refinery expression language, e.g. coalesce(nickname, name); with lang: sql, a SQL expression such as price * quantity. See `refinery-backend steps --json` expressions.", true),
+				{Name: "lang", Type: "string", Enum: []string{"sql"}, Description: "Set to sql for typed SQL expressions: arithmetic, and/or/not, CASE, IN, rounding, string and date functions, checked against the column types. Omit it for the classic language."},
+			},
 			Example: example("derived", "clean-name", map[string]any{
 				"outputColumn": "name_clean", "params": map[string]any{"expression": "lower(trim(name))"}}),
 			Notes: []string{"outputColumn is required and names the new column."},
@@ -177,8 +181,9 @@ func Steps() []Step {
 			Op: domain.OpFilterRows, Category: "rows", Summary: "Keep or remove rows where an expression is true.",
 			Target: TargetNone,
 			Params: []Param{
-				text("expression", "Expression evaluated per row, e.g. status == \"active\". See the expression language.", true),
-				{Name: "mode", Type: "string", Enum: []string{"keep", "remove"}, Description: "Keep (default) or remove matching rows."},
+				text("expression", "Expression evaluated per row, e.g. status == \"active\"; with lang: sql, a SQL condition such as qty > 3 AND price < 10. See the expression language.", true),
+				{Name: "lang", Type: "string", Enum: []string{"sql"}, Description: "Set to sql for typed SQL expressions: arithmetic, and/or/not, CASE, IN, rounding, string and date functions, checked against the column types. Omit it for the classic language."},
+				{Name: "mode", Type: "string", Enum: []string{"keep", "remove"}, Description: "Keep (default) or remove matching rows. With lang: sql an empty (NULL) result counts as not true: keep drops those rows and remove keeps them."},
 			},
 			Example: example("filter_rows", "active-only", map[string]any{"params": map[string]any{"expression": `status == "active"`}}),
 		},
@@ -304,20 +309,50 @@ func ByOp(op domain.TransformOp) (Step, bool) {
 	return Step{}, false
 }
 
+// SQLExpressionDoc describes the typed expression mode (lang: sql).
+type SQLExpressionDoc struct {
+	Functions map[string][]string `json:"functions"`
+	Notes     []string            `json:"notes"`
+	Examples  []string            `json:"examples"`
+}
+
 // ExpressionDoc describes the expression language used by derived and
 // filter_rows steps. The grammar is deliberately small.
 type ExpressionDoc struct {
-	Functions   []dsl.Function `json:"functions"`
-	Comparisons []string       `json:"comparisons"`
-	Literals    []string       `json:"literals"`
-	Notes       []string       `json:"notes"`
-	Examples    []string       `json:"examples"`
+	// SQL describes the typed mode, chosen per step with lang: sql.
+	SQL         SQLExpressionDoc `json:"sql"`
+	Functions   []dsl.Function   `json:"functions"`
+	Comparisons []string         `json:"comparisons"`
+	Literals    []string         `json:"literals"`
+	Notes       []string         `json:"notes"`
+	Examples    []string         `json:"examples"`
 }
 
 // Expressions describes the expression language. The function list comes
 // from the parser's own standard library.
 func Expressions() ExpressionDoc {
 	return ExpressionDoc{
+		SQL: SQLExpressionDoc{
+			Functions: duckdb.SQLExpressionFunctions(),
+			Notes: []string{
+				"Add lang: sql to a derived or filter_rows step to use typed SQL expressions. Steps without lang keep the classic language exactly.",
+				"Reference columns by name; quote names with spaces or punctuation in double quotes, e.g. \"unit price\" * qty. Text is in single quotes.",
+				"Arithmetic: + - * /, // for integer division and % for remainder. / always gives a decimal result; qty // 2 stays an integer.",
+				"Logic: AND, OR, NOT, comparisons, IS NULL, IN (...), BETWEEN, LIKE, and CASE WHEN ... THEN ... ELSE ... END.",
+				"An empty value is NULL and propagates: NULL * 2 is NULL, and false OR NULL is NULL, not false. Use coalesce(x, default) to replace it.",
+				"Conversions: CAST(x AS type) fails on a bad value; TRY_CAST(x AS type) gives NULL instead. Types: VARCHAR, BIGINT, INTEGER, DOUBLE, DECIMAL, BOOLEAN, DATE, TIMESTAMP.",
+				"Dates: d + INTERVAL 7 DAY, year(d), date_diff('day', a, b), strftime(d, '%Y-%m'), strptime(text, '%d/%m/%Y').",
+				"Not allowed: subqueries, aggregate and window functions, lists and structs, anything that reads files or the environment, and anything that changes between runs (random, now, current_date, uuid). Use a fixed date instead of today's.",
+			},
+			Examples: []string{
+				`price * quantity`,
+				`round(price * 1.2, 2)`,
+				`CASE WHEN qty > 100 THEN 'bulk' WHEN qty > 10 THEN 'regular' ELSE 'small' END`,
+				`status IN ('paid', 'shipped') AND amount > 0`,
+				`coalesce(TRY_CAST(amount AS DOUBLE), 0)`,
+				`date_diff('day', ordered, shipped)`,
+			},
+		},
 		Functions:   dsl.Functions(),
 		Comparisons: []string{"==", "!=", "<", "<=", ">", ">="},
 		Literals:    []string{`"text" or 'text'`, "numbers such as 42 or -3.5", "column names written bare, e.g. status"},

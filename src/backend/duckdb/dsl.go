@@ -323,7 +323,23 @@ func truthyFilter(v dslValue) string {
 	return truthyDSL(v)
 }
 
+// expressionLang reports whether a step opts into typed SQL expressions
+// (params.lang: "sql"). The classic language stays the default and is frozen.
+func expressionLang(spec domain.TransformSpec) (bool, error) {
+	raw, present := spec.Params["lang"]
+	if !present || raw == nil {
+		return false, nil
+	}
+	if lang, _ := raw.(string); lang == "sql" {
+		return true, nil
+	}
+	return false, fmt.Errorf("expression language %v is not supported: use lang: sql, or omit lang for the classic language", raw)
+}
+
 // filterSQL keeps (or removes) rows whose expression is truthy.
+//
+// With lang: sql the expression must evaluate to true: an empty (NULL)
+// result counts as false, so keep drops those rows and remove keeps them.
 func filterSQL(source string, byName map[string]domain.Column, spec domain.TransformSpec) (string, error) {
 	expression, _ := spec.Params["expression"].(string)
 	mode, _ := spec.Params["mode"].(string)
@@ -333,18 +349,29 @@ func filterSQL(source string, byName map[string]domain.Column, spec domain.Trans
 	if strings.TrimSpace(expression) == "" {
 		return "SELECT * FROM " + source, nil
 	}
-	var condition string
-	value, err := compileDSL(expression, byName)
-	switch {
-	case err == nil:
-		condition = truthyFilter(value)
-	case errors.Is(err, ErrUnsupportedTransform):
-		// Not compilable to SQL: evaluate the expression in Go per row.
-		if condition, err = filterUDFSQL(expression, byName); err != nil {
-			return "", err
-		}
-	default:
+	sqlMode, err := expressionLang(spec)
+	if err != nil {
 		return "", fmt.Errorf("filter_rows: %w", err)
+	}
+	var condition string
+	if sqlMode {
+		if _, err := CheckSQLExpression(expression); err != nil {
+			return "", fmt.Errorf("filter_rows: %w", err)
+		}
+		condition = "((" + expression + ") IS TRUE)"
+	} else {
+		value, err := compileDSL(expression, byName)
+		switch {
+		case err == nil:
+			condition = truthyFilter(value)
+		case errors.Is(err, ErrUnsupportedTransform):
+			// Not compilable to SQL: evaluate the expression in Go per row.
+			if condition, err = filterUDFSQL(expression, byName); err != nil {
+				return "", err
+			}
+		default:
+			return "", fmt.Errorf("filter_rows: %w", err)
+		}
 	}
 	switch mode {
 	case "keep":
@@ -423,8 +450,18 @@ func derivedSQL(source string, columns []domain.Column, byName map[string]domain
 	if err := checkOutputName(columns, output); err != nil {
 		return "", err
 	}
-	value, err := compileDSL(expression, byName)
-	if errors.Is(err, ErrUnsupportedTransform) {
+	var value dslValue
+	sqlMode, err := expressionLang(spec)
+	if err != nil {
+		return "", fmt.Errorf("transform: %w", err)
+	}
+	if sqlMode {
+		// DuckDB types the result; nothing here is evaluated in Go.
+		if _, err := CheckSQLExpression(expression); err != nil {
+			return "", fmt.Errorf("transform: %w", err)
+		}
+		value = dslValue{sql: "(" + expression + ")"}
+	} else if value, err = compileDSL(expression, byName); errors.Is(err, ErrUnsupportedTransform) {
 		if resolve == nil {
 			return "", err
 		}

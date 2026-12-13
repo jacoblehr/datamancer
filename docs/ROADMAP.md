@@ -467,7 +467,7 @@ Built so far for Step 3: **Refine with AI** inside Draft from scan (`AssistPanel
 
 ## Phase 23 — Operation and expression expansion
 
-**Status: Proposed.** Planning only; no code. Written from a read of the engine, not from usage data: the repository has no record of which operations users miss, so every item below is a hypothesis to confirm against a real workflow before it is built. Not a plugin entry point (Phase 16 stays parked), and it does not displace Phase 10.
+**Status: In progress.** 23.0's spike and measurements are done and 23.1's backend slice is built (typed SQL expressions on `derived` and `filter_rows`, an allow-list checker, validation, catalog and editor selector, with tests). The convergence plan below (SQL primary, classic frozen) is the chosen direction; its Stage 1 is next. Written from a read of the engine, not from usage data: the repository has no record of which operations users miss, so every item below is a hypothesis to confirm against a real workflow before it is built. Not a plugin entry point (Phase 16 stays parked), and it does not displace Phase 10.
 
 ### What the code shows today
 
@@ -480,7 +480,8 @@ Built so far for Step 3: **Refine with AI** inside Draft from scan (`AssistPanel
 
 ### Decisions needed before building
 
-1. **How to get arithmetic and boolean logic.** Recommended: keep the current expressions **frozen** (saved recipes and replays must keep producing the same results) and add a typed expression mode, chosen per step (for example `lang: sql`), that is a restricted DuckDB scalar expression. DuckDB parses and type-checks it against the input's real column types; a function allow-list is enforced by walking the parsed tree. Models already write SQL fluently, which helps the assistant. The alternative, extending the text-semantics language, makes `+` ambiguous (add or concatenate) and keeps the full parity burden. This depends on a spike (Phase 23.0): whether DuckDB's parse tree is available inside the sandbox with extension loading disabled.
+1. **How to get arithmetic and boolean logic.** *Decided: typed SQL mode per step, with SQL as the primary language and the classic language frozen as legacy (option A, below). The spike passed; see 23.0 and the convergence plan.*
+   Original reasoning: Recommended: keep the current expressions **frozen** (saved recipes and replays must keep producing the same results) and add a typed expression mode, chosen per step (for example `lang: sql`), that is a restricted DuckDB scalar expression. DuckDB parses and type-checks it against the input's real column types; a function allow-list is enforced by walking the parsed tree. Models already write SQL fluently, which helps the assistant. The alternative, extending the text-semantics language, makes `+` ambiguous (add or concatenate) and keeps the full parity burden. This depends on a spike (Phase 23.0): whether DuckDB's parse tree is available inside the sandbox with extension loading disabled.
 2. **The parity policy.** Recommended: new operations are SQL-only, tested with golden fixtures and property invariants instead of a second Go implementation; the existing operations keep their oracle until retired. This changes Phase 3's rule and needs your sign-off.
 3. **An admission rule** so scope stays narrow (principle 1). An operation is added only if (a) a workflow in `examples/` or a recorded real case needs it, (b) existing operations cannot do it in two steps without hurting reviewability, and (c) it is deterministic and fits the sandbox.
 
@@ -493,7 +494,7 @@ Built so far for Step 3: **Refine with AI** inside Draft from scan (`AssistPanel
 
 ### Sequence
 
-**23.0 Foundation (about 1–2 weeks).**
+**23.0 Foundation (about 1–2 weeks).** *Spike done: go. Measured: the old language's Go fallback is about 1.4x the compiled cost at 1M and 5M rows (`TestExpressionFallbackCost`), with no cliff. The registry refactor is deferred: the UI already forces a label per operation through an exhaustive type, so the first additions will go through the existing path and the real touch cost will be measured before refactoring.*
 - [ ] One registry entry per operation (metadata, parameters, validation, SQL builder, UI label and form fields), replacing the scattered switches, keeping the existing contract tests.
 - [ ] Spike for decision 1: parse and type-check an expression through DuckDB with external access and extension loading disabled, and walk the tree for an allow-list. Go or no-go recorded here.
 - [ ] Measure the per-row Go fallback on the 20M-row benchmark and on 1M rows, so the cost of the old language is known.
@@ -519,6 +520,52 @@ Built so far for Step 3: **Refine with AI** inside Draft from scan (`AssistPanel
 - [ ] Compact the catalog the assistant receives (it is about 23 KB for 33 operations and would grow several times over). Send only operations relevant to the profile's issues, or a short index plus detail on request.
 - [ ] New issue types in the profiler where a step can follow (numbers with units, mixed phone formats, dates in text) and matching rules in `diagnose`.
 - [ ] Re-run the Phase 22 generation experiment against a threshold fixed beforehand.
+
+### Language convergence (option A): SQL primary, classic frozen, verified migration
+
+**Why.** Two expression languages in one product cost clarity: two ways to write one condition, mixed recipes, and two things to document and for the assistant to learn. They cannot simply be merged, because the classic language's rules differ in meaning, not only in features: values compare as printed text, `<` and `>` parse both sides as numbers, an empty value prints as `<nil>`, and `==` is a text comparison. Changing those would silently change saved recipes and break replay. So the plan is to make the split temporary or harmless, not to pretend it is not there.
+
+**Evidence gathered (a probe on the five classic expressions in `examples/`, now deleted):**
+- The SQL the classic compiler already emits is exact by construction and passes the new allow-list for four of five, but it is unreadable (`lower(trim(email))` becomes 143 characters of regular-expression whitespace handling) and `on_hand <= reorder_point` expands to 5,862 characters of number-parsing emulation, over the 4,000-character limit. So the compiler's output is a safety net, not a migration target.
+- Faithful translation is genuinely semantic, not mechanical. Example: in the classic language an empty `on_hand` fails to parse as a number and compares as 0, so `on_hand <= 5` is true; in SQL it is NULL, which is not true. A rule-based translator would get that wrong without telling anyone. That is why migration must be **verified against data**, not trusted.
+- The new filter rule (an empty result counts as not true: keep drops it, remove keeps it) was chosen to match the classic text-equality behaviour for `status == "test"` style filters, so those translate directly.
+
+**Stages.** Each stage stands alone; stop at any point.
+
+*Stage 1: SQL is the default; classic is legacy (about 3 days).*
+- [ ] The editor's language selector defaults to SQL for new derived and filter steps. Classic stays selectable and is labelled "Classic (legacy)". An existing step shows its stored language.
+- [ ] Recipes written by the app, the generator and the assistant carry an explicit `lang: sql`. An omitted `lang` still means classic, forever: changing that would change old recipes.
+- [ ] The catalog and the assistant prompt lead with SQL and move classic to a short legacy section. The Step 0 generation experiment is re-run on the new catalog (23.5).
+- [ ] `validate` reports an informational note, never an error, for a classic expression: "legacy; see migrate".
+- Done when: a new recipe made through any surface uses SQL, and no recipe that already exists changes behaviour (examples replay byte-identical).
+
+*Stage 2: classic is frozen and pinned (about 1 day).*
+- [ ] A policy line in the docs: no new classic functions or behaviour.
+- [ ] A test pinning the classic function list and arities, so a change needs an explicit, reviewed edit. Existing parity tests already pin behaviour.
+
+*Stage 3: verified migration (1–2 weeks).*
+- [ ] A translator from the classic syntax tree to idiomatic SQL for a conservative subset: string functions, `if` to `CASE`, text equality, `is_blank`, `coalesce`. Anything involving the text-number coercions is flagged "needs review", not translated silently.
+- [ ] **Verification, not trust.** For each translated step, run the old and new expression over (a) the user's input files and (b) the existing stress corpus of tricky values (empty, `" 5"`, `"1e3"`, `"abc"`, Unicode spaces) and compare row by row. A step migrates only when every row agrees; otherwise the report shows the differing rows and the step stays classic. The report says plainly that agreement is proven for the data tested, not for all data.
+- [ ] `refinery-backend migrate-expressions --recipe FILE --input FILE...` writes a new recipe and a per-step report (migrated, needs review, cannot migrate, with the reason). It never overwrites the original.
+- [ ] In the editor, **Migrate to SQL** on a classic step: show the SQL, show how many rows of the current snapshot would differ, and let the user accept. This reuses the preview diff already in the app.
+- Done when: the migration of each `examples/` recipe is verified, with every step either migrated with zero differing rows or left classic with a stated reason, and the tests include a case where a naive translation would have been wrong (the empty-value comparison above).
+
+*Stage 4: measure, then decide about removal (after real use).*
+- [ ] Count how many classic expressions in `examples/` and in real recipes migrate cleanly. The bar for considering removal is that nearly all do and none in `examples/` remain classic.
+- [ ] Removal is a separate decision with two open problems: replay reads the recipe stored with a run, so removing the classic evaluator breaks replay of old runs; and recipes need a version bump. The options are to keep a read-only classic evaluator for replay (which means keeping it), or to declare old runs non-replayable with a clear message. **It is acceptable and possibly right to stop at Stage 2 and keep classic as permanent frozen legacy.**
+
+**Open decisions**
+1. Whether migration may emit the unreadable exact-emulation SQL for steps that cannot be translated idiomatically. Recommended: no. Leave those steps classic.
+2. Whether removal of classic is a goal at all, or whether "frozen and labelled" is the end state.
+3. Whether a recipe-level `expressions: sql` setting (one language per recipe, no mixing) is worth a schema change. Recommended: not now; the per-step marker plus a validator note covers mixing.
+
+**Risks**
+- A translation that is equal on tested data but not on all data. Mitigation: the stress corpus, the user's real files, and an honest report; the original recipe is always kept.
+- Users who skip the language label and are surprised by SQL null rules. Mitigation: the editor explains them where the expression is typed, and the preview shows the result.
+- The assistant keeps producing classic expressions from habit. Mitigation: a regression check on the generated recipes' `lang`.
+- The allow-list blocks a function a real migration needs. Mitigation: extend it by review, with a test for each addition; never loosen it to make a migration pass.
+
+**Order of work.** First finish and commit the current slice (a typed-expression browser test still fails and has not been diagnosed), then Stage 1, 2, 3 in that order. Stage 4 waits for real usage.
 
 ### Out of scope
 Scripting languages, plugins, network lookups, fuzzy matching, machine learning, random sampling, and the parked regression and Monte Carlo steps.

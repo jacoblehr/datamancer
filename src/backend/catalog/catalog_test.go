@@ -191,3 +191,41 @@ func TestExpressionLanguageIsDocumentedAndEnforced(t *testing.T) {
 func step(body string) string {
 	return "version: workflow.v1\nname: x\ninputs:\n  - id: main\nsteps:\n  - id: s\n    type: transform\n    " + body + "\n"
 }
+
+func TestSQLExpressionsAreValidatedPerStep(t *testing.T) {
+	step := func(body string) string {
+		return "version: workflow.v1\nname: x\ninputs:\n  - id: main\nsteps:\n  - id: s\n    type: transform\n    " + body + "\n"
+	}
+	good := []string{
+		"op: derived\n    outputColumn: total\n    params: {lang: sql, expression: 'price * quantity'}",
+		"op: filter_rows\n    params: {lang: sql, expression: 'qty > 3 AND price < 10', mode: remove}",
+		"op: derived\n    outputColumn: n\n    params: {lang: sql, expression: \"CASE WHEN a IN ('x', 'y') THEN 1 ELSE 0 END\"}",
+	}
+	for _, body := range good {
+		if report := Validate(step(body)); !report.Valid {
+			t.Errorf("%s: %v", body, report.Errors)
+		}
+	}
+	bad := []struct{ body, want string }{
+		{"op: derived\n    outputColumn: o\n    params: {lang: sql, expression: 'random()'}", `"random" is not allowed`},
+		{"op: filter_rows\n    params: {lang: sql, expression: '(SELECT 1)'}", "subqueries"},
+		{"op: derived\n    outputColumn: o\n    params: {lang: python, expression: 'a'}", "lang must be one of sql"},
+		{"op: derived\n    outputColumn: o\n    params: {expression: 'price * quantity'}", "add lang: sql"},
+	}
+	for _, c := range bad {
+		report := Validate(step(c.body))
+		if report.Valid || report.Errors[0].Step != 1 || !strings.Contains(report.Errors[0].Message, c.want) {
+			t.Errorf("%s: %+v, want error containing %q", c.body, report.Errors, c.want)
+		}
+	}
+	doc := Expressions().SQL
+	if len(doc.Functions["operator"]) == 0 || len(doc.Notes) == 0 {
+		t.Fatalf("the typed mode is undocumented: %+v", doc)
+	}
+	for _, example := range doc.Examples {
+		body := "op: derived\n    outputColumn: o\n    params: {lang: sql, expression: \"" + strings.ReplaceAll(example, `"`, `\"`) + "\"}"
+		if report := Validate(step(body)); !report.Valid {
+			t.Errorf("documented example %q is invalid: %v", example, report.Errors)
+		}
+	}
+}

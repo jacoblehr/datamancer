@@ -13,6 +13,7 @@ import (
 	"refinery/src/backend/binding"
 	"refinery/src/backend/domain"
 	"refinery/src/backend/dsl"
+	"refinery/src/backend/duckdb"
 	"refinery/src/backend/recipe"
 	"refinery/src/backend/workflow"
 )
@@ -221,15 +222,7 @@ func checkStep(report *Report, n int, step recipe.StepSpec, inputs map[string]bo
 			fail("params.input", "input %q is not declared under inputs:", input)
 		}
 	case "filter_rows", "derived":
-		if expression, ok := params["expression"].(string); ok && strings.TrimSpace(expression) != "" {
-			if parsed, err := dsl.Parse(expression); err != nil {
-				fail("params.expression", "invalid expression: %v (the language has no arithmetic or and/or; see `refinery-backend steps`)", err)
-			} else {
-				for _, problem := range dsl.ValidateExpr(parsed) {
-					fail("params.expression", "%s", problem)
-				}
-			}
-		}
+		checkExpression(params, fail)
 	case "assert":
 		checkAssert(params, fail)
 	}
@@ -325,4 +318,29 @@ func isStringList(v any) bool {
 		}
 	}
 	return true
+}
+
+// checkExpression validates params.expression in the language the step chose.
+func checkExpression(params map[string]any, fail func(field, format string, args ...any)) {
+	expression, ok := params["expression"].(string)
+	if !ok || strings.TrimSpace(expression) == "" {
+		return
+	}
+	if lang, present := params["lang"]; present && lang != nil && lang != "sql" {
+		return // the parameter's enum check has already reported it
+	}
+	if params["lang"] == "sql" {
+		if _, err := duckdb.CheckSQLExpression(expression); err != nil {
+			fail("params.expression", "%v", err)
+		}
+		return
+	}
+	parsed, err := dsl.Parse(expression)
+	if err != nil {
+		fail("params.expression", "invalid expression: %v (the classic language has no arithmetic or and/or; add lang: sql for typed expressions, see `refinery-backend steps`)", err)
+		return
+	}
+	for _, problem := range dsl.ValidateExpr(parsed) {
+		fail("params.expression", "%s", problem)
+	}
 }
