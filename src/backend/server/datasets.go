@@ -50,28 +50,9 @@ func (s *Server) importDatasetLocked(ctx context.Context, source domain.DatasetS
 			return nil, importErr
 		}
 		defer s.duckDB.DropView(context.Background(), view) //nolint:errcheck
-		keep := false
-		defer func() {
-			if !keep && ds.SnapshotPath != "" {
-				_ = os.Remove(ds.SnapshotPath)
-			}
-		}()
-		if err := s.captureSnapshot(ctx, ds, view); err != nil {
+		if err := s.publishDatasetSnapshot(ctx, ds, view); err != nil {
 			return nil, err
 		}
-		var err error
-		ds.Columns, err = s.duckDB.DescribeTable(ctx, view)
-		if err != nil {
-			return nil, err
-		}
-		ds.RowCount, err = s.duckDB.RowCount(ctx, view)
-		if err != nil {
-			return nil, err
-		}
-		if err := s.persistDataset(ds); err != nil {
-			return nil, err
-		}
-		keep = true
 		return ds, nil
 	}
 
@@ -90,12 +71,11 @@ func (s *Server) importDatasetLocked(ctx context.Context, source domain.DatasetS
 	return ds, nil
 }
 
-// snapshotStream stages streamed rows in DuckDB, infers column types over all
-// values, captures a Parquet snapshot and publishes ds. Rows are never
-// collected in Go.
+// snapshotStream stages streamed rows and infers column types in DuckDB
+// before publishing the snapshot. Rows are never collected in Go.
 func (s *Server) snapshotStream(ctx context.Context, ds *domain.Dataset, source duckdb.RowSource) error {
-	staged := "stage_" + strings.ReplaceAll(ds.ID, "-", "_")
-	view := "import_" + strings.ReplaceAll(ds.ID, "-", "_")
+	suffix := strings.ReplaceAll(ds.ID, "-", "_")
+	staged, view := "stage_"+suffix, "import_"+suffix
 	defer s.duckDB.DropTable(context.Background(), staged) //nolint:errcheck
 	if err := s.duckDB.StageRows(ctx, staged, source); err != nil {
 		return err
@@ -108,23 +88,31 @@ func (s *Server) snapshotStream(ctx context.Context, ds *domain.Dataset, source 
 		return err
 	}
 	defer s.duckDB.DropView(context.Background(), view) //nolint:errcheck
-	published := false
-	defer func() {
-		if !published && ds.SnapshotPath != "" {
-			_ = os.Remove(ds.SnapshotPath)
-		}
-	}()
-	// Re-points view at the snapshot, so the staging table can be dropped.
+	return s.publishDatasetSnapshot(ctx, ds, view)
+}
+
+// publishDatasetSnapshot captures a view as Parquet, then reads and persists
+// metadata from that snapshot. The caller owns the view's lifetime.
+func (s *Server) publishDatasetSnapshot(ctx context.Context, ds *domain.Dataset, view string) error {
 	if err := s.captureSnapshot(ctx, ds, view); err != nil {
 		return err
 	}
+	published := false
+	defer func() {
+		if !published {
+			_ = os.Remove(ds.SnapshotPath)
+		}
+	}()
+	var err error
 	if ds.Columns, err = s.duckDB.DescribeTable(ctx, view); err != nil {
 		return err
 	}
 	if ds.RowCount, err = s.duckDB.RowCount(ctx, view); err != nil {
 		return err
 	}
-	ds.Rows = nil
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if err := s.persistDataset(ds); err != nil {
 		return err
 	}

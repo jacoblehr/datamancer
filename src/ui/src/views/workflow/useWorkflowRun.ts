@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useDatasetStore } from '../../store/datasetStore'
 import { useProjectStore } from '../../store/projectStore'
-import { useRunStore } from '../../store/runStore'
 import { useWorkflowStore } from '../../store/workflowStore'
 import { workflowApi } from '../../api/workflow'
 import { errorMessage } from '../../lib/errors'
 import { useToast } from '../../components/ToastProvider'
 import type { InputBinding, Run } from '../../types'
 import { checkRunInputs, remapBinding } from './runInputs'
+import { pollUntilDone, startRun } from './runExecution'
 import { emptiedValues, formatDuration } from './RunBar'
 
 interface Options {
@@ -37,7 +37,6 @@ export function useWorkflowRun({ workflowId, primaryId, referenceMap, referenceP
   const loadWorkflow = useWorkflowStore((s) => s.loadWorkflow)
   const datasets = useDatasetStore((s) => s.datasets)
   const projectDatasets = useProjectStore((s) => s.projectDatasets)
-  const { startRun, pollUntilDone, pruneRuns } = useRunStore()
   const toast = useToast()
 
   const [running, setRunning] = useState(false)
@@ -85,10 +84,8 @@ export function useWorkflowRun({ workflowId, primaryId, referenceMap, referenceP
     try {
       const started = await startRun(workflowId, files, primary, approvals)
       if (isCurrent()) setRun(started)
-      const completed = await pollUntilDone(started.id, (r) => { if (isCurrent()) setRun({ ...r }) })
+      const completed = await pollUntilDone(started, (r) => { if (isCurrent()) setRun(r) })
       if (!isCurrent()) return
-      setRun({ ...completed })
-      pruneRuns()
       if (completed.status === 'succeeded') {
         setLastRun(completed)
         onSucceeded()

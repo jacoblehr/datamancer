@@ -1,6 +1,8 @@
 package duckdb
 
 import (
+	"context"
+	"errors"
 	"io"
 	"testing"
 	"time"
@@ -19,6 +21,36 @@ func (s *sliceSource) Next() ([]any, error) {
 	row := s.rows[0]
 	s.rows = s.rows[1:]
 	return row, nil
+}
+
+type failingSource struct {
+	sliceSource
+	err error
+}
+
+func (s *failingSource) Next() ([]any, error) {
+	row, err := s.sliceSource.Next()
+	if errors.Is(err, io.EOF) {
+		return nil, s.err
+	}
+	return row, err
+}
+
+func TestStageRowsReleasesConnectionAfterSourceError(t *testing.T) {
+	s := openTestStore(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	source := &failingSource{
+		sliceSource: sliceSource{columns: []string{"name"}, rows: [][]any{{"Alice"}}},
+		err:         errors.New("read failed"),
+	}
+	if err := s.StageRows(ctx, "staged", source); !errors.Is(err, source.err) {
+		t.Fatalf("stage error = %v, want %v", err, source.err)
+	}
+	// The caller can still roll back its staging table on the single-connection store.
+	if err := s.DropTable(ctx, "staged"); err != nil {
+		t.Fatalf("drop failed staging table: %v", err)
+	}
 }
 
 func TestStageRowsInfersTypesFromAllValues(t *testing.T) {

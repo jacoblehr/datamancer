@@ -11,12 +11,37 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/xuri/excelize/v2"
 	"refinery/src/backend/domain"
+	"refinery/src/backend/store"
 )
+
+func TestSnapshotPublicationRollsBackRejectedMetadata(t *testing.T) {
+	s, _ := lifecycleServer(t, filepath.Join(t.TempDir(), "metadata.db"))
+	ctx := t.Context()
+	columns := make([]string, maxColumns+1)
+	for i := range columns {
+		columns[i] = fmt.Sprintf("1 AS col_%d", i)
+	}
+	const view = "too_wide"
+	if err := s.duckDB.CreateViewAs(ctx, view, "SELECT "+strings.Join(columns, ", ")); err != nil {
+		t.Fatal(err)
+	}
+	ds := &domain.Dataset{ID: "too-wide"}
+	if err := s.publishDatasetSnapshot(ctx, ds, view); !errors.Is(err, errMaterializationLimit) {
+		t.Fatalf("publish error = %v, want materialization limit", err)
+	}
+	if _, err := os.Stat(s.store.DatasetSnapshotPath(ds.ID)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("snapshot should not remain after rejected metadata: %v", err)
+	}
+	if _, err := s.store.GetDataset(ds.ID); !errors.Is(err, store.ErrDatasetNotFound) {
+		t.Fatalf("metadata should not be published: %v", err)
+	}
+}
 
 func largeCSV(t *testing.T, s *Server, dir string) domain.Dataset {
 	t.Helper()

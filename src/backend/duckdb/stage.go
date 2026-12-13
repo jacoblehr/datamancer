@@ -42,16 +42,21 @@ func (s *Store) StageRows(ctx context.Context, table string, source RowSource) e
 		return err
 	}
 	defer conn.Close()
-	return conn.Raw(func(raw any) error {
+	return conn.Raw(func(raw any) (err error) {
 		appender, err := duckdbdriver.NewAppenderFromConn(raw.(driver.Conn), "", table)
 		if err != nil {
 			return fmt.Errorf("duckdb: stage %q: %w", table, err)
 		}
+		defer func() {
+			// Close flushes buffered rows. Keep the primary error if staging failed.
+			if closeErr := appender.Close(); err == nil {
+				err = closeErr
+			}
+		}()
 		values := make([]driver.Value, max(len(columns), 1))
 		for n := 0; ; n++ {
 			if n%1024 == 0 {
 				if err := ctx.Err(); err != nil {
-					appender.Close()
 					return err
 				}
 			}
@@ -60,23 +65,19 @@ func (s *Store) StageRows(ctx context.Context, table string, source RowSource) e
 				break
 			}
 			if err != nil {
-				appender.Close()
 				return err
 			}
-			for i := range values {
-				values[i] = nil
-				if i < len(row) {
-					if text, ok := StageText(row[i]); ok {
-						values[i] = text
-					}
+			clear(values)
+			for i := range min(len(values), len(row)) {
+				if text, ok := StageText(row[i]); ok {
+					values[i] = text
 				}
 			}
 			if err := appender.AppendRow(values...); err != nil {
-				appender.Close()
 				return fmt.Errorf("duckdb: stage %q: %w", table, err)
 			}
 		}
-		return appender.Close()
+		return nil
 	})
 }
 

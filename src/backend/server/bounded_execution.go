@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
@@ -73,30 +72,9 @@ func (s *Server) sqlDataset(ctx context.Context, input *domain.Dataset, query st
 	}
 	defer s.duckDB.DropView(context.Background(), view)
 	out := &domain.Dataset{ID: id, Name: input.Name, SourceID: input.ID, ProjectID: input.ProjectID, CreatedAt: time.Now()}
-	published := false
-	defer func() {
-		if !published && out.SnapshotPath != "" {
-			_ = os.Remove(out.SnapshotPath)
-		}
-	}()
-	if err := s.captureSnapshot(ctx, out, view); err != nil {
+	if err := s.publishDatasetSnapshot(ctx, out, view); err != nil {
 		return nil, err
 	}
-	out.Columns, err = s.duckDB.DescribeTable(ctx, view)
-	if err != nil {
-		return nil, err
-	}
-	out.RowCount, err = s.duckDB.RowCount(ctx, view)
-	if err != nil {
-		return nil, err
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	if err := s.persistDataset(out); err != nil {
-		return nil, err
-	}
-	published = true
 	return out, nil
 }
 
