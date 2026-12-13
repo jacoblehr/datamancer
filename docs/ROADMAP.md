@@ -535,7 +535,7 @@ What replaced it:
 
 What this dropped from the plan: the verified-migration tool (Stage 3) is **not built**. For five shipped expressions, a translator with a verification corpus would have been scaffolding used once. If recipes with classic expressions turn up that matter, revisit it; the rewrite guidance and the failing message are the interim path.
 
-Not done: mutation testing of the SQL allow-list (`duckdb/sqlexpr.go`), which replaced the `dsl` mutation target as the thing most worth mutation-testing.
+Mutation testing of the SQL allow-list (`duckdb/sqlexpr.go`) replaced the `dsl` mutation target and is part of `make test-mutation` with a 95% efficacy gate. First run: 83% (39 of 47 killable mutants; 3 uncovered). The 8 survivors were real untested edges: the exact length, node and depth limits, and defence-in-depth checks (a WITH clause, DISTINCT/FILTER/ORDER BY on an allowed function, casts to INTERVAL) that DuckDB's own parser makes unreachable through real SQL, so they now have tests on crafted syntax trees. Now 50 of 50 killed. A passing mutation score does not prove the allow-list complete; it shows its conditions are tested.
 
 ### Language convergence (option A): SQL primary, classic frozen, verified migration
 

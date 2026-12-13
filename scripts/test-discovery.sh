@@ -42,11 +42,24 @@ case "${1:-}" in
     if [[ ! -x "$gremlins" ]]; then
       GOBIN="$bin" go install "github.com/go-gremlins/gremlins/cmd/gremlins@$version"
     fi
-    rm -f "$results/mutation-go.json" "$results/mutation-ui.json"
+    rm -f "$results/mutation-go.json" "$results/mutation-go-sqlexpr.json" "$results/mutation-ui.json"
     status=0
     "$gremlins" unleash ./src/backend/binding --workers 2 --test-cpu 1 \
       --timeout-min 5s --timeout-max 25s --output "$results/mutation-go.json" \
       --fail-on errored,timed-out 2>&1 | tee "$results/mutation-go.log" || status=1
+    # The SQL expression allow-list (duckdb/sqlexpr.go) is a security boundary, so
+    # it is mutation-tested on its own: every other file in the package is
+    # excluded (gremlins matches the base name), and efficacy below 95% fails.
+    sqlexpr_exclude=()
+    for source in src/backend/duckdb/*.go; do
+      case "$source" in
+        *_test.go | */sqlexpr.go) ;;
+        *) sqlexpr_exclude+=(-E "^$(basename "$source" | sed 's/\./\\./g')\$") ;;
+      esac
+    done
+    "$gremlins" unleash ./src/backend/duckdb "${sqlexpr_exclude[@]}" --workers 2 --test-cpu 1 \
+      --timeout-min 5s --timeout-max 25s --output "$results/mutation-go-sqlexpr.json" \
+      --threshold-efficacy 95 --fail-on errored,timed-out 2>&1 | tee "$results/mutation-go-sqlexpr.log" || status=1
     npm exec --workspace=src/ui --no -- stryker run \
       2>&1 | tee "$results/mutation-ui.log" || status=1
     exit "$status"
