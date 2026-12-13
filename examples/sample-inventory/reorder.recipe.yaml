@@ -50,13 +50,14 @@ steps:
     type: transform
     name: Keep items at or below their reorder point
     op: filter_rows
-    params: {expression: 'on_hand <= reorder_point', mode: keep}
+    # An unreadable count is empty, and empty counts as 0 here, so that row is kept for someone to check.
+    params: {lang: sql, expression: 'coalesce(on_hand, 0) <= coalesce(reorder_point, 0)', mode: keep}
   - id: urgency
     type: transform
     name: Label urgency
     op: derived
     outputColumn: urgency
-    params: {expression: 'if(on_hand == 0, "out of stock", "low")'}
+    params: {lang: sql, expression: "CASE WHEN on_hand = 0 THEN 'out of stock' ELSE 'low' END"}
   - id: add-supplier
     type: transform
     name: Join suppliers

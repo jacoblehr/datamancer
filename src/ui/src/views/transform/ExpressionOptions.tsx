@@ -1,6 +1,6 @@
 import type { TransformOp } from '../../types'
 import { Field } from './Field'
-import { classicPlaceholder, ExpressionLanguage, sqlPlaceholder } from './ExpressionLanguage'
+import { ExpressionField, expressionPlaceholder } from './ExpressionNotes'
 
 export function ExpressionOptions({ op, params, updateParam }: { op: TransformOp; params: Record<string, string>; updateParam: (key: string, value: string) => void }) {
   return (
@@ -19,17 +19,12 @@ export function ExpressionOptions({ op, params, updateParam }: { op: TransformOp
     )}
 
     {op === 'derived' && (
-      <>
-        <ExpressionLanguage params={params} updateParam={updateParam} />
-        <Field label="Expression">
-          <input
-            className="field-input-mono"
-            value={params.expression ?? ''}
-            onChange={(e) => updateParam('expression', e.target.value)}
-            placeholder={params.lang === 'sql' ? sqlPlaceholder.derived : classicPlaceholder.derived}
-          />
-        </Field>
-      </>
+      <ExpressionField
+        label="Expression"
+        params={params}
+        placeholder={expressionPlaceholder.derived}
+        onChange={(value) => { updateParam('lang', 'sql'); updateParam('expression', value) }}
+      />
     )}
     </>
   )

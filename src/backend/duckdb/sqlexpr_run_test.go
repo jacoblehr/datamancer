@@ -2,7 +2,6 @@ package duckdb
 
 import (
 	"fmt"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -152,22 +151,26 @@ func TestSQLExpressionErrorsAreReportedBeforeAnyRowIsRead(t *testing.T) {
 	}
 }
 
-// Opting in is per step: omitting lang (or leaving the classic language) keeps
-// exact old behaviour, including the text semantics the old language defined.
-func TestClassicExpressionsAreUnaffectedByTheNewMode(t *testing.T) {
+// The classic language was removed. A step without lang: sql must fail with a
+// message about that, including when its expression happens to be valid SQL:
+// lower(trim(name)) is valid SQL, but an empty value stays NULL there while the
+// classic language turned it into "", so reading it as SQL would change results
+// silently.
+func TestStepsWithoutLangFailInsteadOfBeingReadAsSQL(t *testing.T) {
 	s, path, ds := exprFixture(t)
-	classic := domain.TransformSpec{Op: domain.OpDerived, OutputColumn: "out", Params: map[string]any{"expression": `if(name == "bob", "B", "other")`}}
-	out, err := runExpr(t, s, path, ds, classic)
-	if err != nil {
-		t.Fatal(err)
+	for _, c := range []struct {
+		name string
+		spec domain.TransformSpec
+	}{
+		{"derived, valid as SQL", domain.TransformSpec{Op: domain.OpDerived, OutputColumn: "out", Params: map[string]any{"expression": "lower(trim(name))"}}},
+		{"derived, classic syntax", domain.TransformSpec{Op: domain.OpDerived, OutputColumn: "out", Params: map[string]any{"expression": `if(name == "bob", "B", "other")`}}},
+		{"filter, valid as SQL", domain.TransformSpec{Op: domain.OpFilterRows, Params: map[string]any{"expression": "qty > 1"}}},
+		{"filter, classic syntax", domain.TransformSpec{Op: domain.OpFilterRows, Params: map[string]any{"expression": `name == "bob"`}}},
+		{"empty lang", domain.TransformSpec{Op: domain.OpFilterRows, Params: map[string]any{"lang": "", "expression": "qty > 1"}}},
+	} {
+		_, err := runExpr(t, s, path, ds, c.spec)
+		if err == nil || !strings.Contains(err.Error(), "classic expression language was removed") {
+			t.Errorf("%s: error %v, want the removal message", c.name, err)
+		}
 	}
-	if got := strings.Join(column(t, out, "out"), ","); got != "other,B,other,other,other" {
-		t.Errorf("classic derived: %s", got)
-	}
-	// SQL syntax is not valid in the classic language, and says so.
-	classic.Params["expression"] = "qty * price"
-	if _, err := runExpr(t, s, path, ds, classic); err == nil {
-		t.Error("arithmetic must still be an error without lang: sql")
-	}
-	_ = filepath.Join
 }

@@ -73,6 +73,9 @@ func TestSQLExpressionsThatAreRefused(t *testing.T) {
 		{"lpad('x', 1000000000, 'y')", `"lpad" is not allowed`},
 		{"generate_series(1, 10)", "not allowed"},
 		{"qty +", "invalid expression"},
+		{"qty ==", "the expression is incomplete: nothing follows =="},
+		{"qty >", "invalid expression"},
+		{"CASE WHEN qty", "invalid expression"},
 	}
 	for _, c := range cases {
 		_, err := CheckSQLExpression(c.expr)

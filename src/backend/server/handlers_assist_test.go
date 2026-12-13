@@ -51,11 +51,11 @@ func TestValidateRecipeAndCatalogEndpoints(t *testing.T) {
 		t.Fatalf("report: %+v", report)
 	}
 	var cat struct {
-		Steps       []catalog.Step        `json:"steps"`
-		Expressions catalog.ExpressionDoc `json:"expressions"`
+		Steps       []catalog.Step           `json:"steps"`
+		Expressions catalog.SQLExpressionDoc `json:"expressions"`
 	}
 	lifecycleRequest(t, s, http.MethodGet, "/catalog", nil, &cat)
-	if len(cat.Steps) != len(catalog.Steps()) || len(cat.Expressions.Classic.Functions) == 0 || cat.Expressions.Recommended != "sql" || len(cat.Expressions.SQL.Functions) == 0 {
+	if len(cat.Steps) != len(catalog.Steps()) || len(cat.Expressions.Functions) == 0 || len(cat.Expressions.Notes) == 0 {
 		t.Fatalf("catalog: %d steps", len(cat.Steps))
 	}
 }

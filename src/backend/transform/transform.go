@@ -14,7 +14,6 @@ import (
 	"unicode"
 
 	"refinery/src/backend/domain"
-	"refinery/src/backend/dsl"
 
 	"github.com/google/uuid"
 )
@@ -24,7 +23,8 @@ import (
 // If spec.Columns is non-empty, the same op is applied to each column in-place
 // (OutputColumn is ignored for multi-column transforms).
 func Apply(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, error) {
-	if spec.Op == domain.OpSQL || spec.Op == domain.OpJoin || spec.Op == domain.OpUnion || spec.Op == domain.OpApplyCorrections || ShapeOp(spec.Op) {
+	if spec.Op == domain.OpSQL || spec.Op == domain.OpJoin || spec.Op == domain.OpUnion || spec.Op == domain.OpApplyCorrections ||
+		spec.Op == domain.OpDerived || spec.Op == domain.OpFilterRows || ShapeOp(spec.Op) {
 		return nil, fmt.Errorf("transform: %s steps run only in DuckDB", spec.Op)
 	}
 	if err := validateSpec(ds, spec); err != nil {
@@ -33,8 +33,6 @@ func Apply(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, erro
 
 	// Row-level ops operate on the whole dataset, not per-cell.
 	switch spec.Op {
-	case domain.OpFilterRows:
-		return applyFilterRows(ds, spec)
 	case domain.OpDedupRows:
 		return applyDedupRows(ds, spec)
 	case domain.OpSortRows:
@@ -43,9 +41,6 @@ func Apply(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, erro
 		return applySliceRows(ds, spec)
 	}
 
-	if spec.Op == domain.OpDerived {
-		return applyDerived(ds, spec)
-	}
 	return applyCells(ds, spec)
 }
 
@@ -72,33 +67,6 @@ func applyCells(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset,
 		}
 	}
 	return datasetFromRows(ds, rows, buildColumns(rows, ds.Columns, output)), nil
-}
-
-func applyDerived(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, error) {
-	rows := copyRows(ds.Rows)
-	if len(rows) > 0 {
-		text, _ := spec.Params["expression"].(string)
-		expr, err := parseDerivedExpression(text)
-		if err != nil {
-			return nil, fmt.Errorf("transform: row 0: %w", err)
-		}
-		for i, row := range rows {
-			result, err := dsl.EvalRow(expr, row)
-			if err != nil {
-				return nil, fmt.Errorf("transform: row %d: %w", i, err)
-			}
-			row[spec.OutputColumn] = result
-		}
-	}
-	return datasetFromRows(ds, rows, buildColumns(rows, ds.Columns, spec.OutputColumn)), nil
-}
-
-func parseDerivedExpression(text string) (dsl.Expression, error) {
-	expr, err := dsl.Parse(text)
-	if err != nil {
-		return expr, fmt.Errorf("invalid expression: %w", err)
-	}
-	return expr, nil
 }
 
 // effectiveColumns returns the list of columns to transform from a spec.
@@ -309,17 +277,6 @@ func applyOp(op domain.TransformOp, value string, params map[string]interface{})
 			return value, nil
 		}
 		return nil, nil
-
-	case domain.OpDerived:
-		exprStr, _ := params["expression"].(string)
-		if exprStr == "" {
-			return value, nil
-		}
-		expr, err := parseDerivedExpression(exprStr)
-		if err != nil {
-			return nil, err
-		}
-		return dsl.EvalRow(expr, nil)
 
 	case domain.OpParseDate:
 		return parseDate(value, params)
@@ -625,45 +582,6 @@ func isRowOp(op domain.TransformOp) bool {
 	return false
 }
 
-// applyFilterRows keeps or removes rows where the DSL expression is truthy.
-// Params:
-//   - expression (string): DSL expression evaluated per row
-//   - mode (string): "keep" (default) or "remove"
-//
-// FilterMatches reports whether a filter_rows expression is truthy for a row;
-// evaluation errors count as false. The DuckDB filter UDF calls it directly.
-func FilterMatches(expr dsl.Expression, row map[string]interface{}) bool {
-	result, err := dsl.EvalRow(expr, row)
-	return err == nil && isTruthy(result)
-}
-
-func applyFilterRows(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, error) {
-	exprStr, _ := spec.Params["expression"].(string)
-	mode, _ := spec.Params["mode"].(string)
-	if mode == "" {
-		mode = "keep"
-	}
-	if strings.TrimSpace(exprStr) == "" {
-		return copyDataset(ds), nil
-	}
-	expr, err := dsl.Parse(exprStr)
-	if err != nil {
-		return nil, fmt.Errorf("filter_rows: invalid expression: %w", err)
-	}
-	kept := make([]domain.Row, 0, len(ds.Rows))
-	for _, row := range ds.Rows {
-		truthy := FilterMatches(expr, row)
-		if (mode == "keep" && truthy) || (mode == "remove" && !truthy) {
-			kept = append(kept, cloneRow(row))
-		}
-	}
-	return datasetFromRows(ds, kept, ds.Columns), nil
-}
-
-// applyDedupRows removes duplicate rows, keeping the first or last occurrence.
-// Params:
-//   - columns ([]interface{}): column names to deduplicate on (default: all)
-//   - keep (string): "first" (default) or "last"
 func applyDedupRows(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, error) {
 	keepLast := false
 	if keep, _ := spec.Params["keep"].(string); keep == "last" {

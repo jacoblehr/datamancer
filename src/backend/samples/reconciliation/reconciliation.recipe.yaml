@@ -34,7 +34,12 @@ steps:
     name: Compare signed minor units
     op: derived
     outputColumn: status
-    params: {expression: 'if(is_blank(ledger_minor), "missing_in_ledger", if(statement_minor == ledger_minor, "matched", "amount_mismatch"))'}
+    params:
+      lang: sql
+      expression: >-
+        CASE WHEN ledger_minor IS NULL THEN 'missing_in_ledger'
+        WHEN statement_minor = ledger_minor THEN 'matched'
+        ELSE 'amount_mismatch' END
   - id: report-columns
     type: transform
     op: select_columns

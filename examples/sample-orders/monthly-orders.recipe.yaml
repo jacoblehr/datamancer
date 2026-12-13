@@ -77,7 +77,7 @@ steps:
     type: transform
     name: Remove test orders
     op: filter_rows
-    params: {expression: 'status == "test"', mode: remove}
+    params: {lang: sql, expression: "status = 'test'", mode: remove}
   - id: dedup
     type: transform
     name: Remove re-exported duplicates

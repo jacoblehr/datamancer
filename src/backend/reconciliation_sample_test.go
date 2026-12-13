@@ -46,7 +46,7 @@ func TestRecipeTestCommandCatchesChangedRecipe(t *testing.T) {
 		t.Fatal(err)
 	}
 	changed := filepath.Join(t.TempDir(), "changed.yaml")
-	if err := os.WriteFile(changed, []byte(strings.ReplaceAll(string(text), `"amount_mismatch"`, `"differs"`)), 0o600); err != nil {
+	if err := os.WriteFile(changed, []byte(strings.ReplaceAll(string(text), `'amount_mismatch'`, `'differs'`)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if code := dispatch([]string{"test", "--recipe", changed, "--cases", cases}); code != exitFailed {

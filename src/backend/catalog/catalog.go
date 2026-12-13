@@ -12,7 +12,6 @@ import (
 	"maps"
 
 	"refinery/src/backend/domain"
-	"refinery/src/backend/dsl"
 	"refinery/src/backend/duckdb"
 )
 
@@ -164,14 +163,14 @@ func Steps() []Step {
 			Op: domain.OpDerived, Category: "derived", Summary: "Compute a new column from an expression over other columns.",
 			Target: TargetDerived,
 			Params: []Param{
-				text("expression", "A SQL expression over the input's columns, e.g. round(price * quantity, 2) or CASE WHEN qty > 10 THEN 'bulk' ELSE 'small' END. Requires lang: sql. See `refinery-backend steps --json` expressions.", true),
-				{Name: "lang", Type: "string", Enum: []string{"sql"}, Description: "Always set to sql for new steps: typed SQL expressions with arithmetic, and/or/not, CASE, IN, rounding, string and date functions. Omitting it selects the legacy classic language, which is frozen and has no arithmetic or and/or."},
+				text("expression", "A SQL expression over the input's columns, e.g. round(price * quantity, 2) or CASE WHEN qty > 10 THEN 'bulk' ELSE 'small' END. See `refinery-backend steps --json` expressions.", true),
+				{Name: "lang", Type: "string", Required: true, Enum: []string{"sql"}, Description: "Always sql. Expressions are SQL: arithmetic, and/or/not, CASE, IN, rounding, string and date functions. A step without lang fails: the earlier classic expression language was removed."},
 			},
 			Example: example("derived", "line-total", map[string]any{
 				"outputColumn": "total", "params": map[string]any{"lang": "sql", "expression": "round(price * quantity, 2)"}}),
 			Notes: []string{
 				"outputColumn is required and names the new column.",
-				"Always write lang: sql. Without it the expression uses the legacy classic language (frozen, text comparisons, no arithmetic); only existing recipes should omit it.",
+				"lang: sql is required. A step without it fails with a message about the removed classic expression language.",
 			},
 		},
 		{
@@ -184,12 +183,12 @@ func Steps() []Step {
 			Op: domain.OpFilterRows, Category: "rows", Summary: "Keep or remove rows where an expression is true.",
 			Target: TargetNone,
 			Params: []Param{
-				text("expression", "A SQL condition evaluated per row, e.g. status IN ('paid', 'shipped') AND amount > 0. Requires lang: sql. See the expression language.", true),
-				{Name: "lang", Type: "string", Enum: []string{"sql"}, Description: "Always set to sql for new steps: typed SQL expressions with arithmetic, and/or/not, CASE, IN, rounding, string and date functions. Omitting it selects the legacy classic language, which is frozen and has no arithmetic or and/or."},
+				text("expression", "A SQL condition evaluated per row, e.g. status IN ('paid', 'shipped') AND amount > 0. See the expressions section of `refinery-backend steps --json`.", true),
+				{Name: "lang", Type: "string", Required: true, Enum: []string{"sql"}, Description: "Always sql. Expressions are SQL: arithmetic, and/or/not, CASE, IN, rounding, string and date functions. A step without lang fails: the earlier classic expression language was removed."},
 				{Name: "mode", Type: "string", Enum: []string{"keep", "remove"}, Description: "Keep (default) or remove matching rows. With lang: sql an empty (NULL) result counts as not true: keep drops those rows and remove keeps them."},
 			},
 			Example: example("filter_rows", "active-only", map[string]any{"params": map[string]any{"lang": "sql", "expression": "status = 'active'"}}),
-			Notes:   []string{"Always write lang: sql. Without it the expression uses the legacy classic language."},
+			Notes:   []string{"lang: sql is required. A step without it fails with a message about the removed classic expression language."},
 		},
 		{
 			Op: domain.OpDedupRows, Category: "rows", Summary: "Remove duplicate rows, optionally by key columns.",
@@ -320,71 +319,29 @@ type SQLExpressionDoc struct {
 	Examples  []string            `json:"examples"`
 }
 
-// ClassicExpressionDoc describes the legacy classic language. It is frozen:
-// no new functions or behaviour, so saved recipes and replays are unchanged.
-type ClassicExpressionDoc struct {
-	// Status says plainly that this language is legacy.
-	Status      string         `json:"status"`
-	Functions   []dsl.Function `json:"functions"`
-	Comparisons []string       `json:"comparisons"`
-	Literals    []string       `json:"literals"`
-	Notes       []string       `json:"notes"`
-	Examples    []string       `json:"examples"`
-}
-
-// ExpressionDoc describes the expression languages of derived and
-// filter_rows steps. SQL is the language for new steps; classic is legacy.
-type ExpressionDoc struct {
-	// Recommended names the language new steps should use.
-	Recommended string               `json:"recommended"`
-	SQL         SQLExpressionDoc     `json:"sql"`
-	Classic     ClassicExpressionDoc `json:"classic"`
-}
-
-// Expressions describes both languages. The classic function list comes from
-// the parser's own standard library; the SQL list from the allow-list.
-func Expressions() ExpressionDoc {
-	return ExpressionDoc{
-		Recommended: "sql",
-		SQL: SQLExpressionDoc{
-			Functions: duckdb.SQLExpressionFunctions(),
-			Notes: []string{
-				"Write lang: sql on every new derived or filter_rows step. Steps without lang use the legacy classic language exactly as before.",
-				"Reference columns by name; quote names with spaces or punctuation in double quotes, e.g. \"unit price\" * qty. Text is in single quotes.",
-				"Arithmetic: + - * /, // for integer division and % for remainder. / always gives a decimal result; qty // 2 stays an integer.",
-				"Logic: AND, OR, NOT, comparisons, IS NULL, IN (...), BETWEEN, LIKE, and CASE WHEN ... THEN ... ELSE ... END.",
-				"An empty value is NULL and propagates: NULL * 2 is NULL, and false OR NULL is NULL, not false. Use coalesce(x, default) to replace it.",
-				"Conversions: CAST(x AS type) fails on a bad value; TRY_CAST(x AS type) gives NULL instead. Types: VARCHAR, BIGINT, INTEGER, DOUBLE, DECIMAL, BOOLEAN, DATE, TIMESTAMP.",
-				"Dates: d + INTERVAL 7 DAY, year(d), date_diff('day', a, b), strftime(d, '%Y-%m'), strptime(text, '%d/%m/%Y').",
-				"Not allowed: subqueries, aggregate and window functions, lists and structs, anything that reads files or the environment, and anything that changes between runs (random, now, current_date, uuid). Use a fixed date instead of today's.",
-			},
-			Examples: []string{
-				`price * quantity`,
-				`round(price * 1.2, 2)`,
-				`CASE WHEN qty > 100 THEN 'bulk' WHEN qty > 10 THEN 'regular' ELSE 'small' END`,
-				`status IN ('paid', 'shipped') AND amount > 0`,
-				`coalesce(TRY_CAST(amount AS DOUBLE), 0)`,
-				`date_diff('day', ordered, shipped)`,
-			},
+// Expressions describes the expression language of derived and filter_rows
+// steps: SQL, checked by DuckDB and limited to an allow-list. The function list
+// comes from that allow-list.
+func Expressions() SQLExpressionDoc {
+	return SQLExpressionDoc{
+		Functions: duckdb.SQLExpressionFunctions(),
+		Notes: []string{
+			"Write lang: sql on every derived or filter_rows step.",
+			"Reference columns by name; quote names with spaces or punctuation in double quotes, e.g. \"unit price\" * qty. Text is in single quotes.",
+			"Arithmetic: + - * /, // for integer division and % for remainder. / always gives a decimal result; qty // 2 stays an integer.",
+			"Logic: AND, OR, NOT, comparisons, IS NULL, IN (...), BETWEEN, LIKE, and CASE WHEN ... THEN ... ELSE ... END.",
+			"An empty value is NULL and propagates: NULL * 2 is NULL, and false OR NULL is NULL, not false. Use coalesce(x, default) to replace it.",
+			"Conversions: CAST(x AS type) fails on a bad value; TRY_CAST(x AS type) gives NULL instead. Types: VARCHAR, BIGINT, INTEGER, DOUBLE, DECIMAL, BOOLEAN, DATE, TIMESTAMP.",
+			"Dates: d + INTERVAL 7 DAY, year(d), date_diff('day', a, b), strftime(d, '%Y-%m'), strptime(text, '%d/%m/%Y').",
+			"Not allowed: subqueries, aggregate and window functions, lists and structs, anything that reads files or the environment, and anything that changes between runs (random, now, current_date, uuid). Use a fixed date instead of today's.",
 		},
-		Classic: ClassicExpressionDoc{
-			Status:      "legacy: frozen, kept only so existing recipes and replays give the same results. Do not use for new steps.",
-			Functions:   dsl.Functions(),
-			Comparisons: []string{"==", "!=", "<", "<=", ">", ">="},
-			Literals:    []string{`"text" or 'text'`, "numbers such as 42 or -3.5", "column names written bare, e.g. status"},
-			Notes: []string{
-				"An expression is one value or ONE comparison between two values; values are literals, columns or function calls.",
-				"There is no arithmetic (+ - * /) and no and/or/not. Values compare as printed text, an empty value prints as <nil>, and < and > parse both sides as numbers.",
-				"if(condition, then, else) is the conditional; coalesce(a, b, ...) returns the first non-empty value.",
-				"Column names with spaces or punctuation cannot be written bare; rename them first with rename_columns.",
-			},
-			Examples: []string{
-				`status == "paid"`,
-				`on_hand <= reorder_point`,
-				`lower(trim(email))`,
-				`if(is_blank(region), "unknown", region)`,
-				`coalesce(nickname, name)`,
-			},
+		Examples: []string{
+			`price * quantity`,
+			`round(price * 1.2, 2)`,
+			`CASE WHEN qty > 100 THEN 'bulk' WHEN qty > 10 THEN 'regular' ELSE 'small' END`,
+			`status IN ('paid', 'shipped') AND amount > 0`,
+			`coalesce(TRY_CAST(amount AS DOUBLE), 0)`,
+			`date_diff('day', ordered, shipped)`,
 		},
 	}
 }

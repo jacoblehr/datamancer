@@ -276,6 +276,10 @@ func (w *exprWalker) walk(v any, depth int) error {
 		}
 	case "FUNCTION":
 		name, _ := node["function_name"].(string)
+		if operator, isPostfix := strings.CutSuffix(name, "__postfix"); isPostfix {
+			// DuckDB reads "a ==" as the postfix operator "==".
+			return fmt.Errorf("the expression is incomplete: nothing follows %s", operator)
+		}
 		if _, ok := sqlExpressionFunctions[strings.ToLower(name)]; !ok {
 			return fmt.Errorf("function %q is not allowed in an expression", name)
 		}

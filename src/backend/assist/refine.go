@@ -21,7 +21,7 @@ Reply with ONLY the complete recipe YAML: no prose and no code fences.
 
 Rules:
 - Use only operations from the step catalog, with the parameters it lists.
-- For any derived or filter_rows expression, write lang: sql and a SQL expression, using only the functions the catalog lists. Never use the classic expression language: it is legacy and has no arithmetic or and/or.
+- For any derived or filter_rows step, write lang: sql and a SQL expression, using only the functions the catalog lists. Text goes in single quotes and = tests equality.
 - Declare one input with id main, and give every step a unique id and type: transform.
 - Use only the columns listed in the profile; never invent columns.
 - Keep what the starting draft gets right. Add or change steps only for the goal or for problems the profile shows.

@@ -13,10 +13,10 @@ test('a derived column with a typed SQL expression: choose, preview, save', asyn
   await page.getByRole('button', { name: 'Advanced', exact: true }).click()
   await page.getByRole('button', { name: 'New column from expression' }).click()
 
-  // A new step defaults to SQL; the classic language is legacy and still selectable.
-  const language = page.locator('select').filter({ has: page.locator('option', { hasText: 'SQL (typed' }) })
-  await expect(language).toHaveValue('sql')
+  // There is one expression language, and the editor says how it treats empty values and quotes.
+  await expect(page.getByText(/double quotes name a column/)).toBeVisible()
   await expect(page.getByText(/an empty value stays empty/)).toBeVisible()
+  await expect(page.getByText('Expression language')).toHaveCount(0)
 
   await page.getByPlaceholder('round(quantity * unit_price, 2)').fill('round(amount * 1.2, 2)')
   await page.getByPlaceholder('new column name').fill('amount_with_tax')
@@ -36,18 +36,4 @@ test('a derived column with a typed SQL expression: choose, preview, save', asyn
   await page.getByRole('button', { name: 'Preview', exact: true }).click()
   await expect(page.getByText(/"random" is not allowed/).first()).toBeVisible()
   await expect(page.getByText('14 steps').first()).toBeVisible() // the second step exists but was not saved as valid
-})
-
-// Saved steps keep the language they were saved with: the sample's classic
-// filter must open as legacy, not be silently switched to SQL.
-test('an existing classic step opens as legacy and is not changed', async ({ page, backend }) => {
-  void backend
-  await page.goto('/')
-  await page.getByRole('button', { name: 'Open sample' }).first().click()
-  await expect(page.getByText(/^Rows 1-39 of 39/)).toBeVisible()
-  await page.getByText('Remove test orders').first().click()
-  const language = page.locator('select').filter({ has: page.locator('option', { hasText: 'SQL (typed' }) })
-  await expect(language).toHaveValue('')
-  await expect(page.getByText(/Legacy: kept exactly as it was/)).toBeVisible()
-  await expect(page.getByPlaceholder('status == "active"')).toHaveValue('status == "test"')
 })

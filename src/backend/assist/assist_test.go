@@ -283,13 +283,13 @@ func TestCLIProviderReportsMissingAndFailingCommands(t *testing.T) {
 	}
 }
 
-func TestAssistantIsToldToUseSQLExpressionsNeverClassic(t *testing.T) {
-	for _, want := range []string{"lang: sql", "Never use the classic expression language", "legacy"} {
+func TestAssistantIsToldToWriteSQLExpressions(t *testing.T) {
+	for _, want := range []string{"lang: sql", "single quotes"} {
 		if !strings.Contains(System, want) {
 			t.Errorf("the system prompt should say %q", want)
 		}
 	}
-	if strings.Contains(System, "no arithmetic, no and/or).") {
-		t.Error("the system prompt still describes the classic limits as the rule")
+	if strings.Contains(strings.ToLower(System), "classic") {
+		t.Error("the system prompt should not mention the removed classic language")
 	}
 }

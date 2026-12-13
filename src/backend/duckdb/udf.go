@@ -9,7 +9,6 @@ import (
 	"sync"
 
 	"refinery/src/backend/domain"
-	"refinery/src/backend/dsl"
 	"refinery/src/backend/transform"
 
 	duckdbdriver "github.com/marcboeker/go-duckdb"
@@ -124,17 +123,6 @@ const (
 // nil), for typed columns whose DuckDB VARCHAR cast prints differently.
 const textUDF = "refinery_text"
 
-// Expression UDFs (see newExprUDF): filterUDF returns filter_rows truthiness;
-// exprKindUDF a result kind and exprValueUDF the result as text, for derived
-// steps the DSL compiler cannot translate; scanFloatUDF is dsl.asFloat's
-// fmt.Sscanf("%f") for numbers SQL does not parse identically.
-const (
-	filterUDF    = "refinery_filter"
-	exprKindUDF  = "refinery_expr_kind"
-	exprValueUDF = "refinery_expr_value"
-	scanFloatUDF = "refinery_scan_float"
-)
-
 // rowUDF is a scalar UDF with a fixed signature backed by a Go function.
 // NULLs are passed to fn (SpecialNullHandling), since Go treats nil itself.
 type rowUDF struct {
@@ -167,68 +155,6 @@ func sortKeyUDF(result duckdbdriver.Type, part func(class int, number float64, t
 	}}
 }
 
-// newExprUDF evaluates a DSL expression in Go on each row's referenced column
-// values: name(expression, column_names_json, values...). Parsed expressions
-// are cached by text.
-func newExprUDF(result duckdbdriver.Type, finish func(expr dsl.Expression, row map[string]any) (any, error)) *rowUDF {
-	var cache sync.Map
-	type compiled struct {
-		expr  dsl.Expression
-		names []string
-	}
-	return &rowUDF{
-		inputs:   []duckdbdriver.Type{duckdbdriver.TYPE_VARCHAR, duckdbdriver.TYPE_VARCHAR},
-		variadic: true,
-		result:   result,
-		fn: func(v []driver.Value) (any, error) {
-			expression, _ := v[0].(string)
-			names, _ := v[1].(string)
-			key := expression + "\x00" + names
-			cached, ok := cache.Load(key)
-			if !ok {
-				expr, err := dsl.Parse(expression)
-				if err != nil {
-					return nil, err
-				}
-				var columns []string
-				if err := json.Unmarshal([]byte(names), &columns); err != nil {
-					return nil, err
-				}
-				cached, _ = cache.LoadOrStore(key, compiled{expr: expr, names: columns})
-			}
-			c := cached.(compiled)
-			row := make(map[string]any, len(c.names))
-			for i, name := range c.names {
-				row[name] = coerceValue(v[2+i])
-			}
-			return finish(c.expr, row)
-		},
-	}
-}
-
-// Result kinds reported by exprKindUDF.
-const (
-	kindNull = iota
-	kindBool
-	kindFloat
-	kindInt
-	kindText // strings and any other value, stored as their Go text
-)
-
-func valueKind(v any) int32 {
-	switch v.(type) {
-	case nil:
-		return kindNull
-	case bool:
-		return kindBool
-	case float64:
-		return kindFloat
-	case int64:
-		return kindInt
-	}
-	return kindText
-}
-
 func registerUDFs(db *sql.DB) error {
 	conn, err := db.Conn(context.Background())
 	if err != nil {
@@ -254,27 +180,6 @@ func registerUDFs(db *sql.DB) error {
 			}
 			return text
 		}),
-		filterUDF: newExprUDF(duckdbdriver.TYPE_BOOLEAN, func(expr dsl.Expression, row map[string]any) (any, error) {
-			return transform.FilterMatches(expr, row), nil
-		}),
-		exprKindUDF: newExprUDF(duckdbdriver.TYPE_INTEGER, func(expr dsl.Expression, row map[string]any) (any, error) {
-			value, err := dsl.EvalRow(expr, row)
-			return valueKind(value), err
-		}),
-		exprValueUDF: newExprUDF(duckdbdriver.TYPE_VARCHAR, func(expr dsl.Expression, row map[string]any) (any, error) {
-			value, err := dsl.EvalRow(expr, row)
-			if text, ok := StageText(value); ok && err == nil {
-				return text, nil
-			}
-			return nil, err
-		}),
-		scanFloatUDF: &rowUDF{inputs: []duckdbdriver.Type{duckdbdriver.TYPE_VARCHAR}, result: duckdbdriver.TYPE_DOUBLE,
-			fn: func(v []driver.Value) (any, error) {
-				text, _ := v[0].(string)
-				var f float64
-				fmt.Sscanf(text, "%f", &f) //nolint:errcheck // 0 on error, as in dsl.asFloat
-				return f, nil
-			}},
 		textUDF: &rowUDF{inputs: []duckdbdriver.Type{duckdbdriver.TYPE_ANY}, result: duckdbdriver.TYPE_VARCHAR,
 			fn: func(v []driver.Value) (any, error) {
 				if value := coerceValue(v[0]); value != nil {

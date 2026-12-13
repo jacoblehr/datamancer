@@ -50,23 +50,17 @@ func TestApplyRejectsMissingColumns(t *testing.T) {
 	}
 }
 
-func TestApplyDerivedUsesEachRowWithoutChangingInput(t *testing.T) {
-	ds := dataset([]domain.Column{{Name: "amount"}}, []domain.Row{{"amount": 2}, {"amount": 5}})
-	spec := domain.TransformSpec{Op: domain.OpDerived, OutputColumn: "overLimit", Params: map[string]any{"expression": "amount > 3"}}
-	out, err := Apply(ds, spec)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if out.SourceID != ds.ID || out.RowCount != 2 || out.Rows[0]["overLimit"] != false || out.Rows[1]["overLimit"] != true {
-		t.Fatalf("unexpected derived result: %+v", out)
-	}
-	if _, exists := ds.Rows[0]["overLimit"]; exists {
-		t.Fatal("derived expression changed the source row")
-	}
-
-	spec.Params["expression"] = "amount * "
-	if _, err := Apply(ds, spec); err == nil || !strings.Contains(err.Error(), "row 0: invalid expression") {
-		t.Fatalf("expected contextual parse error, got %v", err)
+// Expressions run only in DuckDB; the in-memory engine must refuse them rather
+// than guess a language.
+func TestApplyRefusesExpressionSteps(t *testing.T) {
+	ds := dataset([]domain.Column{{Name: "amount"}}, []domain.Row{{"amount": 2}})
+	for _, spec := range []domain.TransformSpec{
+		{Op: domain.OpDerived, OutputColumn: "o", Params: map[string]any{"lang": "sql", "expression": "amount * 2"}},
+		{Op: domain.OpFilterRows, Params: map[string]any{"lang": "sql", "expression": "amount > 1"}},
+	} {
+		if _, err := Apply(ds, spec); err == nil || !strings.Contains(err.Error(), "only in DuckDB") {
+			t.Errorf("%s: %v", spec.Op, err)
+		}
 	}
 }
 

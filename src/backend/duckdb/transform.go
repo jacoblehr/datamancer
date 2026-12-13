@@ -63,39 +63,16 @@ func BindingSQL(path string, columns []domain.Column, contract domain.InputContr
 // TransformSQL deliberately supports only operations with matching Go semantics.
 // Paths, names and values are quoted, never interpreted as user SQL.
 func TransformSQL(path string, columns []domain.Column, spec domain.TransformSpec, total int64) (string, error) {
-	return transformSQL(path, columns, spec, total, nil)
+	return transformSQL(path, columns, spec, total)
 }
 
-// TransformQuery is TransformSQL with every operation supported: derived
-// expressions the DSL compiler cannot translate are evaluated in Go through a
-// UDF, with their column type chosen by scanning the input.
+// TransformQuery is TransformSQL for callers that hold a Store.
 func (s *Store) TransformQuery(ctx context.Context, path string, columns []domain.Column, spec domain.TransformSpec, total int64) (string, error) {
-	return transformSQL(path, columns, spec, total, func(source, kindCall string) (string, error) {
-		return s.derivedType(ctx, source, kindCall)
-	})
+	_ = ctx
+	return transformSQL(path, columns, spec, total)
 }
 
-// derivedType maps the result kinds of every row to one column type: all
-// booleans → BOOLEAN, all numbers → DOUBLE (BIGINT if all integers),
-// otherwise VARCHAR holding Go's text. Nulls do not affect the choice.
-func (s *Store) derivedType(ctx context.Context, source, kindCall string) (string, error) {
-	var kinds int64
-	if err := s.db.QueryRowContext(ctx, "SELECT coalesce(bit_or(1 << "+kindCall+"), 0) FROM "+source).Scan(&kinds); err != nil {
-		return "", fmt.Errorf("transform: %w", err)
-	}
-	kinds &^= 1 << kindNull
-	switch kinds {
-	case 1 << kindBool:
-		return "BOOLEAN", nil
-	case 1 << kindInt:
-		return "BIGINT", nil
-	case 1 << kindFloat, 1<<kindFloat | 1<<kindInt:
-		return "DOUBLE", nil
-	}
-	return "VARCHAR", nil
-}
-
-func transformSQL(path string, columns []domain.Column, spec domain.TransformSpec, total int64, resolve TypeResolver) (string, error) {
+func transformSQL(path string, columns []domain.Column, spec domain.TransformSpec, total int64) (string, error) {
 	source := SnapshotSource(path)
 	byName := map[string]domain.Column{}
 	for _, column := range columns {
@@ -131,9 +108,9 @@ func transformSQL(path string, columns []domain.Column, spec domain.TransformSpe
 	case domain.OpSortRows:
 		return sortSQL(source, columns, byName, spec)
 	case domain.OpFilterRows:
-		return filterSQL(source, byName, spec)
+		return filterSQL(source, spec)
 	case domain.OpDerived:
-		return derivedSQL(source, columns, byName, spec, resolve)
+		return derivedSQL(source, columns, spec)
 	case domain.OpSelectColumns:
 		return selectColumnsSQL(source, columns, byName, spec)
 	case domain.OpRenameColumns:
@@ -347,6 +324,9 @@ func parseNumberSQL(value string) string {
 	parsed := "TRY_CAST(" + cleaned + " AS DOUBLE)"
 	return "CASE WHEN regexp_full_match(" + cleaned + ", " + quoteLiteral(transform.NumberPattern) + ") AND isfinite(" + parsed + ") THEN " + parsed + " END"
 }
+
+// goSpaceClass is unicode.IsSpace / fmt's space set, as a regex class.
+const goSpaceClass = `[\t\n\v\f\r \x{85}\p{Z}]`
 
 // unicodeTrim matches strings.TrimSpace, not DuckDB's ASCII-space-only trim.
 func unicodeTrim(value string) string {

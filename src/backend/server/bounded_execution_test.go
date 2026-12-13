@@ -169,17 +169,17 @@ func TestLargeTransformsWithoutNativeSQLStayDiskBacked(t *testing.T) {
 	if parsed.RowCount != maxGoRows+1 || parsed.SnapshotPath == "" {
 		t.Fatalf("parse_date should stay disk-backed: %+v", parsed)
 	}
-	// DSL split has no SQL translation: it runs in Go through a UDF, still
-	// disk-backed and without the Go row limit, in commits and workflow runs.
+	// A SQL expression runs in DuckDB, disk-backed and without the Go row
+	// limit, in commits and workflow runs.
 	var split domain.Dataset
 	lifecycleRequest(t, s, http.MethodPost, "/transform/commit", map[string]any{
 		"datasetId": ds.ID, "stepId": "split",
-		"spec": domain.TransformSpec{Op: domain.OpDerived, OutputColumn: "first", Params: map[string]any{"expression": `split(name, " ")`}},
+		"spec": domain.TransformSpec{Op: domain.OpDerived, OutputColumn: "first", Params: map[string]any{"lang": "sql", "expression": `split_part(name, ' ', 1)`}},
 	}, &split)
 	if split.RowCount != maxGoRows+1 || split.SnapshotPath == "" {
 		t.Fatalf("split should stay disk-backed: %+v", split)
 	}
-	wf := &domain.Workflow{ID: "split-large", Steps: []domain.WorkflowStep{{ID: "split", Type: domain.StepTypeTransform, Enabled: true, Config: domain.StepConfig{"op": "derived", "outputColumn": "first", "params": map[string]any{"expression": `split(name, " ")`}}}}}
+	wf := &domain.Workflow{ID: "split-large", Steps: []domain.WorkflowStep{{ID: "split", Type: domain.StepTypeTransform, Enabled: true, Config: domain.StepConfig{"op": "derived", "outputColumn": "first", "params": map[string]any{"lang": "sql", "expression": `split_part(name, ' ', 1)`}}}}}
 	if err := s.store.SaveWorkflow(wf); err != nil {
 		t.Fatal(err)
 	}

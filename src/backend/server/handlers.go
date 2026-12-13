@@ -113,10 +113,6 @@ func (s *Server) registerRoutes() {
 	// SQL utilities
 	s.mux.HandleFunc("POST /sql/tables", s.handleSQLTables)
 
-	// DSL expressions
-	s.mux.HandleFunc("POST /expressions/validate", s.handleExprValidate)
-	s.mux.HandleFunc("POST /expressions/preview", s.handleExprPreview)
-
 	// WebSocket event stream
 	s.mux.HandleFunc("GET /events", s.handleEvents)
 

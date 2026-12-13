@@ -467,7 +467,7 @@ Built so far for Step 3: **Refine with AI** inside Draft from scan (`AssistPanel
 
 ## Phase 23 — Operation and expression expansion
 
-**Status: In progress.** 23.0's spike and measurements are done and 23.1's backend slice is built (typed SQL expressions on `derived` and `filter_rows`, an allow-list checker, validation, catalog and editor selector, with tests). The convergence plan below (SQL primary, classic frozen) is the chosen direction; its Stage 1 is next. Written from a read of the engine, not from usage data: the repository has no record of which operations users miss, so every item below is a hypothesis to confirm against a real workflow before it is built. Not a plugin entry point (Phase 16 stays parked), and it does not displace Phase 10.
+**Status: In progress. The classic expression language has been removed** (decision below); SQL is the only expression language. 23.0's spike and measurements are done and 23.1's backend slice is built (typed SQL expressions on `derived` and `filter_rows`, an allow-list checker, validation, catalog and editor selector, with tests). The convergence plan below (SQL primary, classic frozen) is the chosen direction; its Stage 1 is next. Written from a read of the engine, not from usage data: the repository has no record of which operations users miss, so every item below is a hypothesis to confirm against a real workflow before it is built. Not a plugin entry point (Phase 16 stays parked), and it does not displace Phase 10.
 
 ### What the code shows today
 
@@ -521,6 +521,22 @@ Built so far for Step 3: **Refine with AI** inside Draft from scan (`AssistPanel
 - [ ] New issue types in the profiler where a step can follow (numbers with units, mixed phone formats, dates in text) and matching rules in `diagnose`.
 - [ ] Re-run the Phase 22 generation experiment against a threshold fixed beforehand.
 
+### Decision: the classic expression language is removed
+
+The convergence plan below (option A) was overtaken by a decision to remove the classic language outright. What made that cheap and safe now:
+- The project has not been released (no public release before Phase 10), so the only saved recipes are the shipped samples and the author's own.
+- Classic appeared in five shipped expressions. They were migrated by hand and **verified against the real samples**: all nine sample runs (outputs, exit codes and messages, including the intentional failures) are byte-identical before and after, and a deliberately naive translation was shown to fail that check. The one non-obvious case is the inventory sample, where an unreadable count is empty and the classic comparison treated empty as 0, so that row was kept for someone to check; the SQL version says so explicitly with `coalesce(on_hand, 0)`.
+
+What was removed: the `dsl` package (parser, Go evaluator, function table and their tests), the classic SQL compiler and its Go row-by-row fallback functions in DuckDB, the Go in-memory engine's `derived` and `filter_rows`, the `/expressions/validate` and `/expressions/preview` routes, the classic documentation, the editor's language selector, and the fuzz and mutation targets that pointed at the `dsl` package (the SQL checker is fuzzed instead).
+
+What replaced it:
+- `derived` and `filter_rows` take `lang: sql`, which is now a required value. **A step without it fails** with a message that explains the removal and how to rewrite the expression, and is never read as SQL: `lower(trim(email))` is valid in both languages but treats an empty value differently, so a silent reinterpretation would change old results. Validation, preview and run all give the same message, and the editor shows a warning on such a step.
+- Old runs cannot be replayed if their stored recipe used classic expressions; replay reports the same message. Acceptable only because nothing outside the author's own data exists yet.
+
+What this dropped from the plan: the verified-migration tool (Stage 3) is **not built**. For five shipped expressions, a translator with a verification corpus would have been scaffolding used once. If recipes with classic expressions turn up that matter, revisit it; the rewrite guidance and the failing message are the interim path.
+
+Not done: mutation testing of the SQL allow-list (`duckdb/sqlexpr.go`), which replaced the `dsl` mutation target as the thing most worth mutation-testing.
+
 ### Language convergence (option A): SQL primary, classic frozen, verified migration
 
 **Why.** Two expression languages in one product cost clarity: two ways to write one condition, mixed recipes, and two things to document and for the assistant to learn. They cannot simply be merged, because the classic language's rules differ in meaning, not only in features: values compare as printed text, `<` and `>` parse both sides as numbers, an empty value prints as `<nil>`, and `==` is a text comparison. Changing those would silently change saved recipes and break replay. So the plan is to make the split temporary or harmless, not to pretend it is not there.
@@ -543,14 +559,14 @@ Built so far for Step 3: **Refine with AI** inside Draft from scan (`AssistPanel
 - [x] A policy line in the docs: no new classic functions or behaviour.
 - [x] A test pinning the classic function list and arities, so a change needs an explicit, reviewed edit. Existing parity tests already pin behaviour.
 
-*Stage 3: verified migration (1–2 weeks).*
+*Stage 3: verified migration (1–2 weeks). **Not built; superseded by the removal above.***
 - [ ] A translator from the classic syntax tree to idiomatic SQL for a conservative subset: string functions, `if` to `CASE`, text equality, `is_blank`, `coalesce`. Anything involving the text-number coercions is flagged "needs review", not translated silently.
 - [ ] **Verification, not trust.** For each translated step, run the old and new expression over (a) the user's input files and (b) the existing stress corpus of tricky values (empty, `" 5"`, `"1e3"`, `"abc"`, Unicode spaces) and compare row by row. A step migrates only when every row agrees; otherwise the report shows the differing rows and the step stays classic. The report says plainly that agreement is proven for the data tested, not for all data.
 - [ ] `refinery-backend migrate-expressions --recipe FILE --input FILE...` writes a new recipe and a per-step report (migrated, needs review, cannot migrate, with the reason). It never overwrites the original.
 - [ ] In the editor, **Migrate to SQL** on a classic step: show the SQL, show how many rows of the current snapshot would differ, and let the user accept. This reuses the preview diff already in the app.
 - Done when: the migration of each `examples/` recipe is verified, with every step either migrated with zero differing rows or left classic with a stated reason, and the tests include a case where a naive translation would have been wrong (the empty-value comparison above).
 
-*Stage 4: measure, then decide about removal (after real use).*
+*Stage 4: measure, then decide about removal (after real use). **Done early, by decision: classic was removed.***
 - [ ] Count how many classic expressions in `examples/` and in real recipes migrate cleanly. The bar for considering removal is that nearly all do and none in `examples/` remain classic.
 - [ ] Removal is a separate decision with two open problems: replay reads the recipe stored with a run, so removing the classic evaluator breaks replay of old runs; and recipes need a version bump. The options are to keep a read-only classic evaluator for replay (which means keeping it), or to declare old runs non-replayable with a clear message. **It is acceptable and possibly right to stop at Stage 2 and keep classic as permanent frozen legacy.**
 

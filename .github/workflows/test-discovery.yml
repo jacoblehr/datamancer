@@ -36,7 +36,7 @@ jobs:
           path: |
             .testing-results/*.log
             src/backend/binding/testdata/fuzz/
-            src/backend/dsl/testdata/fuzz/
+            src/backend/duckdb/testdata/fuzz/
 
   mutation:
     name: Scoped mutation reports

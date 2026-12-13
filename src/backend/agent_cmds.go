@@ -99,9 +99,6 @@ func validateCommand(args []string) int {
 		for _, issue := range report.Warnings {
 			fmt.Fprintln(os.Stderr, "warning: "+issue.String())
 		}
-		for _, issue := range report.Notes {
-			fmt.Fprintln(os.Stderr, "note:    "+issue.String())
-		}
 		if report.Valid {
 			fmt.Fprintf(os.Stderr, "refinery: %s is valid (%d steps)\n", *recipePath, report.Steps)
 		}

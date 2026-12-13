@@ -124,12 +124,20 @@ From a terminal: `refinery-backend generate --input FILE --ai claude --goal "rea
 
 #### Expression language
 
-`derived` and `filter_rows` steps take an expression. **New steps use SQL**; the original *classic* language is kept only so existing recipes give the same results.
+`derived` and `filter_rows` steps take a **SQL expression**, written with `lang: sql`:
 
-- **SQL (`lang: sql`)** is typed: arithmetic (`+ - * /`, `//` for integer division, `%`), `AND` / `OR` / `NOT`, comparisons, `IN`, `BETWEEN`, `LIKE`, `CASE`, `coalesce`, `CAST` / `TRY_CAST`, and string, number and date functions such as `round(price * 1.2, 2)`, `lower(trim(name))`, `year(d)` or `date_diff('day', a, b)`. An empty value is NULL and propagates (`NULL * 2` is NULL); in a filter, an empty result counts as not true, so *keep* drops those rows and *remove* keeps them. See `examples/line-totals.recipe.yaml`. The editor, the draft generator and the assistant all write `lang: sql`.
-- **Classic (no `lang`) is legacy and frozen.** It is a value or one comparison between values, compared as printed text, with no arithmetic and no `and`/`or`. An omitted `lang` means classic forever, because changing that would change saved recipes and replays. No functions or syntax will be added to it (a test enforces this), `validate` prints a note for each classic step, and the editor shows it as "Classic (legacy)".
+```yaml
+- {id: total, type: transform, op: derived, outputColumn: line_total,
+   params: {lang: sql, expression: "round(quantity * unit_price, 2)"}}
+- {id: billable, type: transform, op: filter_rows,
+   params: {lang: sql, expression: "status IN ('paid', 'shipped') AND unit_price > 0"}}
+```
 
-A SQL expression is parsed by DuckDB and accepted only if every part is on an allow-list, so it cannot read files or the environment, run subqueries, aggregates or window functions, or use anything that changes between runs (`random`, `now`, `current_date`, `uuid`): a replayed run must reproduce the original. Use a fixed date instead of today's. `refinery-backend steps --json` lists the allowed functions, and `validate` checks an expression before any data is read; a misspelled column is reported when the step previews or runs, with DuckDB's suggestion. A tool to migrate classic expressions to SQL, verified against your data, is planned (see [Phase 23](docs/ROADMAP.md#phase-23--operation-and-expression-expansion)).
+It is typed: arithmetic (`+ - * /`, `//` for integer division, `%`), `AND` / `OR` / `NOT`, comparisons, `IN`, `BETWEEN`, `LIKE`, `CASE`, `coalesce`, `CAST` / `TRY_CAST`, and string, number and date functions such as `lower(trim(name))`, `year(d)` or `date_diff('day', a, b)`. Text goes in single quotes and `=` tests equality; double quotes name a column. An empty value is NULL and propagates (`NULL * 2` is NULL, and `qty <= 5` is not true when `qty` is empty); use `coalesce(qty, 0)` to say what an empty value should mean. In a filter, an empty result counts as not true, so *keep* drops those rows and *remove* keeps them. See `examples/line-totals.recipe.yaml`.
+
+A SQL expression is parsed by DuckDB and accepted only if every part is on an allow-list, so it cannot read files or the environment, run subqueries, aggregates or window functions, or use anything that changes between runs (`random`, `now`, `current_date`, `uuid`): a replayed run must reproduce the original. Use a fixed date instead of today's. `refinery-backend steps --json` lists the allowed functions, and `validate` checks an expression before any data is read; a misspelled column is reported when the step previews or runs, with DuckDB's suggestion.
+
+**The earlier "classic" expression language was removed** (it had no arithmetic or `and`/`or`, and compared values as text). A step without `lang: sql` now fails with a message saying so, rather than being read as SQL: an expression such as `lower(trim(email))` is valid in both languages but treats an empty value differently, so it must be rewritten deliberately. The usual rewrites are `status == "paid"` to `status = 'paid'`, `if(a, x, y)` to `CASE WHEN a THEN x ELSE y END`, and an explicit `coalesce` where the old language treated an empty value as `""` or `0` (see the inventory sample's reorder filter, which keeps an unreadable count on purpose).
 
 ### Suggest a fix for a failed run
 
@@ -230,7 +238,6 @@ src/
     exporter/    File and database exporters
     store/       SQLite metadata store
     scheduler/   Concurrent job queue with priority classes
-    dsl/         Expression language for derived columns
     recipe/      YAML workflow recipe serialisation
     automation/  Inbox matching and cron schedules
     backup/      Data-directory archives and restore
@@ -317,7 +324,7 @@ See [Features](#features) for what's available today. Distribution is the next r
 | Next | [10. Release readiness](docs/ROADMAP.md#phase-10--release-readiness) | Clean-machine installation checks and signed, verifiable upgrades. |
 | Done | [20–21. Grid filter fix, recipe regression cases](docs/ROADMAP.md#phase-20--grid-filter-blankliteral-fix) | Blank and literal marker values filter separately; `refinery-backend test` checks recipes against case folders. |
 | In progress | [22. Assisted step suggestions (BYOK)](docs/ROADMAP.md#phase-22--assisted-step-suggestions-byok) | The scripting commands, scan-based drafts and an optional bring-your-own-provider assistant are built; its quality is not yet proven. |
-| Proposed | [23. Operation and expression expansion](docs/ROADMAP.md#phase-23--operation-and-expression-expansion) | Typed expressions with arithmetic and boolean logic, cheaper-to-add operations, and new steps only where a real workflow needs them. Planning only. |
+| In progress | [23. Operation and expression expansion](docs/ROADMAP.md#phase-23--operation-and-expression-expansion) | Typed SQL expressions (arithmetic, `and`/`or`, `CASE`) are built and are now the only expression language; new operations only where a real workflow needs them. |
 | On hold | [16. Plugin architecture](docs/ROADMAP.md#phase-16--plugin-architecture-on-hold) | Pilot one isolated, versioned extension with explicit permissions and desktop/CLI parity. |
 | Deferred | [19. JSON Lines import](docs/ROADMAP.md#phase-19--json-lines-import) | Revisit when a representative producer and fixture are available. |
 

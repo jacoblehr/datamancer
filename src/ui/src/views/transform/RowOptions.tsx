@@ -1,26 +1,19 @@
 import type { TransformOp, Column, Dataset } from '../../types'
 import { Field } from './Field'
-import { classicPlaceholder, ExpressionLanguage, sqlPlaceholder } from './ExpressionLanguage'
+import { ExpressionField, expressionPlaceholder } from './ExpressionNotes'
 
 export function RowOptions({ op, params, updateParam, allCols, datasets, datasetId }: { op: TransformOp; params: Record<string, string>; updateParam: (key: string, value: string) => void; allCols: Column[]; datasets: Record<string, Dataset>; datasetId: string }) {
   return (
     <>
     {op === 'filter_rows' && (
       <>
-        <ExpressionLanguage params={params} updateParam={updateParam} />
-        <Field label="Filter expression">
-          <input
-            className="field-input-mono"
-            value={params.expression ?? ''}
-            onChange={(e) => updateParam('expression', e.target.value)}
-            placeholder={params.lang === 'sql' ? sqlPlaceholder.filter : classicPlaceholder.filter}
-          />
-          <p className="mt-1 text-2xs text-gray-500">
-            {params.lang === 'sql'
-              ? 'Rows where this is true. An empty result counts as not true: keep drops those rows and remove keeps them.'
-              : 'Rows where this is truthy.'}
-          </p>
-        </Field>
+        <ExpressionField
+          label="Filter expression"
+          params={params}
+          placeholder={expressionPlaceholder.filter}
+          filter
+          onChange={(value) => { updateParam('lang', 'sql'); updateParam('expression', value) }}
+        />
         <Field label="Mode">
           <select
             className="field-input text-xs"

@@ -121,7 +121,7 @@ func TestValidateReportsStepLevelErrors(t *testing.T) {
 		{"missing param", step("op: replace\n    column: a\n    params: {to: x}"), "from is required", 1},
 		{"bad enum", step("op: cast\n    column: a\n    params: {type: money}"), "must be one of", 1},
 		{"typo field", step("op: trim\n    colum: a\n    column: a"), "unknown field", 1},
-		{"bad expression", step("op: filter_rows\n    params: {expression: 'a =='}"), "invalid expression", 1},
+		{"bad expression", step("op: filter_rows\n    params: {lang: sql, expression: 'a =='}"), "the expression is incomplete", 1},
 		{"undeclared input", step("op: join\n    params: {input: nope, on: [k]}"), "not declared", 1},
 		{"derived output", step("op: derived\n    params: {expression: a + 1}"), "needs outputColumn", 1},
 		{"not a step", "version: workflow.v1\nname: x\nsteps:\n  - id: s\n    type: graph\n", "must be transform", 1},
@@ -171,23 +171,6 @@ func TestSchemaListsEveryOperation(t *testing.T) {
 	}
 }
 
-func TestExpressionLanguageIsDocumentedAndEnforced(t *testing.T) {
-	doc := Expressions().Classic
-	if len(doc.Functions) < 10 || len(doc.Notes) == 0 || !strings.Contains(doc.Status, "legacy") {
-		t.Fatalf("classic expression doc is thin or does not say it is legacy: %+v", doc)
-	}
-	for _, example := range doc.Examples {
-		if report := Validate(step("op: filter_rows\n    params: {expression: '" + strings.ReplaceAll(example, "'", "''") + "'}")); !report.Valid {
-			t.Errorf("documented example %q is invalid: %v", example, report.Errors)
-		}
-	}
-	for _, bad := range []string{"price * quantity", "a == 1 and b == 2", "nosuchfn(a)", "lower(a, b)"} {
-		if report := Validate(step("op: filter_rows\n    params: {expression: '" + bad + "'}")); report.Valid {
-			t.Errorf("%q should be rejected", bad)
-		}
-	}
-}
-
 func step(body string) string {
 	return "version: workflow.v1\nname: x\ninputs:\n  - id: main\nsteps:\n  - id: s\n    type: transform\n    " + body + "\n"
 }
@@ -210,7 +193,7 @@ func TestSQLExpressionsAreValidatedPerStep(t *testing.T) {
 		{"op: derived\n    outputColumn: o\n    params: {lang: sql, expression: 'random()'}", `"random" is not allowed`},
 		{"op: filter_rows\n    params: {lang: sql, expression: '(SELECT 1)'}", "subqueries"},
 		{"op: derived\n    outputColumn: o\n    params: {lang: python, expression: 'a'}", "lang must be one of sql"},
-		{"op: derived\n    outputColumn: o\n    params: {expression: 'price * quantity'}", "add lang: sql"},
+		{"op: derived\n    outputColumn: o\n    params: {expression: 'price * quantity'}", "classic expression language was removed"},
 	}
 	for _, c := range bad {
 		report := Validate(step(c.body))
@@ -218,7 +201,7 @@ func TestSQLExpressionsAreValidatedPerStep(t *testing.T) {
 			t.Errorf("%s: %+v, want error containing %q", c.body, report.Errors, c.want)
 		}
 	}
-	doc := Expressions().SQL
+	doc := Expressions()
 	if len(doc.Functions["operator"]) == 0 || len(doc.Notes) == 0 {
 		t.Fatalf("the typed mode is undocumented: %+v", doc)
 	}
@@ -230,12 +213,7 @@ func TestSQLExpressionsAreValidatedPerStep(t *testing.T) {
 	}
 }
 
-// Stage 1 of the language convergence: SQL leads everywhere new steps are
-// authored from, and classic is labelled legacy without being broken.
-func TestSQLIsThePrimaryExpressionLanguage(t *testing.T) {
-	if Expressions().Recommended != "sql" {
-		t.Errorf("recommended language = %q", Expressions().Recommended)
-	}
+func TestSQLIsTheOnlyExpressionLanguage(t *testing.T) {
 	for _, op := range []string{"derived", "filter_rows"} {
 		entry, ok := ByOp(domain.TransformOp(op))
 		if !ok {
@@ -245,32 +223,45 @@ func TestSQLIsThePrimaryExpressionLanguage(t *testing.T) {
 		if params["lang"] != "sql" {
 			t.Errorf("the %s example must show lang: sql, got %v", op, params)
 		}
-		var describesSQL bool
-		for _, p := range entry.Params {
-			if p.Name == "lang" && strings.Contains(p.Description, "Always set to sql") {
-				describesSQL = true
+		var lang *Param
+		for i := range entry.Params {
+			if entry.Params[i].Name == "lang" {
+				lang = &entry.Params[i]
 			}
 		}
-		if !describesSQL {
-			t.Errorf("the %s lang parameter should tell authors to always set sql", op)
+		if lang == nil || !lang.Required || len(lang.Enum) != 1 || lang.Enum[0] != "sql" {
+			t.Errorf("%s: lang must be a required parameter whose only value is sql: %+v", op, lang)
 		}
+	}
+	raw, err := json.Marshal(Expressions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(strings.ToLower(string(raw)), "classic") {
+		t.Errorf("the expression documentation should not mention the removed language: %s", raw)
 	}
 }
 
-func TestClassicExpressionsStillValidateButAreNotedAsLegacy(t *testing.T) {
-	classic := Validate(step("op: filter_rows\n    params: {expression: 'status == \"paid\"'}"))
-	if !classic.Valid || len(classic.Notes) != 1 || classic.Notes[0].Step != 1 || !strings.Contains(classic.Notes[0].Message, "legacy") {
-		t.Errorf("a classic step stays valid and gets one legacy note: %+v", classic)
+// The classic language was removed. A step written for it must fail with a
+// message that says what happened and how to fix it, not be read as SQL (a
+// classic expression like lower(trim(x)) is valid SQL with different meaning).
+func TestClassicStepsFailWithAMigrationMessage(t *testing.T) {
+	for _, body := range []string{
+		"op: filter_rows\n    params: {expression: 'status == \"paid\"'}",
+		"op: derived\n    outputColumn: o\n    params: {expression: 'lower(trim(name))'}",
+		"op: derived\n    outputColumn: o\n    params: {lang: '', expression: 'a'}",
+	} {
+		report := Validate(step(body))
+		if report.Valid || len(report.Errors) != 1 {
+			t.Errorf("%s: want exactly one error, got %+v", body, report.Errors)
+			continue
+		}
+		got := report.Errors[0]
+		if got.Step != 1 || got.Field != "params.lang" || !strings.Contains(got.Message, "classic expression language was removed") || !strings.Contains(got.Message, "status = 'paid'") {
+			t.Errorf("%s: %+v", body, got)
+		}
 	}
-	if len(classic.Warnings) != 0 {
-		t.Errorf("legacy is a note, not a warning: %+v", classic.Warnings)
-	}
-	modern := Validate(step("op: filter_rows\n    params: {lang: sql, expression: \"status = 'paid'\"}"))
-	if !modern.Valid || len(modern.Notes) != 0 {
-		t.Errorf("a SQL step has no note: %+v", modern)
-	}
-	other := Validate(step("op: trim\n    column: a"))
-	if len(other.Notes) != 0 {
-		t.Errorf("other operations have no note: %+v", other.Notes)
+	if report := Validate(step("op: filter_rows\n    params: {lang: sql, expression: \"status = 'paid'\"}")); !report.Valid {
+		t.Errorf("the SQL form must be valid: %+v", report.Errors)
 	}
 }

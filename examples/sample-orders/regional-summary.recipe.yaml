@@ -19,7 +19,7 @@ steps:
     type: transform
     name: Keep paid orders
     op: filter_rows
-    params: {expression: 'status == "paid"', mode: keep}
+    params: {lang: sql, expression: "status = 'paid'", mode: keep}
   - id: unknown-category
     type: transform
     name: Label orders without a product

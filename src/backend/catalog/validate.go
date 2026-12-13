@@ -12,7 +12,6 @@ import (
 
 	"refinery/src/backend/binding"
 	"refinery/src/backend/domain"
-	"refinery/src/backend/dsl"
 	"refinery/src/backend/duckdb"
 	"refinery/src/backend/recipe"
 	"refinery/src/backend/workflow"
@@ -49,9 +48,6 @@ type Report struct {
 	Steps    int     `json:"steps"`
 	Errors   []Issue `json:"errors"`
 	Warnings []Issue `json:"warnings"`
-	// Notes are informational: they never affect validity. A recipe that uses
-	// the legacy classic expression language gets one per step.
-	Notes []Issue `json:"notes"`
 }
 
 var stepFields = []string{"id", "type", "name", "enabled", "column", "columns", "op", "params", "outputColumn"}
@@ -62,7 +58,7 @@ var stepFields = []string{"id", "type", "name", "enabled", "column", "columns", 
 // accept the recipe's structure. Column names are not checked against data;
 // use preview for that.
 func Validate(text string) Report {
-	report := Report{Errors: []Issue{}, Warnings: []Issue{}, Notes: []Issue{}}
+	report := Report{Errors: []Issue{}, Warnings: []Issue{}}
 	var r recipe.Recipe
 	decoder := yaml.NewDecoder(bytes.NewReader([]byte(text)))
 	decoder.KnownFields(true)
@@ -133,9 +129,6 @@ func checkStep(report *Report, n int, step recipe.StepSpec, inputs map[string]bo
 	warn := func(field, format string, args ...any) {
 		report.Warnings = append(report.Warnings, Issue{Step: n, StepID: step.ID, Field: field, Message: fmt.Sprintf(format, args...)})
 	}
-	note := func(field, format string, args ...any) {
-		report.Notes = append(report.Notes, Issue{Step: n, StepID: step.ID, Field: field, Message: fmt.Sprintf(format, args...)})
-	}
 	if step.ID == "" {
 		warn("id", "give every step a unique id so runs and errors can refer to it")
 	}
@@ -196,8 +189,14 @@ func checkStep(report *Report, n int, step recipe.StepSpec, inputs map[string]bo
 	}
 	for _, p := range entry.Params {
 		value, present := params[p.Name]
+		if p.Name == "lang" && value == "" {
+			present = false // an empty language is no language
+		}
 		if !present || value == nil {
-			if p.Required {
+			switch {
+			case p.Required && p.Name == "lang":
+				fail("params.lang", "%s", duckdb.ClassicRemovedMessage)
+			case p.Required:
 				fail("params."+p.Name, "%s is required", p.Name)
 			}
 			continue
@@ -228,7 +227,7 @@ func checkStep(report *Report, n int, step recipe.StepSpec, inputs map[string]bo
 			fail("params.input", "input %q is not declared under inputs:", input)
 		}
 	case "filter_rows", "derived":
-		checkExpression(params, fail, note)
+		checkExpression(params, fail)
 	case "assert":
 		checkAssert(params, fail)
 	}
@@ -326,28 +325,18 @@ func isStringList(v any) bool {
 	return true
 }
 
-// checkExpression validates params.expression in the language the step chose.
-func checkExpression(params map[string]any, fail, note func(field, format string, args ...any)) {
+// checkExpression validates params.expression. Expressions are SQL: a step
+// without lang: sql is an error that explains the removed classic language.
+func checkExpression(params map[string]any, fail func(field, format string, args ...any)) {
 	expression, ok := params["expression"].(string)
 	if !ok || strings.TrimSpace(expression) == "" {
 		return
 	}
-	if lang, present := params["lang"]; present && lang != nil && lang != "sql" {
-		return // the parameter's enum check has already reported it
+	lang, present := params["lang"]
+	if !present || lang != "sql" {
+		return // a missing or unknown lang is reported by the parameter checks
 	}
-	if params["lang"] == "sql" {
-		if _, err := duckdb.CheckSQLExpression(expression); err != nil {
-			fail("params.expression", "%v", err)
-		}
-		return
-	}
-	note("params.lang", "this step uses the legacy classic expression language, which is frozen; new steps should set lang: sql")
-	parsed, err := dsl.Parse(expression)
-	if err != nil {
-		fail("params.expression", "invalid expression: %v (the classic language has no arithmetic or and/or; add lang: sql for typed expressions, see `refinery-backend steps`)", err)
-		return
-	}
-	for _, problem := range dsl.ValidateExpr(parsed) {
-		fail("params.expression", "%s", problem)
+	if _, err := duckdb.CheckSQLExpression(expression); err != nil {
+		fail("params.expression", "%v", err)
 	}
 }

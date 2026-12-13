@@ -42,7 +42,6 @@ func TestGeneratedTransformParity(t *testing.T) {
 		return b.String()
 	}
 	patterns := []string{`[a-z]+`, `\d+`, `^a`, `o|e`, `\s+`, `[A-Z]`}
-	filters := []string{`is_blank(a)`, `contains(a, "a")`, `starts_with(b, "x")`, `is_valid_email(b)`, `lower(a) == "b"`, `a == b`}
 	specs := func(rng *rand.Rand) []domain.TransformSpec {
 		return []domain.TransformSpec{
 			{Column: "a", Op: domain.OpTrim},
@@ -66,9 +65,6 @@ func TestGeneratedTransformParity(t *testing.T) {
 			{Column: "a", Op: domain.OpParseCurrency},
 			{Op: domain.OpSortRows, Params: map[string]any{"column": "a", "direction": "asc"}},
 			{Op: domain.OpSortRows, Params: map[string]any{"column": "b", "direction": "desc"}},
-			{Op: domain.OpFilterRows, Params: map[string]any{"expression": filters[rng.IntN(len(filters))]}},
-			{Op: domain.OpFilterRows, Params: map[string]any{"expression": filters[rng.IntN(len(filters))], "mode": "remove"}},
-			{Op: domain.OpDerived, OutputColumn: "d", Params: map[string]any{"expression": filters[rng.IntN(len(filters))]}},
 		}
 	}
 	for run := range runs {
