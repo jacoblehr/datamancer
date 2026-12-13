@@ -3,7 +3,7 @@
 Follows [REVIVAL.md](REVIVAL.md) (milestones 1, 2A and 2B are done). The core loop is
 **import → inspect → preview → commit → export**, with the option to save and rerun the workflow on other tabular data.
 
-Phases 1–9 record completed core work and the distribution gap. Phases 11–15 record v1 implementations and their checks. Phase 10 (release readiness) is ongoing; Phase 16 (plugins) is on hold. The next product phases are ranked below. The [audit shortlist](#audit-shortlist-2026-12) lists hardening work ahead of new product phases. Phase numbers are stable references, not a mandate to finish Phase 16 first.
+Phases 1–9 record completed core work and the distribution gap. Phases 11–15 record v1 implementations and their checks. Phase 10 (release readiness) is ongoing; Phase 16 (plugins) is on hold. See the [ranked shortlist](#ranked-shortlist) for current priorities and the [audit shortlist](#audit-shortlist-2026-12) for hardening work. Phase numbers are stable references, not a mandate to finish Phase 16 first.
 
 ## Guiding principles
 
@@ -345,17 +345,17 @@ browser against the real backend.
 
 ## Ranked shortlist
 
-Ranked by fit to recurring tabular cleanup, reuse of the shared runner, and cost/risk of getting a trustworthy first result. This is a repository-based assessment, not evidence of customer demand. Phase 10 runs separately and still gates public releases.
+The [simulated workflow walkthroughs](WORKFLOW-WALKTHROUGHS.md) exercised existing features and identified plausible friction. They are not evidence of customer demand. Prioritize the ability to install, repeat a workflow with the intended inputs, and explain what happened. Observe real operators before committing to new feature work.
 
-| Rank | Decision | Why now |
+| Order | Decision | Evidence required to advance |
 |---|---|---|
-| 1 | **Phase 17: Reconciliation walkthrough** | Smallest useful delivery: reuses contracts, joins and checks. Demonstrates a job the generic reconciliation preset does not walk through end to end. |
-| 2 | **Phase 18: Repeatable keyed corrections** | Covers a recurring exception without bringing back mutable cell edits. Named input snapshots and run provenance make the corrections auditable; strict key checks keep the blast radius small. |
-| 3 | **Phase 19: JSON Lines import** | Extends local input coverage without credentials or orchestration changes. Import only, gated on a representative input and a bounded parser with explicit type guarantees. |
+| Now | **Phase 10: Verify the installed app.** Run the clean-machine matrix before feature expansion; candidate verification does not require production signing credentials. | Record native install, sample run, export, and relaunch/re-export for Linux x64, macOS ARM64 and Windows x64. Signing, update verification, and rollback rehearsal remain public-release gates. |
+| Next: validate with users | **Make the second run understandable.** The toolbar now shows the primary and named reference selections; blocked review identifies the affected input and links back to its selector. The orders browser walkthrough covers both primary and reference recovery. | Observe a real operator naming both inputs before running, identifying the file and field that blocked March, and recovering without changing the recipe or silently swapping a reference. |
+| Discovery | **Test exception handoff with existing tools.** Try a reconciliation result filtered and narrowed to approved keys and reason columns. Check how users interpret deduplication advice. | A second reviewer identifies the known exceptions and next action without amounts, matched rows, or the ledger. Only design a new export control if the existing path consistently prevents that outcome. |
+| Discovery | **Document the headless readiness path first.** Show `validate`, `test --cases`, and scratch `preview` with a named reference and the relevant exit outcomes. | Prototype bind-only preflight only if real jobs still face costly or ambiguous previews. It must distinguish ready, unmapped required columns, and missing named references without executing transforms or changing persisted state. |
+| Evaluation only | **Phase 22: Compare AI refinement with scan-only drafts.** Include the inventory missing-value case. No broader assistant scope or new operations based on simulation. | Set the bar before running the evaluation. Compare expected rows and keys, unintended changes, and time to a correct draft; report results separately from recipe validity. A successful preview that loses a required row fails the task. |
 
-Phase 22 Step 1 (scripting commands) is additive tooling outside this ranking. The assistant (Steps 2–4) would enter the ranking only after its Step 0 experiment passes.
-
-The [execution plan](ROADMAP-PLAN.md) specifies the first vertical slice, follow-on tasks, and verification for each promoted phase.
+Phases 17–18 are delivered foundations, not next-up feature candidates. Phase 19 (JSON Lines) and Phase 16 (plugins) remain gated; Phase 23's typed SQL and cookbook are sufficient until a real recurring workflow demonstrates an operation gap. The [execution plan](ROADMAP-PLAN.md) retains delivery details for numbered phases.
 
 ## Phase 17 — Reconciliation walkthrough
 
@@ -458,6 +458,7 @@ Built so far for Step 3: **Refine with AI** inside Draft from scan (`AssistPanel
 
 ### Step 4 — Evaluation
 - [ ] A small fixed task set reusing the `test --cases` format, runnable against any configured provider, so prompt and model changes can be compared. Not part of the default CI run, which must not need a key or network.
+- [ ] Compare with scan-only drafts on expected output and reviewer effort. Pin the task and quality threshold in advance. Include a case where a valid, executable filter must retain a row with an unreadable count; losing the row fails even when preview succeeds. See the [simulated authoring walkthrough](WORKFLOW-WALKTHROUGHS.md#round-4--recipe-authors-preview-a-useful-draft-and-spot-a-plausible-bad-one).
 
 **Out of scope:** reusing subscription login tokens inside Refinery; a hosted or proxied Refinery AI service; autonomous apply or run; sending row data by default; assistant-written plugins (Phase 16 stays parked); an MCP server (cheap to add over Step 1 later, only on demand).
 
@@ -760,8 +761,8 @@ Unscheduled backlog candidates. Each needs a small experiment before it becomes 
 | **Recipe regression fixtures** | Shipped as Phase 21. Extend only on the revisit triggers listed there. |
 | **Explain slow or storage-heavy runs** | On representative large files, capture step timings, cache hits and snapshot sizes without row data. Proceed only if this identifies which step to change in a repeatable case that current metrics do not explain. |
 | **Compare two output snapshots by key** | Use existing SQL on two retained outputs to prototype added, removed and changed counts with bounded examples. Require unique keys and explain inconclusive matches; pursue a UI only if this answers a question the current schema/drift comparison cannot. |
-| **Headless input preflight** | Prototype a bind-only preview for the reconciliation recipe that reports missing inputs and proposed mappings. It should distinguish a ready input, a renamed required column and a missing reference without running steps, saving a contract or changing an export. |
-| **Exception handoff** | Try exporting one explicitly selected exception dataset from the reconciliation sample. Include only approved keys and reason columns; success is a reviewer who can resolve the known exceptions without receiving the full ledger or relying on snapshot row positions. |
+| **Headless input preflight** | Document and test the existing `validate` / `test --cases` / `preview` path first. Only prototype a bind-only check if transform cost or readiness ambiguity remains a demonstrated blocker. See the [ranked shortlist](#ranked-shortlist). |
+| **Exception handoff** | Trial a restricted reconciliation export using existing tools before adding UI. Retain only approved keys and reason columns; the receiver must identify the known exceptions without the full ledger or snapshot row positions. See the [ranked shortlist](#ranked-shortlist). |
 | **Quality trends across runs** | Sketch a view of row counts, check outcomes and emptied-value counts across a few saved runs. Mark recipe or contract changes and missing observations so a user can distinguish a real deterioration from an incomparable run. Start with existing metrics. |
 | **Deep backup verification** | Prototype opt-in Parquet read checks and try them on a valid archive and a repacked archive containing an unreadable snapshot. Keep fast `--verify` unchanged; measure the time and disk cost before choosing how to expose the deeper check. |
 | **Expand property-based and mutation testing** | First expansion done: grid filter modules, generated DuckDB/Go transform parity and DSL mutation ([results](GENERATIVE-TESTING-PLAN.md#expansion-round-grid-filters-transform-parity-dsl-mutation)). DSL function coverage and parity for sort, filter and derived steps are done. Authoring now rejects the ignored `split` index, `regex_extract` group and `parse_date` format arguments; implement them in both engines only on demand. Join, union and aggregate now have generated reference-model tests. Next: pivoted aggregates and multi-key joins. |

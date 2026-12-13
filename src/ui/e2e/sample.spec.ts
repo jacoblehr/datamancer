@@ -20,9 +20,20 @@ test('sample walkthrough: open, run, rerun on next month, headless command', asy
   await expect(page.getByText(/39 rows in → 30 out/)).toBeVisible()
   await page.screenshot({ path: 'test-results/walkthrough-2-run.png' })
 
-  // Run next month's file: pick it as the input and run again.
-  const inputSelect = page.locator('select').filter({ has: page.locator('option', { hasText: 'orders-2025-02.csv' }) }).first()
-  await inputSelect.selectOption({ label: (await inputSelect.locator('option', { hasText: 'orders-2025-02.csv' }).textContent()) ?? '' })
+  // Switching the primary file doesn't silently switch a named reference.
+  const summary = page.getByRole('region', { name: 'Next run inputs' })
+  const inputSelect = page.getByRole('combobox', { name: 'Primary input', exact: true })
+  const prices = page.getByRole('combobox', { name: 'Reference input prices' })
+  await summary.getByRole('button', { name: 'Primary: orders-2025-01.csv' }).click()
+  await expect(inputSelect).toBeFocused()
+  const februaryOrders = await inputSelect.getByRole('option', { name: /^orders-2025-02\.csv/ }).getAttribute('value')
+  await inputSelect.selectOption(februaryOrders!)
+  await expect(summary.getByRole('button', { name: 'Primary: orders-2025-02.csv' })).toBeVisible()
+  await summary.getByRole('button', { name: 'Reference prices: price-list.csv' }).click()
+  await expect(prices).toBeFocused()
+  const februaryPrices = await prices.getByRole('option', { name: /^price-list-2025-02\.csv/ }).getAttribute('value')
+  await prices.selectOption(februaryPrices!)
+  await expect(summary.getByRole('button', { name: 'Reference prices: price-list-2025-02.csv' })).toBeVisible()
   await page.getByRole('button', { name: 'Run', exact: true }).click()
   await expect(page.getByText(/43 rows in → 31 out/)).toBeVisible()
   await page.screenshot({ path: 'test-results/walkthrough-3-next-month.png' })
@@ -33,7 +44,31 @@ test('sample walkthrough: open, run, rerun on next month, headless command', asy
   await page.screenshot({ path: 'test-results/walkthrough-4-changes.png' })
 
   // Copy a working headless command from the Recipe panel.
-  await page.getByRole('button', { name: 'Recipe' }).click()
+  await page.getByRole('button', { name: 'Recipe', exact: true }).click()
   await expect(page.getByText(/refinery-backend run/).first()).toBeVisible()
   await page.screenshot({ path: 'test-results/walkthrough-5-recipe.png' })
+
+  // March cannot start. Recovery takes the user to the correct input without changing either selection.
+  await page.getByRole('button', { name: 'Close Recipe', exact: true }).click()
+  const marchOrders = await inputSelect.getByRole('option', { name: /^orders-2025-03-missing-sku\.csv/ }).getAttribute('value')
+  await inputSelect.selectOption(marchOrders!)
+  await page.getByRole('button', { name: 'Run', exact: true }).click()
+  await expect(page.getByText('Input: orders-2025-03-missing-sku.csv')).toBeVisible()
+  await expect(page.getByRole('alert').filter({ hasText: /sku/i })).toBeVisible()
+  await expect(page.getByText(/This run did not start/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Resolve schema problems first' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Choose another input' }).click()
+  await expect(inputSelect).toBeFocused()
+  await expect(inputSelect).toHaveValue(marchOrders!)
+  await inputSelect.selectOption(februaryOrders!)
+  await expect(summary.getByRole('button', { name: 'Reference prices: price-list-2025-02.csv' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeEnabled()
+
+  // A bad reference focuses the reference selector, not the primary one.
+  await prices.selectOption(marchOrders!)
+  await page.getByRole('button', { name: 'Run', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Schema Binding · prices' })).toBeVisible()
+  await page.getByRole('button', { name: 'Choose another input' }).click()
+  await expect(prices).toBeFocused()
+  await expect(inputSelect).toHaveValue(februaryOrders!)
 })

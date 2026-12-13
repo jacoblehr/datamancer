@@ -4,27 +4,33 @@ import type { ColumnMapping, InputBinding } from '../types'
 interface Props {
   binding: InputBinding
   inputLabel?: string
+  datasetName?: string
   availableColumns?: string[]
   busy?: boolean
   onUpdateMapping: (expectedName: string, actualName: string) => void
   onConfirm: () => void
   onCancel?: () => void
+  onChooseInput?: () => void
 }
 
 /**
  * Binding review table — shown before re-running a workflow on new data.
  * Displays each expected column, its matched actual column, confidence, and any mismatch.
  */
-export function BindingReview({ binding, inputLabel, availableColumns = [], busy = false, onUpdateMapping, onConfirm, onCancel }: Props) {
-  const canConfirm = binding.status !== 'blocked' && !busy
+export function BindingReview({ binding, inputLabel, datasetName, availableColumns = [], busy = false, onUpdateMapping, onConfirm, onCancel, onChooseInput }: Props) {
+  const blocked = binding.status === 'blocked'
+  const canConfirm = !blocked && !busy
 
   return (
     <div className="p-4 flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-base font-semibold">Schema Binding{inputLabel ? ` · ${inputLabel}` : ''}</h2>
-          <p className="text-xs text-gray-400 mt-0.5">
-            Review how the new file's columns map to this workflow's expected schema.
+          {datasetName && <p className="mt-0.5 break-all text-sm text-gray-200">Input: {datasetName}</p>}
+          <p className="mt-0.5 text-xs text-gray-400">
+            {blocked
+              ? 'This run did not start. Review the problems below. Map an equivalent column if one exists, or select or import a replacement input.'
+              : "Review how the new file's columns map to this workflow's expected schema."}
           </p>
         </div>
         <BindingStatusBadge status={binding.status} confidence={binding.confidence} />
@@ -61,7 +67,12 @@ export function BindingReview({ binding, inputLabel, availableColumns = [], busy
         </tbody>
       </table>
 
-      <div className="flex justify-end gap-2 pt-2">
+      <div className="flex flex-wrap justify-end gap-2 pt-2">
+        {onChooseInput && blocked && (
+          <button type="button" className="btn-secondary mr-auto" onClick={onChooseInput} disabled={busy}>
+            Choose another input
+          </button>
+        )}
         {onCancel && (
           <button className="btn-secondary" onClick={onCancel} disabled={busy}>
             Cancel

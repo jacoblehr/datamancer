@@ -157,6 +157,7 @@ export function useWorkflowRun({ workflowId, primaryId, referenceMap, referenceP
   return {
     running, run, lastRun, runError, dismissRunError: () => setRunError(null),
     bindingBusy, activeBinding,
+    reviewReferenceId: reviewIndex > 0 ? activeBinding?.contractId : undefined,
     cancelReview: () => setPendingBindings(null),
     handleRun, handleBindingConfirm, updateReviewMapping, onAutomatedRun,
   }

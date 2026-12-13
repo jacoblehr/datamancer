@@ -68,10 +68,12 @@ left panel guides you through the loop, ticking off each step as you do it:
 2. **Step through the workflow:** click a step to see its preview on the data as it arrives there (for example,
    *Parse amount* sees `85.50` because the previous step stripped `USD`).
 3. **Run it** (Ctrl+Enter). The first run becomes the baseline. The run bar shows rows in → out and emptied values.
-4. **Run next month's file:** set the input to `orders-2025-02.csv` and the prices to `price-list-2025-02.csv`, then
-   run again. The renamed columns map through the contract's aliases.
+4. **Run next month's file:** set the input to `orders-2025-02.csv` and the prices to `price-list-2025-02.csv`.
+   Check both files in **Next run uses** beneath the toolbar; clicking either filename focuses its selector. Then run again.
+   The renamed columns map through the contract's aliases.
 5. **Review what changed:** **Runs** lists the drift and what each step did. **Contract** shows the aliases and
    per-column drift settings.
 6. **Schedule it:** **Recipe** exports the YAML and builds the headless command from section 1.
 
-Then try `orders-2025-03-missing-sku.csv`: the run stops for a column review because `sku` is missing.
+Then try `orders-2025-03-missing-sku.csv`: the column review names the file and the missing `sku`. No run starts.
+Click **Choose another input** to return to the primary selector without changing the reference file.

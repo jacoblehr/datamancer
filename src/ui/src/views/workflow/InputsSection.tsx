@@ -1,8 +1,14 @@
 import { Database, FileInput, Upload } from 'lucide-react'
 import clsx from 'clsx'
+import type { Ref } from 'react'
 import type { Dataset } from '../../types'
 
+export function inputControlName(referenceId?: string) {
+  return referenceId === undefined ? 'primary' : `reference:${referenceId}`
+}
+
 interface Props {
+  controlsRef: Ref<HTMLFieldSetElement>
   primaryId: string | null
   references: Record<string, string>
   referenceIds: string[]
@@ -18,15 +24,16 @@ interface Props {
   onImport: (referenceId?: string) => void
 }
 
-export function DatasetSelect({ value, datasets, loaded, label, onChange }: {
+export function DatasetSelect({ value, datasets, loaded, label, name, onChange }: {
   value: string
   datasets: Dataset[]
   loaded: Record<string, Dataset>
   label: string
+  name?: string
   onChange: (id: string) => void
 }) {
   return (
-    <select className="field-input py-1" value={value} aria-label={label} onChange={(e) => onChange(e.target.value)}>
+    <select className="field-input py-1" value={value} name={name} aria-label={label} onChange={(e) => onChange(e.target.value)}>
       <option value="">Select a dataset…</option>
       {value && !datasets.some((d) => d.id === value) && (
         <option value={value}>{loaded[value]?.name ?? 'Selected dataset'}</option>
@@ -40,12 +47,12 @@ export function DatasetSelect({ value, datasets, loaded, label, onChange }: {
 
 /** The workflow's inputs: the primary file the steps run on, and any reference files joined in. */
 export function InputsSection({
-  primaryId, references, referenceIds, projectDatasets, loadedDatasets, disabled, selected,
+  controlsRef, primaryId, references, referenceIds, projectDatasets, loadedDatasets, disabled, selected,
   onShowInput, onSelectPrimary, onSelectReference, onImport,
 }: Props) {
   const primary = primaryId ? loadedDatasets[primaryId] ?? projectDatasets.find((d) => d.id === primaryId) : undefined
   return (
-    <fieldset className="px-3 pt-3" disabled={disabled}>
+    <fieldset ref={controlsRef} className="px-3 pt-3" disabled={disabled}>
       <legend className="sr-only">Inputs</legend>
       <div
         className={clsx(
@@ -63,7 +70,7 @@ export function InputsSection({
           </span>
         </button>
         <div className="mt-2 flex items-center gap-1">
-          <DatasetSelect value={primaryId ?? ''} datasets={projectDatasets} loaded={loadedDatasets} label="Primary input" onChange={onSelectPrimary} />
+          <DatasetSelect value={primaryId ?? ''} datasets={projectDatasets} loaded={loadedDatasets} label="Primary input" name={inputControlName()} onChange={onSelectPrimary} />
           <button type="button" className="icon-btn flex-none" title="Import a new file as the input" aria-label="Import a new file as the input" onClick={() => onImport()}>
             <Upload size={13} aria-hidden />
           </button>
@@ -80,6 +87,7 @@ export function InputsSection({
                 datasets={projectDatasets}
                 loaded={loadedDatasets}
                 label={`Reference input ${inputId}`}
+              name={inputControlName(inputId)}
                 onChange={(id) => onSelectReference(inputId, id)}
               />
               <button type="button" className="icon-btn flex-none" title={`Import a file for ${inputId}`} aria-label={`Import file for ${inputId}`} onClick={() => onImport(inputId)}>

@@ -7,6 +7,7 @@ interface LayoutProps {
   right?: ReactNode
   bottom?: ReactNode
   topBar: ReactNode
+  topBarDetail?: ReactNode
   /** Storage key for persisting the left panel width. */
   leftPanelKey?: string
   /** Storage key for persisting the right panel width. */
@@ -34,6 +35,7 @@ const HANDLE = 'relative z-10 flex-none transition-colors hover:bg-brand/40 focu
  */
 export function Layout({
   topBar,
+  topBarDetail,
   left,
   center,
   right,
@@ -49,8 +51,9 @@ export function Layout({
 
   return (
     <div className="h-full flex flex-col overflow-hidden bg-surface">
-      <header className="flex-none h-11 flex items-center px-3 border-b border-surface-border bg-surface-raised/60 z-20">
-        {topBar}
+      <header className="z-20 flex-none border-b border-surface-border bg-surface-raised/60">
+        <div className="flex h-11 items-center px-3">{topBar}</div>
+        {topBarDetail}
       </header>
 
       <div className="flex flex-1 overflow-hidden min-h-0">

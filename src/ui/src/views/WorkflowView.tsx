@@ -28,7 +28,8 @@ import { errorMessage } from '../lib/errors'
 import { referenceInputIds } from './workflow/runInputs'
 import { useWorkflowInputs } from './workflow/useWorkflowInputs'
 import { useWorkflowRun } from './workflow/useWorkflowRun'
-import { InputsSection } from './workflow/InputsSection'
+import { InputsSection, inputControlName } from './workflow/InputsSection'
+import { RunInputSummary } from './workflow/RunInputSummary'
 import { WorkflowInputChooser } from './workflow/WorkflowInputChooser'
 import { CursorBar } from './workflow/CursorBar'
 import { CentreMessage } from './workflow/CentreMessage'
@@ -63,6 +64,7 @@ export function WorkflowView({ workflowId }: Props) {
   ))
   const { loadDataset, importFile, importSource, datasets } = useDatasetStore()
   const [stepReport, setStepReport] = useState(false)
+  const inputControlsRef = useRef<HTMLFieldSetElement>(null)
   const [inputImport, setInputImport] = useState<{ path: string; referenceId?: string } | null>(null)
   const { addProjectDataset, projectDatasets, activeProject } = useProjectStore()
   const { updateTabTitle, openTab, setDirty } = useTabStore()
@@ -116,7 +118,7 @@ export function WorkflowView({ workflowId }: Props) {
   const checklist = useSampleChecklist(activeProject?.id, activeProject?.sample === 'orders')
   const { mark } = checklist
   const {
-    running, run, lastRun, runError, dismissRunError, bindingBusy, activeBinding, cancelReview,
+    running, run, lastRun, runError, dismissRunError, bindingBusy, activeBinding, reviewReferenceId, cancelReview,
     handleRun, handleBindingConfirm, updateReviewMapping, onAutomatedRun,
   } = useWorkflowRun({
     workflowId, primaryId, referenceMap, referencePairs, inputContext, mark,
@@ -268,7 +270,18 @@ export function WorkflowView({ workflowId }: Props) {
     }
   }
 
+  function focusInputControl(referenceId?: string) {
+    const control = inputControlsRef.current?.elements.namedItem(inputControlName(referenceId))
+    if (control instanceof HTMLSelectElement) control.focus()
+  }
+
   // ── Derived display state ──────────────────────────────────────────────
+  const findDataset = (id: string | null | undefined) => id ? datasets[id] ?? projectDatasets.find((d) => d.id === id) : undefined
+  const inputName = (id: string | null) => id ? findDataset(id)?.name ?? 'Selected dataset' : 'Not selected'
+  const selectedRunInputs = [
+    { name: inputName(primaryId) },
+    ...referencePairs.map(([referenceId, id]) => ({ referenceId, name: inputName(id) })),
+  ]
   const displayDatasetId = view.datasetId
   const shownDataset = displayDatasetId ? datasets[displayDatasetId] ?? null : null
   const enabledSteps = steps.filter((s) => s.enabled).length
@@ -283,15 +296,22 @@ export function WorkflowView({ workflowId }: Props) {
   // ── Centre ─────────────────────────────────────────────────────────────
   function renderCentre() {
     if (mode === 'binding' && activeBinding) {
+      const reviewDataset = findDataset(activeBinding.datasetId)
       return (
         <BindingReview
           key={activeBinding.contractId}
           inputLabel={referenceIds.length > 0 ? activeBinding.contractId : undefined}
           binding={activeBinding}
-          availableColumns={(datasets[activeBinding.datasetId] ?? projectDatasets.find((d) => d.id === activeBinding.datasetId))?.columns.map((column) => column.name)}
+          datasetName={reviewDataset?.name}
+          availableColumns={reviewDataset?.columns.map((column) => column.name)}
           busy={bindingBusy || running}
           onUpdateMapping={updateReviewMapping}
           onConfirm={handleBindingConfirm}
+          onChooseInput={() => {
+            cancelReview()
+            setMode('grid')
+            focusInputControl(reviewReferenceId)
+          }}
           onCancel={() => {
             cancelReview()
             setMode('grid')
@@ -381,11 +401,11 @@ export function WorkflowView({ workflowId }: Props) {
     )
   }
 
-  const findDataset = (id: string | null | undefined) => id ? datasets[id] ?? projectDatasets.find((d) => d.id === id) : undefined
   const left = (
     <div className="flex h-full flex-col">
       {checklist.visible && <SampleChecklist done={checklist.done} onDismiss={() => checklist.setDismissed(true)} />}
       <InputsSection
+        controlsRef={inputControlsRef}
         primaryId={primaryId}
         references={inputs.references}
         referenceIds={referenceIds}
@@ -486,6 +506,7 @@ export function WorkflowView({ workflowId }: Props) {
         onRename={handleSaveName} onShowView={showView} onEditStep={() => { if (activeStep) selectStep(activeStep) }}
         onInspectorChange={setInspector} onRun={() => void handleRunRef.current()}
         onExport={(format) => { if (displayDatasetId) void exportDataset(displayDatasetId, wf.name, format) }} />}
+      topBarDetail={<RunInputSummary inputs={selectedRunInputs} disabled={running || bindingBusy} onChoose={focusInputControl} />}
       left={left}
       center={renderCentre()}
       right={inspector && <WorkflowInspector inspector={inspector} workflow={wf}
