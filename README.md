@@ -3,7 +3,9 @@
 > *Clean messy data once. Replay it forever.*
 
 Refinery is a **local-first data workbench** for exploring, cleaning, and transforming tabular data.
-Import files or database tables, inspect data quality, and save repeatable steps as a **Workflow**. Work interactively in the desktop app, process matching files in a watched folder, or run a recipe from a terminal or CI job.
+Refinery is for people who clean recurring exports: operations and finance teams can review and rerun a workflow in the desktop app, while analysts and data engineers can version the same recipe and run it from a terminal or CI. Save cleanup steps once, check what changed in the next file, and keep the source data untouched.
+
+**Release status:** Refinery is available to build from source. Linux `.deb` packaging has an automated smoke test; macOS ARM64 and Windows x64 have bundle workflows but still need installed-app verification. Signed production releases and automatic updates are not available yet.
 
 [Features](#features) · [Try a sample](#try-it) · [Automation](#automate-recurring-runs) · [Headless runs](#headless-runs) · [Build from source](#quick-start) · [Roadmap](#roadmap)
 
@@ -139,7 +141,7 @@ It is typed: arithmetic (`+ - * /`, `//` for integer division, `%`), `AND` / `OR
 
 A SQL expression is parsed by DuckDB and accepted only if every part is on an allow-list, so it cannot read files or the environment, run subqueries, aggregates or window functions, or use anything that changes between runs (`random`, `now`, `current_date`, `uuid`): a replayed run must reproduce the original. Use a fixed date instead of today's. `refinery-backend steps --json` lists the allowed functions, and `validate` checks an expression before any data is read; a misspelled column is reported when the step previews or runs, with DuckDB's suggestion.
 
-**The earlier "classic" expression language was removed** (it had no arithmetic or `and`/`or`, and compared values as text). A step without `lang: sql` now fails with a message saying so, rather than being read as SQL: an expression such as `lower(trim(email))` is valid in both languages but treats an empty value differently, so it must be rewritten deliberately. The usual rewrites are `status == "paid"` to `status = 'paid'`, `if(a, x, y)` to `CASE WHEN a THEN x ELSE y END`, and an explicit `coalesce` where the old language treated an empty value as `""` or `0` (see the inventory sample's reorder filter, which keeps an unreadable count on purpose).
+Every `derived` and `filter_rows` step must set `params.lang: sql`. The earlier classic language is no longer supported. Rewrite old expressions before adding the flag: use `=` instead of `==`, `CASE` instead of `if(a, x, y)`, and `coalesce` when a missing value should count as empty text or zero.
 
 ### Suggest a fix for a failed run
 
@@ -314,19 +316,19 @@ src-tauri/
 - **Reshape:** filter, deduplicate, sort, slice, select/drop/reorder columns, rename, and cast. Join on keys (inner or left) or union by column name.
 - **Summarize:** group and calculate counts, distinct counts, sums, averages, minima, and maxima. Pivot explicit categories into named columns so missing categories don't change the schema.
 - **Apply corrections:** [replace one text field by exact key](docs/KEYED-CORRECTIONS.md) from a bound reference snapshot. Preview the change count and reject ambiguous keys without editing the source.
-- **Compute:** build derived columns and row filters with the expression language (including typed SQL expressions with arithmetic and `and`/`or`), or write a SQL step against `input` in an isolated DuckDB sandbox without file or network access.
+- **Compute:** use typed SQL expressions for derived columns and row filters, or write a SQL step against `input` in an isolated DuckDB sandbox without file or network access.
 - **Enforce quality:** stop a run on duplicate keys, insufficient fill rate, row-count bounds, or an exceeded emptied-values limit. Headless runs can also refuse to publish on input drift.
 
 ## Roadmap
 
-See [Features](#features) for what's available today. Distribution is the next release priority: Linux `.deb` packaging is smoke-tested, but macOS ARM64 and Windows x64 bundle candidates still need on-platform verification. Signing, macOS notarization, and auto-update require release credentials and an update endpoint. Linux pre-release checks (tests, lint, property/fuzz/mutation, database and 20M-row benchmark runs) all pass.
+Distribution is the next release priority. The remaining gates are clean-machine install and workflow checks, platform signing and macOS notarization, and a verifiable update path. See [release checks](docs/RELEASE-CHECKS.md) for the verification matrix and [Features](#features) for what's available today.
 
 | Status | Roadmap item | Scope |
 |---|---|---|
 | Next | [10. Release readiness](docs/ROADMAP.md#phase-10--release-readiness) | Clean-machine installation checks and signed, verifiable upgrades. |
 | Done | [20–21. Grid filter fix, recipe regression cases](docs/ROADMAP.md#phase-20--grid-filter-blankliteral-fix) | Blank and literal marker values filter separately; `refinery-backend test` checks recipes against case folders. |
-| In progress | [22. Assisted step suggestions (BYOK)](docs/ROADMAP.md#phase-22--assisted-step-suggestions-byok) | The scripting commands, scan-based drafts and an optional bring-your-own-provider assistant are built; its quality is not yet proven. |
-| In progress | [23. Operation and expression expansion](docs/ROADMAP.md#phase-23--operation-and-expression-expansion) | Typed SQL expressions (arithmetic, `and`/`or`, `CASE`) are built and are now the only expression language; new operations only where a real workflow needs them. |
+| Evaluation pending | [22. Assisted step suggestions (BYOK)](docs/ROADMAP.md#phase-22--assisted-step-suggestions-byok) | Scan-based drafts and optional bring-your-own-provider refinement are built. The assistant is off by default; its quality beyond a small initial experiment is unproven. |
+| Done | [23. Operation and expression expansion](docs/ROADMAP.md#phase-23--operation-and-expression-expansion) | Typed SQL expressions and a tested cookbook; additional operations require a demonstrated workflow need. |
 | On hold | [16. Plugin architecture](docs/ROADMAP.md#phase-16--plugin-architecture-on-hold) | Pilot one isolated, versioned extension with explicit permissions and desktop/CLI parity. |
 | Deferred | [19. JSON Lines import](docs/ROADMAP.md#phase-19--json-lines-import) | Revisit when a representative producer and fixture are available. |
 
