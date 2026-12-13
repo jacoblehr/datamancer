@@ -9,7 +9,7 @@ Focus on the ranked shortlist in the [product roadmap](../docs/ROADMAP.md#ranked
 - [x] **Phase 17: Reconciliation walkthrough** - Teach a safe recurring statement-to-ledger run with existing operations.
 - [x] **Phase 18: Repeatable keyed corrections** - Review and reproduce narrow corrections without mutating input data.
 - [x] **Phase 19: JSON Lines import (feasibility only)** - Gate complete: no-go, format not implemented.
-- [ ] **Phase 23: Operation and expression expansion** - In progress: typed SQL expressions built and the classic expression language removed; demand-gated new steps next. See the product roadmap.
+- [x] **Phase 23: Operation and expression expansion** - Typed SQL expressions, editor preview and cookbook complete. Further operations remain demand-gated. See the [product roadmap](../docs/ROADMAP.md#phase-23--operation-and-expression-expansion).
 - [ ] **Phase 22: Assisted step suggestions (BYOK)** - Step 1 (machine-readable CLI: steps, schema, validate, inspect, preview, `--json`) done; the assistant is gated on an unrun experiment. Not a plugin entry point.
 
 ## Phase Details
@@ -70,6 +70,7 @@ Focus on the ranked shortlist in the [product roadmap](../docs/ROADMAP.md#ranked
 | 18. Repeatable keyed corrections | 1/1 | Verified (CLI, desktop API and UI build/tests) | 2026-12-12 |
 | 19. JSON Lines import | 1/1 | Gate complete — no-go, implementation deferred | 2026-12-12 |
 | 22. Assisted step suggestions | Step 1 of 4 | Step 1 verified (`go test ./src/backend/...`); assistant gated on Step 0 | — |
+| 23. Operation and expression expansion | Scoped work complete | [SQL expressions and cookbook verified](phases/23-operation-and-expression-expansion/23-VERIFICATION.md) | 2026-12-14 |
 
 ## Backlog
 

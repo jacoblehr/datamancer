@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { examplesFor, ExampleChooser, savedInRemovedLanguage } from './ExpressionNotes'
+import { examplesFor, ExampleChooser, needsSQLLanguage } from './ExpressionNotes'
 import { ExpressionOptions } from './ExpressionOptions'
 import { RowOptions } from './RowOptions'
 import { makeSpec, stringifyParams, withDefaultExpressionLanguage } from './spec'
@@ -18,7 +18,6 @@ describe('expression fields', () => {
   it('explain SQL and offer no language choice', () => {
     for (const html of [derived({ lang: 'sql' }), filter({ lang: 'sql' })]) {
       expect(html).not.toContain('Expression language')
-      expect(html).not.toContain('Classic')
       expect(html).toContain('double quotes name a column')
       expect(html).toContain('an empty value stays empty')
     }
@@ -26,20 +25,20 @@ describe('expression fields', () => {
     expect(filter({ lang: 'sql' })).toContain('keep drops those rows and remove keeps them')
   })
 
-  it('warn that a step saved without lang was written for the removed language', () => {
-    const html = derived({ expression: 'lower(trim(email))' })
-    expect(html).toContain('removed classic expression language')
-    expect(html).toContain('status = &#x27;paid&#x27;')
-    expect(filter({ expression: 'status == "paid"' })).toContain('will not run as it is')
-    expect(derived({ lang: 'sql', expression: 'a + 1' })).not.toContain('removed classic')
-    expect(derived({})).not.toContain('removed classic') // a new, empty step has nothing to rewrite
+  it('warns only when a configured expression does not declare SQL', () => {
+    const message = 'Expression steps require SQL.'
+    expect(derived({ expression: 'lower(trim(email))' })).toContain(message)
+    expect(filter({ expression: 'a = 1' })).toContain(message)
+    expect(derived({ lang: 'sql', expression: 'a + 1' })).not.toContain(message)
+    expect(derived({})).not.toContain(message)
   })
 
-  it('detect such steps from the saved params', () => {
-    expect(savedInRemovedLanguage({ expression: 'a == 1' })).toBe(true)
-    expect(savedInRemovedLanguage({ lang: 'sql', expression: 'a = 1' })).toBe(false)
-    expect(savedInRemovedLanguage({ expression: '   ' })).toBe(false)
-    expect(savedInRemovedLanguage({})).toBe(false)
+  it('detects missing or unsupported language on a configured expression', () => {
+    expect(needsSQLLanguage({ expression: 'a = 1' })).toBe(true)
+    expect(needsSQLLanguage({ lang: 'invalid', expression: 'a = 1' })).toBe(true)
+    expect(needsSQLLanguage({ lang: 'sql', expression: 'a = 1' })).toBe(false)
+    expect(needsSQLLanguage({ expression: '   ' })).toBe(false)
+    expect(needsSQLLanguage({})).toBe(false)
   })
 })
 
@@ -59,8 +58,8 @@ describe('the default for new steps', () => {
   })
 
   it('never silently marks an existing expression as SQL', () => {
-    const old = { expression: 'status == "paid"' }
-    expect(withDefaultExpressionLanguage('filter_rows', old)).toBe(old) // it must be rewritten, not relabelled
+    const missingLanguage = { expression: "status = 'paid'" }
+    expect(withDefaultExpressionLanguage('filter_rows', missingLanguage)).toBe(missingLanguage)
     const sql = { lang: 'sql', expression: 'a + 1' }
     expect(withDefaultExpressionLanguage('derived', sql)).toBe(sql)
   })

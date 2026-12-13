@@ -68,10 +68,7 @@ browser cannot drive the backend. SQL nodes cannot read arbitrary local files.
     splitting on it. The non-ASCII fallback is gone.
   - Sort: new total order shared by both engines (nulls, numbers, then text bytewise; stable).
     The old per-pair comparator was not transitive on mixed columns.
-  - Filter and derived: a DSL→SQL compiler reproducing `dsl.EvalRow` exactly (`fmt.Sprint`
-    text, `fmt.Sscanf("%f")` token rules, both truthiness rules). Hex and binary-exponent
-    numbers raise a marker and the step reruns in Go. Not compiled: `split`, `parse_date`,
-    `parse_number`, `map`, mixed-type `if`, non-literal regexes, typed columns in expressions.
+  - Filter and derived use typed SQL expressions (see Phase 23).
   - Cell operations on integer and boolean columns.
   - Fixed on the way: DECIMAL values printed as driver structs (`{4 2 1234}`) in Go rows
     and CSV exports.
@@ -81,10 +78,7 @@ browser cannot drive the backend. SQL nodes cannot read arbitrary local files.
     with) as `transform.NumberPattern` / `transform.URLPattern`, shared by both engines.
   - parse_date, parse_json, and every cell op on float/DECIMAL/date/JSON columns: DuckDB scalar
     UDFs call `transform.Cell` on the scanned Go values, so they match Go by construction.
-  - Sorting date/JSON columns via sort-key UDFs; filters with uncompilable expressions via a
-    filter UDF that runs `transform.FilterMatches`.
-  - Still Go-only (bounded): derived steps whose expression the DSL compiler rejects, because
-    their result type is only known per row.
+  - Sorting date/JSON columns via sort-key UDFs.
 - [x] Dropped legacy data support (data deleted): schema stamped `PRAGMA user_version = 1`
       with no migrations, unused tables/methods removed, no re-import from original sources.
 - [x] HUGEINT columns lose precision in snapshots: Parquet has no 128-bit integer, so DuckDB
@@ -93,8 +87,8 @@ browser cannot drive the backend. SQL nodes cannot read arbitrary local files.
       snapshots and in Go for row datasets, finished by one shared step. Sampling removed. Also fixed
       nondeterministic ties, null handling, zero snapshot null/unique counts and candidate keys.
 - [x] Retired the Go fallback. Every import (CSV, Parquet, XLSX, JSON, SQL) becomes a snapshot,
-      streamed through DuckDB with full-data type inference. Every operation runs in DuckDB (Go UDFs
-      for derived expressions the compiler cannot translate). Binding, profiling and export are
+      streamed through DuckDB with full-data type inference. Every operation runs in DuckDB.
+      Binding, profiling and export are
       snapshot-only, the store holds metadata only, and inline cell editing is removed (datasets are
       immutable). Go only reads bounded preview pages.
 - [x] Full-dataset preview summary for order-sensitive steps (sort, dedup, filter): row-count
@@ -430,7 +424,7 @@ An optional assistant that proposes workflow steps from a dataset's schema and p
 ### Step 1 — Agent-facing tool package (backend, no AI)
 - [x] A step catalog (`src/backend/catalog`): operations, parameters and examples, exposed as `refinery-backend steps --json`. Tests fail if the catalog and the engine's operation list disagree, if an example does not validate, or if a shipped example recipe fails validation.
 - [x] A JSON Schema for `workflow.v1` recipes generated from the catalog (`refinery-backend schema`).
-- [x] The expression language documented from the parser's own function list. Authoring it exposed that the grammar has no arithmetic or `and`/`or`; the catalog states that and the validator rejects such expressions with a pointer to the docs.
+- [x] The catalog documents SQL expressions using the engine's allow-list (see Phase 23).
 - [x] `inspect`: row count, types, null and unique rates, patterns, issues and suggested steps. No cell values unless `--samples` (`TestInspectOmitsCellValuesUnlessAsked`).
 - [x] `validate --recipe` with structured step-level errors (step number, ID, field), including unknown fields, missing parameters, enum values, undeclared inputs and expression errors.
 - [x] `preview --recipe --input`: runs in a scratch data directory and returns per-step row counts, emptied values, drift and a bounded result (`TestPreviewReturnsBoundedResultAndStepCounts`).
@@ -468,44 +462,14 @@ Built so far for Step 3: **Refine with AI** inside Draft from scan (`AssistPanel
 
 ## Phase 23 — Operation and expression expansion
 
-**Status: In progress. The classic expression language has been removed** (decision below); SQL is the only expression language. 23.0's spike and measurements are done and 23.1's backend slice is built (typed SQL expressions on `derived` and `filter_rows`, an allow-list checker, validation, catalog and editor selector, with tests). The convergence plan below (SQL primary, classic frozen) is the chosen direction; its Stage 1 is next. Written from a read of the engine, not from usage data: the repository has no record of which operations users miss, so every item below is a hypothesis to confirm against a real workflow before it is built. Not a plugin entry point (Phase 16 stays parked), and it does not displace Phase 10.
+**Status: Complete for the scoped expression work.** `derived` and `filter_rows` use typed SQL expressions with required `params.lang: sql`. The catalog documents the allow-list, the editor previews expressions against actual input columns, and the cookbook covers common cleaning tasks without adding operations. This phase does not change the Phase 10 release gate or the Phase 16 plugin hold.
 
-### What the code shows today
+### Delivered
 
-- **33 operations**, and an expression language that is deliberately tiny: one value or one comparison. The evaluator (`dsl.evalBinary`) already implements `+ - * /` and `&& ||`, but the parser cannot produce them, so they are unreachable.
-- **Expressions use text semantics.** `dsl.EvalRow` works on `fmt.Sprint` text, and `duckdb/dsl.go` compiles an expression to SQL only where DuckDB provably gives the same answer. `split`, `parse_date`, `parse_number`, `map`, mixed-type `if` and non-literal regexes fall back to a per-row Go function. That fallback's cost on large files has **not been measured** (the 20M-row benchmark exists; this path has not been run against it).
-- **Adding an operation touches at least six places:** `domain/step.go`, `transform.ValidateOperation` and the Go oracle in `transform.go`, the DuckDB SQL, `catalog/catalog.go`, and the UI (`types/index.ts`, `stepText.ts`, `TransformView.tsx`). Contract tests keep the UI union, the catalog and the engine in step, which is good, but each new operation is expensive.
-- **A policy tension.** Principle 3 says "SQL everywhere, no Go/SQL parity drift"; Phase 3 required a Go parity test per operation, and the Go engine is kept as the oracle. Every new operation would otherwise need two implementations.
-- **The `sql` step already exists** as an escape hatch (one SELECT in an isolated DuckDB with external access off). It can do arithmetic and window functions, but it is opaque: the catalog cannot check it, the UI cannot edit it as a form, and an assistant cannot be told what is safe in it.
-- **Gaps seen in the engine:** joins are inner or left only and the key column must have the same name on both sides; aggregates are `count`, `count_distinct`, `sum`, `avg`, `min`, `max`; checks are `unique`, `not_null`, `row_count`; no window or unpivot operations; casts cover five types; no date arithmetic.
+- **23.0 Foundation.** DuckDB parses scalar expressions and the tree checker accepts only known syntax and functions. The registry refactor is deferred until a new operation demonstrates the need.
+- **23.1 Typed expressions.** `derived` and `filter_rows` support arithmetic, boolean logic, `CASE`, `IN`, and selected string, number and date functions. Recipe validation checks syntax and supported constructs; preview and execution also bind against actual column types. Existing shipped samples were checked for unchanged outputs, exit codes and messages. The checker has unit, fuzz and mutation coverage. `TestSQLExpressionCost` exercises six end-to-end cases and accepts `REFINERY_BENCH_ROWS` for larger runs.
 
-### Decisions needed before building
-
-1. **How to get arithmetic and boolean logic.** *Decided: typed SQL mode per step, with SQL as the primary language and the classic language frozen as legacy (option A, below). The spike passed; see 23.0 and the convergence plan.*
-   Original reasoning: Recommended: keep the current expressions **frozen** (saved recipes and replays must keep producing the same results) and add a typed expression mode, chosen per step (for example `lang: sql`), that is a restricted DuckDB scalar expression. DuckDB parses and type-checks it against the input's real column types; a function allow-list is enforced by walking the parsed tree. Models already write SQL fluently, which helps the assistant. The alternative, extending the text-semantics language, makes `+` ambiguous (add or concatenate) and keeps the full parity burden. This depends on a spike (Phase 23.0): whether DuckDB's parse tree is available inside the sandbox with extension loading disabled.
-2. **The parity policy.** Recommended: new operations are SQL-only, tested with golden fixtures and property invariants instead of a second Go implementation; the existing operations keep their oracle until retired. This changes Phase 3's rule and needs your sign-off.
-3. **An admission rule** so scope stays narrow (principle 1). An operation is added only if (a) a workflow in `examples/` or a recorded real case needs it, (b) existing operations cannot do it in two steps without hurting reviewability, and (c) it is deterministic and fits the sandbox.
-
-### Rules that apply to every addition
-
-- **Determinism.** No `random()`, `now()`, `current_date`, `uuid()` or anything else that changes between runs; replay must reproduce a run. Date-relative operations take an explicit as-of date or use the run's recorded start date.
-- **Sandbox.** The allow-list excludes anything that reads files, environment or extensions (`read_csv`, `glob`, `getenv`, ...) and anything that can allocate without bound (`generate_series`, huge `repeat` or padding) unless capped.
-- **Nulls.** Failed conversions become empty and are counted in the run's emptied-values metrics, as today.
-- **Recipes stay `workflow.v1`.** Additions are new operations and an opt-in per-step mode; no existing recipe changes meaning. The engine version is already recorded in run provenance; pin DuckDB and test function behaviour on upgrade.
-
-### Sequence
-
-**23.0 Foundation (about 1–2 weeks).** *Spike done: go. Measured: the old language's Go fallback is about 1.4x the compiled cost at 1M and 5M rows (`TestExpressionFallbackCost`), with no cliff. The registry refactor is deferred: the UI already forces a label per operation through an exhaustive type, so the first additions will go through the existing path and the real touch cost will be measured before refactoring.*
-- [ ] One registry entry per operation (metadata, parameters, validation, SQL builder, UI label and form fields), replacing the scattered switches, keeping the existing contract tests.
-- [ ] Spike for decision 1: parse and type-check an expression through DuckDB with external access and extension loading disabled, and walk the tree for an allow-list. Go or no-go recorded here.
-- [ ] Measure the per-row Go fallback on the 20M-row benchmark and on 1M rows, so the cost of the old language is known.
-- [ ] A definition of done for an operation: registry entry, catalog example that validates, golden fixture, property or invariant test, UI form and label, README line.
-
-**23.1 Typed expressions.**
-- [ ] `lang: sql` on `derived` and `filter_rows` (or a `compute` step if the spike favours it): arithmetic, `and`/`or`/`not`, `CASE`, `IN`, rounding, string and date functions from a documented allow-list.
-- [ ] Validation before the run, against the input's column types, with the step, the column and a "did you mean" for misspelled columns; shown in the editor with live preview.
-- [ ] Replay-compatibility test: every recipe under `examples/` runs byte-identical before and after.
-- [ ] Adversarial tests for the allow-list, a fuzz target for the tree walker, and the 20M-row benchmark no slower than the old derived step.
+New operations still require a real workflow that cannot express the task clearly in two existing steps. Any addition must be deterministic and fit the sandbox. It needs a catalog example, result and invariant tests, and UI and documentation coverage as applicable.
 
 **23.2 decision: no new first-class cleaning steps on current evidence.** The admission rule asks for a real workflow that needs a step and cannot do it in two steps. Looking for that evidence:
 - **The shipped samples need nothing new.** Each of the four sample recipes is expressible with existing steps and SQL expressions, and the contacts sample does not even clean its phone or company columns, so there is no recorded demand there.
@@ -526,83 +490,23 @@ Original 23.2 list, kept for reference (not scheduled):
 
 **23.4 More checks.** Value range, regex match, allowed values, values present in a reference input, and a warn-or-fail severity per check.
 
-**23.5 Make the new capability usable by the assistant and the diagnosis.**
+**23.5 Deferred assistant and diagnosis follow-ups.**
 - [ ] Compact the catalog the assistant receives (it is about 23 KB for 33 operations and would grow several times over). Send only operations relevant to the profile's issues, or a short index plus detail on request.
 - [ ] New issue types in the profiler where a step can follow (numbers with units, mixed phone formats, dates in text) and matching rules in `diagnose`.
 - [ ] Re-run the Phase 22 generation experiment against a threshold fixed beforehand. *Rerun once on the SQL-first catalog (results under 23.2); still no threshold was agreed beforehand, so this item stays open.*
 
-### Decision: the classic expression language is removed
-
-The convergence plan below (option A) was overtaken by a decision to remove the classic language outright. What made that cheap and safe now:
-- The project has not been released (no public release before Phase 10), so the only saved recipes are the shipped samples and the author's own.
-- Classic appeared in five shipped expressions. They were migrated by hand and **verified against the real samples**: all nine sample runs (outputs, exit codes and messages, including the intentional failures) are byte-identical before and after, and a deliberately naive translation was shown to fail that check. The one non-obvious case is the inventory sample, where an unreadable count is empty and the classic comparison treated empty as 0, so that row was kept for someone to check; the SQL version says so explicitly with `coalesce(on_hand, 0)`.
-
-What was removed: the `dsl` package (parser, Go evaluator, function table and their tests), the classic SQL compiler and its Go row-by-row fallback functions in DuckDB, the Go in-memory engine's `derived` and `filter_rows`, the `/expressions/validate` and `/expressions/preview` routes, the classic documentation, the editor's language selector, and the fuzz and mutation targets that pointed at the `dsl` package (the SQL checker is fuzzed instead).
-
-What replaced it:
-- `derived` and `filter_rows` take `lang: sql`, which is now a required value. **A step without it fails** with a message that explains the removal and how to rewrite the expression, and is never read as SQL: `lower(trim(email))` is valid in both languages but treats an empty value differently, so a silent reinterpretation would change old results. Validation, preview and run all give the same message, and the editor shows a warning on such a step.
-- Old runs cannot be replayed if their stored recipe used classic expressions; replay reports the same message. Acceptable only because nothing outside the author's own data exists yet.
-
-What this dropped from the plan: the verified-migration tool (Stage 3) is **not built**. For five shipped expressions, a translator with a verification corpus would have been scaffolding used once. If recipes with classic expressions turn up that matter, revisit it; the rewrite guidance and the failing message are the interim path.
-
-Mutation testing of the SQL allow-list (`duckdb/sqlexpr.go`) replaced the `dsl` mutation target and is part of `make test-mutation` with a 95% efficacy gate. First run: 83% (39 of 47 killable mutants; 3 uncovered). The 8 survivors were real untested edges: the exact length, node and depth limits, and defence-in-depth checks (a WITH clause, DISTINCT/FILTER/ORDER BY on an allowed function, casts to INTERVAL) that DuckDB's own parser makes unreachable through real SQL, so they now have tests on crafted syntax trees. Now 50 of 50 killed. A passing mutation score does not prove the allow-list complete; it shows its conditions are tested.
-
-### Language convergence (option A): SQL primary, classic frozen, verified migration
-
-**Why.** Two expression languages in one product cost clarity: two ways to write one condition, mixed recipes, and two things to document and for the assistant to learn. They cannot simply be merged, because the classic language's rules differ in meaning, not only in features: values compare as printed text, `<` and `>` parse both sides as numbers, an empty value prints as `<nil>`, and `==` is a text comparison. Changing those would silently change saved recipes and break replay. So the plan is to make the split temporary or harmless, not to pretend it is not there.
-
-**Evidence gathered (a probe on the five classic expressions in `examples/`, now deleted):**
-- The SQL the classic compiler already emits is exact by construction and passes the new allow-list for four of five, but it is unreadable (`lower(trim(email))` becomes 143 characters of regular-expression whitespace handling) and `on_hand <= reorder_point` expands to 5,862 characters of number-parsing emulation, over the 4,000-character limit. So the compiler's output is a safety net, not a migration target.
-- Faithful translation is genuinely semantic, not mechanical. Example: in the classic language an empty `on_hand` fails to parse as a number and compares as 0, so `on_hand <= 5` is true; in SQL it is NULL, which is not true. A rule-based translator would get that wrong without telling anyone. That is why migration must be **verified against data**, not trusted.
-- The new filter rule (an empty result counts as not true: keep drops it, remove keeps it) was chosen to match the classic text-equality behaviour for `status == "test"` style filters, so those translate directly.
-
-**Stages.** Each stage stands alone; stop at any point.
-
-*Stage 1: SQL is the default; classic is legacy (about 3 days). **Done** except the generation experiment re-run, which belongs to 23.5.*
-- [x] The editor's language selector defaults to SQL for new derived and filter steps. Classic stays selectable and is labelled "Classic (legacy)". An existing step shows its stored language.
-- [x] Recipes written by the app, the generator and the assistant carry an explicit `lang: sql`. An omitted `lang` still means classic, forever: changing that would change old recipes.
-- [x] The catalog and the assistant prompt lead with SQL and move classic to a short legacy section. The Step 0 generation experiment is re-run on the new catalog (23.5; **not yet done**).
-- [x] `validate` reports an informational note, never an error, for a classic expression: "legacy; see migrate".
-- Done when: a new recipe made through any surface uses SQL, and no recipe that already exists changes behaviour (examples replay byte-identical).
-
-*Stage 2: classic is frozen and pinned (about 1 day). **Done**: `dsl/frozen_test.go` pins the function table and the grammar, and the package comment says why.*
-- [x] A policy line in the docs: no new classic functions or behaviour.
-- [x] A test pinning the classic function list and arities, so a change needs an explicit, reviewed edit. Existing parity tests already pin behaviour.
-
-*Stage 3: verified migration (1–2 weeks). **Not built; superseded by the removal above.***
-- [ ] A translator from the classic syntax tree to idiomatic SQL for a conservative subset: string functions, `if` to `CASE`, text equality, `is_blank`, `coalesce`. Anything involving the text-number coercions is flagged "needs review", not translated silently.
-- [ ] **Verification, not trust.** For each translated step, run the old and new expression over (a) the user's input files and (b) the existing stress corpus of tricky values (empty, `" 5"`, `"1e3"`, `"abc"`, Unicode spaces) and compare row by row. A step migrates only when every row agrees; otherwise the report shows the differing rows and the step stays classic. The report says plainly that agreement is proven for the data tested, not for all data.
-- [ ] `refinery-backend migrate-expressions --recipe FILE --input FILE...` writes a new recipe and a per-step report (migrated, needs review, cannot migrate, with the reason). It never overwrites the original.
-- [ ] In the editor, **Migrate to SQL** on a classic step: show the SQL, show how many rows of the current snapshot would differ, and let the user accept. This reuses the preview diff already in the app.
-- Done when: the migration of each `examples/` recipe is verified, with every step either migrated with zero differing rows or left classic with a stated reason, and the tests include a case where a naive translation would have been wrong (the empty-value comparison above).
-
-*Stage 4: measure, then decide about removal (after real use). **Done early, by decision: classic was removed.***
-- [ ] Count how many classic expressions in `examples/` and in real recipes migrate cleanly. The bar for considering removal is that nearly all do and none in `examples/` remain classic.
-- [ ] Removal is a separate decision with two open problems: replay reads the recipe stored with a run, so removing the classic evaluator breaks replay of old runs; and recipes need a version bump. The options are to keep a read-only classic evaluator for replay (which means keeping it), or to declare old runs non-replayable with a clear message. **It is acceptable and possibly right to stop at Stage 2 and keep classic as permanent frozen legacy.**
-
-**Open decisions**
-1. Whether migration may emit the unreadable exact-emulation SQL for steps that cannot be translated idiomatically. Recommended: no. Leave those steps classic.
-2. Whether removal of classic is a goal at all, or whether "frozen and labelled" is the end state.
-3. Whether a recipe-level `expressions: sql` setting (one language per recipe, no mixing) is worth a schema change. Recommended: not now; the per-step marker plus a validator note covers mixing.
-
-**Risks**
-- A translation that is equal on tested data but not on all data. Mitigation: the stress corpus, the user's real files, and an honest report; the original recipe is always kept.
-- Users who skip the language label and are surprised by SQL null rules. Mitigation: the editor explains them where the expression is typed, and the preview shows the result.
-- The assistant keeps producing classic expressions from habit. Mitigation: a regression check on the generated recipes' `lang`.
-- The allow-list blocks a function a real migration needs. Mitigation: extend it by review, with a test for each addition; never loosen it to make a migration pass.
-
-**Order of work.** First finish and commit the current slice (a typed-expression browser test still fails and has not been diagnosed), then Stage 1, 2, 3 in that order. Stage 4 waits for real usage.
+Mutation testing of the SQL allow-list (`duckdb/sqlexpr.go`) runs under `make test-mutation` with a 95% efficacy gate. The recorded run killed 50 of 50 mutants; this measures test sensitivity, not completeness of the allow-list.
 
 ### Out of scope
 Scripting languages, plugins, network lookups, fuzzy matching, machine learning, random sampling, and the parked regression and Monte Carlo steps.
 
 ### Risks
-- SQL semantics (null propagation, integer versus decimal division, case sensitivity) will surprise users used to the old language. Mitigation: show the typed result of an expression in the editor, and document the differences next to the allow-list.
+- SQL semantics such as NULL propagation, division and case sensitivity can surprise recipe authors. Preview shows the result, and the catalog documents these rules.
 - A sandbox hole in the expression walker is the highest-impact failure; it gets the heaviest testing and mutation runs.
-- Catalog growth can make the assistant worse, not better, if the prompt balloons; 23.5 is part of the phase, not an afterthought.
+- Measure assistant quality before changing the catalog prompt.
 - DuckDB function behaviour can change between versions; pin it and keep golden fixtures.
 
-**Done when:** a recipe can compute a total as `price * quantity` and filter on `a and b`, with the expression checked against column types before the run; old recipes replay identically; every new operation meets the definition of done above; and the sandbox tests show no non-allow-listed function is reachable.
+**Verification:** The line-totals example computes amounts and applies a compound filter. Tests cover input type binding, NULL behavior, the editor's preview and save flow, and the allow-list's rejection of unsupported expressions.
 
 ## Audit shortlist (2026-12)
 
@@ -661,15 +565,14 @@ Baseline at `cf62d8c`. Measured with `go vet`, staticcheck, `deadcode`, gocyclo/
 | ID | Finding (evidence) | Change | Status |
 |---|---|---|---|
 | D1 | **Go tooling scanned `node_modules`.** `go vet ./...` and `go test ./...` built a Go package that ships inside the `flatted` npm package. | `ignore ./node_modules` in `go.mod`. | **Done** |
-| D2 | **Dead code.** There was a non-parity `dsl.ToSQL` with its own SQL templates, unused DuckDB table-name helpers, `ImportParquet`, `CreateTableAs`, `ColumnTransformSQL`, `TableExists`, `ProfileColumnSQL`, `Server.Start` and `GetProjectByDirectory`. Several DuckDB helpers quoted identifiers with Go's `%q`. | Removed. All identifiers now go through `quoteIdent`. | **Done** |
+| D2 | **Dead code.** Unused DuckDB table-name helpers, `ImportParquet`, `CreateTableAs`, `ColumnTransformSQL`, `TableExists`, `ProfileColumnSQL`, `Server.Start` and `GetProjectByDirectory`. Several DuckDB helpers quoted identifiers with Go's `%q`. | Removed. All identifiers now go through `quoteIdent`. | **Done** |
 | D3 | **DuckDB views were registered for every dataset but never read.** Imports and restores kept one view per dataset in `csvTables`. Only cache eviction dropped them; every query reads the Parquet snapshot directly. | Views now exist only while an import or restore needs them. The `csvTables` map and its mutex are gone, along with a row-count cache that only tests used. Test: `TestImportAndRestoreLeaveNoEngineViews`. | **Done** |
 | D4 | **A degraded mode without DuckDB.** If the engine failed to open, the backend started anyway ("large-file support disabled"). Every data path then failed with misleading "no snapshot" errors, and runs dereferenced a nil engine. | `server.New` now returns an error, and the backend exits with it. 14 `duckDB` nil checks and 6 test-only `store == nil` checks were removed. | **Done** |
 | D5 | **Storage failures were reported as 404 with raw error text.** Seventeen handlers mapped every lookup error to 404 with `err.Error()`. | Added `store.ErrNotFound`, wrapped by all lookups, and one `writeLookupError` helper: 404 for missing records, generic 500 otherwise. Test: `TestLookupErrorsSeparateMissingFromFailure`. | **Done** |
 | D6 | **Run outcome handling was repeated about 20 times.** Each step of `executeRunWithOptions` chose between fail and cancel on its own. The input dataset was persisted twice, and a check failure was recorded as `dataset execution failed: duckdb: snapshot parquet: Invalid Input Error: check failed: …`. | One place now records the outcome: cancelled (cancel or time budget) or failed. `runStep` names the step and records a check as `step "X": check failed: …`. Tests: `TestRunOutcomesAreRecorded`, `TestCancelledRunIsRecordedAsCancelled`. | **Done** |
-| D7 | **The DSL parser misread numbers.** `fmt.Sscanf` read `1.2.3` as `1.2` and `-` as `0`, with no error. | `strconv.ParseFloat` now rejects these. Parser and validator table tests, plus a fuzz test (parse, validate, evaluate never panic). | **Done** |
 | D8 | **UI and engine operation lists had drifted.** The TypeScript `TransformOp` union lacked `apply_corrections`, so the step list showed "apply corrections". | Added the op, its label and its summary. A Go test compares the TS union with the `domain` constants. An invariant test checks that every op summarises malformed configs. | **Done** |
 | D9 | **Speculative live-step UI.** `useRunStream` and `StepStack` handled `node.state.changed`, which the backend never publishes. `EventTypes` listed five other events that nothing sends or reads. | Removed. The hook keeps the run log and row count, which are live, through a tested `applyRunEvent`. | **Done** |
-| D10 | **Thin tests on critical paths.** The importer had 2% direct coverage, the DSL parser and GC retention had none, export target guards were untested, and CLI exit codes 2 and 64 were untested. | Added table tests for importer formats and errors, `retainedDatasets` (extracted from `buildCleanupPlan`), export guards (snapshot directory, sibling prefix, formats, temp files), and CLI exit codes. | **Done** |
+| D10 | **Thin tests on critical paths.** The importer had 2% direct coverage, GC retention had none, export target guards were untested, and CLI exit codes 2 and 64 were untested. | Added table tests for importer formats and errors, `retainedDatasets` (extracted from `buildCleanupPlan`), export guards (snapshot directory, sibling prefix, formats, temp files), and CLI exit codes. | **Done** |
 | D11 | Smaller items: a test asserted `!rows.Next() \|\| !rows.Next()`; the desktop lock was held through an unread global; transform and materialize error mapping was duplicated; `main.runCommand` was long. | Rewrote the test loop; replaced the global with `runtime.KeepAlive`; added `stepError`; extracted `runExitCode`, `writeRunReport` and `printDrift`. | **Done** |
 
 **Follow-up 1 — Done:** DuckDB snapshot execution converts failed assertions to `CheckError`; run and automation handling no longer classify errors by message text. Assertion failures retain their step-scoped message and row diagnostics, and check failures still exit 3 in the CLI. A regression test distinguishes an invalid column name containing `check failed:` from an actual check violation.
@@ -765,6 +668,6 @@ Unscheduled backlog candidates. Each needs a small experiment before it becomes 
 | **Exception handoff** | Trial a restricted reconciliation export using existing tools before adding UI. Retain only approved keys and reason columns; the receiver must identify the known exceptions without the full ledger or snapshot row positions. See the [ranked shortlist](#ranked-shortlist). |
 | **Quality trends across runs** | Sketch a view of row counts, check outcomes and emptied-value counts across a few saved runs. Mark recipe or contract changes and missing observations so a user can distinguish a real deterioration from an incomparable run. Start with existing metrics. |
 | **Deep backup verification** | Prototype opt-in Parquet read checks and try them on a valid archive and a repacked archive containing an unreadable snapshot. Keep fast `--verify` unchanged; measure the time and disk cost before choosing how to expose the deeper check. |
-| **Expand property-based and mutation testing** | First expansion done: grid filter modules, generated DuckDB/Go transform parity and DSL mutation ([results](GENERATIVE-TESTING-PLAN.md#expansion-round-grid-filters-transform-parity-dsl-mutation)). DSL function coverage and parity for sort, filter and derived steps are done. Authoring now rejects the ignored `split` index, `regex_extract` group and `parse_date` format arguments; implement them in both engines only on demand. Join, union and aggregate now have generated reference-model tests. Next: pivoted aggregates and multi-key joins. |
+| **Expand property-based and mutation testing** | First expansion done: grid filter modules, generated DuckDB/Go transform parity and SQL expression mutation ([results](GENERATIVE-TESTING-PLAN.md#expansion-round-grid-filters-transform-parity-expression-mutation)). Join, union and aggregate now have generated reference-model tests. Next: pivoted aggregates and multi-key joins. |
 | **oxlint replaced ESLint; oxfmt kept out** | Done for oxlint (UI lint is now `tsc` 7 plus oxlint, 0.9 s instead of 7.6 s; 180 fewer lockfile packages; the four suppressed hook cases and the two accessibility suppressions were re-checked and agree; suppressions use `oxlint-disable`). Investigation notes, 2026-12 (oxlint 1.97, oxfmt 0.82, measured on `src/ui`). **oxlint:** `@oxlint/migrate` converts the ESLint config; on a probe file with `any`, a missing hook dependency, a conditional hook, a click handler without a key handler, an `img` without `alt` and a dead anchor, ESLint and oxlint report the same 7 findings, and both are clean on the real code. Lint takes 0.05 s instead of 2.4 s. Dropping ESLint, typescript-eslint and the two plugins removes 180 of 638 lockfile packages and lifts the two dependency holds (ESLint 10, TypeScript 7), because TypeScript 7 type-checks the whole UI cleanly in 0.5 s instead of 4.5 s. Costs: oxlint's hooks rules are its own implementation, and its type-aware mode is not used here. A spike branch should confirm `react/exhaustive-deps` agrees on the four suppressed cases. **oxfmt:** not recommended yet. The repo has no formatter and hand-formats compactly; oxfmt (0.x) would rewrite 121 of 156 UI files (about 8,000 changed lines), and it moves one `eslint-disable` directive off its line. The formatted code type-checks and passes all 159 tests, so adopt it only if a formatter is wanted, as a single commit listed in `.git-blame-ignore-revs`. |
 | **Distinguish blanks from literal grid filter values** | Shipped as Phase 20. |

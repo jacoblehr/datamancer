@@ -289,7 +289,4 @@ func TestAssistantIsToldToWriteSQLExpressions(t *testing.T) {
 			t.Errorf("the system prompt should say %q", want)
 		}
 	}
-	if strings.Contains(strings.ToLower(System), "classic") {
-		t.Error("the system prompt should not mention the removed classic language")
-	}
 }

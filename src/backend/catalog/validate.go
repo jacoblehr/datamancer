@@ -195,7 +195,7 @@ func checkStep(report *Report, n int, step recipe.StepSpec, inputs map[string]bo
 		if !present || value == nil {
 			switch {
 			case p.Required && p.Name == "lang":
-				fail("params.lang", "%s", duckdb.ClassicRemovedMessage)
+				fail("params.lang", "%s", duckdb.SQLExpressionLanguageRequired)
 			case p.Required:
 				fail("params."+p.Name, "%s is required", p.Name)
 			}
@@ -325,8 +325,7 @@ func isStringList(v any) bool {
 	return true
 }
 
-// checkExpression validates params.expression. Expressions are SQL: a step
-// without lang: sql is an error that explains the removed classic language.
+// checkExpression validates params.expression once params.lang is valid.
 func checkExpression(params map[string]any, fail func(field, format string, args ...any)) {
 	expression, ok := params["expression"].(string)
 	if !ok || strings.TrimSpace(expression) == "" {

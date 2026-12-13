@@ -9,20 +9,21 @@ import (
 	"time"
 )
 
-// TestExpressionFallbackCost measures what the old expression language pays
-// when an expression cannot be compiled to SQL and runs per row in Go. It is
-// opt-in, like the large-data benchmark:
+// TestSQLExpressionCost smoke-tests the timing recipes on a small input by
+// default. Set REFINERY_BENCH_ROWS for an end-to-end measurement:
 //
-//	REFINERY_BENCH_ROWS=1000000 go test ./src/backend/server -run ExpressionFallbackCost -v -timeout 1h
+//	REFINERY_BENCH_ROWS=20000000 go test ./src/backend/server -run '^TestSQLExpressionCost$' -count=1 -v -timeout 1h
 //
-// Each case runs one derived step over the same generated CSV. "compiled"
-// expressions become SQL; "fallback" ones (split, parse_number, mixed-type if)
-// go through the Go UDF. The numbers are Phase 23's baseline for typed
-// expressions, which must be no slower than the compiled case.
-func TestExpressionFallbackCost(t *testing.T) {
-	rows, _ := strconv.Atoi(os.Getenv("REFINERY_BENCH_ROWS"))
-	if rows <= 0 {
-		t.Skip("set REFINERY_BENCH_ROWS to measure expression cost")
+// Times include CSV import and output. The derived trim replaces email in
+// place, so its timing can be compared with the dedicated trim operation.
+func TestSQLExpressionCost(t *testing.T) {
+	rows := 8
+	if raw := os.Getenv("REFINERY_BENCH_ROWS"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n <= 0 {
+			t.Fatalf("REFINERY_BENCH_ROWS must be a positive integer; got %q", raw)
+		}
+		rows = n
 	}
 	dir := t.TempDir()
 	s, _ := lifecycleServer(t, filepath.Join(dir, "refinery.db"))
@@ -36,13 +37,16 @@ func TestExpressionFallbackCost(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	cases := []struct{ name, step string }{
-		{"baseline: trim column (SQL)", `{id: s, type: transform, column: email, op: trim}`},
-		{"compiled: lower(trim(email))", `{id: s, type: transform, op: derived, outputColumn: out, params: {expression: 'lower(trim(email))'}}`},
-		{"compiled: if(region == \"North\", ...)", `{id: s, type: transform, op: derived, outputColumn: out, params: {expression: 'if(region == "North", "n", "other")'}}`},
-		{"fallback: split(email, \"@\")", `{id: s, type: transform, op: derived, outputColumn: out, params: {expression: 'split(email, "@")'}}`},
-		{"fallback: parse_number(price)", `{id: s, type: transform, op: derived, outputColumn: out, params: {expression: 'parse_number(price)'}}`},
-		{"fallback filter: contains via split", `{id: s, type: transform, op: filter_rows, params: {expression: 'split(email, "@") == "User1"'}}`},
+	cases := []struct {
+		name, step string
+		wantRows   int
+	}{
+		{"dedicated trim", `{id: s, type: transform, column: email, op: trim}`, rows},
+		{"derived trim", `{id: s, type: transform, op: derived, outputColumn: email, params: {lang: sql, expression: "trim(email)"}}`, rows},
+		{"derived case", `{id: s, type: transform, op: derived, outputColumn: out, params: {lang: sql, expression: "CASE WHEN region = 'North' THEN 'n' ELSE 'other' END"}}`, rows},
+		{"derived split", `{id: s, type: transform, op: derived, outputColumn: out, params: {lang: sql, expression: "split_part(email, '@', 1)"}}`, rows},
+		{"derived numeric cast", `{id: s, type: transform, op: derived, outputColumn: out, params: {lang: sql, expression: "TRY_CAST(substr(price, 2) AS DOUBLE)"}}`, rows},
+		{"filter by region", `{id: s, type: transform, op: filter_rows, params: {lang: sql, expression: "region = 'North'"}}`, (rows-1)/4 + 1},
 	}
 	for i, c := range cases {
 		recipe := fmt.Sprintf("version: workflow.v1\nname: Expression cost %d\ninputs:\n  - id: main\nsteps:\n  - %s\n", i, c.step)
@@ -52,6 +56,12 @@ func TestExpressionFallbackCost(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
-		t.Logf("%-42s %9s  (%s, %d rows out)", c.name, time.Since(start).Round(time.Millisecond), result.Run.Status, result.Run.Metrics.RowsOut)
+		if got := result.Run.Metrics.RowsOut; int64(got) != int64(c.wantRows) {
+			t.Fatalf("%s: got %d output rows, want %d", c.name, got, c.wantRows)
+		}
+		t.Logf("%-24s %9s  (%s, %d rows out)", c.name, time.Since(start).Round(time.Millisecond), result.Run.Status, result.Run.Metrics.RowsOut)
+		if err := os.Remove(out); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

@@ -7,25 +7,14 @@ import (
 	"refinery/src/backend/domain"
 )
 
-// Expressions in derived and filter_rows steps are SQL (see sqlexpr.go).
-//
-// The original "classic" expression language was removed. A step must say
-// lang: sql, and an omitted language is an error rather than being read as
-// SQL: classic expressions that happen to be valid SQL (lower(trim(x))) mean
-// something different in SQL (an empty value stays NULL), and a recipe must
-// never change its results silently.
+// SQLExpressionLanguageRequired is shared by execution and recipe validation.
+const SQLExpressionLanguageRequired = "expression steps require params.lang: sql"
 
-// ClassicRemovedMessage tells an author how to fix a step written for the
-// removed language. The recipe validator shows the same text.
-const ClassicRemovedMessage = "this step has no lang: sql. The classic expression language was removed: add lang: sql and rewrite the expression in SQL " +
-	`(text in single quotes, = for equality: status == "paid" becomes status = 'paid'; see "refinery-backend steps" for the functions)`
-
-// requireSQLExpression checks that a step opted into SQL, and returns an
-// error explaining the removal otherwise.
+// requireSQLExpression checks that the step declares SQL.
 func requireSQLExpression(spec domain.TransformSpec) error {
 	raw, present := spec.Params["lang"]
 	if !present || raw == nil || raw == "" {
-		return fmt.Errorf("%s", ClassicRemovedMessage)
+		return fmt.Errorf("%s", SQLExpressionLanguageRequired)
 	}
 	if lang, _ := raw.(string); lang != "sql" {
 		return fmt.Errorf("expression language %v is not supported: use lang: sql", raw)

@@ -164,13 +164,12 @@ func Steps() []Step {
 			Target: TargetDerived,
 			Params: []Param{
 				text("expression", "A SQL expression over the input's columns, e.g. round(price * quantity, 2) or CASE WHEN qty > 10 THEN 'bulk' ELSE 'small' END. See `refinery-backend steps --json` expressions.", true),
-				{Name: "lang", Type: "string", Required: true, Enum: []string{"sql"}, Description: "Always sql. Expressions are SQL: arithmetic, and/or/not, CASE, IN, rounding, string and date functions. A step without lang fails: the earlier classic expression language was removed."},
+				{Name: "lang", Type: "string", Required: true, Enum: []string{"sql"}, Description: "Always sql. Expressions are SQL: arithmetic, and/or/not, CASE, IN, rounding, string and date functions. This parameter is required."},
 			},
 			Example: example("derived", "line-total", map[string]any{
 				"outputColumn": "total", "params": map[string]any{"lang": "sql", "expression": "round(price * quantity, 2)"}}),
 			Notes: []string{
 				"outputColumn is required and names the new column.",
-				"lang: sql is required. A step without it fails with a message about the removed classic expression language.",
 			},
 		},
 		{
@@ -184,11 +183,10 @@ func Steps() []Step {
 			Target: TargetNone,
 			Params: []Param{
 				text("expression", "A SQL condition evaluated per row, e.g. status IN ('paid', 'shipped') AND amount > 0. See the expressions section of `refinery-backend steps --json`.", true),
-				{Name: "lang", Type: "string", Required: true, Enum: []string{"sql"}, Description: "Always sql. Expressions are SQL: arithmetic, and/or/not, CASE, IN, rounding, string and date functions. A step without lang fails: the earlier classic expression language was removed."},
+				{Name: "lang", Type: "string", Required: true, Enum: []string{"sql"}, Description: "Always sql. Expressions are SQL: arithmetic, and/or/not, CASE, IN, rounding, string and date functions. This parameter is required."},
 				{Name: "mode", Type: "string", Enum: []string{"keep", "remove"}, Description: "Keep (default) or remove matching rows. With lang: sql an empty (NULL) result counts as not true: keep drops those rows and remove keeps them."},
 			},
 			Example: example("filter_rows", "active-only", map[string]any{"params": map[string]any{"lang": "sql", "expression": "status = 'active'"}}),
-			Notes:   []string{"lang: sql is required. A step without it fails with a message about the removed classic expression language."},
 		},
 		{
 			Op: domain.OpDedupRows, Category: "rows", Summary: "Remove duplicate rows, optionally by key columns.",

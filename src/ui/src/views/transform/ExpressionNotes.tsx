@@ -4,22 +4,18 @@ import { Field } from './Field'
 
 export const expressionPlaceholder = { derived: 'round(quantity * unit_price, 2)', filter: "status IN ('paid', 'shipped') AND amount > 0" }
 
-/**
- * A step saved before classic expressions were removed has no `lang`. It will
- * not run until its expression is rewritten in SQL; editing the expression
- * marks it as SQL.
- */
-export function savedInRemovedLanguage(params: Record<string, string>): boolean {
+/** A configured expression must declare SQL. */
+export function needsSQLLanguage(params: Record<string, string>): boolean {
   return params.lang !== 'sql' && Boolean(params.expression?.trim())
 }
 
-/** Help shown under every expression field: what the expression language is, and what changed for older steps. */
+/** SQL syntax and behavior shown under every expression field. */
 export function ExpressionNotes({ params, filter }: { params: Record<string, string>; filter?: boolean }) {
   return (
     <>
-      {savedInRemovedLanguage(params) && (
+      {needsSQLLanguage(params) && (
         <p role="alert" className="text-2xs text-warning">
-          This step was written for the removed classic expression language and will not run as it is. Rewrite the expression in SQL: text in single quotes, <code>=</code> for equality, so <code>status == "paid"</code> becomes <code>status = 'paid'</code>. Then preview and save.
+          Expression steps require SQL. Edit the expression, then preview and save.
         </p>
       )}
       <p className="mt-1 text-2xs text-gray-500">

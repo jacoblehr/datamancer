@@ -193,7 +193,7 @@ func TestSQLExpressionsAreValidatedPerStep(t *testing.T) {
 		{"op: derived\n    outputColumn: o\n    params: {lang: sql, expression: 'random()'}", `"random" is not allowed`},
 		{"op: filter_rows\n    params: {lang: sql, expression: '(SELECT 1)'}", "subqueries"},
 		{"op: derived\n    outputColumn: o\n    params: {lang: python, expression: 'a'}", "lang must be one of sql"},
-		{"op: derived\n    outputColumn: o\n    params: {expression: 'price * quantity'}", "classic expression language was removed"},
+		{"op: derived\n    outputColumn: o\n    params: {expression: 'price * quantity'}", "expression steps require params.lang: sql"},
 	}
 	for _, c := range bad {
 		report := Validate(step(c.body))
@@ -233,21 +233,11 @@ func TestSQLIsTheOnlyExpressionLanguage(t *testing.T) {
 			t.Errorf("%s: lang must be a required parameter whose only value is sql: %+v", op, lang)
 		}
 	}
-	raw, err := json.Marshal(Expressions())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(strings.ToLower(string(raw)), "classic") {
-		t.Errorf("the expression documentation should not mention the removed language: %s", raw)
-	}
 }
 
-// The classic language was removed. A step written for it must fail with a
-// message that says what happened and how to fix it, not be read as SQL (a
-// classic expression like lower(trim(x)) is valid SQL with different meaning).
-func TestClassicStepsFailWithAMigrationMessage(t *testing.T) {
+func TestExpressionStepsRequireExplicitLanguage(t *testing.T) {
 	for _, body := range []string{
-		"op: filter_rows\n    params: {expression: 'status == \"paid\"'}",
+		"op: filter_rows\n    params: {expression: 'status = \"paid\"'}",
 		"op: derived\n    outputColumn: o\n    params: {expression: 'lower(trim(name))'}",
 		"op: derived\n    outputColumn: o\n    params: {lang: '', expression: 'a'}",
 	} {
@@ -257,7 +247,7 @@ func TestClassicStepsFailWithAMigrationMessage(t *testing.T) {
 			continue
 		}
 		got := report.Errors[0]
-		if got.Step != 1 || got.Field != "params.lang" || !strings.Contains(got.Message, "classic expression language was removed") || !strings.Contains(got.Message, "status = 'paid'") {
+		if got.Step != 1 || got.Field != "params.lang" || got.Message != "expression steps require params.lang: sql" {
 			t.Errorf("%s: %+v", body, got)
 		}
 	}

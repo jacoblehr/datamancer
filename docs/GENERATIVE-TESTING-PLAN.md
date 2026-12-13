@@ -9,7 +9,7 @@ Install the normal dependencies with `npm ci`. Use the Go version in `go.mod` an
 ```sh
 make test-properties   # deterministic Go and UI properties
 make test-fuzz         # extended properties and three Go fuzz targets
-make test-mutation     # Go binding and DSL, plus UI grid model and filters
+make test-mutation     # Go binding and SQL expressions, plus UI grid model and filters
 ```
 
 Logs and JSON reports are written to `.testing-results/` and overwritten on the next run. Go fuzzing writes any failing corpus entry to the target package's `testdata/fuzz/`; keep and review it before committing a regression. `REFINERY_TEST_SEED` changes the Go binding and UI property seeds. `REFINERY_PROPERTY_RUNS` controls the UI case count (200 normally; 3,000 in `test-fuzz`). `REFINERY_FUZZ_TIME` accepts either a duration or an execution count such as `200000x`. Go's fuzz engine chooses its own inputs independently of the property seed.
@@ -29,7 +29,7 @@ Keep the existing example tests, Go race suite, and Playwright checks. Start wit
 | Pilot | Generate | Assert |
 |---|---|---|
 | Go schema binding (`src/backend/binding`) | Small schemas, column permutations, aliases, missing fields, and collisions | An exact compatible schema binds; column order alone does not change the mapping by name; a ready mapping never assigns one actual column to two expected columns; a missing required field cannot silently bind. |
-| Go DSL (`src/backend/dsl`, **removed with the classic expression language; the SQL expression checker is fuzzed instead, see `FuzzCheckSQLExpression`**) | Keep the existing parser fuzz seeds; generate supported `if()` expressions with signed 16-bit integers and six comparison operators | Malformed input does not panic. For supported expressions, evaluate the selected branch against a separate integer oracle, including equality boundaries. Infix arithmetic and grouping are outside the parser's grammar. |
+| SQL expression checker (`src/backend/duckdb`, `FuzzCheckSQLExpression`) | Mutate SQL expression seeds and cover syntax-tree limits with targeted tests | The checker does not panic and accepts only supported scalar expressions. |
 | UI grid pagination (`src/ui/src/views/grid/model.ts`) | Totals including zero, legal offsets, supported page sizes, and full or partial pages | The last offset is aligned and covers the final row; empty results report no page; displayed ranges never exceed the total under the tested preconditions. |
 
 Use Go's [native fuzzing](https://go.dev/doc/security/fuzz/) for discovery and replayed seeds. Use a fixed, configurable seed and a small case budget for PR properties, with [fast-check](https://fast-check.dev/docs/tutorials/setting-up-your-test-environment/property-based-testing-with-vitest/) as the UI candidate. Keep dependency additions test-only and pin them if adopted. If these pilots pay off, add a differential DuckDB/Go test for a small generated dataset using the existing parity tests as a starting point. Keep it out of the first mutation run.
@@ -66,7 +66,7 @@ There were no uncovered, invalid, timed-out, or errored mutants in these rounds.
 - **Confirmed, fixed:** A literal `__REFINERY_NULL__` value in a grid filter shares the blank option's key and label. The grid's null marker survived mutation; a direct reproduction confirmed the collision. Fixed in Phase 20: filter keys escape marker-like values, the backend filter takes an explicit `blank` flag with literal `values`, and saved steps keep each meaning. Tests cover the UI key mapping, the saved step and the DuckDB query.
 - **Test gaps to review:** Binding survivors include accepting a negative emptied-values limit or rejecting a zero one, and changing how an exact 50% row-count change is classified. Two grid survivors drop zero-only branches that give the same answer for supported nonnegative pagination inputs; do not add tests merely to kill them.
 
-## Expansion round (grid filters, transform parity, DSL mutation)
+## Expansion round (grid filters, transform parity, expression mutation)
 
 Scope chosen from the pilot's evidence: the blank/literal collision lived in the grid filter modules, and the DuckDB/Go parity oracle already had only a hand-written table.
 
@@ -75,24 +75,18 @@ Scope chosen from the pilot's evidence: the blank/literal collision lived in the
 | Grid filter modules (`utils.ts`, `filterOptions.ts`, `toSteps.ts`) | `filters.property.test.ts`: key mapping is one-to-one and reversible, one option per distinct value with a single blank option, and a saved step lists exactly the selected values. Plus example tests for conditions, naming, ordering and clipboard helpers. | The properties fail when the Phase 20 escaping is removed. Mutation: 13 survivors and 0 uncovered of 291 mutants (95.6%), up from 63.9% with 40 uncovered. Survivors are zero-only pagination branches, anchors that equal the unanchored regex for these inputs, and arrow-function stubs of helpers whose output the golden SQL tests already pin. |
 | DuckDB vs Go transforms | `TestGeneratedTransformParity` generates random tables (unicode, quotes, whitespace, nulls) and runs 12 column transforms through both engines. | Seeds 131, 271 and 577 at 300 tables each, 900 in total, found no disagreement. The only difference was an empty result (nil vs `[]`), so the comparison treats those as equal. |
 | Join, union and aggregate | `TestGeneratedJoinUnionAggregateMatchReferenceModels`. These run only in SQL, so there is no Go twin: the oracle is a small reference model of the documented semantics (input order then reference order, NULL keys never match, left join keeps unmatched rows, union by name, one aggregate row per key with NULL last). | 6,000 generated table pairs across four seeds found no disagreement. The test fails when the reference model is deliberately broken. |
-| `dsl` package mutation (**removed with the package; the SQL expression allow-list in `duckdb/sqlexpr.go` is mutation-tested instead, in `make test-mutation`, with a 95% efficacy gate. First run: 39 killed, 8 survived (83%); after adding tests for the exact limits, the crafted-tree defence-in-depth checks and single-child nesting depth: 50 of 50 killed (100%). The survivors were untested edges of a security boundary, not equivalent mutants**) | Added to `make test-mutation` (about 15 seconds). `eval_test.go` pins every stdlib function, binary operator, `isTruthy` and the lexical forms. | 77.3% efficacy (99 killed, 29 survived, 30 not covered) rose to 94.9% (149 killed, 8 survived, 1 not covered). The survivors are bounds checks that other code already guards, plus one `+` operand mutant that gremlins reports as uncovered despite a test. |
+| SQL expression allow-list (`duckdb/sqlexpr.go`) | `make test-mutation` enforces a 95% efficacy gate. | First run: 39 killed, 8 survived (83%). After adding tests for exact limits, syntax-tree checks and single-child nesting: 50 of 50 killed. |
 
-Cost: property and fuzz runs added about 4 seconds; the mutation run added about 15 seconds for the DSL and 10 seconds for the UI.
+Cost in the expansion round: property and fuzz runs added about 4 seconds; the UI mutation run added about 10 seconds.
 
-**Larger run (all property, fuzz and mutation targets).** 3,000,000 executions per fuzz target, 20,000 UI property cases and 20,000 generated parity tables passed, and 3,000 further parity tables across six seeds also passed. Parity generation now covers 24 transforms, including title case, split, regex extract and validate, URL validation, number and currency parsing, sort, filter and derived steps. Mutation efficacy: Go binding 67.0% (unchanged), DSL 94.9%, grid filter modules 95.6% (`filterOptions.ts` 100%).
+**Larger run (all property, fuzz and mutation targets).** 3,000,000 executions per fuzz target, 20,000 UI property cases and 20,000 generated parity tables passed, and 3,000 further parity tables across six seeds also passed. Parity generation covers title case, split, regex extract and validate, URL validation, number and currency parsing, and sort. SQL expressions have separate engine tests. Mutation efficacy: Go binding 67.0% (unchanged), grid filter modules 95.6% (`filterOptions.ts` 100%).
 
-Findings from the run:
-- **Validation gap (fixed):** `ValidateExpr` did not check the argument count of `if`, so `if(1, 2)` parsed and validated, then failed at evaluation. It now reports `if: expected 3 args, got N`.
-- **Accepted but ignored arguments (now rejected when authoring):** the DSL accepted `split`'s index, `regex_extract`'s group and `parse_date`'s format argument, then ignored all three. The DuckDB compiler mirrors the ignoring on purpose. `ValidateExpr` now rejects these forms with an argument-count message. Evaluation still tolerates them, because saved recipes are not validated when they run, so existing recipes keep their results. `eval_test.go` pins both sides.
-- No Go/SQL parity disagreement and no property or fuzz counterexample was found.
-
-**Recommendation:** keep all three. Do not expand mutation testing to `duckdb` or `server` yet: the package tests take seconds each, so a run would exceed the 20-minute cap. Next candidates, in order: cover the DSL function branches the mutation run lists as uncovered, extend the reference models to pivoted aggregates and multi-key joins, and scope Go mutation to `grid_query.go` once the tool can select files.
+No Go/SQL parity disagreement and no property or fuzz counterexample was found. Keep DuckDB mutation testing scoped to the expression checker; the broader package suites would exceed the run budget.
 
 ## Follow-up from the mutation rerun
 
 - Pinned the TypeScript API Stryker needs and re-ran discovery after a clean `npm ci`; no temporary dependency override is needed.
 - Added assertions for exact row-count and distribution-shift thresholds in both directions, and for zero and negative emptied-value limits. Binding improved from 71 to 79 killed mutants out of 106.
-- Fixed authoring validation of empty variadic calls: `coalesce()` now reports that it needs at least one argument, consistent with the exported DSL signature. Evaluation of existing saved expressions is unchanged. The catalog test pins function order and arity.
 - Added grid coverage for multiline filter conditions and simultaneous blank, literal marker, and escape-prefixed selections. Stryker still reports the empty escape-prefix mutant as surviving; a direct mutation in an isolated copy fails both the existing and new grid tests, so the report does not show a missing assertion. The two column-label timeouts are nonterminating mutants, not baseline hangs.
 
 ## Exit criteria for the pilot

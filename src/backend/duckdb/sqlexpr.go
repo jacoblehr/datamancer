@@ -13,10 +13,8 @@ import (
 
 // Typed SQL expressions (params.lang: "sql") for derived and filter_rows.
 //
-// The classic expression language is frozen: saved recipes and replays must
-// keep their exact results. A step opts into this mode to get arithmetic,
-// and/or/not, CASE, IN, rounding and string and date functions with DuckDB's
-// own typing and null rules.
+// Expressions support arithmetic, boolean logic, CASE, IN, and selected
+// functions, with DuckDB's typing and NULL rules.
 //
 // A user expression is never trusted as SQL. It is parsed by DuckDB
 // (json_serialize_sql, which only parses), and the tree must be exactly one

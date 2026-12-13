@@ -151,11 +151,7 @@ func TestSQLExpressionErrorsAreReportedBeforeAnyRowIsRead(t *testing.T) {
 	}
 }
 
-// The classic language was removed. A step without lang: sql must fail with a
-// message about that, including when its expression happens to be valid SQL:
-// lower(trim(name)) is valid SQL, but an empty value stays NULL there while the
-// classic language turned it into "", so reading it as SQL would change results
-// silently.
+// Even a valid SQL expression must declare params.lang.
 func TestStepsWithoutLangFailInsteadOfBeingReadAsSQL(t *testing.T) {
 	s, path, ds := exprFixture(t)
 	for _, c := range []struct {
@@ -163,14 +159,12 @@ func TestStepsWithoutLangFailInsteadOfBeingReadAsSQL(t *testing.T) {
 		spec domain.TransformSpec
 	}{
 		{"derived, valid as SQL", domain.TransformSpec{Op: domain.OpDerived, OutputColumn: "out", Params: map[string]any{"expression": "lower(trim(name))"}}},
-		{"derived, classic syntax", domain.TransformSpec{Op: domain.OpDerived, OutputColumn: "out", Params: map[string]any{"expression": `if(name == "bob", "B", "other")`}}},
 		{"filter, valid as SQL", domain.TransformSpec{Op: domain.OpFilterRows, Params: map[string]any{"expression": "qty > 1"}}},
-		{"filter, classic syntax", domain.TransformSpec{Op: domain.OpFilterRows, Params: map[string]any{"expression": `name == "bob"`}}},
 		{"empty lang", domain.TransformSpec{Op: domain.OpFilterRows, Params: map[string]any{"lang": "", "expression": "qty > 1"}}},
 	} {
 		_, err := runExpr(t, s, path, ds, c.spec)
-		if err == nil || !strings.Contains(err.Error(), "classic expression language was removed") {
-			t.Errorf("%s: error %v, want the removal message", c.name, err)
+		if err == nil || !strings.Contains(err.Error(), "expression steps require params.lang: sql") {
+			t.Errorf("%s: error %v, want a missing-language error", c.name, err)
 		}
 	}
 }
