@@ -1,12 +1,13 @@
 # Front-end design & UX audit
 
-*Scope:* `src/ui/src` (about 11.7k lines: home, workspace, workflow, transform, grid, profile, charts, run/binding/contract
+*Scope:* `src/ui/src` (about 11.7k lines at the time of this audit: home, workspace, workflow, transform, grid, profile, charts, run/binding/contract
 components), tested against the sample pack in [`examples/sample-orders`](../examples/sample-orders/README.md) run
 through the headless runner. This was a static review plus CLI runs; no live screenshots were captured. Before Phase 7
 starts, capture a baseline of each screen with the sample project loaded.
 
 > **Status:** every Phase 7 item below is implemented (see [ROADMAP.md](ROADMAP.md)); the findings are kept as the
-> rationale. Phases 8–9 track the remaining upgrades.
+> rationale. At the time of this audit, Phases 8–9 tracked the remaining upgrades; the current roadmap marks those
+> phase items complete.
 
 **Bottom line:** the engine is now much stronger than the interface. Runs are safe, contracts are enforced, drift is
 detected, history is kept. The UI, though, still presents the workflow as a set of screens rather than as

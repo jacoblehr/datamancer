@@ -12,9 +12,9 @@ Checked on the day of the change against the production dependency closure of ea
 
 | Ecosystem | Result |
 |---|---|
-| Go (37 modules) | MIT, BSD-2/3, Apache-2.0 and one MPL-2.0 module (`github.com/go-sql-driver/mysql`). MPL-2.0 allows combination with AGPL-3.0 (its section 3.3); keep that module's own licence file with it. |
+| Go (39 modules) | MIT, BSD-2/3, Apache-2.0 and one MPL-2.0 module (`github.com/go-sql-driver/mysql`). MPL-2.0 allows combination with AGPL-3.0 (its section 3.3); keep that module's own licence file with it. |
 | npm, production (54 packages) | MIT, ISC, BSD-3-Clause, Apache-2.0 and dual-licensed `MIT OR Apache-2.0`. |
-| Rust (468 crates, mostly build-time and platform glue) | MIT, Apache-2.0, Zlib, Unlicense and dual combinations, plus MPL-2.0 (`cssparser`, `dtoa-short`). |
+| Rust (443 crates, mostly build-time and platform glue) | MIT, Apache-2.0, Zlib, Unlicense and dual combinations, plus MPL-2.0 (`cssparser`, `dtoa-short`). |
 
 No GPL-2.0-only, proprietary or unlicensed dependency was found. Re-run the check when dependencies change; a new dependency under a licence that is not AGPL-compatible (GPL-2.0-only, SSPL, a source-available or non-commercial licence) needs a decision before it ships.
 
@@ -27,7 +27,7 @@ Done in the repository:
 - **Trademark:** [TRADEMARKS.md](../TRADEMARKS.md) states that the name is not licensed for modified versions. It is a statement of intent, not a registered mark.
 - **Reproducible dependencies:** `Cargo.lock` is now committed. It was ignored before, so Rust dependency versions were not pinned for an application build.
 
-Still to do when a release is cut: macOS and Windows installers must carry the same two files (the `.deb` configuration is in `src-tauri/tauri.conf.json`; the other targets are not enabled yet).
+Still to do when a release is cut: macOS and Windows installers must carry the same two files (the `.deb` configuration is in `src-tauri/tauri.conf.json`; macOS `dmg` and Windows `nsis` are enabled for CI candidate builds, but are not released builds yet).
 
 ## If you plan dual licensing or paid editions
 

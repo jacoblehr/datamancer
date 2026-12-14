@@ -28,7 +28,7 @@ customer_id,replacement
 C-01,New label
 ```
 
-`correct-label.recipe.yaml`:
+`correct-label.recipe.yaml` (a user-created recipe file):
 
 ```yaml
 version: workflow.v1

@@ -30,7 +30,7 @@ Default data directory: `~/.refinery`, overridable with `REFINERY_DATA_DIR`.
 - `refinery.db`: metadata, workflows, runs, profiles, and materialized dataset rows.
 - `datasets/<hashed-id>.parquet`: captured CSV/Parquet inputs, canonical bound inputs, and disk-backed transform results, read lazily by DuckDB.
 
-Back up from the app (sidebar → Back up…), which writes a consistent archive of the database and every snapshot; restore with `refinery-backend restore <archive>` into an empty data directory while the app is closed. Snapshot paths are stored relative to the data directory, so it can be moved (close the app, move it, point `REFINERY_DATA_DIR` at it). Garbage collection at startup removes superseded run intermediates and orphaned files; DuckDB spill directories live under `<data>/tmp` and are swept at startup. The metadata schema is versioned (`PRAGMA user_version`) with no migrations: a data directory from another version is refused at startup, so move it aside to start fresh. Datasets are restored only from their snapshot or stored rows, never re-read from the original source file.
+Back up from the app (sidebar → Back up…), which writes a consistent archive of the database and every snapshot; restore with `refinery-backend restore <archive>` into an empty data directory while the app is closed. Snapshot paths are stored relative to the data directory, so it can be moved (close the app, move it, point `REFINERY_DATA_DIR` at it). Garbage collection at startup removes superseded run intermediates and orphaned files; DuckDB spill directories live under `<data>/tmp` and are swept at startup. The metadata schema is versioned (`PRAGMA user_version`); older versions are upgraded by additive migrations, while newer or pre-versioning databases are refused at startup, so move an incompatible data directory aside to start fresh. Datasets are restored only from their snapshot or stored rows, never re-read from the original source file.
 
 Private snapshot directories/files use restrictive permissions on systems that support them. Row loading fails on missing snapshots instead of falling back to possibly changed source files.
 
@@ -120,8 +120,8 @@ Contracts (required/optional fields, types, aliases) are currently editable thro
 
 | Area | Default budget |
 |---|---|
-| Shared DuckDB engine | 256 MB engine memory setting, two execution threads, one active connection |
-| DuckDB scratch/spill | 1 GB per engine instance in a private temporary directory |
+| Shared DuckDB engine | Host-derived 256 MiB–8 GiB memory budget, 2–8 execution threads, one active connection |
+| DuckDB scratch/spill | Host-derived 1–64 GiB per engine instance in a private temporary directory |
 | HTTP work | Two admitted requests at a time; two-minute cooperative deadline including waiting |
 | Scheduled workflow | Two-minute cooperative deadline, respecting earlier cancellation |
 | Imports | Every format streams into a DuckDB snapshot (no row limit); XLSX worksheet XML above 16 MiB is extracted to temporary files |
