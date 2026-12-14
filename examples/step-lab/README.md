@@ -5,7 +5,7 @@ Six short recipes isolate capabilities that can be hard to spot in a longer work
 ## Pick a lesson
 
 | Recipe | Primary input | What to inspect |
-|---|---|---|
+| --- | --- | --- |
 | [Text cleanup and extraction](text.recipe.yaml) | `vendors.csv` | Whitespace and case normalization, regex and URL validation, splitting SKU prefixes, extracting numeric suffixes without losing leading zeros, and extracting domains from email addresses. `V-02`'s invalid fields go blank; the row stays. |
 | [Parsing and shaping](types.recipe.yaml) | `survey.csv` | Rename vendor headers, parse numbers and booleans, extract a JSON key, select columns, sort, and then take a slice. `S-03` keeps its ID but the unparseable fields are blank. The sort runs **before** the slice. |
 | [Reviewed corrections](corrections.recipe.yaml) | `products.csv` | Bind `approved.csv` as `approved`. Replace one text field by exact key and leave the other rows untouched. Binding `ambiguous.csv` instead fails with exit `1` and publishes nothing. |
@@ -40,7 +40,7 @@ The pivot's failure fixture contains tickets for only one team. Don't rely on it
 ## Operation coverage map
 
 | Capability | Examples |
-|---|---|
+| --- | --- |
 | `trim`, `uppercase`, `validate_url`, `validate_regex`, `extract_domain`, `extract_regex`, `split` | [Text lab](text.recipe.yaml) |
 | `lowercase`, `titlecase`, `validate_email`, `map_enum`, `dedup_rows` | [Contact list cleanup](../sample-contacts/contacts.recipe.yaml) |
 | `replace`, `parse_currency`, `parse_date`, `join` | [Monthly orders](../sample-orders/monthly-orders.recipe.yaml) |
