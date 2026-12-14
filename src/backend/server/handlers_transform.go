@@ -64,14 +64,9 @@ func (s *Server) handleTransformCommit(w http.ResponseWriter, r *http.Request) {
 		s.datasetError(w, err)
 		return
 	}
-	newDS, err := s.applyDatasetTransform(r.Context(), ds, req.Spec)
+	newDS, err := s.applyDatasetTransform(r.Context(), ds, req.Spec, ds.ProjectID, "")
 	if err != nil {
 		s.stepError(w, err)
-		return
-	}
-	newDS.ProjectID = ds.ProjectID
-	if err := s.persistDataset(newDS); err != nil {
-		s.internalError(w, err)
 		return
 	}
 	// Undo needs only metadata: the input's immutable snapshot is durable.

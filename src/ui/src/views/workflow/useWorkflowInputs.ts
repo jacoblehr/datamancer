@@ -52,6 +52,11 @@ export function useWorkflowInputs(
   exists: (datasetId: string) => Promise<boolean>,
 ) {
   const [selection, setSelection] = useState<InputSelection>({ primary: null, references: {} })
+  const selectionRef = useRef(selection)
+  const replaceSelection = useCallback((next: InputSelection) => {
+    selectionRef.current = next
+    setSelection(next)
+  }, [])
   const [restored, setRestored] = useState(false)
   const restoredFor = useRef<string | null>(null)
   const workflowId = workflow?.id ?? null
@@ -61,9 +66,9 @@ export function useWorkflowInputs(
 
   useEffect(() => {
     if (!workflow || restoredFor.current === workflow.id) return
-    restoredFor.current = workflow.id
+    restoredFor.current = null
     setRestored(false)
-    setSelection({ primary: null, references: {} })
+    replaceSelection({ primary: null, references: {} })
     let current = true
     void (async () => {
       const runs = await workflowApi.listRuns(workflow.id).catch(() => [] as Run[])
@@ -71,34 +76,29 @@ export function useWorkflowInputs(
       const found = await Promise.all(ids.map((id) => existsRef.current(id).catch(() => false)))
       const known = new Set(ids.filter((_, i) => found[i]))
       if (!current) return
-      setSelection(initialSelection(workflow, runs, referenceIds, (id) => known.has(id)))
+      restoredFor.current = workflow.id
+      replaceSelection(initialSelection(workflow, runs, referenceIds, (id) => known.has(id)))
       setRestored(true)
     })()
     return () => { current = false }
-  }, [workflowId, referenceKey]) // oxlint-disable-line react-hooks/exhaustive-deps
+  }, [workflowId, referenceKey, replaceSelection]) // oxlint-disable-line react-hooks/exhaustive-deps
 
-  const persist = useCallback((next: InputSelection) => {
+  const select = useCallback((next: InputSelection) => {
+    replaceSelection(next)
     if (!workflowId) return
     const inputs: Record<string, string> = { ...next.references }
     if (next.primary) inputs[SELECTED_PRIMARY_INPUT] = next.primary
     void workflowApi.selectInputs(workflowId, inputs).catch(() => { /* best effort: selection is a convenience */ })
-  }, [workflowId])
+  }, [workflowId, replaceSelection])
 
   const setPrimary = useCallback((datasetId: string | null) => {
-    setSelection((current) => {
-      const next = { ...current, primary: datasetId }
-      persist(next)
-      return next
-    })
-  }, [persist])
+    select({ ...selectionRef.current, primary: datasetId })
+  }, [select])
 
   const setReference = useCallback((inputId: string, datasetId: string) => {
-    setSelection((current) => {
-      const next = { ...current, references: { ...current.references, [inputId]: datasetId } }
-      persist(next)
-      return next
-    })
-  }, [persist])
+    const current = selectionRef.current
+    select({ ...current, references: { ...current.references, [inputId]: datasetId } })
+  }, [select])
 
   return { ...selection, restored, setPrimary, setReference }
 }

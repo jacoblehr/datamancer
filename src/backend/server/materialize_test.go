@@ -126,6 +126,58 @@ func TestMaterializeChainsStepsUpToCursor(t *testing.T) {
 	}
 }
 
+func TestRunAndPreviewReuseSnapshotsWithoutChangingOrigin(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
+	wf := materializeWorkflow(t, s)
+	first := importLifecycleCSV(t, s, dir)
+	second := replayImport(t, s, dir, "next.csv", "name,email\n Dora ,d@example.com\n")
+	preview := func(id string) domain.Dataset {
+		t.Helper()
+		return materializeAt(t, s, wf.ID, map[string]any{"datasetId": id, "throughStepId": "end"}).Dataset
+	}
+	runOutput := func(id string) string {
+		t.Helper()
+		run := replayRun(t, s, wf.ID, "main", id, nil)
+		if run.Status != domain.RunStatusSucceeded || len(run.Artifacts) != 1 {
+			t.Fatalf("run failed: status=%s error=%s", run.Status, run.Error)
+		}
+		return run.Artifacts[0].Meta["datasetId"].(string)
+	}
+	load := func(id string) *domain.Dataset {
+		t.Helper()
+		ds, err := s.store.GetDataset(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ds
+	}
+
+	runID := runOutput(first.ID) // also captures the input contract
+	if ds := preview(first.ID); ds.ID != runID || ds.Meta[producedByMeta] != producedByRun || load(runID).Meta[producedByMeta] != producedByRun {
+		t.Fatalf("preview did not preserve the run snapshot %s: id=%s meta=%v", runID, ds.ID, ds.Meta)
+	}
+
+	previewID := preview(second.ID).ID
+	if id := runOutput(second.ID); id != previewID {
+		t.Fatalf("run output %s did not reuse preview %s", id, previewID)
+	}
+	stored := load(previewID)
+	if stored.Meta[producedByMeta] != producedByPreview {
+		t.Fatalf("run changed preview origin: %v", stored.Meta)
+	}
+	stored.CreatedAt = time.Now().Add(-2 * previewKeepAge)
+	if err := s.persistDataset(stored); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CollectGarbage(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(load(previewID).SnapshotPath); err != nil {
+		t.Fatalf("cleanup removed a preview snapshot referenced by a run: %v", err)
+	}
+}
+
 // Previews map a renamed column through the contract's aliases, so the steps
 // written against the original names work on next month's file.
 func TestMaterializeBindsThroughContractAliases(t *testing.T) {
@@ -140,6 +192,23 @@ func TestMaterializeBindsThroughContractAliases(t *testing.T) {
 	if err := s.store.SaveWorkflow(wf); err != nil {
 		t.Fatal(err)
 	}
+	before := materializeAt(t, s, wf.ID, map[string]any{"datasetId": renamed.ID, "beforeStepId": "trim"})
+	stored, err := s.store.GetDataset(before.Dataset.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.Meta[producedByMeta] != producedByPreview || stored.Meta[stepCacheMeta] == "" {
+		t.Fatalf("bound preview missing publication metadata: %v", stored.Meta)
+	}
+	run := &domain.Run{InputFiles: map[string]string{"main": renamed.ID}}
+	bound, err := s.prepareInput(t.Context(), run, wf, "main", false, nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bound.ID != stored.ID {
+		t.Fatalf("run bound to %s, want preview snapshot %s", bound.ID, stored.ID)
+	}
+
 	res := materializeAt(t, s, wf.ID, map[string]any{"datasetId": renamed.ID, "throughStepId": "upper"})
 	if !res.Bound || lifecycleRows(t, s, res.Dataset.ID).Rows[0]["name"] != "DORA" {
 		t.Fatalf("alias binding: %+v", res)

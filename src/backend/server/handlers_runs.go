@@ -145,10 +145,6 @@ func (s *Server) runWorkflow(ctx context.Context, run *domain.Run, wf *domain.Wo
 		return err
 	}
 	rowsIn := current.RowCount
-	s.tagRunProduced(current, run)
-	if err := s.persistDataset(current); err != nil {
-		return err
-	}
 	run.InputDatasetID = current.ID
 	if err := s.recordInputDrift(ctx, run, wf, current, references); err != nil {
 		return err
@@ -169,11 +165,6 @@ func (s *Server) runWorkflow(ctx context.Context, run *domain.Run, wf *domain.Wo
 		if err != nil {
 			return err
 		}
-		next.ProjectID = wf.ProjectID
-		s.tagRunProduced(next, run)
-		if err := s.persistDataset(next); err != nil {
-			return err
-		}
 		run.StepDatasetIDs = append(run.StepDatasetIDs, next.ID)
 		metrics, nulls, err := s.stepMetrics(ctx, planned, current, next, currentNulls)
 		if err != nil {
@@ -189,11 +180,6 @@ func (s *Server) runWorkflow(ctx context.Context, run *domain.Run, wf *domain.Wo
 	if err := emptiedLimitError(wf, run.StepMetrics); err != nil {
 		return err
 	}
-	current.ProjectID = wf.ProjectID
-	if err := s.persistDataset(current); err != nil {
-		return err
-	}
-
 	finish := time.Now()
 	run.Status = domain.RunStatusSucceeded
 	run.Phase = domain.RunPhasePublish
@@ -226,7 +212,7 @@ func (s *Server) runStep(ctx context.Context, run *domain.Run, planned workflow.
 	if err != nil {
 		return nil, fmt.Errorf("step %q: %w", label, err)
 	}
-	next, err := s.applyDatasetTransform(ctx, current, spec)
+	next, err := s.applyDatasetTransform(ctx, current, spec, current.ProjectID, producedByRun)
 	if err == nil {
 		return next, nil
 	}
@@ -448,17 +434,4 @@ func (s *Server) previousSuccessfulRun(run *domain.Run) (*domain.Run, error) {
 		}
 	}
 	return nil, nil
-}
-
-// tagRunProduced marks a dataset created during run as run-produced, which
-// makes it eligible for garbage collection once no run references it.
-// Datasets reused from the step cache keep their original provenance.
-func (s *Server) tagRunProduced(ds *domain.Dataset, run *domain.Run) {
-	if ds.Meta[producedByMeta] != "" || ds.CreatedAt.Before(run.StartedAt) {
-		return
-	}
-	if ds.Meta == nil {
-		ds.Meta = map[string]string{}
-	}
-	ds.Meta[producedByMeta] = producedByRun
 }

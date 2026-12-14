@@ -16,7 +16,7 @@ import (
 func TestPageByteBudgetIsCheckedInsideDuckDB(t *testing.T) {
 	s, _ := lifecycleServer(t, filepath.Join(t.TempDir(), "metadata.db"))
 	query := fmt.Sprintf("SELECT repeat('x', %d) AS value FROM range(2)", maxGoValueBytes/2+1)
-	ds, err := s.sqlDataset(t.Context(), &domain.Dataset{ID: "generated", Name: "wide values"}, query)
+	ds, err := s.sqlDataset(t.Context(), &domain.Dataset{ID: "generated", Name: "wide values"}, query, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

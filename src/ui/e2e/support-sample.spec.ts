@@ -17,9 +17,25 @@ test('support sample: combine email and chat, then rerun on both next-week files
   const chat = page.getByRole('combobox', { name: 'Reference input chat', exact: true })
   const nextEmail = await email.getByRole('option', { name: /^email-week-2\.csv/ }).getAttribute('value')
   const nextChat = await chat.getByRole('option', { name: /^chat-week-2\.json/ }).getAttribute('value')
+  const initialChat = await chat.inputValue()
+  const savedInputs = await page.evaluateHandle(() => {
+    const shim = window as Window & { __refineryBackend?: (method: string, path: string, body: unknown) => Promise<unknown> }
+    const call = shim.__refineryBackend
+    if (!call) throw new Error('Missing backend test bridge')
+    const writes: unknown[] = []
+    shim.__refineryBackend = (method, path, body) => {
+      if (method === 'PUT' && /\/workflows\/[^/]+\/inputs$/.test(path)) writes.push(body)
+      return call(method, path, body)
+    }
+    return writes
+  })
   await email.selectOption(nextEmail!)
   await chat.selectOption(nextChat!)
   await run.click()
   await expect(page.getByRole('row').filter({ hasText: 'SUP-203' })).toContainText('late')
   await expect(page.getByRole('row').filter({ hasText: 'SUP-205' })).toContainText('needs_review')
+  expect(await savedInputs.jsonValue()).toEqual([
+    { inputs: { _primary: nextEmail, chat: initialChat } },
+    { inputs: { _primary: nextEmail, chat: nextChat } },
+  ])
 })

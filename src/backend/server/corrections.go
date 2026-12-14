@@ -115,7 +115,7 @@ func hasInputContract(wf *domain.Workflow, name string) bool {
 	return false
 }
 
-func (s *Server) applyCorrections(ctx context.Context, input *domain.Dataset, spec domain.TransformSpec, cacheID string) (*domain.Dataset, error) {
+func (s *Server) applyCorrections(ctx context.Context, input *domain.Dataset, spec domain.TransformSpec, cacheID string, meta map[string]string) (*domain.Dataset, error) {
 	if spec.BoundReferenceID == "" {
 		return nil, fmt.Errorf("apply_corrections: select a dataset for the named correction input")
 	}
@@ -127,10 +127,9 @@ func (s *Server) applyCorrections(ctx context.Context, input *domain.Dataset, sp
 	if err != nil {
 		return nil, err
 	}
-	out, err := s.sqlDataset(ctx, input, query)
-	if err != nil {
-		return nil, err
+	if meta == nil {
+		meta = map[string]string{}
 	}
-	out.Meta = map[string]string{correctionChangesMeta: strconv.FormatInt(changed, 10)}
-	return out, s.recordStepCache(out, cacheID)
+	meta[correctionChangesMeta] = strconv.FormatInt(changed, 10)
+	return s.sqlDataset(ctx, input, query, cacheID, meta)
 }

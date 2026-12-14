@@ -59,7 +59,7 @@ func materializedBytes(rows []domain.Row) error {
 
 // sqlDataset publishes a fresh immutable snapshot, never a dependency on an
 // evictable view. DuckDB owns all intermediate execution and spill memory.
-func (s *Server) sqlDataset(ctx context.Context, input *domain.Dataset, query string) (result *domain.Dataset, err error) {
+func (s *Server) sqlDataset(ctx context.Context, input *domain.Dataset, query, cacheID string, meta map[string]string) (_ *domain.Dataset, err error) {
 	defer func() {
 		if err != nil {
 			err = fmt.Errorf("%w: %w", errDatasetExecution, err)
@@ -71,7 +71,13 @@ func (s *Server) sqlDataset(ctx context.Context, input *domain.Dataset, query st
 		return nil, err
 	}
 	defer s.duckDB.DropView(context.Background(), view)
-	out := &domain.Dataset{ID: id, Name: input.Name, SourceID: input.ID, ProjectID: input.ProjectID, CreatedAt: time.Now()}
+	if cacheID != "" {
+		if meta == nil {
+			meta = map[string]string{}
+		}
+		meta[stepCacheMeta] = cacheID
+	}
+	out := &domain.Dataset{ID: id, Name: input.Name, SourceID: input.ID, ProjectID: input.ProjectID, CreatedAt: time.Now(), Meta: meta}
 	if err := s.publishDatasetSnapshot(ctx, out, view); err != nil {
 		return nil, err
 	}
@@ -81,47 +87,37 @@ func (s *Server) sqlDataset(ctx context.Context, input *domain.Dataset, query st
 // applyDatasetTransform runs a transform in DuckDB and publishes the result
 // as a new snapshot. Every dataset is snapshot-backed and every operation has
 // a SQL (or Go UDF) form, so no rows are loaded into Go.
-func (s *Server) applyDatasetTransform(ctx context.Context, input *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, error) {
+func (s *Server) applyDatasetTransform(ctx context.Context, input *domain.Dataset, spec domain.TransformSpec, projectID, producedBy string) (*domain.Dataset, error) {
 	if input.SnapshotPath == "" {
 		return nil, fmt.Errorf("dataset %q has no snapshot", input.ID)
 	}
 	key := stepCacheKey(input, spec)
 	if cached := s.cachedStep(ctx, key); cached != nil {
+		cached.ProjectID = projectID // scope this result for the caller, without rewriting the cached snapshot
 		return cached, nil
 	}
+	// The cache key uses the input project; a new result belongs to the
+	// workflow's project, which can differ for an unbound preview input.
+	source := *input
+	source.ProjectID = projectID
+	var meta map[string]string
+	if producedBy != "" {
+		meta = map[string]string{producedByMeta: producedBy}
+	}
 	if spec.Op == domain.OpApplyCorrections {
-		return s.applyCorrections(ctx, input, spec, key)
+		return s.applyCorrections(ctx, &source, spec, key, meta)
 	}
 	query, cleanup, err := s.duckDB.TransformRelation(ctx, input, spec, s.datasetResolver(ctx))
 	if err != nil {
 		return nil, err
 	}
 	defer cleanup()
-	out, err := s.sqlDataset(ctx, input, query)
-	if err != nil {
-		return nil, err
-	}
-	return out, s.recordStepCache(out, key)
+	return s.sqlDataset(ctx, &source, query, key, meta)
 }
 
 // datasetResolver looks up datasets referenced by join/union steps.
 func (s *Server) datasetResolver(ctx context.Context) duckdb.DatasetResolver {
 	return func(id string) (*domain.Dataset, error) { return s.bindingDataset(ctx, id) }
-}
-
-// recordStepCache tags a step result with its cache key ("" = uncached).
-func (s *Server) recordStepCache(out *domain.Dataset, key string) error {
-	if key == "" {
-		return nil
-	}
-	if out.Meta == nil {
-		out.Meta = map[string]string{}
-	}
-	out.Meta[stepCacheMeta] = key
-	if err := s.persistDataset(out); err != nil {
-		return err
-	}
-	return nil
 }
 
 // Step results are cached by input and step: snapshots are immutable, so the

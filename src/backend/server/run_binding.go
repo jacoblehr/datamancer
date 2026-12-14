@@ -179,21 +179,27 @@ func (s *Server) prepareInput(ctx context.Context, run *domain.Run, wf *domain.W
 	if raw.SnapshotPath == "" {
 		return nil, fmt.Errorf("dataset %q has no snapshot", raw.ID)
 	}
-	raw.ProjectID = wf.ProjectID
-	// Binding is a cached step like any other: same input, contract and
-	// mappings give the same canonical dataset.
-	cacheID := cacheKey("bind", raw, struct {
+	var meta map[string]string
+	if !reference {
+		meta = map[string]string{producedByMeta: producedByRun}
+	}
+	return s.boundSnapshot(ctx, raw, wf.ProjectID, *contract, resolved, meta)
+}
+
+// boundSnapshot shares canonical snapshots between preview and run when the
+// input, contract and resolved column mappings match within a project.
+func (s *Server) boundSnapshot(ctx context.Context, raw *domain.Dataset, projectID string, contract domain.InputContract, resolved domain.InputBinding, meta map[string]string) (*domain.Dataset, error) {
+	source := *raw
+	source.ProjectID = projectID
+	cacheID := cacheKey("bind", &source, struct {
 		Contract domain.InputContract
 		Mappings []domain.ColumnMapping
-	}{*contract, resolved.ColumnMappings})
+	}{contract, resolved.ColumnMappings})
 	if cached := s.cachedStep(ctx, cacheID); cached != nil {
 		return cached, nil
 	}
-	bound, err := s.sqlDataset(ctx, raw, duckdb.BindingSQL(raw.SnapshotPath, raw.Columns, *contract, resolved))
-	if err != nil {
-		return nil, err
-	}
-	return bound, s.recordStepCache(bound, cacheID)
+	query := duckdb.BindingSQL(raw.SnapshotPath, raw.Columns, contract, resolved)
+	return s.sqlDataset(ctx, &source, query, cacheID, meta)
 }
 
 // resolveInputs supplies the run's bound dataset for a named reference

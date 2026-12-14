@@ -133,7 +133,7 @@ func TestRecurringFileReplayWithReviewedHeadersAndRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	previewInput, err := s.sqlDataset(t.Context(), nextMeta, duckdb.BindingSQL(nextMeta.SnapshotPath, nextMeta.Columns, storedWF.InputContracts[0], approved))
+	previewInput, err := s.sqlDataset(t.Context(), nextMeta, duckdb.BindingSQL(nextMeta.SnapshotPath, nextMeta.Columns, storedWF.InputContracts[0], approved), "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

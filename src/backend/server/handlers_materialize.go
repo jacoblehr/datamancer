@@ -11,7 +11,6 @@ import (
 
 	"refinery/src/backend/binding"
 	"refinery/src/backend/domain"
-	"refinery/src/backend/duckdb"
 	"refinery/src/backend/workflow"
 )
 
@@ -147,7 +146,6 @@ func previewPrefix(wf *domain.Workflow, before, through string) (applied *domain
 }
 
 func (s *Server) materialize(ctx context.Context, wf *domain.Workflow, datasetID string, references map[string]string, before, through string) (*MaterializeResult, error) {
-	started := time.Now()
 	applied, included, total, err := previewPrefix(wf, before, through)
 	if err != nil {
 		return nil, err
@@ -161,11 +159,11 @@ func (s *Server) materialize(ctx context.Context, wf *domain.Workflow, datasetID
 	if err != nil {
 		return nil, err
 	}
-	current, bound, err := s.previewBind(ctx, wf, input, primaryInputKey(wf), started)
+	current, bound, err := s.previewBind(ctx, wf, input, primaryInputKey(wf))
 	if err != nil {
 		return nil, err
 	}
-	refs, err := s.previewReferences(ctx, wf, plan, bound, references, started)
+	refs, err := s.previewReferences(ctx, wf, plan, bound, references)
 	if err != nil {
 		return nil, err
 	}
@@ -194,13 +192,9 @@ func (s *Server) materialize(ctx context.Context, wf *domain.Workflow, datasetID
 		if err != nil {
 			return nil, fmt.Errorf("step %q: %w", planned.Step.Name, err)
 		}
-		next, err := s.applyDatasetTransform(ctx, current, spec)
+		next, err := s.applyDatasetTransform(ctx, current, spec, wf.ProjectID, producedByPreview)
 		if err != nil {
 			return nil, fmt.Errorf("step %q: %w", planned.Step.Name, err)
-		}
-		next.ProjectID = wf.ProjectID
-		if err := s.tagPreview(next, started); err != nil {
-			return nil, err
 		}
 		current = next
 		result.Applied++
@@ -215,7 +209,7 @@ func (s *Server) materialize(ctx context.Context, wf *domain.Workflow, datasetID
 // previewReferences binds each selected reference dataset to its contract. A
 // reference that an apply_corrections step reads must bind cleanly, as must
 // the primary input when it has a contract.
-func (s *Server) previewReferences(ctx context.Context, wf *domain.Workflow, plan []workflow.PlannedStep, primaryBound bool, references map[string]string, started time.Time) (map[string]*domain.Dataset, error) {
+func (s *Server) previewReferences(ctx context.Context, wf *domain.Workflow, plan []workflow.PlannedStep, primaryBound bool, references map[string]string) (map[string]*domain.Dataset, error) {
 	correctionRefs := map[string]bool{}
 	for _, step := range plan {
 		if step.Spec.Op == domain.OpApplyCorrections {
@@ -236,7 +230,7 @@ func (s *Server) previewReferences(ctx context.Context, wf *domain.Workflow, pla
 			return nil, fmt.Errorf("reference input %q: %w", key, err)
 		}
 		var refBound bool
-		if refs[key], refBound, err = s.previewBind(ctx, wf, ref, key, started); err != nil {
+		if refs[key], refBound, err = s.previewBind(ctx, wf, ref, key); err != nil {
 			return nil, fmt.Errorf("reference input %q: %w", key, err)
 		}
 		if correctionRefs[key] && !refBound {
@@ -249,7 +243,7 @@ func (s *Server) previewReferences(ctx context.Context, wf *domain.Workflow, pla
 // previewBind maps an input through its contract when the workflow has one
 // and every column matches without review; otherwise the raw input is used,
 // so previews work before the first run captures a contract.
-func (s *Server) previewBind(ctx context.Context, wf *domain.Workflow, raw *domain.Dataset, key string, started time.Time) (*domain.Dataset, bool, error) {
+func (s *Server) previewBind(ctx context.Context, wf *domain.Workflow, raw *domain.Dataset, key string) (*domain.Dataset, bool, error) {
 	var contract *domain.InputContract
 	for i := range wf.InputContracts {
 		if wf.InputContracts[i].ID == key {
@@ -263,37 +257,6 @@ func (s *Server) previewBind(ctx context.Context, wf *domain.Workflow, raw *doma
 	if resolved.Status != domain.BindingStatusReady {
 		return raw, false, nil
 	}
-	source := *raw
-	source.ProjectID = wf.ProjectID
-	cacheID := cacheKey("bind", &source, struct {
-		Contract domain.InputContract
-		Mappings []domain.ColumnMapping
-	}{*contract, resolved.ColumnMappings})
-	if cached := s.cachedStep(ctx, cacheID); cached != nil {
-		return cached, true, nil
-	}
-	bound, err := s.sqlDataset(ctx, &source, duckdb.BindingSQL(raw.SnapshotPath, raw.Columns, *contract, resolved))
-	if err != nil {
-		return nil, false, err
-	}
-	if err := s.tagPreview(bound, started); err != nil {
-		return nil, false, err
-	}
-	return bound, true, s.recordStepCache(bound, cacheID)
-}
-
-// tagPreview marks a dataset created by this preview request so garbage
-// collection can reclaim it; cached results from earlier work keep their tag.
-func (s *Server) tagPreview(ds *domain.Dataset, started time.Time) error {
-	if ds.Meta[producedByMeta] != "" || ds.CreatedAt.Before(started) {
-		return nil
-	}
-	if ds.Meta == nil {
-		ds.Meta = map[string]string{}
-	}
-	ds.Meta[producedByMeta] = producedByPreview
-	if err := s.persistDataset(ds); err != nil {
-		return err
-	}
-	return nil
+	bound, err := s.boundSnapshot(ctx, raw, wf.ProjectID, *contract, resolved, map[string]string{producedByMeta: producedByPreview})
+	return bound, err == nil, err
 }
