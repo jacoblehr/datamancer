@@ -1,0 +1,5 @@
+entry_id,n_txt,consent_txt,meta
+S-04,20,on,"{""plan"":""basic""}"
+S-02,7.5,no,"{""plan"":""pro""}"
+S-01,"1,250",yes,"{""plan"":""team""}"
+S-03,unknown,maybe,invalid JSON

@@ -1,0 +1,4 @@
+invoice_id,contact,amount_number,unit_price,packs,unpacked,order_month,days_to_ship,classification
+INV-01,jose nunez @ example.test,130.65,10.05,2,3,2025-01,3,standard
+INV-02,ada,0,,,,2025-02,1,needs_review
+INV-03,unknown,,,3,3,,,needs_review

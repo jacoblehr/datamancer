@@ -1,0 +1,4 @@
+ticket_id,channel,priority,reply_minutes
+SUP-101,email,urgent,30
+SUP-102,email,normal,300
+SUP-103,email,urgent,

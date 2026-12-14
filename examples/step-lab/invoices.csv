@@ -1,0 +1,7 @@
+invoice_id,status,units,pack_size,amount_text,customer,email,ordered_raw,shipped
+INV-03,paid,15,4,not available,   ,,invalid,2025-02-04
+INV-01,Paid,13,5,$130.65 USD,  José    Núñez ,Billing@EXAMPLE.TEST,31/01/2025,2025-02-03
+INV-02,shipped,0,0,$0.00,Ada,,01/02/2025,2025-02-02
+INV-04,draft,20,5,$200.00,Demo,test@example.test,01/02/2025,2025-02-02
+TEST-01,paid,20,5,$200.00,Demo,test@example.test,01/02/2025,2025-02-02
+INV-05,paid,-1,5,$200.00,Demo,test@example.test,01/02/2025,2025-02-02

@@ -13,6 +13,7 @@ import (
 )
 
 //go:embed orders contacts inventory reconciliation
+//go:embed support
 var files embed.FS
 
 // Pack describes a sample project: its data files, its workflow recipes and
@@ -88,8 +89,21 @@ var Reconciliation = Pack{
 	}},
 }
 
+// Support combines weekly email CSV and chat JSON exports.
+var Support = Pack{
+	ID:          "support",
+	ProjectName: "Sample: support response triage",
+	Summary:     "Append email CSV and chat JSON, flag late replies and missing times, then rerun with next week's exports.",
+	Dir:         "support",
+	ExampleDir:  "sample-support",
+	Recipes: []Recipe{{
+		File:   "triage.recipe.yaml",
+		Inputs: map[string]string{"": "email-week-1.csv", "chat": "chat-week-1.json"},
+	}},
+}
+
 // All lists the packs in gallery order.
-var All = []Pack{Orders, Contacts, Inventory, Reconciliation}
+var All = []Pack{Orders, Contacts, Inventory, Reconciliation, Support}
 
 // Lookup returns a pack by ID.
 func Lookup(id string) (Pack, bool) {

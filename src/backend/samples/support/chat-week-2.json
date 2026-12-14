@@ -1,0 +1,4 @@
+[
+  {"ticket_id": "SUP-204", "channel": "chat", "priority": "normal", "reply_minutes": 241},
+  {"ticket_id": "SUP-205", "channel": "chat", "priority": "unknown", "reply_minutes": 90}
+]

@@ -1,0 +1,19 @@
+version: workflow.v1
+name: List the two highest priority tickets per team
+steps:
+  - id: rank
+    type: transform
+    name: Rank tickets within each team using an explicit tie breaker
+    op: sql
+    params:
+      query: >-
+        SELECT team, ticket_id, priority, position FROM (
+          SELECT team, ticket_id, priority, row_number() OVER (
+            PARTITION BY team ORDER BY
+              CASE priority WHEN 'urgent' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END,
+              ticket_id
+          ) AS position
+          FROM input
+        ) AS ranked
+        WHERE position <= 2
+        ORDER BY team, position

@@ -1,0 +1,7 @@
+team,ticket_id,priority
+chat,T-03,normal
+chat,T-02,urgent
+email,T-05,normal
+chat,T-01,urgent
+email,T-04,urgent
+email,T-06,normal

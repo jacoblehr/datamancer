@@ -1,0 +1,16 @@
+version: workflow.v1
+name: Count service requests in stable priority columns
+steps:
+  - id: report
+    type: transform
+    name: Count explicit priority categories per team
+    op: aggregate
+    params:
+      groupBy: [team]
+      pivotBy: priority
+      aggregations:
+        - {fn: count, equals: urgent, as: urgent_tickets}
+        - {fn: count, equals: normal, as: normal_tickets}
+        - {fn: count, equals: low, as: low_tickets}
+  - {id: team-count, type: transform, name: Expect two team rows in this sample, op: assert, params: {check: row_count, min: 2, max: 2}}
+  - {id: sort, type: transform, name: Sort teams, op: sort_rows, params: {column: team}}

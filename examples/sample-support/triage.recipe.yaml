@@ -1,0 +1,58 @@
+version: workflow.v1
+name: Support response triage (sample)
+inputs:
+  - id: main
+    name: email tickets
+    required: true
+    columns:
+      - {name: ticket_id, type: string, required: true}
+      - {name: channel, type: string, required: true}
+      - {name: priority, type: string, required: true}
+      - {name: reply_minutes, type: integer, required: true}
+  - id: chat
+    name: chat tickets
+    required: true
+    columns:
+      - {name: ticket_id, type: string, required: true}
+      - {name: channel, type: string, required: true}
+      - {name: priority, type: string, required: true}
+      - {name: reply_minutes, type: integer, required: true}
+steps:
+  - id: append-chat
+    type: transform
+    name: Append chat tickets by column name
+    op: union
+    params: {input: chat}
+  - id: require-id
+    type: transform
+    name: Every ticket must have an ID
+    op: assert
+    params: {check: not_null, column: ticket_id, minPercent: 100}
+  - id: unique-id
+    type: transform
+    name: Ticket IDs must be unique across channels
+    op: assert
+    params: {check: unique, columns: [ticket_id]}
+  - id: status
+    type: transform
+    name: Classify first reply against the target
+    op: derived
+    outputColumn: response_status
+    params:
+      lang: sql
+      expression: >-
+        CASE WHEN reply_minutes IS NULL OR reply_minutes < 0 THEN 'needs_review'
+             WHEN priority IS NULL OR priority NOT IN ('urgent', 'normal') THEN 'needs_review'
+             WHEN priority = 'urgent' AND reply_minutes > 60 THEN 'late'
+             WHEN priority = 'normal' AND reply_minutes > 240 THEN 'late'
+             ELSE 'on_time' END
+  - id: keep-report-columns
+    type: transform
+    name: Keep only the review columns
+    op: select_columns
+    params: {columns: [ticket_id, channel, priority, reply_minutes, response_status]}
+  - id: sort-id
+    type: transform
+    name: Sort by ticket ID
+    op: sort_rows
+    params: {column: ticket_id}

@@ -1,0 +1,29 @@
+# Run this recipe on the CSV exported by triage.recipe.yaml.
+version: workflow.v1
+name: Support responses by channel (sample)
+inputs:
+  - id: main
+    name: triage output
+    required: true
+    columns:
+      - {name: channel, type: string, required: true}
+      - {name: response_status, type: string, required: true}
+steps:
+  - id: counts
+    type: transform
+    name: Count tickets by channel and response status
+    op: aggregate
+    params:
+      groupBy: [channel, response_status]
+      aggregations:
+        - {fn: count, as: tickets}
+  - id: by-status
+    type: transform
+    name: Sort by response status
+    op: sort_rows
+    params: {column: response_status}
+  - id: by-channel
+    type: transform
+    name: Sort by channel, keeping status order
+    op: sort_rows
+    params: {column: channel}

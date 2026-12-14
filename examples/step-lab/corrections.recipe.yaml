@@ -1,0 +1,21 @@
+version: workflow.v1
+name: Apply reviewed product labels by SKU
+inputs:
+  - id: main
+    required: true
+    columns:
+      - {name: sku, type: string, required: true}
+      - {name: label, type: string, required: true}
+  - id: approved
+    required: true
+    columns:
+      - {name: sku, type: string, required: true}
+      - {name: reviewed_label, type: string, required: true}
+steps:
+  - id: require-label
+    type: transform
+    name: Apply only the reviewed labels
+    op: apply_corrections
+    column: label
+    params: {input: approved, key: sku, value: reviewed_label}
+  - {id: sort, type: transform, name: Sort labels by SKU, op: sort_rows, params: {column: sku}}

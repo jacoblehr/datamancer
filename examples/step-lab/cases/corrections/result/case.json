@@ -1,0 +1,1 @@
+{"inputs": {"": "../../../products.csv", "approved": "../../../approved.csv"}, "exit": 0, "expect": "expected.csv"}

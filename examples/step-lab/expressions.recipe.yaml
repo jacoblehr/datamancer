@@ -1,0 +1,82 @@
+version: workflow.v1
+name: Inspect invoice rows with typed SQL expressions
+steps:
+  - id: active
+    type: transform
+    name: Keep invoice codes for paid or shipped orders
+    op: filter_rows
+    params:
+      lang: sql
+      mode: keep
+      expression: >-
+        invoice_id LIKE 'INV-%' AND lower(status) IN ('paid', 'shipped')
+        AND NOT (units < 0)
+  - id: contact
+    type: transform
+    name: Build a readable contact label
+    op: derived
+    outputColumn: contact
+    params:
+      lang: sql
+      expression: >-
+        concat_ws(' @ ', coalesce(nullif(lower(strip_accents(regexp_replace(trim(customer), '\s+', ' ', 'g'))), ''), 'unknown'),
+          nullif(lower(split_part(email, '@', 2)), ''))
+  - id: money
+    type: transform
+    name: Extract a number without failing on bad text
+    op: derived
+    outputColumn: amount_number
+    params: {lang: sql, expression: "TRY_CAST(regexp_replace(amount_text, '[^0-9.-]', '', 'g') AS DOUBLE)"}
+  - id: unit-price
+    type: transform
+    name: Round price per unit and treat a zero divisor as missing
+    op: derived
+    outputColumn: unit_price
+    params: {lang: sql, expression: "round(amount_number / nullif(units, 0), 2)"}
+  - id: packs
+    type: transform
+    name: Compute complete packs with integer division
+    op: derived
+    outputColumn: packs
+    params: {lang: sql, expression: "units // nullif(pack_size, 0)"}
+  - id: remainder
+    type: transform
+    name: Compute leftover units with modulo
+    op: derived
+    outputColumn: unpacked
+    params: {lang: sql, expression: "units % nullif(pack_size, 0)"}
+  - id: date
+    type: transform
+    name: Parse an explicit day-month-year format
+    op: derived
+    outputColumn: order_date
+    params: {lang: sql, expression: "CAST(try_strptime(ordered_raw, '%d/%m/%Y') AS DATE)"}
+  - id: month
+    type: transform
+    name: Format a date as year-month
+    op: derived
+    outputColumn: order_month
+    params: {lang: sql, expression: "strftime(order_date, '%Y-%m')"}
+  - id: elapsed
+    type: transform
+    name: Compute calendar days to ship
+    op: derived
+    outputColumn: days_to_ship
+    params: {lang: sql, expression: "date_diff('day', order_date, CAST(shipped AS DATE))"}
+  - id: review
+    type: transform
+    name: Keep incomplete rows visible for review
+    op: derived
+    outputColumn: classification
+    params:
+      lang: sql
+      expression: >-
+        CASE WHEN amount_number IS NULL OR order_date IS NULL OR units = 0 OR pack_size = 0 THEN 'needs_review'
+             WHEN units BETWEEN 10 AND 19 THEN 'standard'
+             ELSE 'other' END
+  - id: select
+    type: transform
+    name: Keep review columns
+    op: select_columns
+    params: {columns: [invoice_id, contact, amount_number, unit_price, packs, unpacked, order_month, days_to_ship, classification]}
+  - {id: sort, type: transform, name: Sort by invoice ID, op: sort_rows, params: {column: invoice_id}}

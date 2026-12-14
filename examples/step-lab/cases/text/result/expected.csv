@@ -1,0 +1,4 @@
+vendor_id,sku,website,email,family,sku_suffix,email_domain
+V-01,ABC-007,https://shop.example.test/path,sales@shop.example.test,ABC,007,shop.example.test
+V-02,,,unknown,,,
+V-03,XYZ-302,http://parts.example.test,support@parts.example.test,XYZ,302,parts.example.test

@@ -1,0 +1,6 @@
+ticket_id,channel,priority,reply_minutes,response_status
+SUP-101,email,urgent,30,on_time
+SUP-102,email,normal,300,late
+SUP-103,email,urgent,,needs_review
+SUP-104,chat,urgent,20,on_time
+SUP-105,chat,normal,240,on_time

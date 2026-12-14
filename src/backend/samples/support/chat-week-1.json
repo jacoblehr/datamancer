@@ -1,0 +1,4 @@
+[
+  {"reply_minutes": 20, "priority": "urgent", "channel": "chat", "ticket_id": "SUP-104", "queue_note": "Training fixture"},
+  {"reply_minutes": 240, "priority": "normal", "channel": "chat", "ticket_id": "SUP-105"}
+]

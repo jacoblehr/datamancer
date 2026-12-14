@@ -2,6 +2,7 @@
 
 A small, deliberately messy dataset that exercises the whole recurring loop:
 **import → profile → build steps → run → next month's file → review drift → export**.
+For a larger run of the same workflow, [generate a synthetic million-row CSV](LARGE-DATA.md).
 
 | File | Rows | What's wrong with it (on purpose) |
 |------|------|-----------------------------------|

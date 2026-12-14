@@ -94,7 +94,9 @@ func TestInstallOrdersSampleRunsLikeTheWalkthrough(t *testing.T) {
 
 // The other gallery packs install and run on their preselected inputs.
 func TestInstallGallerySamplesRun(t *testing.T) {
-	cases := map[string]struct{ in, out int64 }{"contacts": {24, 21}, "inventory": {24, 9}}
+	cases := map[string]struct{ in, out int64 }{
+		"contacts": {24, 21}, "inventory": {24, 9}, "support": {3, 5},
+	}
 	for id, want := range cases {
 		t.Run(id, func(t *testing.T) {
 			s, _ := lifecycleServer(t, filepath.Join(t.TempDir(), "metadata.db"))
@@ -125,7 +127,7 @@ func TestInstallGallerySamplesRun(t *testing.T) {
 	var packs []map[string]any
 	s, _ := lifecycleServer(t, filepath.Join(t.TempDir(), "metadata.db"))
 	lifecycleRequest(t, s, http.MethodGet, "/samples", nil, &packs)
-	if len(packs) != 4 || packs[0]["id"] != "orders" || packs[1]["summary"] == "" || packs[3]["id"] != "reconciliation" {
+	if len(packs) != 5 || packs[0]["id"] != "orders" || packs[1]["summary"] == "" || packs[3]["id"] != "reconciliation" || packs[4]["id"] != "support" {
 		t.Fatalf("gallery: %+v", packs)
 	}
 }

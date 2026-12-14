@@ -1,0 +1,4 @@
+vendor_id,sku,website,email
+V-01, abc-007 ,https://shop.example.test/path,sales@shop.example.test
+V-02,bad code,not a URL,unknown
+V-03, xyZ-302,http://parts.example.test,support@parts.example.test

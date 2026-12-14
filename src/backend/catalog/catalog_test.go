@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"refinery/src/backend/domain"
+	"refinery/src/backend/recipe"
 	"refinery/src/backend/transform"
 )
 
@@ -95,8 +96,9 @@ func TestShippedRecipesValidate(t *testing.T) {
 		recipes = append(recipes, matches...)
 	}
 	if len(recipes) == 0 {
-		t.Skip("no example recipes found")
+		t.Fatal("no example recipes found")
 	}
+	covered := make(map[string]bool)
 	for _, path := range recipes {
 		raw, err := os.ReadFile(path)
 		if err != nil {
@@ -107,6 +109,22 @@ func TestShippedRecipesValidate(t *testing.T) {
 		}
 		if report := Validate(string(raw)); !report.Valid {
 			t.Errorf("%s: %v", path, report.Errors)
+			continue
+		}
+		wf, err := recipe.Unmarshal(string(raw))
+		if err != nil {
+			t.Errorf("%s: %v", path, err)
+			continue
+		}
+		for _, step := range wf.Steps {
+			if op, ok := step.Config["op"].(string); ok && step.Enabled {
+				covered[op] = true
+			}
+		}
+	}
+	for _, step := range Steps() {
+		if !covered[string(step.Op)] {
+			t.Errorf("%q is missing from the shipped example recipes", step.Op)
 		}
 	}
 }

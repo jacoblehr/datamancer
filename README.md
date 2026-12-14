@@ -20,8 +20,14 @@ Refinery is for people who clean recurring exports: operations and finance teams
 
 Open **Refinery → Open sample** to try the guided [monthly orders workflow](examples/sample-orders/README.md).
 The sample comes with a 12-step cleanup, a price list to join, and next month's export. The home screen also offers
-[contact list cleanup](examples/sample-contacts/README.md), a [stock reorder report](examples/sample-inventory/README.md)
-and a [bank statement reconciliation](examples/sample-reconciliation/README.md).
+[contact list cleanup](examples/sample-contacts/README.md), a [stock reorder report](examples/sample-inventory/README.md),
+[bank statement reconciliation](examples/sample-reconciliation/README.md), and [support response triage](examples/sample-support/README.md).
+
+| If you want to… | Start here |
+|---|---|
+| Combine two formats and check a weekly rerun | [Support response triage](examples/sample-support/README.md) appends email CSV and chat JSON, keeps missing reply times visible, and includes a companion summary recipe. |
+| Learn a particular step or SQL expression | The [Step Lab](examples/step-lab/README.md) has six importable lessons with expected outputs and a map covering all 32 catalogued steps. |
+| Try the workflow on a larger file | [Generate a million-row messy orders CSV](examples/sample-orders/LARGE-DATA.md) and run it through the same monthly orders workflow. |
 
 ![Refinery home screen with the built-in sample projects](docs/screenshots/sample-gallery.png)
 
@@ -306,10 +312,12 @@ src-tauri/
 | **Inspect runs** | Follow live progress and review input mappings, step counts, and comparisons. Failed checks name the step; duplicate-key and fill-rate checks can show sample row positions without exposing cell values. Replay a successful run with its captured recipe and snapshots. View reusable reports inline or export them to HTML. |
 | **Share and version** | Import and export `workflow.v1` YAML recipes. Compare saved recipe revisions and restore one as a new revision without rewriting run history. Revision numbers track edits, not the recipe file format. Use named references to make recipes portable. |
 | **Automate** | Watch an inbox pattern or use presets and five-field cron schedules in local time. Review mappings or retry specific inbox jobs, and publish templated output files without overwriting an existing file. Run the inbox worker without a window, or run standalone recipes from a shell, scheduler, or CI. |
-| **Learn by example** | Guided projects cover monthly orders, contact cleanup, inventory, and [bank reconciliation](examples/sample-reconciliation/README.md), including missing ledger entries and amount mismatches. |
+| **Learn by example** | Guided projects cover monthly orders, contact cleanup, inventory, [bank reconciliation](examples/sample-reconciliation/README.md), and [support triage](examples/sample-support/README.md). |
 | **Manage projects and storage** | See disk usage and preview cleanup, which preserves run inputs, outputs, and check evidence. Each data directory allows one writer. Verify a backup archive before restoring it, and retry an interrupted restore without manually clearing the destination. |
 
 ### Step catalog
+
+See the [Step Lab coverage map](examples/step-lab/README.md#operation-coverage-map) for a runnable recipe using each step.
 
 - **Text cleanup:** trim, lowercase, uppercase, title case, find/replace, fill blanks, and map values with suggested groups for similar spellings.
 - **Parsing and extraction:** parse dates, numbers, currency, booleans, and JSON; extract domains or regex matches; split text; validate email addresses, URLs, or regex patterns.
