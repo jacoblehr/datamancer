@@ -73,8 +73,14 @@ export const workflowApi = {
     return api('PUT', `/workflows/${workflowId}/inputs`, { inputs })
   },
 
-  listRuns(workflowId: string): Promise<Run[]> {
-    return api('GET', `/workflows/${workflowId}/runs`)
+  listRuns(workflowId: string, limit: number, before: string | null): Promise<Run[]> {
+    const cursor = before === null ? '' : `&before=${encodeURIComponent(before)}`
+    return api('GET', `/workflows/${workflowId}/runs?limit=${limit}${cursor}`)
+  },
+
+  async latestSuccessfulRun(workflowId: string): Promise<Run | null> {
+    const [run] = await api<Run[]>('GET', `/workflows/${workflowId}/runs?limit=1&status=succeeded`)
+    return run ?? null
   },
 
   /** Compute schema binding for a workflow + incoming dataset. */

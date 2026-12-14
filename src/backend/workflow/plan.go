@@ -5,7 +5,7 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
-	"sort"
+	"slices"
 
 	"refinery/src/backend/domain"
 	"refinery/src/backend/transform"
@@ -19,6 +19,57 @@ type PlannedStep struct {
 // Compile validates the entire supported plan before any transform is applied.
 // Steps with equal positions keep their saved array order.
 func Compile(wf *domain.Workflow) ([]PlannedStep, error) {
+	return compile(wf, wf.OrderedSteps())
+}
+
+// CompilePreview validates and plans only the enabled steps up to the cursor.
+// A cursor can point at a disabled step. Through "end" applies every enabled
+// step; an empty cursor applies none. Total counts enabled steps in the full
+// workflow, not just those in the preview.
+func CompilePreview(wf *domain.Workflow, before, through string) ([]PlannedStep, int, error) {
+	if before != "" && through != "" {
+		return nil, 0, fmt.Errorf("set beforeStepId or throughStepId, not both")
+	}
+	steps := wf.OrderedSteps()
+	stop := 0
+	switch target := before + through; {
+	case through == "end":
+		stop = len(steps)
+	case target != "":
+		stop = slices.IndexFunc(steps, func(step domain.WorkflowStep) bool { return step.ID == target })
+		if stop < 0 {
+			return nil, 0, fmt.Errorf("step %q is not in this workflow", target)
+		}
+		if through != "" {
+			stop++
+		}
+	}
+	prefix := *wf
+	prefix.Steps = nil
+	total := 0
+	for i, step := range steps {
+		if !step.Enabled {
+			continue
+		}
+		total++
+		if i < stop {
+			prefix.Steps = append(prefix.Steps, step)
+		}
+	}
+	// Contracts belonging only to steps outside the prefix must not be
+	// mistaken for extra primary inputs when validating the prefix.
+	allRefs, prefixRefs := DeclaredReferenceInputs(wf), ReferencedInputs(&prefix)
+	prefix.InputContracts = nil
+	for _, contract := range wf.InputContracts {
+		if !allRefs[contract.ID] || prefixRefs[contract.ID] {
+			prefix.InputContracts = append(prefix.InputContracts, contract)
+		}
+	}
+	plan, err := compile(&prefix, prefix.Steps)
+	return plan, total, err
+}
+
+func compile(wf *domain.Workflow, steps []domain.WorkflowStep) ([]PlannedStep, error) {
 	if err := domain.ValidateCorrections(wf); err != nil {
 		return nil, err
 	}
@@ -32,8 +83,6 @@ func Compile(wf *domain.Workflow) ([]PlannedStep, error) {
 	if primaries > 1 {
 		return nil, fmt.Errorf("a workflow has one primary input; every other input must be used as a named reference")
 	}
-	steps := append([]domain.WorkflowStep(nil), wf.Steps...)
-	sort.SliceStable(steps, func(i, j int) bool { return steps[i].Position < steps[j].Position })
 	var plan []PlannedStep
 	ids := map[string]bool{}
 	for _, step := range steps {

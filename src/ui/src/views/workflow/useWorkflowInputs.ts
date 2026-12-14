@@ -15,17 +15,14 @@ export interface InputSelection {
  */
 export function initialSelection(
   workflow: Pick<Workflow, 'selectedInputs'>,
-  runs: Run[],
+  latestInputs: Run['inputFiles'] | undefined,
   referenceIds: string[],
   known: (datasetId: string) => boolean,
 ): InputSelection {
   const saved = workflow.selectedInputs ?? {}
-  const latest = runs.find((run) => run.status === 'succeeded')
   const fromRun: Record<string, string> = {}
-  if (latest) {
-    for (const [key, value] of Object.entries(latest.inputFiles ?? {})) {
-      fromRun[referenceIds.includes(key) ? key : SELECTED_PRIMARY_INPUT] = value
-    }
+  for (const [key, value] of Object.entries(latestInputs ?? {})) {
+    fromRun[referenceIds.includes(key) ? key : SELECTED_PRIMARY_INPUT] = value
   }
   const pick = (key: string) => [saved[key], fromRun[key]].find((id) => id && known(id)) ?? null
   const references: Record<string, string> = {}
@@ -34,12 +31,6 @@ export function initialSelection(
     if (chosen) references[id] = chosen
   }
   return { primary: pick(SELECTED_PRIMARY_INPUT), references }
-}
-
-/** Dataset IDs initialSelection could pick, to verify before choosing. */
-function candidateIds(workflow: Pick<Workflow, 'selectedInputs'>, runs: Run[]): string[] {
-  const latest = runs.find((run) => run.status === 'succeeded')
-  return [...new Set([...Object.values(workflow.selectedInputs ?? {}), ...Object.values(latest?.inputFiles ?? {})])]
 }
 
 /**
@@ -71,13 +62,15 @@ export function useWorkflowInputs(
     replaceSelection({ primary: null, references: {} })
     let current = true
     void (async () => {
-      const runs = await workflowApi.listRuns(workflow.id).catch(() => [] as Run[])
-      const ids = candidateIds(workflow, runs)
+      const latest = await workflowApi.latestSuccessfulRun(workflow.id).catch(() => null)
+      if (!current) return
+      const latestInputs = latest?.inputFiles
+      const ids = [...new Set([...Object.values(workflow.selectedInputs ?? {}), ...Object.values(latestInputs ?? {})])]
       const found = await Promise.all(ids.map((id) => existsRef.current(id).catch(() => false)))
       const known = new Set(ids.filter((_, i) => found[i]))
       if (!current) return
       restoredFor.current = workflow.id
-      replaceSelection(initialSelection(workflow, runs, referenceIds, (id) => known.has(id)))
+      replaceSelection(initialSelection(workflow, latestInputs, referenceIds, (id) => known.has(id)))
       setRestored(true)
     })()
     return () => { current = false }

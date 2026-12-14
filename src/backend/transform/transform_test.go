@@ -50,17 +50,18 @@ func TestApplyRejectsMissingColumns(t *testing.T) {
 	}
 }
 
-// Expressions run only in DuckDB; the in-memory engine must refuse them rather
-// than guess a language.
-func TestApplyRefusesExpressionSteps(t *testing.T) {
+func TestApplyRefusesDuckDBOnlyOperations(t *testing.T) {
 	ds := dataset([]domain.Column{{Name: "amount"}}, []domain.Row{{"amount": 2}})
-	for _, spec := range []domain.TransformSpec{
-		{Op: domain.OpDerived, OutputColumn: "o", Params: map[string]any{"lang": "sql", "expression": "amount * 2"}},
-		{Op: domain.OpFilterRows, Params: map[string]any{"lang": "sql", "expression": "amount > 1"}},
+	for _, op := range []domain.TransformOp{
+		domain.OpDerived, domain.OpFilterRows, domain.OpSQL, domain.OpJoin, domain.OpUnion, domain.OpApplyCorrections,
+		domain.OpSelectColumns, domain.OpRenameColumns, domain.OpCast, domain.OpAggregate, domain.OpAssert,
 	} {
-		if _, err := Apply(ds, spec); err == nil || !strings.Contains(err.Error(), "only in DuckDB") {
-			t.Errorf("%s: %v", spec.Op, err)
-		}
+		t.Run(string(op), func(t *testing.T) {
+			// Reject at dispatch, before checking for any operation parameters.
+			if _, err := Apply(ds, domain.TransformSpec{Op: op}); err == nil || !strings.Contains(err.Error(), "only in DuckDB") {
+				t.Fatalf("Apply error = %v, want a DuckDB-only error", err)
+			}
+		})
 	}
 }
 

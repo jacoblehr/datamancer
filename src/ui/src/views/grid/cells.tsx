@@ -1,8 +1,5 @@
 import { memo, type MouseEvent } from 'react'
 import {
-  flexRender,
-} from '@tanstack/react-table'
-import {
   ArrowUp,
   ArrowDown,
   ArrowUpDown,
@@ -13,31 +10,36 @@ import {
   CheckSquare,
 } from 'lucide-react'
 import type { Column } from '../../types'
-import type { SortDir } from './model'
-import type { GridTableRow } from './table'
+import { DATA_COLUMN_WIDTH, ROW_HEADER_WIDTH, type GridCellAddress, type GridRow, type SortDir } from './model'
 import { columnLabel } from './utils'
 
-export interface VirtualRowProps {
-  row: GridTableRow
+interface VirtualRowProps {
+  row: GridRow
   evenIndex: boolean
   isRowSelected: boolean
-  isRowActive: boolean
   activeColumnName: string | null
+  selectedColumn?: string
+  copiedColumn?: string
   pinnedColumn: string | null
-  ROW_HEADER_WIDTH: number
-  DATA_COLUMN_WIDTH: number
-  // Column virtualizer slice — only the columns currently in the horizontal viewport.
-  virtualColumnItems: { index: number; start: number; end: number; size: number }[]
+  visibleColumns: readonly string[]
   colPaddingLeft: number
   colPaddingRight: number
+  onToggleRow: (rowIndex: number) => void
+  onSelectCell: (address: GridCellAddress) => void
+  onCopyCell: (value: unknown, address: GridCellAddress) => Promise<void>
 }
 
-function VirtualRowInner({ row, evenIndex, isRowSelected, activeColumnName, pinnedColumn, ROW_HEADER_WIDTH, DATA_COLUMN_WIDTH, virtualColumnItems, colPaddingLeft, colPaddingRight }: VirtualRowProps) {
-  const allCells = row.getVisibleCells()
-  // allCells[0] is always __rownum (sticky); allCells[1..] are data columns.
-  const rowHeaderCell = allCells[0]
-  const dataCells = allCells.slice(1)
-  const pinned = pinnedColumn && dataCells[0]?.column.id === pinnedColumn ? dataCells[0] : null
+// Only the rendered row's selection and the visible column slice affect its
+// cells. Moving the selection within a row must still update the copied/selected cell.
+export const VirtualRow = memo(function VirtualRow({ row, evenIndex, isRowSelected, activeColumnName, selectedColumn,
+  copiedColumn, pinnedColumn, visibleColumns, colPaddingLeft, colPaddingRight, onToggleRow, onSelectCell, onCopyCell }: VirtualRowProps) {
+  const renderCell = (column: string) => {
+    const value = row.values[column]
+    const address = { rowIndex: row.index, column }
+    return <GridCell value={value} cellId={`${row.index}::${column}`} columnId={column}
+      copied={copiedColumn === column} selected={selectedColumn === column}
+      onSelect={() => onSelectCell(address)} onCopy={() => void onCopyCell(value, address)} />
+  }
   return (
     <tr className={`border-b border-surface-border/20 hover:bg-surface-raised/40 ${
       isRowSelected ? 'bg-brand/[0.07]' : evenIndex ? '' : 'bg-surface-raised/25'
@@ -46,53 +48,29 @@ function VirtualRowInner({ row, evenIndex, isRowSelected, activeColumnName, pinn
         className="sticky left-0 z-10 bg-surface-raised/95 border-r border-surface-border/20 align-top"
         style={{ width: ROW_HEADER_WIDTH, minWidth: ROW_HEADER_WIDTH }}
       >
-        {flexRender(rowHeaderCell.column.columnDef.cell, rowHeaderCell.getContext())}
+        <SelectableRowHeaderCell rowIndex={row.index} selected={isRowSelected} onToggle={onToggleRow} />
       </td>
-      {pinned && (
+      {pinnedColumn !== null && (
         <td className="sticky z-[5] border-r border-surface-border bg-surface-raised align-top"
           style={{ left: ROW_HEADER_WIDTH, width: DATA_COLUMN_WIDTH, minWidth: DATA_COLUMN_WIDTH }}>
-          {flexRender(pinned.column.columnDef.cell, pinned.getContext())}
+          {renderCell(pinnedColumn)}
         </td>
       )}
       {colPaddingLeft > 0 && (
         <td aria-hidden style={{ width: colPaddingLeft, minWidth: colPaddingLeft, padding: 0, border: 'none' }} />
       )}
-      {virtualColumnItems.map((vc) => {
-        const cell = dataCells[vc.index]
-        if (!cell) return null
-        return (
-          <td
-            key={cell.id}
-            className={`border-r border-surface-border/20 align-top ${
-              cell.column.id === activeColumnName ? 'col-active-td' : ''
-            }`}
-            style={{ width: DATA_COLUMN_WIDTH, minWidth: DATA_COLUMN_WIDTH }}
-          >
-            {flexRender(cell.column.columnDef.cell, cell.getContext())}
-          </td>
-        )
-      })}
+      {visibleColumns.map((column) => (
+        <td key={column} className={`border-r border-surface-border/20 align-top ${column === activeColumnName ? 'col-active-td' : ''}`}
+          style={{ width: DATA_COLUMN_WIDTH, minWidth: DATA_COLUMN_WIDTH }}>
+          {renderCell(column)}
+        </td>
+      ))}
       {colPaddingRight > 0 && (
         <td aria-hidden style={{ width: colPaddingRight, minWidth: colPaddingRight, padding: 0, border: 'none' }} />
       )}
     </tr>
   )
-}
-
-// Memo comparator: bail out when the row data and column viewport are unchanged.
-// colPaddingLeft + virtualColumnItems.length + colPaddingRight uniquely identifies
-// the horizontal slice, so we avoid an O(n) deep-compare of virtualColumnItems.
-export const MemoVirtualRow = memo(VirtualRowInner, (prev, next) => (
-  prev.row === next.row &&
-  prev.isRowSelected === next.isRowSelected &&
-  prev.isRowActive === next.isRowActive &&
-  prev.activeColumnName === next.activeColumnName &&
-  prev.pinnedColumn === next.pinnedColumn &&
-  prev.evenIndex === next.evenIndex &&
-  prev.colPaddingLeft === next.colPaddingLeft &&
-  prev.colPaddingRight === next.colPaddingRight &&
-  prev.virtualColumnItems.length === next.virtualColumnItems.length
-))
+})
 
 export interface ColumnHeaderProps {
   column: Column
@@ -146,7 +124,7 @@ export function ColumnHeader({ column, columnIndex, active, sorted, filtered, on
   )
 }
 
-export interface GridCellProps {
+interface GridCellProps {
   value: unknown
   cellId: string
   columnId: string
@@ -188,15 +166,7 @@ function GridCell({ value, cellId, columnId, copied, selected, onSelect, onCopy 
   )
 }
 
-export const MemoGridCell = memo(GridCell, (prev, next) => (
-  Object.is(prev.value, next.value) &&
-  prev.cellId === next.cellId &&
-  prev.columnId === next.columnId &&
-  prev.copied === next.copied &&
-  prev.selected === next.selected
-))
-
-export interface SelectableRowHeaderCellProps {
+interface SelectableRowHeaderCellProps {
   rowIndex: number
   selected: boolean
   onToggle: (rowIndex: number) => void
@@ -217,11 +187,6 @@ function SelectableRowHeaderCell({ rowIndex, selected, onToggle }: SelectableRow
     </div>
   )
 }
-
-export const MemoSelectableRowHeaderCell = memo(SelectableRowHeaderCell, (prev, next) => (
-  prev.rowIndex === next.rowIndex &&
-  prev.selected === next.selected
-))
 
 function TypeIcon({ type }: { type: string }) {
   const config: Record<string, { label: string; cls: string }> = {

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"sort"
 	"strconv"
 	"time"
 
@@ -93,64 +92,8 @@ func (s *Server) handleMaterialize(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, result)
 }
 
-// previewPrefix selects the part of a workflow a preview applies: steps before
-// `before`, or through `through` ("end" means all of them). It returns the
-// prefix workflow to compile, the enabled steps to apply and the number of
-// enabled steps in the whole workflow.
-func previewPrefix(wf *domain.Workflow, before, through string) (applied *domain.Workflow, included map[string]bool, total int, err error) {
-	steps := append([]domain.WorkflowStep(nil), wf.Steps...)
-	sort.SliceStable(steps, func(i, j int) bool { return steps[i].Position < steps[j].Position })
-	// steps[:stop] are applied. The cursor may sit on a disabled or
-	// not-yet-configured step, so it is found among all steps; only enabled
-	// steps are compiled and applied.
-	stop := 0
-	switch target := before + through; {
-	case through == "end":
-		stop = len(steps)
-	case target != "":
-		stop = slices.IndexFunc(steps, func(step domain.WorkflowStep) bool { return step.ID == target })
-		if stop < 0 {
-			return nil, nil, 0, fmt.Errorf("step %q is not in this workflow", target)
-		}
-		if through != "" {
-			stop++
-		}
-	}
-	included = map[string]bool{}
-	for _, step := range steps[:stop] {
-		if step.Enabled {
-			included[step.ID] = true
-		}
-	}
-	// Compile only what is applied: a new, still unconfigured step at or after
-	// the cursor must not stop the user from seeing the data before it.
-	prefix := *wf
-	prefix.Steps = nil
-	for _, step := range wf.Steps {
-		if step.Enabled {
-			total++
-		}
-		if included[step.ID] {
-			prefix.Steps = append(prefix.Steps, step)
-		}
-	}
-	// Reference inputs used only by later steps are not inputs of this prefix.
-	allRefs, prefixRefs := workflow.DeclaredReferenceInputs(wf), workflow.ReferencedInputs(&prefix)
-	prefix.InputContracts = nil
-	for _, contract := range wf.InputContracts {
-		if !allRefs[contract.ID] || prefixRefs[contract.ID] {
-			prefix.InputContracts = append(prefix.InputContracts, contract)
-		}
-	}
-	return &prefix, included, total, nil
-}
-
 func (s *Server) materialize(ctx context.Context, wf *domain.Workflow, datasetID string, references map[string]string, before, through string) (*MaterializeResult, error) {
-	applied, included, total, err := previewPrefix(wf, before, through)
-	if err != nil {
-		return nil, err
-	}
-	plan, err := workflow.Compile(applied)
+	plan, total, err := workflow.CompilePreview(wf, before, through)
 	if err != nil {
 		return nil, err
 	}
@@ -170,9 +113,6 @@ func (s *Server) materialize(ctx context.Context, wf *domain.Workflow, datasetID
 
 	result := &MaterializeResult{Total: total, Bound: bound}
 	for _, planned := range plan {
-		if !included[planned.Step.ID] {
-			continue
-		}
 		spec := planned.Spec
 		if name, _ := spec.Params["input"].(string); name != "" {
 			if _, ok := refs[name]; !ok {

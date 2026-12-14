@@ -1,34 +1,25 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useToast } from '../../components/ToastProvider'
-import type { GridRow } from './model'
+import type { GridCellAddress, GridRow } from './model'
 import { formatTsvCell } from './utils'
 
 export function useGridSelection(datasetId: string, offset: number, pageRows: GridRow[], dataColumnNames: string[]) {
   const toast = useToast()
   const [cellDetail, setCellDetail] = useState<{ column: string; text: string } | null>(null)
-  const [copiedCellId, setCopiedCellId] = useState<string | null>(null)
-  const [selectedCellId, setSelectedCellId] = useState<string | null>(null)
+  const [copiedCell, setCopiedCell] = useState<GridCellAddress | null>(null)
+  const [selectedCell, setSelectedCell] = useState<GridCellAddress | null>(null)
   const [selectedRows, setSelectedRows] = useState<Set<number>>(() => new Set())
 
-  // Stable refs keep cell renderers from rebuilding the table's row model.
-  const selectedCellIdRef = useRef(selectedCellId)
-  selectedCellIdRef.current = selectedCellId
-  const copiedCellIdRef = useRef(copiedCellId)
-  copiedCellIdRef.current = copiedCellId
+  useEffect(() => { setCellDetail(null) }, [datasetId])
 
   useEffect(() => {
-    setSelectedCellId(null)
+    setSelectedCell(null)
+    setCopiedCell(null)
     setSelectedRows(new Set())
-    setCellDetail(null)
-  }, [datasetId])
+  }, [datasetId, offset])
 
-  useEffect(() => {
-    setSelectedCellId(null)
-    setSelectedRows(new Set())
-  }, [offset])
-
-  const pageRowsByIndex = useMemo(() => new Map(pageRows.map((row) => [row.__rowIndex, row])), [pageRows])
-  const pageRowIndexes = useMemo(() => pageRows.map((row) => row.__rowIndex), [pageRows])
+  const pageRowsByIndex = useMemo(() => new Map(pageRows.map((row) => [row.index, row])), [pageRows])
+  const pageRowIndexes = useMemo(() => pageRows.map((row) => row.index), [pageRows])
   const selectedVisibleCount = useMemo(
     () => pageRowIndexes.filter((rowIndex) => selectedRows.has(rowIndex)).length,
     [pageRowIndexes, selectedRows],
@@ -63,12 +54,13 @@ export function useGridSelection(datasetId: string, offset: number, pageRows: Gr
     })
   }, [])
 
-  const copyCell = useCallback(async (value: unknown, cellId: string) => {
+  const copyCell = useCallback(async (value: unknown, address: GridCellAddress) => {
     const text = value == null ? '' : String(value)
     try {
       await navigator.clipboard.writeText(text)
-      setCopiedCellId(cellId)
-      window.setTimeout(() => setCopiedCellId((prev) => (prev === cellId ? null : prev)), 1500)
+      const feedback = { ...address }
+      setCopiedCell(feedback)
+      window.setTimeout(() => setCopiedCell((prev) => (prev === feedback ? null : prev)), 1500)
     } catch {
       // clipboard not available
     }
@@ -81,7 +73,7 @@ export function useGridSelection(datasetId: string, offset: number, pageRows: Gr
     }
     const lines = [
       dataColumnNames.join('\t'),
-      ...selectedLoadedRows.map((row) => dataColumnNames.map((name) => formatTsvCell(row[name])).join('\t')),
+      ...selectedLoadedRows.map((row) => dataColumnNames.map((name) => formatTsvCell(row.values[name])).join('\t')),
     ]
     try {
       await navigator.clipboard.writeText(lines.join('\n'))
@@ -91,19 +83,7 @@ export function useGridSelection(datasetId: string, offset: number, pageRows: Gr
     }
   }, [dataColumnNames, selectedLoadedRows, toast])
 
-  const activeRowIndices = useMemo(() => {
-    const indices = new Set<number>()
-    const addFromCellId = (cellId: string | null) => {
-      if (!cellId) return
-      const ri = Number(cellId.split('::')[0])
-      if (!Number.isNaN(ri)) indices.add(ri)
-    }
-    addFromCellId(selectedCellId)
-    addFromCellId(copiedCellId)
-    return indices
-  }, [selectedCellId, copiedCellId])
-
-  return { selectedCellId, setSelectedCellId, selectedCellIdRef, copiedCellIdRef, cellDetail, setCellDetail,
+  return { selectedCell, setSelectedCell, copiedCell, cellDetail, setCellDetail,
     selectedRows, allVisibleRowsSelected, someVisibleRowsSelected, toggleAllVisibleRows,
-    toggleRowSelection, copyCell, copySelectedRows, activeRowIndices }
+    toggleRowSelection, copyCell, copySelectedRows }
 }

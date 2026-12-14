@@ -9,14 +9,16 @@ interface Props {
   total: number
   visibleCount: number
   loading: boolean
+  failed: boolean
   isFiltered: boolean
   setOffset: (offset: number) => void
   setPageSize: (pageSize: number) => void
   onExport?: (format: 'csv' | 'xlsx' | 'parquet') => void
 }
 
-export function GridPager({ offset, maxOffset, pageSize, total, visibleCount, loading, isFiltered, setOffset, setPageSize, onExport }: Props) {
+export function GridPager({ offset, maxOffset, pageSize, total, visibleCount, loading, failed, isFiltered, setOffset, setPageSize, onExport }: Props) {
   const { showingFrom, showingTo, currentPage, totalPages } = pageRange(offset, pageSize, total, visibleCount)
+  const rangeLabel = `${isFiltered ? 'Matches' : 'Rows'} ${showingFrom}-${showingTo} of ${total.toLocaleString()}`
 
   // Keep the pager on one line as labels and page jump drop out by container width.
   return (
@@ -30,9 +32,7 @@ export function GridPager({ offset, maxOffset, pageSize, total, visibleCount, lo
           <span className="hidden @xl:inline">Prev</span>
         </button>
         <span className="min-w-0 flex-1 truncate whitespace-nowrap text-center">
-          {isFiltered
-            ? `Matches ${showingFrom}-${showingTo} of ${total.toLocaleString()}`
-            : `Rows ${showingFrom}-${showingTo} of ${total.toLocaleString()}`}
+          <span role="status">{loading ? 'Loading rows…' : failed ? 'Page not loaded' : rangeLabel}</span>
           {totalPages > 1 && (
             <span className="ml-2 hidden items-center gap-1 text-gray-500 @lg:inline-flex">
               /

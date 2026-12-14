@@ -1,0 +1,59 @@
+import { expect, test } from './fixtures'
+
+test('run history pages from the last run shown and polls only the active run', async ({ page, backend }) => {
+  void backend
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Open sample' }).first().click()
+  await expect(page.getByText(/^Rows 1-39 of 39/)).toBeVisible()
+
+  const runs = Array.from({ length: 22 }, (_, index) => ({
+    id: `history-${22 - index}`,
+    workflowId: 'sample',
+    status: index === 0 ? 'pending' : 'succeeded',
+    phase: 'publish',
+    inputFiles: {},
+    metrics: { rowsIn: 22 - index, rowsOut: 22 - index, rowsChanged: 0, duration: 0, cacheHits: 0 },
+    startedAt: new Date(Date.UTC(2026, 0, 22 - index)).toISOString(),
+  }))
+  const requests: string[] = []
+  await page.exposeFunction('recordRunRequest', (path: string) => { requests.push(path) })
+  await page.evaluate((runs) => {
+    const bridge = window as unknown as {
+      __refineryBackend: (method: string, path: string, body: unknown) => Promise<unknown>
+      recordRunRequest: (path: string) => Promise<void>
+    }
+    const invoke = bridge.__refineryBackend
+    const activeRun = runs[0]
+    bridge.__refineryBackend = async (method, path, body) => {
+      const { pathname, searchParams } = new URL(path, window.location.origin)
+      if (method === 'GET' && /^\/workflows\/[^/]+\/runs$/.test(pathname) && !searchParams.has('status')) {
+        await bridge.recordRunRequest(path)
+        const before = searchParams.get('before')
+        if (before !== null) runs.unshift({ ...activeRun, id: 'history-new' })
+        const start = before === null ? Number(searchParams.get('offset')) : runs.findIndex((run) => run.id === before) + 1
+        const limit = Number(searchParams.get('limit')) || runs.length
+        return { ok: true, value: runs.slice(start, start + limit) }
+      }
+      if (method === 'GET' && pathname === `/runs/${activeRun.id}`) {
+        await bridge.recordRunRequest(path)
+        activeRun.status = 'succeeded'
+        return { ok: true, value: activeRun }
+      }
+      return invoke(method, path, body)
+    }
+  }, runs)
+
+  await page.getByRole('button', { name: 'Runs', exact: true }).click()
+  const history = page.getByRole('region', { name: 'History', exact: true })
+  await expect(history.getByRole('listitem')).toHaveCount(20)
+  await expect(history.getByText('22 rows in → 22 out')).toBeVisible()
+  await expect(history.getByRole('button', { name: 'Compare with previous' })).toHaveCount(19)
+  await history.getByRole('button', { name: 'Load older runs' }).click()
+  await expect(history.getByRole('listitem')).toHaveCount(22)
+  await expect(history.getByRole('button', { name: 'Compare with previous' })).toHaveCount(21)
+  await expect(history.getByText('1 rows in → 1 out', { exact: true })).toBeVisible()
+  await expect(history.getByRole('button', { name: 'Load older runs' })).toHaveCount(0)
+  expect(requests).toContain('/runs/history-22')
+  const pageQueries = requests.filter((path) => path.startsWith('/workflows/')).map((path) => path.split('?')[1])
+  expect(new Set(pageQueries)).toEqual(new Set(['limit=21', 'limit=21&before=history-3']))
+})

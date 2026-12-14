@@ -2,6 +2,7 @@
 package store
 
 import (
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
@@ -17,7 +18,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// ErrNotFound is wrapped by every lookup of a record that does not exist, so
+// ErrNotFound is wrapped when a lookup requires an existing record, so
 // callers can tell a missing record from a storage failure.
 var ErrNotFound = errors.New("not found")
 
@@ -111,7 +112,7 @@ func (s *Store) decodeDataset(data string) (*domain.Dataset, error) {
 // SchemaVersion identifies the metadata schema. Older versions are upgraded
 // by the additive steps in migrations; databases from any other version
 // (newer, or pre-versioning) are refused rather than partially read.
-const SchemaVersion = 3
+const SchemaVersion = 4
 
 // ErrUnsupportedSchema means the data directory was written by a different
 // Refinery version.
@@ -171,7 +172,7 @@ var schema = []string{
 	reportTemplatesTable,
 	`CREATE INDEX idx_datasets_project ON datasets(project_id)`,
 	`CREATE INDEX idx_workflows_project ON workflows(project_id)`,
-	`CREATE INDEX idx_runs_workflow ON runs(workflow_id)`,
+	runHistoryIndex,
 	`CREATE INDEX idx_events_run ON execution_events(run_id)`,
 }
 
@@ -203,14 +204,19 @@ const automationJobsTable = `CREATE TABLE automation_jobs (
 const automationJobsActivityIndex = `CREATE INDEX idx_automation_jobs_activity
 	ON automation_jobs(workflow_id, updated_at DESC, id)`
 
-// migrations[v] upgrades a database from version v to v+1. Each step is
-// additive (new tables), so an upgraded database equals a fresh one.
+// SQLite appends rowid in ascending order to the index key, matching the
+// tie-breaker in the workflow run list and its cursor.
+const runHistoryIndex = `CREATE INDEX idx_runs_workflow_started ON runs(workflow_id, started_at DESC)`
+
+// migrations[v] upgrades a database from version v to v+1. An upgraded
+// database has the same schema as a fresh one.
 var migrations = map[int][]string{
 	1: {workflowVersionsTable, automationsTable,
 		// The current state of each workflow becomes its first recorded version.
 		`INSERT INTO workflow_versions (workflow_id, version, data, saved_at)
 		 SELECT id, version, data, updated_at FROM workflows`},
 	2: {automationJobsTable, automationJobsActivityIndex, reportTemplatesTable},
+	3: {runHistoryIndex, `DROP INDEX idx_runs_workflow`},
 }
 
 // initSchema creates the schema in an empty database, upgrades an older one,
@@ -441,19 +447,101 @@ func (s *Store) GetRun(id string) (*domain.Run, error) {
 
 // ListUnfinishedRuns returns runs still recorded as pending or running.
 func (s *Store) ListUnfinishedRuns() ([]*domain.Run, error) {
-	return s.queryRuns(`SELECT data FROM runs WHERE status IN (?, ?)`,
+	return s.queryRuns(context.Background(), `SELECT data FROM runs WHERE status IN (?, ?)`,
 		string(domain.RunStatusPending), string(domain.RunStatusRunning))
 }
 
 // ListRuns returns all runs for a workflow, newest first.
 func (s *Store) ListRuns(workflowID string) ([]*domain.Run, error) {
-	return s.queryRuns(`SELECT data FROM runs WHERE workflow_id = ? ORDER BY started_at DESC`, workflowID)
+	return s.queryRuns(context.Background(), `SELECT data FROM runs WHERE workflow_id = ? ORDER BY started_at DESC, rowid`, workflowID)
+}
+
+// RunPage selects a bounded part of a workflow's newest-first history. Before
+// anchors the page after a run ID and cannot be combined with a nonzero Offset.
+// An empty Status includes all runs.
+type RunPage struct {
+	Limit, Offset int
+	Before        string
+	Status        domain.RunStatus
+}
+
+const runPageFilter = `SELECT data FROM runs WHERE workflow_id = ? AND (? = '' OR status = ?)`
+
+// The upper bound lets SQLite seek directly to the cursor's timestamp,
+// rather than scanning newer entries before applying the tie-breaker.
+const runCursorQuery = runPageFilter + ` AND started_at <= ? AND (started_at < ? OR rowid > ?)
+	ORDER BY started_at DESC, rowid LIMIT ?`
+
+func (s *Store) ListRunPage(ctx context.Context, workflowID string, page RunPage) ([]*domain.Run, error) {
+	if page.Limit < 1 || page.Offset < 0 || (page.Before != "" && page.Offset != 0) {
+		return nil, errors.New("store: invalid run page")
+	}
+	status := string(page.Status)
+	if page.Before == "" {
+		return s.queryRuns(ctx, runPageFilter+` ORDER BY started_at DESC, rowid LIMIT ? OFFSET ?`, workflowID, status, status, page.Limit, page.Offset)
+	}
+	// Use the same ordering tuple as the list, including for tied timestamps.
+	// The anchor belongs to this workflow but need not match the status filter.
+	var startedAt string
+	var rowID int64
+	err := s.db.QueryRowContext(ctx, `SELECT started_at, rowid FROM runs WHERE workflow_id = ? AND id = ?`, workflowID, page.Before).Scan(&startedAt, &rowID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("store: run cursor %q %w", page.Before, ErrNotFound)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.queryRuns(ctx, runCursorQuery, workflowID, status, status, startedAt, startedAt, rowID, page.Limit)
+}
+
+// RunOverview returns the count and the latest run from the same read. An
+// empty history has count zero and no latest run.
+func (s *Store) RunOverview(ctx context.Context, workflowID string) (int, *domain.Run, error) {
+	row := s.db.QueryRowContext(ctx, `SELECT data, (SELECT COUNT(*) FROM runs WHERE workflow_id = ?)
+		FROM runs WHERE workflow_id = ? ORDER BY started_at DESC, rowid LIMIT 1`, workflowID, workflowID)
+	var count int
+	var data string
+	if err := row.Scan(&data, &count); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0, nil, nil
+		}
+		return 0, nil, fmt.Errorf("store: read run overview for workflow %q: %w", workflowID, err)
+	}
+	var latest domain.Run
+	if err := json.Unmarshal([]byte(data), &latest); err != nil {
+		return 0, nil, fmt.Errorf("store: decode latest run for workflow %q: %w", workflowID, err)
+	}
+	return count, &latest, nil
+}
+
+// RunBaseline returns the latest successful non-replay run in the same
+// workflow with input statistics, started no later than run. It excludes run
+// itself and returns nil, nil when there is no eligible baseline.
+func (s *Store) RunBaseline(ctx context.Context, run *domain.Run) (*domain.Run, error) {
+	row := s.db.QueryRowContext(ctx, `SELECT data FROM runs
+		WHERE workflow_id = ? AND status = ? AND started_at <= ? AND id <> ?
+			AND COALESCE(json_extract(data, '$.replayedFrom'), '') = ''
+			AND json_type(data, '$.inputStats') = 'object'
+		ORDER BY started_at DESC LIMIT 1`,
+		run.WorkflowID, string(domain.RunStatusSucceeded), sortable(run.StartedAt), run.ID)
+	var data string
+	if err := row.Scan(&data); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("store: find drift baseline for workflow %q: %w", run.WorkflowID, err)
+	}
+	var baseline domain.Run
+	if err := json.Unmarshal([]byte(data), &baseline); err != nil {
+		return nil, fmt.Errorf("store: decode drift baseline for workflow %q: %w", run.WorkflowID, err)
+	}
+	return &baseline, nil
 }
 
 // queryRuns decodes the runs selected by query (one `data` column). The
 // result is never nil, so an empty list encodes as [] in JSON.
-func (s *Store) queryRuns(query string, args ...any) ([]*domain.Run, error) {
-	rows, err := s.db.Query(query, args...)
+func (s *Store) queryRuns(ctx context.Context, query string, args ...any) ([]*domain.Run, error) {
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -600,7 +688,7 @@ func (s *Store) ListAllDatasets() ([]*domain.Dataset, error) {
 
 // ListAllRuns returns every run, newest first.
 func (s *Store) ListAllRuns() ([]*domain.Run, error) {
-	return s.queryRuns(`SELECT data FROM runs ORDER BY started_at DESC`)
+	return s.queryRuns(context.Background(), `SELECT data FROM runs ORDER BY started_at DESC`)
 }
 
 // DeleteDataset removes dataset metadata by ID.

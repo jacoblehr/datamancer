@@ -66,6 +66,7 @@ export function WorkspaceView({ projectId, initialTab, onBack, onOpenSample }: P
     projectDatasets,
     loadProject,
     loadProjectWorkflows,
+    loadProjectDatasets,
     updateProject,
     createWorkflowInProject,
     addProjectDataset,
@@ -97,25 +98,29 @@ export function WorkspaceView({ projectId, initialTab, onBack, onOpenSample }: P
   const sidebarWidth = sidebar.size
 
   useEffect(() => {
-    loadProject(projectId)
     // Each project keeps its own tabs; restore them, then open any requested tab.
     switchProject(projectId)
     if (initialTab && initialTabRef.current !== `${projectId}:${initialTab.id}`) {
       openTab(initialTab)
       initialTabRef.current = `${projectId}:${initialTab.id}`
     }
-  }, [projectId, initialTab, loadProject, switchProject, openTab])
+  }, [projectId, initialTab, switchProject, openTab])
 
-  // Drop restored workflow tabs whose workflow was deleted.
   useEffect(() => {
-    let current = true
-    projectApi.listWorkflows(projectId)
-      .then((workflows) => {
-        if (current) pruneTabs((t) => t.type !== 'workflow' || workflows.some((w) => w.id === t.resourceId))
-      })
-      .catch(() => { /* best effort: stale tabs are pruned on the next load */ })
-    return () => { current = false }
-  }, [projectId, pruneTabs])
+    const load = new AbortController()
+    const { signal } = load
+    const restoredTabs = new Set(useTabStore.getState().tabs.map((tab) => tab.id))
+    void loadProject(projectId, signal)
+    void loadProjectDatasets(projectId, signal)
+    void loadProjectWorkflows(projectId, signal).then((workflows) => {
+      // A failed load is not an empty project. Only prune tabs that existed
+      // when this load started, not workflows opened or created meanwhile.
+      if (signal.aborted || !workflows) return
+      const workflowIds = new Set(workflows.map((workflow) => workflow.id))
+      pruneTabs((tab) => tab.type !== 'workflow' || !restoredTabs.has(tab.id) || workflowIds.has(tab.resourceId))
+    })
+    return () => load.abort()
+  }, [projectId, loadProject, loadProjectDatasets, loadProjectWorkflows, pruneTabs])
 
   /** Close a tab, asking first when it has unsaved step edits. */
   const requestCloseTab = useCallback((id: string) => {

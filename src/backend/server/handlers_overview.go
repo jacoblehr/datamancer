@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"net/http"
 	"slices"
 	"time"
@@ -37,7 +38,7 @@ type ProjectOverview struct {
 	Workflows []WorkflowHealth `json:"workflows"`
 }
 
-func (s *Server) projectOverview(projectID string) (ProjectOverview, error) {
+func (s *Server) projectOverview(ctx context.Context, projectID string) (ProjectOverview, error) {
 	out := ProjectOverview{ProjectID: projectID, Workflows: []WorkflowHealth{}}
 	datasets, err := s.store.ListDatasetsByProject(projectID)
 	if err != nil {
@@ -50,13 +51,13 @@ func (s *Server) projectOverview(projectID string) (ProjectOverview, error) {
 	}
 	for _, wf := range workflows {
 		health := WorkflowHealth{ID: wf.ID, Name: wf.Name, Steps: len(wf.Steps)}
-		runs, err := s.store.ListRuns(wf.ID) // newest first
+		count, latest, err := s.store.RunOverview(ctx, wf.ID)
 		if err != nil {
 			return out, err
 		}
-		health.Runs = len(runs)
-		if len(runs) > 0 {
-			health.LastRun = s.runBrief(runs[0], wf)
+		health.Runs = count
+		if latest != nil {
+			health.LastRun = s.runBrief(latest, wf)
 		}
 		out.Workflows = append(out.Workflows, health)
 	}
@@ -85,7 +86,7 @@ func (s *Server) handleProjectOverviews(w http.ResponseWriter, r *http.Request) 
 	}
 	overviews := make([]ProjectOverview, 0, len(projects))
 	for _, p := range projects {
-		o, err := s.projectOverview(p.ID)
+		o, err := s.projectOverview(r.Context(), p.ID)
 		if err != nil {
 			s.internalError(w, err)
 			return
@@ -97,7 +98,7 @@ func (s *Server) handleProjectOverviews(w http.ResponseWriter, r *http.Request) 
 
 // handleProjectOverview returns one project's overview.
 func (s *Server) handleProjectOverview(w http.ResponseWriter, r *http.Request) {
-	o, err := s.projectOverview(r.PathValue("id"))
+	o, err := s.projectOverview(r.Context(), r.PathValue("id"))
 	if err != nil {
 		s.internalError(w, err)
 		return

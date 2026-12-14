@@ -1,8 +1,12 @@
 package domain
 
-import "time"
+import (
+	"cmp"
+	"slices"
+	"time"
+)
 
-// Workflow is an ordered, serializable DAG of Steps that transforms one or more inputs.
+// Workflow is an ordered, serializable list of steps that transforms one or more inputs.
 type Workflow struct {
 	ID              string           `json:"id"`
 	ProjectID       string           `json:"projectId,omitempty"`
@@ -19,10 +23,18 @@ type Workflow struct {
 	UpdatedAt      time.Time         `json:"updatedAt"`
 }
 
-// InputContract describes the expected schema of a workflow input.
+// OrderedSteps returns a shallow copy sorted by position, keeping saved array
+// order for ties. It includes disabled steps, which can anchor preview cursors.
+func (wf *Workflow) OrderedSteps() []WorkflowStep {
+	steps := slices.Clone(wf.Steps)
+	slices.SortStableFunc(steps, func(a, b WorkflowStep) int { return cmp.Compare(a.Position, b.Position) })
+	return steps
+}
+
 // SelectedPrimaryInput is the SelectedInputs key for the primary input.
 const SelectedPrimaryInput = "_primary"
 
+// InputContract describes the expected schema of a workflow input.
 type InputContract struct {
 	ID          string            `json:"id"`
 	Name        string            `json:"name"`
@@ -72,7 +84,7 @@ type OutputContract struct {
 	Schema []ColumnContract `json:"schema"`
 }
 
-// WorkflowStep is a single transformation node in the workflow DAG.
+// WorkflowStep is a saved operation at a position in the workflow.
 type WorkflowStep struct {
 	ID       string     `json:"id"`
 	Type     StepType   `json:"type"`

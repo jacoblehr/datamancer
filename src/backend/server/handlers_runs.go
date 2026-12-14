@@ -8,6 +8,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"refinery/src/backend/duckdb"
 	"refinery/src/backend/events"
 	"refinery/src/backend/scheduler"
+	"refinery/src/backend/store"
 	"refinery/src/backend/workflow"
 
 	"github.com/google/uuid"
@@ -127,7 +129,7 @@ func (s *Server) runWorkflow(ctx context.Context, run *domain.Run, wf *domain.Wo
 	if err := captureRunProvenance(run, wf); err != nil {
 		return err
 	}
-	if _, err := s.compileRun(wf); err != nil {
+	if _, err := workflow.Compile(wf); err != nil {
 		return err
 	}
 	run.Phase = domain.RunPhaseValidate
@@ -140,7 +142,7 @@ func (s *Server) runWorkflow(ctx context.Context, run *domain.Run, wf *domain.Wo
 	}
 	// Establishing a first contract can refresh the workflow from storage.
 	// Compile the whole refreshed plan before publishing any derived dataset.
-	plan, err := s.compileRun(wf)
+	plan, err := workflow.Compile(wf)
 	if err != nil {
 		return err
 	}
@@ -322,8 +324,47 @@ func (s *Server) recordFailure(run *domain.Run, msg string) {
 
 // ── Workflow runs list ────────────────────────────────────────────────────────
 
+const maxRunPageSize = 200
+
 func (s *Server) handleListRuns(w http.ResponseWriter, r *http.Request) {
-	runs, err := s.store.ListRuns(r.PathValue("id"))
+	workflowID := r.PathValue("id")
+	query := r.URL.Query()
+	var runs []*domain.Run
+	var err error
+	if !query.Has("limit") && !query.Has("offset") && !query.Has("before") && !query.Has("status") {
+		runs, err = s.store.ListRuns(workflowID)
+	} else {
+		limit, parseErr := strconv.Atoi(query.Get("limit"))
+		if parseErr != nil || limit < 1 || limit > maxRunPageSize {
+			writeError(w, http.StatusBadRequest, fmt.Sprintf("limit must be an integer from 1 to %d", maxRunPageSize))
+			return
+		}
+		var offset int
+		if query.Has("offset") {
+			offset, parseErr = strconv.Atoi(query.Get("offset"))
+			if parseErr != nil || offset < 0 {
+				writeError(w, http.StatusBadRequest, "offset must be a non-negative integer")
+				return
+			}
+		}
+		before := query.Get("before")
+		if query.Has("before") && (before == "" || query.Has("offset")) {
+			writeError(w, http.StatusBadRequest, "before must be a run ID and cannot be combined with offset")
+			return
+		}
+		status := domain.RunStatus(query.Get("status"))
+		switch status {
+		case "", domain.RunStatusPending, domain.RunStatusRunning, domain.RunStatusSucceeded, domain.RunStatusFailed, domain.RunStatusCancelled:
+		default:
+			writeError(w, http.StatusBadRequest, "invalid run status")
+			return
+		}
+		runs, err = s.store.ListRunPage(r.Context(), workflowID, store.RunPage{Limit: limit, Offset: offset, Before: before, Status: status})
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusBadRequest, "before must identify a run in this workflow")
+			return
+		}
+	}
 	if err != nil {
 		s.internalError(w, err)
 		return
@@ -370,7 +411,7 @@ func (s *Server) recordInputDrift(ctx context.Context, run *domain.Run, wf *doma
 	run.InputStats = stats
 	var previous *domain.Run
 	if run.ReplayedFrom == "" {
-		previous, err = s.previousSuccessfulRun(run)
+		previous, err = s.store.RunBaseline(ctx, run)
 		if err != nil {
 			return err
 		}
@@ -419,19 +460,4 @@ func driftMessage(w domain.DriftWarning) string {
 		return label + ": " + w.Message
 	}
 	return w.Message
-}
-
-// previousSuccessfulRun returns the workflow's latest succeeded run with input
-// statistics, started before run.
-func (s *Server) previousSuccessfulRun(run *domain.Run) (*domain.Run, error) {
-	runs, err := s.store.ListRuns(run.WorkflowID) // newest first
-	if err != nil {
-		return nil, err
-	}
-	for _, r := range runs {
-		if r.ID != run.ID && r.ReplayedFrom == "" && r.Status == domain.RunStatusSucceeded && r.InputStats != nil && !r.StartedAt.After(run.StartedAt) {
-			return r, nil
-		}
-	}
-	return nil, nil
 }

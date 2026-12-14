@@ -30,7 +30,6 @@ package recipe
 
 import (
 	"fmt"
-	"sort"
 
 	"refinery/src/backend/domain"
 
@@ -102,10 +101,7 @@ func Marshal(wf *domain.Workflow) (string, error) {
 		r.Inputs = append(r.Inputs, input)
 	}
 
-	// Steps in execution order.
-	steps := append([]domain.WorkflowStep(nil), wf.Steps...)
-	sort.SliceStable(steps, func(i, j int) bool { return steps[i].Position < steps[j].Position })
-	for _, step := range steps {
+	for _, step := range wf.OrderedSteps() {
 		spec := StepSpec{
 			ID:   step.ID,
 			Type: string(step.Type),

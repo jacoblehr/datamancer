@@ -38,8 +38,6 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
     activeProject,
     projectWorkflows,
     projectDatasets,
-    loadProjectWorkflows,
-    loadProjectDatasets,
     createWorkflowInProject,
     deleteWorkflowFromProject,
     deleteProjectDataset,
@@ -57,11 +55,6 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
   const [searchQuery, setSearchQuery] = useState('')
   const [confirmDeleteWfId, setConfirmDeleteWfId] = useState<string | null>(null)
   const [confirmDeleteDsId, setConfirmDeleteDsId] = useState<string | null>(null)
-
-  useEffect(() => {
-    loadProjectWorkflows(projectId)
-    loadProjectDatasets(projectId)
-  }, [projectId, loadProjectWorkflows, loadProjectDatasets])
 
   useEffect(() => {
     setSearchQuery('')

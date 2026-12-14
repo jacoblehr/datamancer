@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type MouseEvent, type SetStateAction } from 'react'
 import { isEmptyRowFilter, useIncrementalRows, type RowFilter } from '../../hooks/useIncrementalRows'
 import type { Dataset, Profile } from '../../types'
 import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS, NULL_KEY, type ColumnFilterState, type FilterDraft, type FilterPopupState, type GridRow, type SortDir } from './model'
@@ -7,7 +7,7 @@ import { filterOptions, selectedFilterValues, type FilterOption } from './filter
 
 export function useGridQuery(datasetId: string, dataset: Dataset | undefined, profile: Profile | undefined) {
   const filterInputRef = useRef<HTMLInputElement>(null)
-  const [offset, setOffset] = useState(0)
+  const [page, setPage] = useState({ datasetId, filterKey: 'null', offset: 0 })
   const [pageSize, setPageSize] = useState<number>(() => {
     try {
       const stored = Number(localStorage.getItem('grid-page-size') || DEFAULT_PAGE_SIZE)
@@ -16,8 +16,10 @@ export function useGridQuery(datasetId: string, dataset: Dataset | undefined, pr
       return DEFAULT_PAGE_SIZE
     }
   })
-  const [sortCol, setSortCol] = useState<string | null>(null)
-  const [sortDir, setSortDir] = useState<SortDir>('asc')
+  const [sort, setSort] = useState<{ column: string; direction: SortDir } | null>(null)
+  const sortCol = sort?.column ?? null
+  const sortDir = sort?.direction ?? 'asc'
+  const clearSort = useCallback(() => setSort(null), [])
   const [filterQuery, setFilterQuery] = useState('')
   const [columnFilters, setColumnFilters] = useState<Record<string, ColumnFilterState>>({})
   const [filterPopup, setFilterPopup] = useState<FilterPopupState | null>(null)
@@ -41,10 +43,25 @@ export function useGridQuery(datasetId: string, dataset: Dataset | undefined, pr
     }
     return isEmptyRowFilter(query) ? null : query
   }, [columnFilters, filterQuery, sortCol, sortDir])
+  const filterKey = JSON.stringify(rowFilter)
+  // Reconcile the page before React commits this render. Resetting it in an
+  // effect would let the new query fetch with the previous query's offset.
+  if (page.datasetId !== datasetId) {
+    setPage({ datasetId, filterKey: 'null', offset: 0 })
+    setSort(null)
+    setFilterQuery('')
+    setColumnFilters({})
+  } else if (page.filterKey !== filterKey) {
+    setPage({ datasetId, filterKey, offset: 0 })
+  }
+  const { offset } = page
+  const setOffset = useCallback((update: SetStateAction<number>) => {
+    setPage((current) => {
+      const offset = typeof update === 'function' ? update(current.offset) : update
+      return offset === current.offset ? current : { ...current, offset }
+    })
+  }, [])
   const { rows: visibleRows, rowIndexes, total: streamTotal, loading, error: rowFetchError } = useIncrementalRows(datasetId, offset, pageSize, rowFilter)
-  // A new filter starts from its first page of matches.
-  const rowFilterKey = JSON.stringify(rowFilter)
-  useEffect(() => { setOffset(0) }, [rowFilterKey])
   const closeFilter = useCallback((restoreFocus = false) => {
     setFilterPopup(null)
     setFilterDraft(null)
@@ -52,16 +69,7 @@ export function useGridQuery(datasetId: string, dataset: Dataset | undefined, pr
     filterTriggerRef.current = null
   }, [])
 
-  useEffect(() => {
-    setOffset(0)
-    setSortCol(null)
-    setSortDir('asc')
-    setFilterQuery('')
-    setColumnFilters({})
-    closeFilter()
-  }, [datasetId, closeFilter])
-  useEffect(() => { closeFilter() }, [offset, closeFilter])
-
+  useEffect(() => { closeFilter() }, [datasetId, offset, closeFilter])
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -97,9 +105,9 @@ export function useGridQuery(datasetId: string, dataset: Dataset | undefined, pr
 
   // The backend already searched, filtered and sorted this page.
   const pageRows = useMemo<GridRow[]>(() => {
-    return visibleRows.map((row, pageIndex) => ({
-      ...row,
-      __rowIndex: rowIndexes[pageIndex] ?? offset + pageIndex,
+    return visibleRows.map((values, pageIndex) => ({
+      values,
+      index: rowIndexes[pageIndex] ?? offset + pageIndex,
     }))
   }, [visibleRows, rowIndexes, offset])
 
@@ -107,24 +115,13 @@ export function useGridQuery(datasetId: string, dataset: Dataset | undefined, pr
     return Object.values(columnFilters).filter(isActiveColumnFilter).length
   }, [columnFilters])
 
-  const toggleSort = useCallback((colName: string, dir?: SortDir) => {
-    if (dir) {
-      setSortCol(colName)
-      setSortDir(dir)
-      return
-    }
-    if (sortCol === colName) {
-      if (sortDir === 'asc') {
-        setSortDir('desc')
-      } else {
-        setSortCol(null)
-        setSortDir('asc')
-      }
-    } else {
-      setSortCol(colName)
-      setSortDir('asc')
-    }
-  }, [sortCol, sortDir])
+  const toggleSort = useCallback((column: string, direction?: SortDir) => {
+    setSort((current) => {
+      if (direction) return { column, direction }
+      if (current?.column !== column) return { column, direction: 'asc' }
+      return current.direction === 'asc' ? { column, direction: 'desc' } : null
+    })
+  }, [])
 
   const clearColumnFilter = useCallback((column: string) => {
     setColumnFilters((prev) => {
@@ -190,7 +187,7 @@ export function useGridQuery(datasetId: string, dataset: Dataset | undefined, pr
   }, [filterDraftSearch, openFilterOptions])
 
   return {
-    offset, setOffset, pageSize, setPageSize, sortCol, setSortCol, sortDir, setSortDir, filterQuery, setFilterQuery, columnFilters, filterPopup, filterDraft, setFilterDraft, closeFilter, rowFilter,
+    offset, setOffset, pageSize, setPageSize, sortCol, sortDir, clearSort, filterQuery, setFilterQuery, columnFilters, filterPopup, filterDraft, setFilterDraft, closeFilter, rowFilter,
     visibleRows, streamTotal, loading, rowFetchError, filterInputRef, pageRows, activeColumnFilterCount, toggleSort, clearColumnFilter, clearAllColumnFilters, openColumnFilter, applyFilterDraft, isFiltered, filteredDraftOptions, openFilterOptions,
   }
 }

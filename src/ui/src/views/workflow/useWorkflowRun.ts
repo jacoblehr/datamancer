@@ -55,8 +55,8 @@ export function useWorkflowRun({ workflowId, primaryId, referenceMap, referenceP
 
   useEffect(() => {
     let current = true
-    workflowApi.listRuns(workflowId)
-      .then((runs) => { if (current) setLastRun(runs.find((r) => r.status === 'succeeded') ?? null) })
+    workflowApi.latestSuccessfulRun(workflowId)
+      .then((latest) => { if (current) setLastRun(latest) })
       .catch(() => { /* best effort: the Runs panel reports list errors */ })
     return () => { current = false }
   }, [workflowId, runsVersion])

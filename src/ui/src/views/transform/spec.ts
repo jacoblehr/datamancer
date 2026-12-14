@@ -104,14 +104,7 @@ export function stringifyParams(value: unknown): Record<string, string> {
 }
 
 
-export function makeSpec({ op, columns, params, enumPairs, outputColumn, aggregations }: {
-  op: TransformOp
-  columns: string[]
-  params: Record<string, string>
-  enumPairs: EnumPair[]
-  outputColumn: string
-  aggregations: Aggregation[]
-}): TransformSpec {
+export function makeSpec({ op, columns, params, enumPairs, outputColumn, aggregations }: FormState): TransformSpec {
   if (op === 'sql') {
     return { column: '', op, params: buildParams(op, params, enumPairs) }
   }
@@ -159,6 +152,17 @@ interface FormState {
   enumPairs: EnumPair[]
   outputColumn: string
   aggregations: Aggregation[]
+}
+
+export function readForm(config: Record<string, unknown> | undefined): FormState {
+  return {
+    op: (config?.op as TransformOp) ?? 'trim',
+    columns: savedColumns(config),
+    params: stringifyParams(config?.params),
+    enumPairs: pairsFromParams(config?.params),
+    outputColumn: (config?.outputColumn as string) ?? '',
+    aggregations: aggregationsFromParams(config?.params),
+  }
 }
 
 /** Whether the form holds enough to preview: each op names what it cannot run without. */

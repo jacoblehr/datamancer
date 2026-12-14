@@ -74,6 +74,7 @@ export function RunsPanel({ workflowId, run, logs, onOpenDataset, onExportDatase
       <section aria-labelledby="run-history" className="space-y-2">
         <h3 id="run-history" className="text-xs font-semibold uppercase tracking-wider text-gray-400">History</h3>
         <RunHistory
+          key={workflowId}
           workflowId={workflowId}
           refreshKey={run ? `${run.id}:${run.status}` : undefined}
           onOpenDataset={onOpenDataset}

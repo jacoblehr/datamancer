@@ -61,7 +61,7 @@ The main backend boundaries are:
 - `src/backend/domain/` — persisted and exchanged concepts such as datasets, workflows, steps, runs, contracts, bindings, issues, and artifacts.
 - `src/backend/importer/` — file and database input handling, producing snapshot-backed datasets.
 - `src/backend/duckdb/` — disk-backed query, profiling, preview, expression, transform, and snapshot operations.
-- `src/backend/transform/` — operation definitions and validation used by the workflow compiler.
+- `src/backend/transform/` — operation validation for the workflow compiler and scalar functions shared with DuckDB. Its in-memory `Apply` path remains a reference for parity tests, not an alternate workflow runner.
 - `src/backend/workflow/` — validation and deterministic compilation of enabled saved steps.
 - `src/backend/binding/` — input-contract matching and schema-drift decisions.
 - `src/backend/scheduler/` — run and automation job scheduling.
@@ -82,7 +82,7 @@ Each data directory has one SQLite metadata database and a collection of immutab
   ...                          # backup and restore working files as applicable
 ```
 
-`src/backend/store/store.go` persists projects, workflows, runs, execution events, profiles, datasets, workflow versions, automations, automation jobs, and report templates. SQLite is opened with a single connection, WAL mode, and a versioned schema.
+`src/backend/store/store.go` persists projects, workflows, runs, execution events, profiles, datasets, workflow versions, automations, automation jobs, and report templates. SQLite is opened with a single connection, WAL mode, and a versioned schema. Schema version 4 replaces the workflow-only run index with a composite workflow and descending start-time index. Existing data directories are migrated on open, and cursor queries can seek by start time without sorting the workflow’s history.
 
 Dataset metadata stores a snapshot reference; row data is not kept in the in-memory server cache. `src/backend/duckdb/snapshot.go` reads Parquet pages and bounded results through DuckDB. The server caches metadata only and validates that a referenced snapshot can be opened before restoring it into active use.
 
@@ -90,9 +90,15 @@ The data-directory writer lock prevents the desktop backend, automation worker, 
 
 ## Workflow and recipe model
 
-A workflow is an ordered, serializable set of enabled or disabled transform steps plus input and output contracts. The supported execution model is a deterministic saved-step plan, not a general graph runtime. `src/backend/workflow/plan.go` sorts enabled steps by saved position, validates their types and operation configurations, checks reference inputs, and produces the plan before any transform is applied.
+A workflow is an ordered, serializable set of enabled or disabled transform steps plus input and output contracts. The supported execution model is a deterministic saved-step plan, not a general graph runtime. `src/backend/workflow/plan.go` compiles and validates the plan before any transform is applied. Runs, previews, and recipe export use the same position order, preserving saved array order for ties. A step preview compiles only the enabled prefix selected by its cursor: disabled steps can anchor a cursor, and an unfinished step beyond it does not block the preview.
 
 Input contracts describe expected columns, types, requiredness, aliases, drift policy, and optional emptied-value limits. On a rerun, `src/backend/binding/` resolves the incoming file or named reference against those contracts. A mapping that needs review blocks the run before output publication rather than silently choosing a column.
+
+For drift checks, the metadata store returns at most one baseline: the latest successful non-replay run of the workflow with input statistics that started no later than the current run. The current run is never its own baseline, and replays do not perform drift comparisons.
+
+`GET /workflows/{id}/runs` retains its newest-first array response. Pass `limit` (1–200) for a bounded page and optionally a `status` filter. To continue, pass `before` with the last displayed run ID from this workflow; this excludes the anchor and keeps older pages stable when newer runs are added. Alternatively, pass a zero-based `offset` into the filtered runs. `before` and `offset` cannot be combined. With no paging or filter parameters, the route returns the full history for compatibility.
+
+The workbench uses `?limit=1&status=succeeded` when it needs only the latest result or saved run inputs. The Runs panel uses `before` for older pages and polls active runs by ID. Project overviews count each workflow’s runs and decode only the newest record.
 
 `src/backend/recipe/recipe.go` serializes the workflow's contracts and steps as the versioned `workflow.v1` YAML format. The desktop imports and exports this format, and the headless `run` command uses the same workflow engine and binding rules. The recipe is the portable source of truth for sharing and version control; desktop-only selected input state is kept separately as UI state.
 

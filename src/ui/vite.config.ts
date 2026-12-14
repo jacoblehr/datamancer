@@ -36,9 +36,6 @@ export default defineConfig({
           if (id.includes('/react/') || id.includes('/react-dom/') || id.includes('/scheduler/')) {
             return 'react-vendor'
           }
-          if (id.includes('/@tanstack/react-table/')) {
-            return 'table-vendor'
-          }
           if (id.includes('/recharts/') || id.includes('/d3-') || id.includes('/victory-vendor/')) {
             return 'chart-vendor'
           }

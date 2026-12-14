@@ -13,7 +13,7 @@ import { MappingOptions } from './transform/MappingOptions'
 import { Field } from './transform/Field'
 import { TransformPreview } from './transform/TransformPreview'
 import { useTransformPreview } from './transform/useTransformPreview'
-import { aggregationsFromParams, canPreviewForm, isRowOp, stepConfigFromSpec, makeSpec, pairsFromParams, picksColumns, savedColumns, stringifyParams, withDefaultExpressionLanguage, type Aggregation, type EnumPair } from './transform/spec'
+import { canPreviewForm, isRowOp, stepConfigFromSpec, makeSpec, picksColumns, readForm, withDefaultExpressionLanguage, type Aggregation } from './transform/spec'
 
 interface Props {
   /** The data as it arrives at this step (output of every earlier enabled step). */
@@ -53,14 +53,9 @@ function groupForOp(op: TransformOp): string {
  */
 export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onDirtyChange }: Props) {
   const { datasets } = useDatasetStore()
-  const [columns, setColumns] = useState<string[]>(() => savedColumns(step.config))
-  const [aggregations, setAggregations] = useState<Aggregation[]>(() => aggregationsFromParams(step.config?.params))
-  const [op, setOp] = useState<TransformOp>((step.config?.op as TransformOp) ?? 'trim')
-  const [activeGroup, setActiveGroup] = useState<string>(() => groupForOp((step.config?.op as TransformOp) ?? 'trim'))
-  const [params, setParams] = useState<Record<string, string>>(() => stringifyParams(step.config?.params))
-  // Separate state for map_enum key→value pairs (serialised to params.mapping on build)
-  const [enumPairs, setEnumPairs] = useState<EnumPair[]>(() => pairsFromParams(step.config?.params))
-  const [outputColumn, setOutputColumn] = useState((step.config?.outputColumn as string) ?? '')
+  const [form, setForm] = useState(() => readForm(step.config))
+  const { op, columns, params, enumPairs, outputColumn, aggregations } = form
+  const [activeGroup, setActiveGroup] = useState(() => groupForOp(op))
   const [colSearch, setColSearch] = useState('')
   const [committing, setCommitting] = useState(false)
   // committed: the form matches what was last saved; edited: the user changed it since.
@@ -73,7 +68,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
 
   const dataset = datasets[datasetId]
 
-  const spec = useMemo(() => makeSpec({ op, columns, params, enumPairs, outputColumn, aggregations }), [op, columns, params, enumPairs, outputColumn, aggregations])
+  const spec = useMemo(() => makeSpec(form), [form])
 
   useEffect(() => {
     onSpecChange?.(spec)
@@ -81,8 +76,15 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
 
   const usesNamedInput = (op === 'join' || op === 'union') && Boolean(params.input)
 
-  const canPreview = canPreviewForm({ op, columns, params, enumPairs, outputColumn, aggregations })
-  const { preview, setPreview, previewLoading, error, setError, handlePreview } = useTransformPreview(spec, datasetId, canPreview, step.id)
+  const canPreview = canPreviewForm(form)
+  const { preview, previewLoading, previewError, handlePreview: runPreview } = useTransformPreview(spec, datasetId, canPreview, step.id)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const error = saveError ?? previewError
+
+  function handlePreview() {
+    setSaveError(null)
+    void runPreview()
+  }
 
   useEffect(() => {
     if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
@@ -92,80 +94,61 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
     ? (op === 'union' || Boolean(params.on))
     : canPreview && Boolean(preview)
 
-  function markEdited() {
+  function editForm(update: (current: typeof form) => Partial<typeof form>) {
+    setForm((current) => ({ ...current, ...update(current) }))
     setCommitted(false)
     setEdited(true)
+    setSaveError(null)
   }
 
-  // Reset transient UI state when step changes.
   useEffect(() => {
     setCommitted(false)
     setEdited(false)
+    setSaveError(null)
   }, [step.id])
 
-  // Sync form fields when step config changes.
   useEffect(() => {
-    const savedOp = (step.config?.op as TransformOp) ?? 'trim'
-    setColumns(savedColumns(step.config))
-    setAggregations(aggregationsFromParams(step.config?.params))
-    setOp(savedOp)
-    setActiveGroup(groupForOp(savedOp))
-    setParams(stringifyParams(step.config?.params))
-    setEnumPairs(pairsFromParams(step.config?.params))
-    setOutputColumn((step.config?.outputColumn as string) ?? '')
+    const saved = readForm(step.config)
+    setForm(saved)
+    setActiveGroup(groupForOp(saved.op))
   }, [step.id, step.config])
 
   function selectOp(next: TransformOp) {
-    setOp(next)
-    setParams((current) => withDefaultExpressionLanguage(next, current))
-    setPreview(null)
-    markEdited()
+    editForm(({ params }) => ({ op: next, params: withDefaultExpressionLanguage(next, params) }))
   }
 
   function toggleColumn(name: string, checked: boolean) {
-    setColumns((prev) => checked ? [...prev, name] : prev.filter((c) => c !== name))
-    setPreview(null)
-    markEdited()
+    editForm(({ columns }) => ({ columns: checked ? [...columns, name] : columns.filter((c) => c !== name) }))
   }
 
   function toggleAllFiltered() {
     const filtered = filteredCols.map((c) => c.name)
-    const allFilteredSelected = filtered.every((n) => columns.includes(n))
-    if (allFilteredSelected) {
-      setColumns((prev) => prev.filter((n) => !filtered.includes(n)))
-    } else {
-      setColumns((prev) => [...new Set([...prev, ...filtered])])
-    }
-    setPreview(null)
-    markEdited()
+    editForm(({ columns }) => ({
+      columns: filtered.every((name) => columns.includes(name))
+        ? columns.filter((name) => !filtered.includes(name))
+        : [...new Set([...columns, ...filtered])],
+    }))
   }
 
   function updateParam(key: string, value: string) {
-    setParams((p) => ({ ...p, [key]: value }))
-    setPreview(null)
-    markEdited()
+    editForm(({ params }) => ({ params: { ...params, [key]: value } }))
   }
 
   function updateEnumPair(index: number, field: 'from' | 'to', value: string) {
-    setEnumPairs((prev) => prev.map((p, i) => i === index ? { ...p, [field]: value } : p))
-    setPreview(null)
-    markEdited()
+    editForm(({ enumPairs }) => ({ enumPairs: enumPairs.map((p, i) => i === index ? { ...p, [field]: value } : p) }))
   }
 
   function updateAggregation(index: number, patch: Partial<Aggregation>) {
-    setAggregations((prev) => prev.map((a, i) => i === index ? { ...a, ...patch } : a))
-    setPreview(null)
-    markEdited()
+    editForm(({ aggregations }) => ({ aggregations: aggregations.map((a, i) => i === index ? { ...a, ...patch } : a) }))
   }
 
   function addEnumPair() {
-    setEnumPairs((prev) => [...prev, { from: '', to: '' }])
+    // A blank mapping row is UI-only until the user fills it in.
+    setForm((current) => ({ ...current, enumPairs: [...current.enumPairs, { from: '', to: '' }] }))
   }
 
   function removeEnumPair(index: number) {
-    setEnumPairs((prev) => prev.length > 1 ? prev.filter((_, i) => i !== index) : [{ from: '', to: '' }])
-    setPreview(null)
-    markEdited()
+    editForm(({ enumPairs }) => ({ enumPairs: enumPairs.length > 1 ? enumPairs.filter((_, i) => i !== index) : [{ from: '', to: '' }] }))
   }
 
   // Saving stores the step definition only. Runs and the data view replay it;
@@ -173,7 +156,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
   async function handleCommit() {
     if (!canSave || !onUpdateStep) return
     setCommitting(true)
-    setError(null)
+    setSaveError(null)
     try {
       const config = usesNamedInput ? { ...spec } : stepConfigFromSpec(spec, columns)
       const keepName = step.name && step.name !== 'New step' && !step.name.startsWith('Fix: ') && step.name !== describeConfig(step.config)
@@ -181,7 +164,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
       setCommitted(true)
       setEdited(false)
     } catch (err) {
-      setError(errorMessage(err))
+      setSaveError(errorMessage(err))
     } finally {
       setCommitting(false)
     }
@@ -371,10 +354,10 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
           updateEnumPair={updateEnumPair} addEnumPair={addEnumPair} removeEnumPair={removeEnumPair} />
         {op === 'aggregate' && <AggregateOptions allCols={allCols} params={params} updateParam={updateParam}
           aggregations={aggregations} updateAggregation={updateAggregation}
-          addAggregation={() => { setAggregations((prev) => [...prev, { fn: 'sum', column: '', as: '' }]); markEdited() }}
-          removeAggregation={(i) => { setAggregations((prev) => prev.length > 1 ? prev.filter((_, j) => j !== i) : prev); setPreview(null); markEdited() }} />}
+          addAggregation={() => editForm(({ aggregations }) => ({ aggregations: [...aggregations, { fn: 'sum', column: '', as: '' }] }))}
+          removeAggregation={(i) => editForm(({ aggregations }) => ({ aggregations: aggregations.length > 1 ? aggregations.filter((_, j) => j !== i) : aggregations }))} />}
         {op === 'map_enum' && <MappingOptions datasetId={datasetId} columns={columns} enumPairs={enumPairs}
-          onSuggest={(pairs) => { setEnumPairs(pairs); setPreview(null); markEdited() }}
+          onSuggest={(pairs) => editForm(() => ({ enumPairs: pairs }))}
           updateEnumPair={updateEnumPair} addEnumPair={addEnumPair} removeEnumPair={removeEnumPair} />}
 
         {/* Output column — meaningful for single-column and derived */}
@@ -383,7 +366,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
             <input
               className="field-input-mono"
               value={outputColumn}
-              onChange={(e) => { setOutputColumn(e.target.value); setPreview(null); markEdited() }}
+              onChange={(e) => { const outputColumn = e.target.value; editForm(() => ({ outputColumn })) }}
               placeholder={op === 'derived' ? 'new column name' : 'leave blank to replace in-place'}
             />
           </Field>

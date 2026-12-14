@@ -4,7 +4,11 @@ import (
 	"database/sql"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
+
+	"refinery/src/backend/domain"
 )
 
 func TestSchemaVersionStamp(t *testing.T) {
@@ -56,6 +60,9 @@ func TestOpenUpgradesVersion1(t *testing.T) {
 		if stmt == workflowVersionsTable || stmt == automationsTable || stmt == automationJobsTable || stmt == automationJobsActivityIndex || stmt == reportTemplatesTable {
 			continue
 		}
+		if stmt == runHistoryIndex {
+			stmt = `CREATE INDEX idx_runs_workflow ON runs(workflow_id)`
+		}
 		if _, err := db.Exec(stmt); err != nil {
 			t.Fatal(err)
 		}
@@ -81,5 +88,71 @@ func TestOpenUpgradesVersion1(t *testing.T) {
 	versions, err := s.ListWorkflowVersions("wf")
 	if err != nil || len(versions) != 1 || versions[0].Version != 4 || versions[0].StepCount != 1 {
 		t.Fatalf("versions after upgrade = %+v, %v", versions, err)
+	}
+}
+
+func TestRunHistoryIndexAfterUpgrade(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "metadata.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	start := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	assertRunCursorPlan(t, s, start)
+
+	// Version 3 differs only in its run-history index.
+	if _, err := s.db.Exec(`DROP INDEX idx_runs_workflow_started;
+		CREATE INDEX idx_runs_workflow ON runs(workflow_id);
+		PRAGMA user_version = 3;`); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"anchor", "older-at-same-time"} {
+		if err := s.SaveRun(&domain.Run{ID: id, WorkflowID: "wf", StartedAt: start}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	upgraded, err := Open(path)
+	if err != nil {
+		t.Fatalf("Open version 3 database: %v", err)
+	}
+	defer upgraded.Close()
+	var oldIndexes int
+	if err := upgraded.db.QueryRow(`SELECT COUNT(*) FROM sqlite_schema WHERE name = 'idx_runs_workflow'`).Scan(&oldIndexes); err != nil || oldIndexes != 0 {
+		t.Fatalf("old index count = %d, err = %v", oldIndexes, err)
+	}
+	assertRunCursorPlan(t, upgraded, start)
+	runs, err := upgraded.ListRunPage(t.Context(), "wf", RunPage{Before: "anchor", Limit: 2})
+	if err != nil || len(runs) != 1 || runs[0].ID != "older-at-same-time" {
+		t.Fatalf("upgraded history = %+v, err = %v", runs, err)
+	}
+}
+
+func assertRunCursorPlan(t *testing.T, s *Store, start time.Time) {
+	t.Helper()
+	rows, err := s.db.Query(`EXPLAIN QUERY PLAN `+runCursorQuery, "wf", "", "", sortable(start), sortable(start), 1, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var plan []string
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		plan = append(plan, detail)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	detail := strings.Join(plan, "\n")
+	if !strings.Contains(detail, "idx_runs_workflow_started") || !strings.Contains(detail, "started_at<") || strings.Contains(detail, "TEMP B-TREE") {
+		t.Fatalf("want an indexed cursor seek without a sort, got:\n%s", detail)
 	}
 }

@@ -75,14 +75,9 @@ func (s *Server) ensureInputContract(wf *domain.Workflow, ds *domain.Dataset, ke
 	return nil, fmt.Errorf("input contract %q could not be captured", key)
 }
 
-// compileRun compiles the workflow's saved steps, the only execution model.
 // ErrBindingNotReady means a run's input could not be matched to its contract
 // without a human decision (review) or at all (blocked).
 var ErrBindingNotReady = errors.New("input binding not ready")
-
-func (s *Server) compileRun(wf *domain.Workflow) ([]workflow.PlannedStep, error) {
-	return workflow.Compile(wf)
-}
 
 // runInputKeys splits a run's inputs into the primary input key and the
 // reference inputs used by enabled steps; every reference must be given.

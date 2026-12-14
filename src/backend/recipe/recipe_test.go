@@ -1,6 +1,7 @@
 package recipe
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -13,6 +14,7 @@ func TestRecipeRoundTripKeepsContractAndStepOrder(t *testing.T) {
 		Steps: []domain.WorkflowStep{
 			{ID: "second", Type: domain.StepTypeTransform, Enabled: true, Position: 1, Config: domain.StepConfig{"op": "lowercase", "column": "email"}},
 			{ID: "first", Type: domain.StepTypeTransform, Enabled: false, Position: 0, Config: domain.StepConfig{"op": "filter_rows", "params": map[string]any{"expression": `email != ""`}}},
+			{ID: "third", Type: domain.StepTypeTransform, Enabled: true, Position: 1, Config: domain.StepConfig{"op": "trim", "column": "email"}},
 		}}
 	text, err := Marshal(wf)
 	if err != nil {
@@ -29,8 +31,15 @@ func TestRecipeRoundTripKeepsContractAndStepOrder(t *testing.T) {
 	if c.Name != "customers" || len(c.Schema) != 1 || c.Schema[0].Aliases[0] != "mail" || !c.Schema[0].Required || c.Schema[0].Type != domain.ColumnTypeString || c.Schema[0].Drift != domain.DriftStats {
 		t.Fatalf("contract: %+v", c)
 	}
-	if got.Steps[0].ID != "first" || got.Steps[0].Enabled || got.Steps[0].Position != 0 || got.Steps[1].Config["column"] != "email" {
-		t.Fatalf("steps: %+v", got.Steps)
+	ids := make([]string, 0, len(got.Steps))
+	for _, step := range got.Steps {
+		ids = append(ids, step.ID)
+	}
+	if !slices.Equal(ids, []string{"first", "second", "third"}) {
+		t.Fatalf("round trip did not preserve execution order (including ties): %v", ids)
+	}
+	if got.Steps[0].Enabled || got.Steps[0].Position != 0 || got.Steps[1].Config["column"] != "email" {
+		t.Fatalf("step settings changed: %+v", got.Steps)
 	}
 	if params, ok := got.Steps[0].Config["params"].(map[string]any); !ok || params["expression"] != `email != ""` {
 		t.Fatalf("nested params: %#v", got.Steps[0].Config["params"])

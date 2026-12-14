@@ -1,7 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { useTable, flexRender } from '@tanstack/react-table'
-import { gridFeatures, type GridColumnDef, type GridFeatures } from './grid/table'
 import {
   Columns3,
   TableProperties,
@@ -11,6 +9,7 @@ import {
   X,
   Copy,
   ListFilter,
+  Loader2,
   Square,
   CheckSquare,
   MinusSquare,
@@ -21,14 +20,14 @@ import { ColumnInspector } from '../components/ColumnInspector'
 import { Dialog } from '../components/Dialog'
 import type { ColumnProfile, TransformSpec } from '../types'
 import { gridToSteps, type StepDraft } from './grid/toSteps'
-import { DATA_COLUMN_WIDTH, ROW_HEADER_WIDTH, lastPageOffset, type GridRow } from './grid/model'
+import { DATA_COLUMN_WIDTH, ROW_HEADER_WIDTH, lastPageOffset, type GridCellAddress } from './grid/model'
 import { isActiveColumnFilter } from './grid/utils'
-import { ColumnHeader, MemoGridCell, MemoSelectableRowHeaderCell, MemoVirtualRow } from './grid/cells'
+import { ColumnHeader, VirtualRow } from './grid/cells'
 import { FilterPopout } from './grid/controls'
 import { GridPager } from './grid/GridPager'
 import { useGridQuery } from './grid/useGridQuery'
 import { useGridSelection } from './grid/useGridSelection'
-import { useGridKeyboard } from './grid/useGridKeyboard'
+import { gridKeyHandler } from './grid/gridKeyboard'
 
 interface Props {
   datasetId: string
@@ -61,15 +60,15 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
   const dataColumnNames = useMemo(() => (dataset?.columns ?? []).map((col) => col.name), [dataset?.columns])
 
   const {
-    offset, setOffset, pageSize, setPageSize, sortCol, setSortCol, sortDir, setSortDir, filterQuery, setFilterQuery,
+    offset, setOffset, pageSize, setPageSize, sortCol, sortDir, clearSort, filterQuery, setFilterQuery,
     columnFilters, filterPopup, filterDraft, setFilterDraft, closeFilter, rowFilter, visibleRows, streamTotal, loading,
     rowFetchError, filterInputRef, pageRows, activeColumnFilterCount, toggleSort, clearColumnFilter,
     clearAllColumnFilters, openColumnFilter, applyFilterDraft, isFiltered, filteredDraftOptions, openFilterOptions,
   } = useGridQuery(datasetId, dataset, profile)
   const {
-    selectedCellId, setSelectedCellId, selectedCellIdRef, copiedCellIdRef, cellDetail, setCellDetail,
+    selectedCell, setSelectedCell, copiedCell, cellDetail, setCellDetail,
     selectedRows, allVisibleRowsSelected, someVisibleRowsSelected, toggleAllVisibleRows,
-    toggleRowSelection, copyCell, copySelectedRows, activeRowIndices,
+    toggleRowSelection, copyCell, copySelectedRows,
   } = useGridSelection(datasetId, offset, pageRows, dataColumnNames)
 
   useEffect(() => {
@@ -78,99 +77,22 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
   }, [datasetId, setActiveColumn])
 
   useEffect(() => {
-    if (datasetId && !profile) profileDataset(datasetId)
+    if (datasetId && !profile) {
+      // The store records profile errors. Rows don't depend on the profile.
+      void profileDataset(datasetId).catch(() => {})
+    }
   }, [datasetId, profile, profileDataset])
-  const dataColumns = useMemo<GridColumnDef[]>(() => {
-    const defs: GridColumnDef[] = (dataset?.columns ?? []).map((col, colIndex) => ({
-      id: col.name,
-      accessorKey: col.name,
-      header: () => (
-        <ColumnHeader
-          column={col}
-          columnIndex={colIndex}
-          active={activeColumnName === col.name}
-          sorted={sortCol === col.name ? sortDir : null}
-          filtered={isActiveColumnFilter(columnFilters[col.name])}
-          onInspect={() => setActiveColumn(activeColumnName === col.name ? null : col.name)}
-          onSort={() => toggleSort(col.name)}
-          onFilter={(event) => openColumnFilter(col.name, event)}
-        />
-      ),
-      cell: ({ getValue, row, column }) => {
-        const rowIndex = row.original.__rowIndex
-        const cellId = `${rowIndex}::${column.id}`
-        return (
-          <MemoGridCell
-            value={getValue()}
-            cellId={cellId}
-            columnId={column.id}
-            copied={copiedCellIdRef.current === cellId}
-            selected={selectedCellIdRef.current === cellId}
-            onSelect={() => { setSelectedCellId(cellId); tableContainerRef.current?.focus() }}
-            onCopy={() => copyCell(getValue(), cellId)}
-          />
-        )
-      },
-    }))
-    const pinned = defs.findIndex((col) => col.id === pinnedColumn)
-    if (pinned > 0) defs.unshift(...defs.splice(pinned, 1))
-    return defs
-  }, [
-    activeColumnName,
-    columnFilters,
-    copyCell,
-    copiedCellIdRef,
-    selectedCellIdRef,
-    setSelectedCellId,
-    dataset?.columns,
-    openColumnFilter,
-    pinnedColumn,
-    setActiveColumn,
-    sortCol,
-    sortDir,
-    toggleSort,
-  ])
-
-  const rowNumCol = useMemo<GridColumnDef>(() => ({
-    id: '__rownum',
-    header: () => (
-      <div className="flex h-full items-center justify-center px-1">
-        <button
-          type="button"
-          className="inline-flex h-7 w-7 items-center justify-center rounded text-gray-500 hover:bg-surface-overlay hover:text-gray-300"
-          onClick={toggleAllVisibleRows}
-          aria-label={allVisibleRowsSelected ? 'Clear row selection' : 'Select visible rows'}
-          title={allVisibleRowsSelected ? 'Clear row selection' : 'Select visible rows'}
-        >
-          {allVisibleRowsSelected ? <CheckSquare size={14} aria-hidden /> : someVisibleRowsSelected ? <MinusSquare size={14} aria-hidden /> : <Square size={14} aria-hidden />}
-        </button>
-      </div>
-    ),
-    cell: ({ row }) => {
-      const rowIndex = row.original.__rowIndex
-      return (
-        <MemoSelectableRowHeaderCell
-          rowIndex={rowIndex}
-          selected={selectedRows.has(rowIndex)}
-          onToggle={toggleRowSelection}
-        />
-      )
-    },
-  }), [allVisibleRowsSelected, selectedRows, someVisibleRowsSelected, toggleAllVisibleRows, toggleRowSelection])
-
-  const columns = useMemo(() => [rowNumCol, ...dataColumns], [rowNumCol, dataColumns])
-
-  const table = useTable<GridFeatures, GridRow>({
-    features: gridFeatures,
-    data: pageRows,
-    columns,
-    getRowId: (row) => String(row.__rowIndex),
-  })
-
-  const tableRows = table.getRowModel().rows
+  const pin = pinnedColumn !== null && dataColumnNames.includes(pinnedColumn) ? pinnedColumn : null
+  const columnOrder = useMemo(() => pin === null
+    ? dataColumnNames
+    : [pin, ...dataColumnNames.filter((column) => column !== pin)], [dataColumnNames, pin])
+  const selectCell = useCallback((cell: GridCellAddress) => {
+    setSelectedCell(cell)
+    tableContainerRef.current?.focus()
+  }, [setSelectedCell])
 
   const rowVirtualizer = useVirtualizer({
-    count: tableRows.length,
+    count: pageRows.length,
     getScrollElement: () => tableContainerRef.current,
     estimateSize: () => dense ? 22 : 28,
     scrollPaddingStart: 52,
@@ -178,13 +100,13 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
   })
   useEffect(() => { rowVirtualizer.measure() }, [dense, rowVirtualizer])
 
-  function openCellDetail(cellId: string) {
-    const [rowId, column] = cellId.split('::')
-    const row = table.getRowModel().rowsById[rowId]
-    if (!row || !dataColumnNames.includes(column)) return
-    const value: unknown = row.getValue(column)
+  function openCellDetail({ rowIndex, column }: GridCellAddress) {
+    const row = pageRows.find(({ index }) => index === rowIndex)
+    const definition = dataset?.columns.find(({ name }) => name === column)
+    if (!row || !definition) return
+    const value = row.values[column]
     let text = value == null ? 'null' : typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value)
-    if (typeof value === 'string' && dataset?.columns.find((col) => col.name === column)?.type === 'json') {
+    if (typeof value === 'string' && definition.type === 'json') {
       try { text = JSON.stringify(JSON.parse(value), null, 2) } catch { /* show raw value */ }
     }
     setCellDetail({ column, text })
@@ -198,28 +120,28 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
   // Column virtualizer — only render horizontally-visible data columns.
   // This is the primary performance fix for wide datasets: instead of rendering
   // 50+ cells per row we only render the ~7-8 that fit in the viewport.
-  const pinCount = pinnedColumn && dataColumns[0]?.id === pinnedColumn ? 1 : 0
+  const pinCount = pin === null ? 0 : 1
   const pinnedWidth = pinCount * DATA_COLUMN_WIDTH
+  const columnMargin = ROW_HEADER_WIDTH + pinnedWidth
   const columnVirtualizer = useVirtualizer({
     horizontal: true,
-    count: dataColumns.length - pinCount,
+    count: columnOrder.length - pinCount,
     getScrollElement: () => tableContainerRef.current,
     estimateSize: () => DATA_COLUMN_WIDTH,
-    scrollPaddingStart: ROW_HEADER_WIDTH + pinnedWidth,
-    scrollMargin: ROW_HEADER_WIDTH + pinnedWidth,
+    scrollPaddingStart: columnMargin,
+    scrollMargin: columnMargin,
     overscan: 3,
   })
-  const virtualColumnItems = columnVirtualizer.getVirtualItems().map((item) => ({
-    ...item, index: item.index + pinCount,
-    start: item.start - ROW_HEADER_WIDTH - pinnedWidth,
-    end: item.end - ROW_HEADER_WIDTH - pinnedWidth,
-  }))
+  const virtualColumns = columnVirtualizer.getVirtualItems()
+  const firstColumn = virtualColumns[0]
+  const lastColumn = virtualColumns[virtualColumns.length - 1]
+  const columnStart = pinCount + (firstColumn?.index ?? 0)
+  const columnEnd = columnStart + virtualColumns.length
+  const visibleColumns = useMemo(() => columnOrder.slice(columnStart, columnEnd), [columnOrder, columnStart, columnEnd])
   const scrollableWidth = columnVirtualizer.getTotalSize()
   const totalColumnWidth = scrollableWidth + pinnedWidth
-  const colPaddingLeft = virtualColumnItems.length > 0 ? virtualColumnItems[0].start : 0
-  const colPaddingRight = virtualColumnItems.length > 0
-    ? scrollableWidth - virtualColumnItems[virtualColumnItems.length - 1].end
-    : scrollableWidth
+  const colPaddingLeft = firstColumn ? firstColumn.start - columnMargin : 0
+  const colPaddingRight = lastColumn ? scrollableWidth - (lastColumn.end - columnMargin) : scrollableWidth
 
   const datasetRows = dataset?.rowCount ?? streamTotal
   // With a filter, paging covers the matches.
@@ -229,9 +151,18 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
     ? profile?.columnProfiles.find((c) => c.name === activeColumnName) ?? null
     : null
 
-  const isLive = loading
-  const onGridKeyDown = useGridKeyboard({ selectedCellId, setSelectedCellId, setOffset, maxOffset, pageSize,
-    openCellDetail, copyCell, table, tableRows, dataColumns, rowVirtualizer, columnVirtualizer, pinCount })
+  const onGridKeyDown = gridKeyHandler({ selectedCell, setSelectedCell, setOffset, maxOffset, pageSize,
+    openCellDetail, copyCell, rows: pageRows, columns: columnOrder, rowVirtualizer, columnVirtualizer, pinCount })
+
+  function renderColumnHeader(name: string) {
+    const index = dataColumnNames.indexOf(name)
+    const column = dataset?.columns[index]
+    if (!column) return null
+    return <ColumnHeader column={column} columnIndex={index} active={activeColumnName === name}
+      sorted={sortCol === name ? sortDir : null} filtered={isActiveColumnFilter(columnFilters[name])}
+      onInspect={() => setActiveColumn(activeColumnName === name ? null : name)}
+      onSort={() => toggleSort(name)} onFilter={(event) => openColumnFilter(name, event)} />
+  }
 
   return (
     <div className="flex h-full overflow-hidden">
@@ -244,14 +175,11 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <p className="truncate text-sm font-semibold text-gray-100">{dataset?.name ?? 'Dataset'}</p>
-                {isLive && <span className="live-dot" aria-hidden />}
+                {loading && <span className="live-dot" aria-hidden />}
               </div>
               <p className="text-xs text-gray-400">
                 {datasetRows.toLocaleString()} rows / {(dataset?.columns.length ?? 0).toLocaleString()} columns
-                {loading && visibleRows.length > 0 && (
-                  <span className="ml-1 text-brand/70">/ {visibleRows.length.toLocaleString()} loaded</span>
-                )}
-                {isFiltered && !loading && (
+                {isFiltered && !loading && !rowFetchError && (
                   <span className="ml-1 text-brand/70">/ {total.toLocaleString()} matching</span>
                 )}
               </p>
@@ -280,7 +208,7 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
               <span className="inline-flex items-center gap-1 rounded-md border border-brand/20 bg-brand/10 px-2 py-0.5 text-brand">
                 {sortDir === 'asc' ? <ArrowUp size={10} aria-hidden /> : <ArrowDown size={10} aria-hidden />}
                 <span className="max-w-[80px] truncate font-mono">{sortCol}</span>
-                <button className="ml-0.5 opacity-60 hover:opacity-100" onClick={() => { setSortCol(null); setSortDir('asc') }} aria-label="Clear sort">
+                <button className="ml-0.5 opacity-60 hover:opacity-100" onClick={clearSort} aria-label="Clear sort">
                   <X size={10} aria-hidden />
                 </button>
               </span>
@@ -304,8 +232,8 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
                 {selectedRows.size.toLocaleString()} row{selectedRows.size === 1 ? '' : 's'}
               </button>
             )}
-            {selectedCellId && (
-              <button type="button" className="btn-ghost flex-none whitespace-nowrap px-2 py-0.5 text-xs" title="View full value (Enter)" onClick={() => openCellDetail(selectedCellId)}>
+            {selectedCell && (
+              <button type="button" className="btn-ghost flex-none whitespace-nowrap px-2 py-0.5 text-xs" title="View full value (Enter)" onClick={() => openCellDetail(selectedCell)}>
                 View cell
               </button>
             )}
@@ -327,14 +255,13 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
                   const steps = gridToSteps(Object.fromEntries(Object.entries(columnFilters).filter(([, f]) => isActiveColumnFilter(f))), sortCol, sortDir)
                   await onMakeSteps(steps)
                   clearAllColumnFilters()
-                  setSortCol(null)
-                  setSortDir('asc')
+                  clearSort()
                 }}
               >
                 <Plus size={10} aria-hidden /> Make this a step
               </button>
             )}
-            {!sortCol && activeColumnFilterCount === 0 && selectedRows.size === 0 && !selectedCellId && (
+            {!sortCol && activeColumnFilterCount === 0 && selectedRows.size === 0 && !selectedCell && (
               <span className="truncate text-gray-400">Search, filter and sort cover all rows</span>
             )}
           </div>
@@ -369,54 +296,27 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
           </div>
         )}
 
-        {loading && visibleRows.length === 0 && (
-          <div className="flex-1 overflow-hidden p-0">
-            <table className="w-max min-w-full table-fixed border-collapse">
-              <thead className="sticky top-0 z-10 bg-surface-raised shadow-sm shadow-black/20">
-                <tr className="border-b border-surface-border">
-                  <th className="sticky left-0 z-30 border-r border-surface-border/40 bg-surface-raised px-2 py-2.5" style={{ width: ROW_HEADER_WIDTH, minWidth: ROW_HEADER_WIDTH }} />
-                  {(dataset?.columns ?? Array.from({ length: 5 })).map((_, index) => (
-                    <th key={index} className="border-r border-surface-border/40 px-2 py-2.5" style={{ width: DATA_COLUMN_WIDTH, minWidth: DATA_COLUMN_WIDTH }}>
-                      <div className="skeleton h-3 w-20 rounded" />
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {Array.from({ length: 12 }).map((_, rowIndex) => (
-                  <tr key={rowIndex} className={`border-b border-surface-border/20 ${rowIndex % 2 === 0 ? '' : 'bg-surface-raised/25'}`}>
-                    <td className="sticky left-0 z-10 border-r border-surface-border/20 bg-surface-raised px-2 py-2" style={{ width: ROW_HEADER_WIDTH, minWidth: ROW_HEADER_WIDTH }}>
-                      <div className="skeleton ml-auto h-3 w-6 rounded" />
-                    </td>
-                    {(dataset?.columns ?? Array.from({ length: 5 })).map((_, colIndex) => (
-                      <td key={colIndex} className="border-r border-surface-border/20 px-2 py-2" style={{ width: DATA_COLUMN_WIDTH, minWidth: DATA_COLUMN_WIDTH }}>
-                        <div className="skeleton h-3 rounded" style={{ width: `${55 + ((rowIndex * 3 + colIndex * 7) % 35)}%` }} />
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {!loading && !rowFetchError && visibleRows.length === 0 && !isFiltered && (
-          <div className="flex h-full flex-col items-center justify-center text-sm">
-            <Columns3 size={30} className="mb-3 text-gray-500" aria-hidden />
-            <p className="font-medium text-gray-400">No rows to display</p>
-            <p className="mt-1 text-xs text-gray-500">
-              {dataset ? 'Choose an earlier step or another input with rows.' : 'Waiting for dataset details…'}
-            </p>
-          </div>
-        )}
-
-        {!loading && !rowFetchError && visibleRows.length === 0 && isFiltered && (
-          <div className="flex h-full flex-col items-center justify-center text-sm">
-            <Search size={28} className="mb-3 text-gray-500" aria-hidden />
-            <p className="font-medium text-gray-400">No rows match the current filters</p>
-            <button className="mt-2 text-xs text-brand hover:underline" onClick={() => { setFilterQuery(''); clearAllColumnFilters() }}>
-              Clear filters
-            </button>
+        {pageRows.length === 0 && !rowFetchError && (
+          <div className="flex flex-1 flex-col items-center justify-center text-sm">
+            {loading ? (
+              <Loader2 size={28} className="animate-spin text-gray-500 motion-reduce:animate-none" aria-hidden />
+            ) : isFiltered ? (
+              <>
+                <Search size={28} className="mb-3 text-gray-500" aria-hidden />
+                <p className="font-medium text-gray-400">No rows match the current filters</p>
+                <button className="mt-2 text-xs text-brand hover:underline" onClick={() => { setFilterQuery(''); clearAllColumnFilters() }}>
+                  Clear filters
+                </button>
+              </>
+            ) : (
+              <>
+                <Columns3 size={30} className="mb-3 text-gray-500" aria-hidden />
+                <p className="font-medium text-gray-400">No rows to display</p>
+                <p className="mt-1 text-xs text-gray-500">
+                  {dataset ? 'Choose an earlier step or another input with rows.' : 'Waiting for dataset details…'}
+                </p>
+              </>
+            )}
           </div>
         )}
 
@@ -429,7 +329,8 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
             role="region"
             tabIndex={0}
             aria-label="Data table. Use arrow keys to select a cell and Enter to view its value."
-            className={`scan-overlay flex-1 overflow-auto bg-surface focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand${isLive ? ' is-live' : ''}${dense ? ' grid-dense' : ''}`}
+            aria-busy={loading}
+            className={`scan-overlay flex-1 overflow-auto bg-surface focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand${loading ? ' is-live' : ''}${dense ? ' grid-dense' : ''}`}
             onKeyDown={onGridKeyDown}
           >
             <table
@@ -437,94 +338,62 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
               style={{ width: ROW_HEADER_WIDTH + totalColumnWidth, minWidth: '100%' }}
             >
               <thead className="sticky top-0 z-10 bg-surface-raised shadow-sm shadow-black/20">
-                {table.getHeaderGroups().map((headerGroup) => {
-                  const rowHdr = headerGroup.headers[0]
-                  const dataHdrs = headerGroup.headers.slice(1)
-                  return (
-                    <tr key={headerGroup.id} className="border-b border-surface-border">
-                      <th
-                        className="sticky left-0 z-30 bg-surface-raised border-r border-surface-border/40 align-top transition-colors"
-                        style={{ width: ROW_HEADER_WIDTH, minWidth: ROW_HEADER_WIDTH }}
-                      >
-                        {flexRender(rowHdr.column.columnDef.header, rowHdr.getContext())}
-                      </th>
-                      {pinCount > 0 && (
-                        <th className="sticky z-20 border-r border-surface-border bg-surface-raised align-top"
-                          style={{ left: ROW_HEADER_WIDTH, width: DATA_COLUMN_WIDTH, minWidth: DATA_COLUMN_WIDTH }}>
-                          {flexRender(dataHdrs[0].column.columnDef.header, dataHdrs[0].getContext())}
-                        </th>
-                      )}
-                      {colPaddingLeft > 0 && (
-                        <th aria-hidden style={{ width: colPaddingLeft, minWidth: colPaddingLeft, padding: 0, border: 'none' }} />
-                      )}
-                      {virtualColumnItems.map((vc) => {
-                        const header = dataHdrs[vc.index]
-                        if (!header) return null
-                        return (
-                          <th
-                            key={header.id}
-                            className={`border-r border-surface-border/40 align-top transition-colors ${
-                              activeColumnName === header.id ? 'col-active-th' : 'bg-surface-raised'
-                            }`}
-                            style={{ width: DATA_COLUMN_WIDTH, minWidth: DATA_COLUMN_WIDTH }}
-                          >
-                            {flexRender(header.column.columnDef.header, header.getContext())}
-                          </th>
-                        )
-                      })}
-                      {colPaddingRight > 0 && (
-                        <th aria-hidden style={{ width: colPaddingRight, minWidth: colPaddingRight, padding: 0, border: 'none' }} />
-                      )}
-                    </tr>
-                  )
-                })}
+                <tr className="border-b border-surface-border">
+                  <th className="sticky left-0 z-30 bg-surface-raised border-r border-surface-border/40 align-top transition-colors"
+                    style={{ width: ROW_HEADER_WIDTH, minWidth: ROW_HEADER_WIDTH }}>
+                    <div className="flex h-full items-center justify-center px-1">
+                      <button type="button"
+                        className="inline-flex h-7 w-7 items-center justify-center rounded text-gray-500 hover:bg-surface-overlay hover:text-gray-300"
+                        onClick={toggleAllVisibleRows}
+                        aria-label={allVisibleRowsSelected ? 'Clear row selection' : 'Select visible rows'}
+                        title={allVisibleRowsSelected ? 'Clear row selection' : 'Select visible rows'}>
+                        {allVisibleRowsSelected ? <CheckSquare size={14} aria-hidden /> : someVisibleRowsSelected ? <MinusSquare size={14} aria-hidden /> : <Square size={14} aria-hidden />}
+                      </button>
+                    </div>
+                  </th>
+                  {pin !== null && (
+                    <th className="sticky z-20 border-r border-surface-border bg-surface-raised align-top"
+                      style={{ left: ROW_HEADER_WIDTH, width: DATA_COLUMN_WIDTH, minWidth: DATA_COLUMN_WIDTH }}>
+                      {renderColumnHeader(pin)}
+                    </th>
+                  )}
+                  {colPaddingLeft > 0 && (
+                    <th aria-hidden style={{ width: colPaddingLeft, minWidth: colPaddingLeft, padding: 0, border: 'none' }} />
+                  )}
+                  {visibleColumns.map((column) => (
+                    <th key={column} className={`border-r border-surface-border/40 align-top transition-colors ${activeColumnName === column ? 'col-active-th' : 'bg-surface-raised'}`}
+                      style={{ width: DATA_COLUMN_WIDTH, minWidth: DATA_COLUMN_WIDTH }}>
+                      {renderColumnHeader(column)}
+                    </th>
+                  ))}
+                  {colPaddingRight > 0 && (
+                    <th aria-hidden style={{ width: colPaddingRight, minWidth: colPaddingRight, padding: 0, border: 'none' }} />
+                  )}
+                </tr>
               </thead>
               <tbody>
                 {paddingTop > 0 && (
                   <tr aria-hidden><td colSpan={9999} style={{ height: paddingTop }} /></tr>
                 )}
                 {virtualItems.map((virtualRow) => {
-                  const row = tableRows[virtualRow.index]
-                  const rowIndex = row.original.__rowIndex
-                  return (
-                    <MemoVirtualRow
-                      key={row.id}
-                      row={row}
-                      evenIndex={virtualRow.index % 2 === 0}
-                      isRowSelected={selectedRows.has(rowIndex)}
-                      isRowActive={activeRowIndices.has(rowIndex)}
-                      activeColumnName={activeColumnName}
-                      pinnedColumn={pinnedColumn}
-                      ROW_HEADER_WIDTH={ROW_HEADER_WIDTH}
-                      DATA_COLUMN_WIDTH={DATA_COLUMN_WIDTH}
-                      virtualColumnItems={virtualColumnItems}
-                      colPaddingLeft={colPaddingLeft}
-                      colPaddingRight={colPaddingRight}
-                    />
-                  )
+                  const row = pageRows[virtualRow.index]
+                  return <VirtualRow key={row.index} row={row} evenIndex={virtualRow.index % 2 === 0}
+                    isRowSelected={selectedRows.has(row.index)} activeColumnName={activeColumnName}
+                    selectedColumn={selectedCell?.rowIndex === row.index ? selectedCell.column : undefined}
+                    copiedColumn={copiedCell?.rowIndex === row.index ? copiedCell.column : undefined}
+                    pinnedColumn={pin} visibleColumns={visibleColumns} colPaddingLeft={colPaddingLeft} colPaddingRight={colPaddingRight}
+                    onToggleRow={toggleRowSelection} onSelectCell={selectCell} onCopyCell={copyCell} />
                 })}
                 {paddingBottom > 0 && (
                   <tr aria-hidden><td colSpan={9999} style={{ height: paddingBottom }} /></tr>
                 )}
-                {loading && Array.from({ length: 4 }).map((_, index) => (
-                  <tr key={`buf-${index}`} className={`border-b border-surface-border/20 ${(visibleRows.length + index) % 2 === 0 ? '' : 'bg-surface-raised/25'}`}>
-                    <td className="sticky left-0 z-10 border-r border-surface-border/20 bg-surface-raised/95 px-2 py-2" style={{ width: ROW_HEADER_WIDTH, minWidth: ROW_HEADER_WIDTH }}>
-                      <div className="skeleton ml-auto h-3 w-5 rounded" />
-                    </td>
-                    {(dataset?.columns ?? []).map((_, colIndex) => (
-                      <td key={colIndex} className="border-r border-surface-border/20 px-2 py-2" style={{ width: DATA_COLUMN_WIDTH, minWidth: DATA_COLUMN_WIDTH }}>
-                        <div className="skeleton h-3 rounded" style={{ width: `${50 + ((index * 5 + colIndex * 9) % 40)}%` }} />
-                      </td>
-                    ))}
-                  </tr>
-                ))}
               </tbody>
             </table>
           </div>
         )}
 
         <GridPager offset={offset} maxOffset={maxOffset} pageSize={pageSize} total={total}
-          visibleCount={visibleRows.length} loading={loading} isFiltered={isFiltered}
+          visibleCount={visibleRows.length} loading={loading} failed={Boolean(rowFetchError)} isFiltered={isFiltered}
           setOffset={setOffset} setPageSize={setPageSize} onExport={onExport} />
       </div>
 

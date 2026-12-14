@@ -1,7 +1,9 @@
-// Package transform applies column and row transformations to Datasets.
+// Package transform validates operations and provides scalar transforms for
+// DuckDB, plus an in-memory reference for parity tests.
 package transform
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -18,8 +20,8 @@ import (
 	"github.com/google/uuid"
 )
 
-// Apply applies spec to ds and returns a new Dataset.
-// The input dataset is never mutated.
+// Apply is the in-memory reference for operations with a parity model.
+// It returns a new dataset without mutating the input.
 // If spec.Columns is non-empty, the same op is applied to each column in-place
 // (OutputColumn is ignored for multi-column transforms).
 func Apply(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, error) {
@@ -27,7 +29,7 @@ func Apply(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, erro
 		spec.Op == domain.OpDerived || spec.Op == domain.OpFilterRows || ShapeOp(spec.Op) {
 		return nil, fmt.Errorf("transform: %s steps run only in DuckDB", spec.Op)
 	}
-	if err := validateSpec(ds, spec); err != nil {
+	if err := ValidateOperation(spec.Op); err != nil {
 		return nil, err
 	}
 
@@ -46,6 +48,15 @@ func Apply(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, erro
 
 func applyCells(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, error) {
 	targets := effectiveColumns(spec)
+	if len(targets) == 0 {
+		return nil, fmt.Errorf("transform: column is required")
+	}
+	for _, col := range targets {
+		if !hasColumn(ds.Columns, col) {
+			return nil, fmt.Errorf("transform: column %q not found", col)
+		}
+	}
+
 	// OutputColumn only applies when there is exactly one target.
 	output := ""
 	if len(targets) == 1 {
@@ -101,35 +112,6 @@ func ValidateOperation(op domain.TransformOp) error {
 	}
 }
 
-func validateSpec(ds *domain.Dataset, spec domain.TransformSpec) error {
-	if err := ValidateOperation(spec.Op); err != nil {
-		return err
-	}
-	// Row-level ops don't require a source column.
-	if isRowOp(spec.Op) {
-		return nil
-	}
-	if spec.Op == domain.OpDerived {
-		if expr, _ := spec.Params["expression"].(string); strings.TrimSpace(expr) == "" {
-			return fmt.Errorf("transform: derived expression is required")
-		}
-		if strings.TrimSpace(spec.OutputColumn) == "" {
-			return fmt.Errorf("transform: outputColumn is required for derived transforms")
-		}
-		return nil
-	}
-	targets := effectiveColumns(spec)
-	if len(targets) == 0 {
-		return fmt.Errorf("transform: column is required")
-	}
-	for _, col := range targets {
-		if !hasColumn(ds.Columns, col) {
-			return fmt.Errorf("transform: column %q not found", col)
-		}
-	}
-	return nil
-}
-
 func hasColumn(columns []domain.Column, name string) bool {
 	for _, c := range columns {
 		if c.Name == name {
@@ -144,8 +126,10 @@ func hasColumn(columns []domain.Column, name string) bool {
 // The DuckDB path calls it through a scalar UDF for operations it has no
 // native SQL for, so both paths share one implementation.
 func Cell(op domain.TransformOp, raw interface{}, params map[string]interface{}) (interface{}, error) {
-	str, _ := toString(raw)
-	return applyOp(op, str, params)
+	if raw == nil {
+		return applyOp(op, "", params)
+	}
+	return applyOp(op, fmt.Sprint(raw), params)
 }
 
 func applyOp(op domain.TransformOp, value string, params map[string]interface{}) (interface{}, error) {
@@ -410,13 +394,6 @@ func toTitleCase(s string) string {
 	return strings.Join(words, " ")
 }
 
-func toString(v interface{}) (string, bool) {
-	if v == nil {
-		return "", false
-	}
-	return fmt.Sprint(v), true
-}
-
 func intParam(params map[string]interface{}, key string, fallback int) int {
 	switch v := params[key].(type) {
 	case int:
@@ -574,14 +551,6 @@ func ShapeOp(op domain.TransformOp) bool {
 	return false
 }
 
-func isRowOp(op domain.TransformOp) bool {
-	switch op {
-	case domain.OpFilterRows, domain.OpDedupRows, domain.OpSortRows, domain.OpSliceRows:
-		return true
-	}
-	return false
-}
-
 func applyDedupRows(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, error) {
 	keepLast := false
 	if keep, _ := spec.Params["keep"].(string); keep == "last" {
@@ -698,27 +667,6 @@ func datasetFromRows(ds *domain.Dataset, rows []domain.Row, columns []domain.Col
 	}
 }
 
-// isTruthy returns whether v is a truthy value for row filtering expressions.
-func isTruthy(v interface{}) bool {
-	if v == nil {
-		return false
-	}
-	switch t := v.(type) {
-	case bool:
-		return t
-	case int:
-		return t != 0
-	case int64:
-		return t != 0
-	case float64:
-		return t != 0
-	case string:
-		lo := strings.ToLower(strings.TrimSpace(t))
-		return lo != "" && lo != "0" && lo != "false"
-	}
-	return true
-}
-
 // NumberPattern defines which values sort numerically. It is deliberately
 // narrower than strconv.ParseFloat (no spaces, NaN, Inf, hex or underscores)
 // so DuckDB's sort keys can apply exactly the same rule; see duckdb.SortSQL.
@@ -765,28 +713,12 @@ func CompareSortValues(a, b interface{}) int {
 	bc, bn, bs := SortKey(b)
 	switch {
 	case ac != bc:
-		return cmpInt(ac, bc)
+		return cmp.Compare(ac, bc)
 	case ac == sortNumber:
-		switch {
-		case an < bn:
-			return -1
-		case an > bn:
-			return 1
-		}
-		return 0
+		return cmp.Compare(an, bn)
 	default:
-		return strings.Compare(as, bs)
+		return cmp.Compare(as, bs)
 	}
-}
-
-func cmpInt(a, b int) int {
-	if a < b {
-		return -1
-	}
-	if a > b {
-		return 1
-	}
-	return 0
 }
 
 // dedupRowKey uses a structured key so delimiter-containing values and literal

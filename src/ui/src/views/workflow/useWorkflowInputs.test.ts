@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { initialSelection } from './useWorkflowInputs'
-import type { Run } from '../../types'
-
-const run = (status: Run['status'], inputFiles: Record<string, string>) => ({ status, inputFiles } as Run)
 
 describe('initialSelection', () => {
   const known = (id: string) => !id.startsWith('gone')
@@ -10,17 +7,17 @@ describe('initialSelection', () => {
   it('prefers the saved selection over the latest run', () => {
     const sel = initialSelection(
       { selectedInputs: { _primary: 'feb', prices: 'prices-v2' } },
-      [run('succeeded', { main: 'jan', prices: 'prices-v1' })],
+      { main: 'jan', prices: 'prices-v1' },
       ['prices'],
       known,
     )
     expect(sel).toEqual({ primary: 'feb', references: { prices: 'prices-v2' } })
   })
 
-  it('falls back to the latest successful run, skipping failed runs and deleted datasets', () => {
+  it('falls back to the successful run when the saved dataset was deleted', () => {
     const sel = initialSelection(
       { selectedInputs: { _primary: 'gone-1' } },
-      [run('failed', { main: 'mar' }), run('succeeded', { main: 'jan', prices: 'prices-v1' })],
+      { main: 'jan', prices: 'prices-v1' },
       ['prices'],
       known,
     )
@@ -28,11 +25,11 @@ describe('initialSelection', () => {
   })
 
   it('drops references the workflow no longer uses', () => {
-    const sel = initialSelection({ selectedInputs: { _primary: 'jan', old: 'x' } }, [], [], known)
+    const sel = initialSelection({ selectedInputs: { _primary: 'jan', old: 'x' } }, undefined, [], known)
     expect(sel).toEqual({ primary: 'jan', references: {} })
   })
 
   it('starts empty for a new workflow', () => {
-    expect(initialSelection({}, [], ['prices'], known)).toEqual({ primary: null, references: {} })
+    expect(initialSelection({}, undefined, ['prices'], known)).toEqual({ primary: null, references: {} })
   })
 })

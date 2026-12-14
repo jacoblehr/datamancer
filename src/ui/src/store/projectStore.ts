@@ -13,18 +13,17 @@ interface ProjectState {
   error: string | null
 
   loadProjects: () => Promise<void>
-  loadProject: (id: string) => Promise<void>
+  loadProject: (id: string, signal?: AbortSignal) => Promise<void>
   createProject: (name: string, directory?: string) => Promise<Project>
   /** Install a built-in sample pack as a new project. */
   installSample: (id: string) => Promise<SampleProject>
   updateProject: (id: string, patch: Partial<Pick<Project, 'name' | 'directory'>>) => Promise<void>
   deleteProject: (id: string) => Promise<void>
-  setActiveProject: (p: Project | null) => void
 
-  loadProjectWorkflows: (projectId: string) => Promise<void>
+  loadProjectWorkflows: (projectId: string, signal?: AbortSignal) => Promise<Workflow[] | undefined>
   createWorkflowInProject: (projectId: string, name: string) => Promise<Workflow>
   deleteWorkflowFromProject: (workflowId: string) => Promise<void>
-  loadProjectDatasets: (projectId: string) => Promise<void>
+  loadProjectDatasets: (projectId: string, signal?: AbortSignal) => Promise<void>
   addProjectDataset: (dataset: Dataset) => void
   deleteProjectDataset: (datasetId: string) => Promise<void>
 }
@@ -47,13 +46,15 @@ export const useProjectStore = create<ProjectState>((set) => ({
     }
   },
 
-  loadProject: async (id) => {
-    set({ isLoading: true, error: null })
+  loadProject: async (id, signal) => {
+    set((s) => s.activeProject?.id === id
+      ? { isLoading: true, error: null }
+      : { isLoading: true, error: null, activeProject: null, projectWorkflows: [], projectDatasets: [] })
     try {
       const p = await projectApi.get(id)
-      set({ activeProject: p, isLoading: false })
+      if (!signal?.aborted) set({ activeProject: p, isLoading: false })
     } catch (e) {
-      set({ error: String(e), isLoading: false })
+      if (!signal?.aborted) set({ error: String(e), isLoading: false })
     }
   },
 
@@ -85,15 +86,14 @@ export const useProjectStore = create<ProjectState>((set) => ({
     }))
   },
 
-  setActiveProject: (p) => set({ activeProject: p, projectWorkflows: [], projectDatasets: [] }),
-
-  loadProjectWorkflows: async (projectId) => {
-    set({ isLoading: true, error: null })
+  loadProjectWorkflows: async (projectId, signal) => {
     try {
-      const wfs = await projectApi.listWorkflows(projectId)
-      set({ projectWorkflows: wfs, isLoading: false })
+      const workflows = await projectApi.listWorkflows(projectId)
+      if (signal?.aborted) return
+      set({ projectWorkflows: workflows })
+      return workflows
     } catch (e) {
-      set({ error: String(e), isLoading: false })
+      if (!signal?.aborted) set({ error: String(e) })
     }
   },
 
@@ -116,12 +116,13 @@ export const useProjectStore = create<ProjectState>((set) => ({
     }))
   },
 
-  loadProjectDatasets: async (projectId) => {
+  loadProjectDatasets: async (projectId, signal) => {
     try {
       const datasets = await projectApi.listDatasets(projectId)
-      set({ projectDatasets: datasets })
-    } catch {
-      set({ projectDatasets: [] })
+      if (!signal?.aborted) set({ projectDatasets: datasets })
+    } catch (e) {
+      // Keep the last successful list for this project on refresh failure.
+      if (!signal?.aborted) set({ error: String(e) })
     }
   },
 

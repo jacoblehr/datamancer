@@ -8,9 +8,8 @@
  * the whole dataset and pages the matches; `total` is then the match count.
  * Filter changes are debounced so typing a search sends one request.
  *
- * Resets to empty only when datasetId changes.  When offset or pageSize change
- * (page navigation) the previous rows stay visible while the new page loads,
- * preventing a blank-table flash between pages.
+ * Keep the last page visible while another page of the same dataset loads.
+ * Never present that page as the result of a different request or dataset.
  */
 import { useEffect, useRef, useState } from 'react'
 import { importApi } from '../api/import'
@@ -19,17 +18,24 @@ import type { GridQuery, Row } from '../types'
 
 export type RowFilter = Omit<GridQuery, 'offset' | 'limit'>
 
-interface State {
+interface Page {
   rows: Row[]
   /** Each row's position in the unfiltered dataset. */
   rowIndexes: number[]
   total: number
-  /** True while the request is in-flight. */
+}
+
+interface State extends Page {
   loading: boolean
-  /** Non-null when the last fetch failed. */
   error: string | null
 }
 
+interface RequestState extends State {
+  datasetId: string
+  key: string
+}
+
+const EMPTY_PAGE: Page = { rows: [], rowIndexes: [], total: 0 }
 const FILTER_DEBOUNCE_MS = 250
 
 export function isEmptyRowFilter(filter: RowFilter | null | undefined): boolean {
@@ -42,19 +48,16 @@ export function useIncrementalRows(
   pageSize: number,
   filter?: RowFilter | null,
 ): State {
-  const [state, setState] = useState<State>({ rows: [], rowIndexes: [], total: 0, loading: false, error: null })
-  const prevDatasetId = useRef(datasetId)
+  const [state, setState] = useState<RequestState | null>(null)
   const filterKey = isEmptyRowFilter(filter) ? '' : JSON.stringify(filter)
+  const key = JSON.stringify([datasetId, offset, pageSize, filterKey])
   const prevFilterKey = useRef(filterKey)
 
   useEffect(() => {
-    // Full reset when the dataset itself changes; keep rows during page navigation.
-    if (prevDatasetId.current !== datasetId) {
-      prevDatasetId.current = datasetId
-      setState({ rows: [], rowIndexes: [], total: 0, loading: true, error: null })
-    } else {
-      setState((prev) => ({ ...prev, loading: true, error: null }))
-    }
+    setState((prev) => ({
+      ...(prev?.datasetId === datasetId ? prev : EMPTY_PAGE),
+      datasetId, key, loading: true, error: null,
+    }))
     const filterChanged = prevFilterKey.current !== filterKey
     prevFilterKey.current = filterKey
 
@@ -68,9 +71,12 @@ export function useIncrementalRows(
           total: paged.total,
         }))
       request.then((page) => {
-        if (!cancelled) setState({ ...page, loading: false, error: null })
+        if (!cancelled) setState({ ...page, datasetId, key, loading: false, error: null })
       }).catch((e: unknown) => {
-        if (!cancelled) setState((prev) => ({ ...prev, loading: false, error: errorMessage(e) }))
+        if (!cancelled) setState((prev) => ({
+          ...(prev?.datasetId === datasetId ? prev : EMPTY_PAGE),
+          datasetId, key, loading: false, error: errorMessage(e),
+        }))
       })
     }
     const timer = filterChanged && filterKey ? window.setTimeout(load, FILTER_DEBOUNCE_MS) : undefined
@@ -80,7 +86,10 @@ export function useIncrementalRows(
       cancelled = true
       if (timer !== undefined) window.clearTimeout(timer)
     }
-  }, [datasetId, offset, pageSize, filterKey])
+  }, [datasetId, offset, pageSize, filterKey, key])
 
-  return state
+  // Gate the status before effects run, not one render after the page changes.
+  if (state?.key === key) return state
+  const page = state?.datasetId === datasetId ? state : EMPTY_PAGE
+  return { ...page, loading: true, error: null }
 }

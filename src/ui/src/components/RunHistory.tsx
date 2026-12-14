@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { AlertTriangle, Download, ExternalLink, FileText, GitCompare } from 'lucide-react'
 import { save as saveDialog } from '@tauri-apps/plugin-dialog'
 import { CheckFailureDetails } from './CheckFailureDetails'
 import { FixSuggestions } from './FixSuggestions'
 import { SnapshotReport } from './SnapshotReport'
 import { useToast } from './ToastProvider'
+import { useRunHistory } from './useRunHistory'
 import { RunComparisonDialog } from '../views/workflow/RunComparisonDialog'
 import { workflowApi } from '../api/workflow'
 import type { Run } from '../types'
@@ -53,8 +54,7 @@ function RowCountTrend({ runs }: { runs: Run[] }) {
 /** Past runs of a workflow: input, mapping, output and drift, with access to
  *  each run's input and output datasets (snapshots are immutable). */
 export function RunHistory({ workflowId, refreshKey, onOpenDataset, onExportDataset }: Props) {
-  const [runs, setRuns] = useState<Run[]>([])
-  const [error, setError] = useState<string | null>(null)
+  const { runs, loading, error, stale, hasMore, refresh, retry, loadOlder } = useRunHistory(workflowId, refreshKey)
   const [comparing, setComparing] = useState<[Run, Run] | null>(null)
   const toast = useToast()
   const [replaying, setReplaying] = useState(false)
@@ -63,8 +63,8 @@ export function RunHistory({ workflowId, refreshKey, onOpenDataset, onExportData
   async function replay(run: Run) {
     setReplaying(true)
     try {
-      const queued = await workflowApi.replayRun(run.id)
-      setRuns((list) => [queued, ...list.filter((item) => item.id !== queued.id)])
+      await workflowApi.replayRun(run.id)
+      void refresh()
       toast.success('Replay queued with its original recipe and inputs')
     } catch (err) {
       toast.error(errorMessage(err))
@@ -84,42 +84,34 @@ export function RunHistory({ workflowId, refreshKey, onOpenDataset, onExportData
       toast.error(errorMessage(err))
     }
   }
-  useEffect(() => {
-    let current = true
-    workflowApi.listRuns(workflowId)
-      .then((list) => { if (current) { setRuns(list); setError(null) } })
-      .catch((e: unknown) => { if (current) setError(errorMessage(e)) })
-    return () => { current = false }
-  }, [workflowId, refreshKey])
 
-  // While a run is live, poll; after repeated failures say the list may be
-  // stale instead of failing silently. The last good list stays visible.
-  const live = runs.some((run) => run.status === 'running')
-  const [pollFailures, setPollFailures] = useState(0)
-  useEffect(() => {
-    if (!live) return
-    let active = true
-    const timer = window.setInterval(() => {
-      workflowApi.listRuns(workflowId)
-        .then((list) => { if (active) { setRuns(list); setPollFailures(0) } })
-        .catch(() => { if (active) setPollFailures((n) => n + 1) })
-    }, 1800)
-    return () => { active = false; window.clearInterval(timer) }
-  }, [live, workflowId])
+  // Build the comparison links in one pass, including across loaded pages.
+  const previousById = new Map<string, Run>()
+  let older: Run | undefined
+  for (let index = runs.length - 1; index >= 0; index -= 1) {
+    const run = runs[index]
+    if (run.status !== 'succeeded') continue
+    if (older) previousById.set(run.id, older)
+    older = run
+  }
 
-  if (error) return <p className="text-xs text-danger">{error}</p>
-  if (runs.length === 0) return <p className="text-xs text-gray-400">No runs yet. Run the workflow to start its history.</p>
   return (
     <>
     {comparing && <RunComparisonDialog older={comparing[0]} newer={comparing[1]} onClose={() => setComparing(null)} />}
-    {live && pollFailures >= 3 && (
+    {error && <p role="alert" className="text-xs text-danger">{error}</p>}
+    {error && (
+      <button type="button" className="btn-ghost text-xs" onClick={() => void retry()}>Retry history</button>
+    )}
+    {runs.length === 0 && !error && (
+      <p className="text-xs text-gray-400">{loading ? 'Loading run history…' : 'No runs yet. Run the workflow to start its history.'}</p>
+    )}
+    {stale && (
       <p role="status" className="mb-2 text-xs text-warning">Can't refresh run status; the list may be out of date.</p>
     )}
     <RowCountTrend runs={runs} />
     <ol className="space-y-2">
-      {runs.map((run, index) => {
-        // Runs are newest first: the previous successful run is further down.
-        const previous = run.status === 'succeeded' ? runs.slice(index + 1).find((r) => r.status === 'succeeded') : undefined
+      {runs.map((run) => {
+        const previous = previousById.get(run.id)
         const output = outputDatasetId(run)
         const refs = Object.entries(run.referenceInputs ?? {})
         const drift = run.drift ?? []
@@ -198,6 +190,11 @@ export function RunHistory({ workflowId, refreshKey, onOpenDataset, onExportData
         )
       })}
     </ol>
+    {hasMore && !error && (
+      <button type="button" className="btn-ghost text-xs" onClick={loadOlder} disabled={loading}>
+        {loading ? 'Loading runs…' : 'Load older runs'}
+      </button>
+    )}
     </>
   )
 }

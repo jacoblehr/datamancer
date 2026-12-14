@@ -46,11 +46,12 @@ export interface FilterPopupState {
   top: number
 }
 
-export type GridRow = Row & {
-  __rowIndex: number
+export interface GridRow {
+  index: number
+  values: Row
 }
 
-// ── MemoVirtualRow ────────────────────────────────────────────────────────────
-// A memoised table row that only re-renders when its own data or active-cell
-// state changes.  During scroll the vast majority of rows have no active state,
-// so they bail out immediately without calling flexRender on every cell.
+export interface GridCellAddress {
+  rowIndex: number
+  column: string
+}
