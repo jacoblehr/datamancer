@@ -38,6 +38,10 @@ Progress: 100% of active plans (includes the feasibility gate, not JSON Lines im
 - Phases 17 and 18 passed the CLI and desktop API checks; Phase 18 also passed UI tests and build. Native desktop walkthroughs were not run.
 - Reopen Phase 19 only with representative data from a named producer and an identified recipe. JLI-02 is deferred; no importer code or pickers changed.
 
+## Simplification (2026-12-15, branch `simplify-surface`)
+
+Removed: built-in AI assistant (providers, keychain, `generate --ai`), MySQL/Postgres import and export, `/transform/commit` and `/transform/revert`, snapshot reports and report templates (schema v5 drops the table), cron schedules in automation, and the separate Charts tab (now part of Profile). Docs: short README, new `docs/ROADMAP.md`, history under `docs/archive/`. `.planning/codebase/` maps predate this and are stale; regenerate before relying on them.
+
 ## Session Continuity
 
 Last session: 2026-12-12
