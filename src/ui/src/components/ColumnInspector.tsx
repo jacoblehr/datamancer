@@ -11,6 +11,7 @@ import {
 } from 'recharts'
 import type { ColumnProfile, Issue, TransformSpec } from '../types'
 import { useChartTheme } from '../hooks/useChartTheme'
+import { TypeBadge } from './ColumnType'
 
 interface Props {
   profile: ColumnProfile
@@ -51,7 +52,7 @@ export function ColumnInspector({ profile, issues, onClose, onApplyFix }: Props)
         {/* Null rate bar */}
         <div>
           <div className="flex justify-between text-2xs mb-1">
-            <span className="text-gray-500 uppercase tracking-wide">Null rate</span>
+            <span className="section-label">Null rate</span>
             <span className={clsx('font-mono', profile.nullRate > 0.2 ? 'text-warning' : 'text-gray-400')}>
               {(profile.nullRate * 100).toFixed(1)}%
             </span>
@@ -84,7 +85,7 @@ export function ColumnInspector({ profile, issues, onClose, onApplyFix }: Props)
         {/* String length stats */}
         {isString && profile.stringLengthStats && (
           <section>
-            <h3 className="text-2xs font-semibold text-gray-400 uppercase tracking-wider mb-2">String Length</h3>
+            <h3 className="section-label mb-2">String Length</h3>
             <div className="grid grid-cols-4 gap-1.5">
               <MiniStat label="Min" value={profile.stringLengthStats.min} />
               <MiniStat label="P50" value={profile.stringLengthStats.p50} />
@@ -97,7 +98,7 @@ export function ColumnInspector({ profile, issues, onClose, onApplyFix }: Props)
         {/* Distribution */}
         {profile.distribution && profile.distribution.length > 0 && (
           <section>
-            <h3 className="mb-2 inline-flex items-center gap-2 text-xs font-semibold text-gray-400 uppercase tracking-wider">
+            <h3 className="section-label mb-2 inline-flex items-center gap-2">
               <BarChart3 size={14} aria-hidden />
               Distribution
             </h3>
@@ -154,7 +155,7 @@ export function ColumnInspector({ profile, issues, onClose, onApplyFix }: Props)
         {/* Top Values */}
         {profile.topValues && profile.topValues.length > 0 && (
           <section>
-            <h3 className="text-2xs font-semibold text-gray-400 uppercase tracking-wider mb-2">Top Values</h3>
+            <h3 className="section-label mb-2">Top Values</h3>
             <div className="space-y-1">
               {profile.topValues.map((tv) => (
                 <div key={tv.value} className="flex items-center gap-2">
@@ -177,7 +178,7 @@ export function ColumnInspector({ profile, issues, onClose, onApplyFix }: Props)
         {/* Detected patterns */}
         {profile.patterns && profile.patterns.length > 0 && (
           <section>
-            <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">
+            <h3 className="section-label mb-2">
               Patterns
             </h3>
             <div className="space-y-1.5">
@@ -202,7 +203,7 @@ export function ColumnInspector({ profile, issues, onClose, onApplyFix }: Props)
         {/* Column-scoped issues */}
         {issues && issues.length > 0 && (
           <section>
-            <h3 className="text-2xs font-semibold text-gray-400 uppercase tracking-wider mb-2">Issues</h3>
+            <h3 className="section-label mb-2">Issues</h3>
             <div className="space-y-2">
               {issues.map((issue) => (
                 <div
@@ -257,7 +258,7 @@ export function ColumnInspector({ profile, issues, onClose, onApplyFix }: Props)
 function Stat({ label, value, warn }: { label: string; value: string; warn?: boolean }) {
   return (
     <div className="rounded-md border border-surface-border/70 bg-surface px-3 py-2">
-      <p className="text-2xs text-gray-500 uppercase tracking-wide mb-0.5">{label}</p>
+      <p className="section-label mb-0.5">{label}</p>
       <p className={clsx('text-xs font-mono font-semibold', warn ? 'text-warning' : 'text-gray-100')}>
         {value}
       </p>
@@ -274,19 +275,3 @@ function MiniStat({ label, value }: { label: string; value: string | number }) {
   )
 }
 
-function TypeBadge({ type }: { type: string }) {
-  const colors: Record<string, string> = {
-    string: 'bg-info/20 text-info',
-    integer: 'bg-success/20 text-success',
-    float: 'bg-success/20 text-success',
-    boolean: 'bg-brand/20 text-brand',
-    date: 'bg-warning/20 text-warning',
-    json: 'bg-purple-500/20 text-purple-300',
-    unknown: 'bg-surface-border text-gray-400',
-  }
-  return (
-    <span className={clsx('badge text-2xs', colors[type] ?? colors.unknown)}>
-      {type}
-    </span>
-  )
-}

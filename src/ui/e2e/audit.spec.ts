@@ -57,7 +57,7 @@ for (const { width, height, theme } of [
     await expect(page.getByRole('button', { name: /^email .*uniq/ })).toBeVisible()
 
     await activate(page.getByRole('button', { name: /^1 Trim whitespace/ }))
-    await expect(page.getByRole('tab', { name: 'Edit step' })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('button', { name: 'Done', exact: true })).toBeVisible()
     await activate(page.getByRole('button', { name: 'Rows', exact: true }))
     const expression = page.getByRole('textbox', { name: 'Filter expression' })
     await expect(expression).toBeVisible()

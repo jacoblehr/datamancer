@@ -11,6 +11,7 @@ import { ColumnOptions } from './transform/ColumnOptions'
 import { AggregateOptions } from './transform/AggregateOptions'
 import { MappingOptions } from './transform/MappingOptions'
 import { Field } from './transform/Field'
+import { columnTypeMeta } from '../components/ColumnType'
 import { TransformPreview } from './transform/TransformPreview'
 import { useTransformPreview } from './transform/useTransformPreview'
 import { canPreviewForm, isRowOp, stepConfigFromSpec, makeSpec, picksColumns, readForm, type Aggregation } from './transform/spec'
@@ -406,11 +407,15 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
             {committing ? 'Saving…' : committed ? 'Saved' : 'Save step'}
           </button>
         </div>
-        <p className="text-xs text-gray-500 text-center">Ctrl+Enter previews, then saves</p>
+        <p className="text-xs text-gray-400 text-center">
+          {!canPreview
+            ? op === 'derived' ? 'Enter an expression and an output column to save.' : 'Choose at least one column to save.'
+            : 'Ctrl+Enter previews, then saves'}
+        </p>
       </div>
 
       {/* ── Preview pane ─────────────────────────────────────────── */}
-      <TransformPreview {...{ preview, previewLoading, error, op, columns, outputColumn, canPreview }} />
+      <TransformPreview {...{ preview, previewLoading, error, op, columns, outputColumn, canPreview }} inputDatasetId={datasetId} />
     </div>
     </div>
   )
@@ -424,10 +429,7 @@ function formatOpLabel(op: TransformOp) {
 /** The name a step gets automatically, so a renamed step keeps its name. */
 
 function typeGlyph(type: string): string {
-  const map: Record<string, string> = {
-    string: 'T', integer: '#', float: '~', boolean: '⊞', date: 'D', json: '{}',
-  }
-  return map[type] ?? '?'
+  return columnTypeMeta(type).glyph
 }
 
 function operationHint(op: TransformOp) {

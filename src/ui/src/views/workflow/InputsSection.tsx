@@ -53,23 +53,25 @@ export function InputsSection({
   const primary = primaryId ? loadedDatasets[primaryId] ?? projectDatasets.find((d) => d.id === primaryId) : undefined
   return (
     <fieldset ref={controlsRef} className="px-3 pt-3" disabled={disabled}>
-      <legend className="sr-only">Inputs</legend>
+      <legend className="sr-only">Next run inputs</legend>
       <div
         className={clsx(
           'rounded-lg border px-2.5 py-2 transition-colors',
           selected ? 'border-brand/50 bg-brand/10' : 'border-surface-border bg-surface/40',
         )}
       >
-        <button type="button" className="flex w-full items-center gap-2 text-left" onClick={onShowInput} disabled={!primaryId}>
-          <span className="flex h-8 w-8 flex-none items-center justify-center rounded-md bg-surface text-info">
-            <FileInput size={15} aria-hidden />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-xs font-semibold uppercase tracking-wider text-gray-400">Input</span>
-            <span className="block truncate text-sm text-gray-100">{primary?.name ?? 'No input selected'}</span>
-          </span>
+        {/* The selects name the files; the header shows the input's data. */}
+        <button type="button" className="group flex w-full items-center gap-1.5 text-left" onClick={onShowInput} disabled={!primaryId}
+          title={primary ? `Show ${primary.name} as it arrives, before any step` : undefined}>
+          <FileInput size={13} className="flex-none text-info" aria-hidden />
+          <span className="section-label">Next run uses</span>
+          {primaryId && (
+            <span className={clsx('ml-auto text-2xs', selected ? 'text-brand' : 'text-gray-400 group-hover:text-gray-200')}>
+              {selected ? 'Showing input' : 'Show input'}
+            </span>
+          )}
         </button>
-        <div className="mt-2 flex items-center gap-1">
+        <div className="mt-1.5 flex items-center gap-1">
           <DatasetSelect value={primaryId ?? ''} datasets={projectDatasets} loaded={loadedDatasets} label="Primary input" name={inputControlName()} onChange={onSelectPrimary} />
           <button type="button" className="icon-btn flex-none" title="Import a new file as the input" aria-label="Import a new file as the input" onClick={() => onImport()}>
             <Upload size={13} aria-hidden />
@@ -77,7 +79,7 @@ export function InputsSection({
         </div>
         {referenceIds.map((inputId) => (
           <div key={inputId} className="mt-2">
-            <span className="flex items-center gap-1 text-xs text-gray-400">
+            <span className="field-label flex items-center gap-1 text-gray-400">
               <Database size={11} className="text-info" aria-hidden /> Reference <span className="font-mono text-gray-200">{inputId}</span>
               {!references[inputId] && <span className="text-warning">· required</span>}
             </span>

@@ -176,11 +176,11 @@ export function AutomationPanel({ workflow, onRan }: Props) {
 
   return (
     <div className="space-y-4 p-3 text-xs">
-      <p className="text-gray-400">
-        Run this workflow on matching files as they arrive. Automated runs use the same column
-        matching and drift checks as manual runs. To keep automations running without the app, close it and start
-        the <code className="font-mono">refinery-backend automate</code> worker with the same data directory.
-      </p>
+      <p className="text-gray-300">Run this workflow on new files that arrive in a folder, with the same column matching and drift checks as a manual run.</p>
+      <details className="text-gray-400">
+        <summary className="cursor-pointer select-none hover:text-gray-200">Keep watching when the app is closed</summary>
+        <p className="mt-1">Close the app and start the <code className="font-mono">refinery-backend automate</code> worker with the same data directory.</p>
+      </details>
 
       {automation && (
         <div className="flex items-center gap-2 rounded-md border border-surface-border bg-surface/50 px-2 py-1.5">
@@ -196,7 +196,7 @@ export function AutomationPanel({ workflow, onRan }: Props) {
       )}
 
       <section className="space-y-2" aria-labelledby="automation-folder">
-        <h3 id="automation-folder" className="text-xs font-semibold uppercase tracking-wider text-gray-400">Inbox folder</h3>
+        <h3 id="automation-folder" className="section-label">Inbox folder</h3>
         <div className="flex gap-1.5">
           <input className="field-input-mono min-w-0 flex-1" value={draft.folder} placeholder="/path/to/inbox"
             aria-label="Inbox folder" onChange={(e) => update({ folder: e.target.value })} />
@@ -205,14 +205,14 @@ export function AutomationPanel({ workflow, onRan }: Props) {
           </button>
         </div>
         <label className="block space-y-1">
-          <span className="text-gray-300">Files to pick up</span>
+          <span className="field-label">Files to pick up</span>
           <input className="field-input-mono" aria-label="Files to pick up" aria-describedby="automation-pattern-help" value={draft.pattern} onChange={(e) => update({ pattern: e.target.value })} />
         </label>
         <p id="automation-pattern-help" className="text-gray-400">A file pattern, e.g. <code className="font-mono">{'incoming-*.{csv,json,parquet}'}</code>. Files already in the folder are skipped.</p>
       </section>
 
       <section className="space-y-2" aria-labelledby="automation-output">
-        <h3 id="automation-output" className="text-xs font-semibold uppercase tracking-wider text-gray-400">Output</h3>
+        <h3 id="automation-output" className="section-label">Output</h3>
         <div className="flex gap-1.5">
           <input className="field-input-mono min-w-0 flex-1" value={draft.outputPath} placeholder="Keep in Refinery only"
             aria-label="Output file" onChange={(e) => update({ outputPath: e.target.value })} />
@@ -225,11 +225,15 @@ export function AutomationPanel({ workflow, onRan }: Props) {
           <input type="checkbox" className="mt-0.5" checked={draft.failOnDrift} onChange={(e) => update({ failOnDrift: e.target.checked })} />
           <span>Don't write output when an input drifts</span>
         </label>
-        <label className="flex items-start gap-2 text-gray-300">
-          <input type="checkbox" className="mt-0.5" checked={draft.enabled} onChange={(e) => update({ enabled: e.target.checked })} />
-          <span>Enabled</span>
-        </label>
       </section>
+
+      {/* Pausing is a setting of a saved automation; a new one starts watching. */}
+      {automation && (
+        <label className="flex items-start gap-2 text-gray-300">
+          <input type="checkbox" className="mt-0.5" checked={!draft.enabled} onChange={(e) => update({ enabled: !e.target.checked })} />
+          <span>Paused (keep the settings, don't pick up files)</span>
+        </label>
+      )}
 
       {error && <p className="text-danger" role="alert">{error}</p>}
       <div className="flex items-center gap-2">

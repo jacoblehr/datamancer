@@ -26,7 +26,11 @@ export interface FilterPopoutProps {
   onClose: () => void
 }
 
-export function ExportButton({ onExport }: { onExport: (format: 'csv' | 'xlsx' | 'parquet') => void }) {
+export function ExportButton({ onExport, heading }: {
+  onExport: (format: 'csv' | 'xlsx' | 'parquet') => void
+  /** Names the data exported, e.g. "Result of all steps". */
+  heading?: string
+}) {
   const [open, setOpen] = useState(false)
   return (
     <div
@@ -36,22 +40,27 @@ export function ExportButton({ onExport }: { onExport: (format: 'csv' | 'xlsx' |
       }}
     >
       <button
-        className="icon-btn h-7 w-7"
-        title="Export dataset"
-        aria-label="Export dataset"
+        className="btn-ghost gap-1.5 px-2 py-0.5 text-xs"
+        title="Export the data shown"
+        aria-label="Export"
+        aria-haspopup="menu"
+        aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
         <Download size={14} aria-hidden />
+        <span className="hidden @md:inline">Export</span>
       </button>
       {open && (
-        <div className="menu absolute right-0 top-full mt-1 min-w-32 z-20">
+        <div className="menu absolute bottom-full right-0 z-20 mb-1 min-w-44" role="menu">
+          {heading && <p className="border-b border-surface-border px-3 py-1.5 text-xs text-gray-400">{heading}</p>}
           {(['csv', 'xlsx', 'parquet'] as const).map((fmt) => (
             <button
               key={fmt}
+              role="menuitem"
               className="menu-item"
               onClick={() => { setOpen(false); onExport(fmt) }}
             >
-              {fmt.toUpperCase()}
+              Export {fmt.toUpperCase()}
             </button>
           ))}
         </div>
@@ -108,7 +117,7 @@ export function FilterPopout({ state, draft, options, totalOptionCount, sortDir,
       </div>
 
       <div className="space-y-2 border-b border-surface-border/60 p-2">
-        <label htmlFor="grid-filter-condition" className="block text-2xs font-medium uppercase text-gray-500">Condition</label>
+        <label htmlFor="grid-filter-condition" className="field-label block">Condition</label>
         <input
           id="grid-filter-condition"
           className="field-input h-7 py-0 font-mono text-2xs"

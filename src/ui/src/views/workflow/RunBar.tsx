@@ -1,5 +1,6 @@
 import { AlertTriangle, CheckCircle2, Loader2, XCircle } from 'lucide-react'
 import type { Run } from '../../types'
+import { EmptiedBadge } from './EmptiedBadge'
 
 export function formatDuration(ns: number): string {
   const ms = ns / 1_000_000
@@ -56,9 +57,7 @@ export function RunBar({ run, rowsProcessed, onOpenDetails }: Props) {
             </button>
           )}
           {emptied > 0 && (
-            <button type="button" className="inline-flex items-center gap-1 text-warning hover:underline whitespace-nowrap" onClick={onOpenDetails}>
-              <AlertTriangle size={12} aria-hidden /> {emptied.toLocaleString()} value{emptied === 1 ? '' : 's'} emptied
-            </button>
+            <EmptiedBadge count={emptied} title="Show which steps emptied values" onClick={onOpenDetails} />
           )}
         </>
       )}

@@ -24,6 +24,9 @@ import type { Tab } from '../store/tabStore'
 import { errorMessage } from '../lib/errors'
 import { datasetsDir } from '../lib/projectFolders'
 
+/** Show the sidebar's own filter only above this many workflows and datasets. */
+const SIDEBAR_FILTER_THRESHOLD = 10
+
 interface Props {
   projectId: string
   onOpenTab: (tab: Tab) => void
@@ -157,13 +160,14 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
   return (
     <div className="flex flex-col h-full text-xs select-none">
       {/* The project's name is in the top bar, above this sidebar. */}
-      {/* Search */}
+      {/* Ctrl+K searches everything; a filter here only pays off in a long list. */}
+      {(searchQuery || projectWorkflows.length + projectDatasets.length > SIDEBAR_FILTER_THRESHOLD) && (
       <div className="px-3 py-2 border-b border-surface-border">
         <div className="relative flex items-center">
           <Search size={10} className="absolute left-2 text-gray-500 pointer-events-none" aria-hidden />
           <input
             type="search"
-            className="w-full h-6 pl-5 pr-6 text-xs bg-surface border border-surface-border/60 rounded text-gray-300 placeholder-gray-700 focus:outline-none focus:border-brand/50 focus:ring-1 focus:ring-brand/20"
+            className="w-full h-6 pl-5 pr-6 text-xs bg-surface border border-surface-border/60 rounded text-gray-300 placeholder:text-gray-500 focus:outline-none focus:border-brand/50 focus:ring-1 focus:ring-brand/20"
             placeholder="Search…"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -180,6 +184,7 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
           )}
         </div>
       </div>
+      )}
 
       <div className="flex-1 overflow-y-auto py-2">
         {/* Workflows section */}
@@ -299,7 +304,7 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
           </div>
         )}
       </div>
-      <StorageStatus />
+      <StorageStatus variant="warning" />
       <ImportDatasetDialog
         open={connectDialogOpen}
         onClose={() => setConnectDialogOpen(false)}

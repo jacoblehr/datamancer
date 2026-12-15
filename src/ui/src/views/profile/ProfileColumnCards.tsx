@@ -1,5 +1,6 @@
 import clsx from 'clsx'
 import type { ColumnProfile } from '../../types'
+import { TypeBadge } from '../../components/ColumnType'
 
 interface Props {
   columns: ColumnProfile[]
@@ -7,9 +8,11 @@ interface Props {
   activeColumnName: string | null
   issueCountByColumn: Record<string, number>
   setActiveColumn: (name: string | null) => void
+  /** Stored column types by name, to flag text that holds dates or numbers. */
+  storedTypes?: Record<string, string>
 }
 
-export function ProfileColumnCards({ columns, remaining, activeColumnName, issueCountByColumn, setActiveColumn }: Props) {
+export function ProfileColumnCards({ columns, remaining, activeColumnName, issueCountByColumn, setActiveColumn, storedTypes }: Props) {
   return (
     <div className="grid grid-cols-2 gap-2">
       {columns.map((col, idx) => (
@@ -25,7 +28,7 @@ export function ProfileColumnCards({ columns, remaining, activeColumnName, issue
         >
           <div className="flex items-center gap-2 mb-1">
             <span className="font-mono text-xs text-gray-200 truncate">{col.name}</span>
-            <TypeBadge type={col.inferredType} />
+            <TypeBadge type={col.inferredType} stored={storedTypes?.[col.name]} />
             {(issueCountByColumn[col.name] ?? 0) > 0 && (
               <span className="ml-auto badge-warning text-2xs">
                 {issueCountByColumn[col.name]}
@@ -114,19 +117,3 @@ function MiniSparkline({
   )
 }
 
-function TypeBadge({ type }: { type: string }) {
-  const colors: Record<string, string> = {
-    string: 'bg-info/20 text-info',
-    integer: 'bg-success/20 text-success',
-    float: 'bg-success/20 text-success',
-    boolean: 'bg-brand/20 text-brand-hover',
-    date: 'bg-warning/20 text-warning',
-    json: 'bg-purple-500/20 text-purple-300',
-    unknown: 'bg-surface-overlay text-gray-400',
-  }
-  return (
-    <span className={clsx('badge text-2xs', colors[type] ?? colors.unknown)}>
-      {type}
-    </span>
-  )
-}

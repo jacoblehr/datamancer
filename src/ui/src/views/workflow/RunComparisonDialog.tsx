@@ -78,7 +78,7 @@ export function RunComparisonDialog({ older, newer, onClose }: Props) {
         const columns = onlyChanged ? input.columns.filter((c) => c.changed) : input.columns
         return (
           <section key={input.input} className="mt-4" aria-label={`Input ${input.input}`}>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+            <h3 className="section-label">
               {input.input} · rows <Delta before={input.rows[0]} after={input.rows[1]} />
             </h3>
             {input.columns.length === 0 ? (
@@ -106,7 +106,7 @@ export function RunComparisonDialog({ older, newer, onClose }: Props) {
       })}
       {comparison.steps.length > 0 && (
         <section className="mt-4" aria-label="Steps">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-400">Steps</h3>
+          <h3 className="section-label">Steps</h3>
           <table className="mt-1 w-full text-xs">
             <thead className="text-left text-gray-400">
               <tr>

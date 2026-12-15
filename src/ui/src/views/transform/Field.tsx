@@ -1,6 +1,6 @@
 import { Children, cloneElement, isValidElement, useId, type ReactNode } from 'react'
 
-const caption = 'text-2xs text-gray-500 uppercase tracking-wide block mb-1'
+const caption = 'section-label block mb-1'
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   const id = useId()

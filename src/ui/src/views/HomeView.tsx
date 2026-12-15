@@ -15,7 +15,7 @@ import { useProjectStore } from '../store/projectStore'
 import { useToast } from '../components/ToastProvider'
 import type { Project, ProjectOverview, SamplePack } from '../types'
 import { formatRelativeTime } from '../lib/format'
-import { getThemePreference, setThemePreference, type ThemePreference } from '../lib/theme'
+import { SettingsMenu } from '../components/SettingsMenu'
 import { RunHealth } from '../components/RunHealth'
 import { projectApi } from '../api/project'
 import { errorMessage } from '../lib/errors'
@@ -40,7 +40,6 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [sampleLoading, setSampleLoading] = useState<string | null>(null)
   const [packs, setPacks] = useState<SamplePack[]>([])
-  const [theme, setTheme] = useState<ThemePreference>(getThemePreference)
 
   useEffect(() => {
     projectApi.listSamples().then(setPacks).catch(() => setPacks([]))
@@ -253,12 +252,12 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
     <section className={`${returning ? 'mt-2' : 'mt-10'} w-full max-w-3xl`}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-500">Projects</h2>
-          <p className="mt-1 text-xs text-gray-500">
+          <h2 className="section-label">Projects</h2>
+          <p className="mt-1 text-xs text-gray-400">
             {projects.length === 0 ? 'Nothing saved yet' : `${projects.length} project${projects.length === 1 ? '' : 's'}`}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        {projects.length > 3 && <div className="flex items-center gap-2">
           <label className="relative block">
             <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-500" aria-hidden />
             <input
@@ -266,9 +265,10 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search projects"
+              aria-label="Search projects"
             />
           </label>
-        </div>
+        </div>}
       </div>
 
       {projects.length === 0 ? (
@@ -284,7 +284,7 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
           <button className="btn-ghost mt-3 text-xs" onClick={() => setQuery('')}>Clear search</button>
         </div>
       ) : (
-        <ul className="grid gap-2 sm:grid-cols-2">
+        <ul className={`grid gap-2 ${filtered.length > 1 ? 'sm:grid-cols-2' : ''}`}>
           {filtered.map((p) => (
             <ProjectCard
               key={p.id}
@@ -316,18 +316,7 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
             <p className="text-gray-400 mt-2 text-sm max-w-md">Explore, clean, and transform data from files or databases. Save your steps as a workflow to reuse on other datasets.</p>
           </div>
           <div className="flex flex-shrink-0 items-center gap-2">
-          <label className="flex items-center gap-1.5 text-xs text-gray-400">
-            Theme
-            <select
-              className="field-input w-auto py-1"
-              value={theme}
-              onChange={(e) => { const next = e.target.value as ThemePreference; setTheme(next); setThemePreference(next) }}
-            >
-              <option value="dark">Dark</option>
-              <option value="light">Light</option>
-              <option value="system">Match system</option>
-            </select>
-          </label>
+          <SettingsMenu className="icon-btn h-8 w-8 border border-surface-border bg-surface-raised/60" />
           <button className="btn-ghost border border-surface-border bg-surface-raised/60 text-xs flex-shrink-0" onClick={() => void newProject()}>
             <Plus size={14} aria-hidden />
             New project
@@ -346,7 +335,7 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
         </div>
       )}
           <details className="mt-4 w-full max-w-3xl">
-            <summary className="cursor-pointer select-none text-xs font-semibold uppercase tracking-wider text-gray-500 hover:text-gray-300">Samples</summary>
+            <summary className="section-label cursor-pointer select-none hover:text-gray-200">Samples</summary>
             {samples}
           </details>
         </>
@@ -359,10 +348,10 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
               {importError}
         </div>
       )}
-          {projectList}
+          {projects.length > 0 && projectList}
         </>
       )}
-      <footer className="mt-auto pt-8 text-center text-2xs text-gray-500">
+      <footer className="mt-auto w-full max-w-3xl pt-8 text-center text-2xs text-gray-400">
         Refinery is free software under the GNU Affero General Public License, version 3. Source code and licence notices:{' '}
         <span className="select-all">https://github.com/jacoblehr/refinery</span>
       </footer>
@@ -410,11 +399,11 @@ function ProjectCard({
               <Boxes size={16} aria-hidden />
             </span>
             <div className="min-w-0 flex-1">
-              <span className="flex items-center gap-2">
-                <span className="block truncate text-sm font-semibold text-gray-100 group-hover:text-gray-50 transition-colors">{project.name}</span>
-                {project.sample && <span className="badge-info flex-none">Sample</span>}
+              <span className="line-clamp-2 break-words text-sm font-semibold text-gray-100 transition-colors group-hover:text-gray-50" title={project.name}>
+                {project.sample ? sampleTitle(project.name) : project.name}
               </span>
               <p className="mt-1 text-xs text-gray-400">
+                {project.sample && <span className="mr-1.5 rounded bg-surface-overlay px-1.5 py-px text-2xs font-medium text-gray-300">Sample</span>}
                 {overview
                   ? `${overview.workflows.length} workflow${overview.workflows.length === 1 ? '' : 's'} · ${overview.datasets} dataset${overview.datasets === 1 ? '' : 's'} · updated ${formatRelativeTime(project.updatedAt)}`
                   : `Updated ${formatRelativeTime(project.updatedAt)}`}

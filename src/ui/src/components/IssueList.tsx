@@ -42,7 +42,7 @@ export function IssueList({ issues, onApplyFix }: Props) {
         if (!group?.length) return null
         return (
           <section key={sev}>
-            <h3 className="text-xs font-semibold uppercase tracking-wider mb-2 flex items-center gap-2">
+            <h3 className="section-label mb-2 flex items-center gap-2">
               <SeverityIcon severity={sev} />
               <span className={severityTextClass(sev)}>
                 {sev} ({group.length})

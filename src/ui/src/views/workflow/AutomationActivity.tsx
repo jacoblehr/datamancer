@@ -28,7 +28,7 @@ interface Props {
 export function AutomationActivity({ jobs = [], history = [], busy, onJobAction }: Props) {
   return <>
     {jobs.length > 0 && <section className="space-y-2" aria-labelledby="automation-jobs">
-      <h3 id="automation-jobs" className="text-xs font-semibold uppercase tracking-wider text-gray-400">Inbox jobs</h3>
+      <h3 id="automation-jobs" className="section-label">Inbox jobs</h3>
       <ul className="divide-y divide-surface-border rounded-md border border-surface-border">
         {jobs.map((job) => {
           const action = JOB_ACTION[job.state]
@@ -40,7 +40,7 @@ export function AutomationActivity({ jobs = [], history = [], busy, onJobAction 
       </ul>
     </section>}
     {history.length > 0 && <section className="space-y-2" aria-labelledby="automation-history">
-      <h3 id="automation-history" className="text-xs font-semibold uppercase tracking-wider text-gray-400">Recent activity</h3>
+      <h3 id="automation-history" className="section-label">Recent activity</h3>
       <ul className="divide-y divide-surface-border rounded-md border border-surface-border">
         {history.map((event, i) => <ActivityRow key={`${event.at}-${i}`} event={event} historical />)}
       </ul>

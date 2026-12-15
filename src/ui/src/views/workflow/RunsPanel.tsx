@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
-import { AlertTriangle } from 'lucide-react'
 import { RunSummary } from '../../components/RunSummary'
+import { EmptiedBadge } from './EmptiedBadge'
 import { RunHistory } from '../../components/RunHistory'
 import { RunStatusBadge, formatDuration } from './RunBar'
 import { opLabel } from './stepText'
@@ -22,7 +22,7 @@ export function RunsPanel({ workflowId, run, logs, onOpenDataset, onExportDatase
     <div className="space-y-4 p-3">
       {run && (
         <section aria-labelledby="latest-run" className="space-y-2">
-          <h3 id="latest-run" className="text-xs font-semibold uppercase tracking-wider text-gray-400">Latest run</h3>
+          <h3 id="latest-run" className="section-label">Latest run</h3>
           <div className="flex items-center gap-2 text-xs">
             <RunStatusBadge status={run.status} />
             {run.status === 'succeeded' && <span className="text-gray-400">{formatDuration(run.metrics.duration)}</span>}
@@ -50,9 +50,7 @@ export function RunsPanel({ workflowId, run, logs, onOpenDataset, onExportDatase
                         </span>
                       </div>
                       {emptied.map(([column, n]) => (
-                        <p key={column} className="ml-7 mt-0.5 flex items-center gap-1 text-warning">
-                          <AlertTriangle size={11} aria-hidden /> {n.toLocaleString()} value{n === 1 ? '' : 's'} in <span className="font-mono">{column}</span> became empty
-                        </p>
+                        <p key={column} className="ml-7 mt-0.5"><EmptiedBadge count={n} column={column} /></p>
                       ))}
                     </li>
                   )
@@ -72,7 +70,7 @@ export function RunsPanel({ workflowId, run, logs, onOpenDataset, onExportDatase
         </section>
       )}
       <section aria-labelledby="run-history" className="space-y-2">
-        <h3 id="run-history" className="text-xs font-semibold uppercase tracking-wider text-gray-400">History</h3>
+        <h3 id="run-history" className="section-label">History</h3>
         <RunHistory
           key={workflowId}
           workflowId={workflowId}

@@ -11,6 +11,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import type { StepMetrics, WorkflowStep } from '../types'
+import { EmptiedBadge } from '../views/workflow/EmptiedBadge'
 import { stepSubtitle } from '../views/workflow/stepText'
 
 interface Props {
@@ -79,10 +80,8 @@ export function StepStack({ steps, activeStepId, onSelect, onToggle, onRemove, o
     <div className="p-3 flex flex-col gap-1.5">
       <div className="flex items-center justify-between px-1 mb-1">
         <div>
-          <p className="text-2xs font-semibold text-gray-500 uppercase tracking-wider">
-            Steps
-          </p>
-          <p className="mt-0.5 text-2xs text-gray-500">
+          <h2 className="section-label">Steps</h2>
+          <p className="mt-0.5 text-2xs text-gray-400">
             {enabledCount} enabled of {sorted.length}
           </p>
         </div>
@@ -106,10 +105,10 @@ export function StepStack({ steps, activeStepId, onSelect, onToggle, onRemove, o
         </div>
       )}
       {sorted.length > 0 && (
-        <div className="relative flex flex-col gap-1.5">
+        <div className="relative flex flex-col gap-0.5">
           {/* Vertical connector line aligned with step icons */}
           {sorted.length > 1 && (
-            <div className="step-divider absolute top-5 bottom-5" aria-hidden />
+            <div className="step-divider absolute top-4 bottom-4" aria-hidden />
           )}
           {sorted.map((step, idx) => (
             <div
@@ -223,7 +222,7 @@ function StepRow({
     <div
       ref={rowRef}
       className={clsx(
-        'relative group rounded-lg border px-2.5 py-2 text-sm transition-all',
+        'relative group rounded-lg border px-2 py-1.5 text-xs transition-all',
         active
           ? 'border-brand/50 bg-brand/10 text-brand-hover shadow-sm shadow-brand/10'
           : 'border-transparent text-gray-300 hover:border-surface-border hover:bg-surface-overlay/70',
@@ -254,10 +253,10 @@ function StepRow({
           aria-current={active ? 'step' : undefined}
         >
           <StepNumber index={index} />
-          <span className="min-w-0 flex-1 self-center">
-            <span className="block truncate font-medium text-gray-100">{step.name}</span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-semibold leading-5 text-gray-100">{step.name}</span>
             {description && (
-              <span className="mt-0.5 block truncate text-xs text-gray-400" title={description}>
+              <span className="block truncate text-xs text-gray-400" title={description}>
                 {description}
               </span>
             )}
@@ -272,9 +271,7 @@ function StepRow({
                   <span className="rounded bg-surface-overlay px-1.5 text-xs text-gray-300">+{(-removed).toLocaleString()} rows</span>
                 )}
                 {emptiedTotal > 0 && (
-                  <span className="rounded bg-warning/15 px-1.5 text-xs text-warning" title={`Last run left values empty: ${emptied.map(([c, n]) => `${c} ${n}`).join(', ')}`}>
-                    {emptiedTotal.toLocaleString()} emptied
-                  </span>
+                  <EmptiedBadge count={emptiedTotal} title={`Last run left values empty: ${emptied.map(([c, n]) => `${c} ${n}`).join(', ')}`} />
                 )}
               </span>
             )}
@@ -370,7 +367,7 @@ function StepRow({
 /** The step's position, on the connector line. Every step shared one icon, so the number is the marker. */
 function StepNumber({ index }: { index: number }) {
   return (
-    <span className="flex h-8 w-8 flex-none items-center justify-center rounded-full border border-surface-border bg-surface text-xs font-semibold tabular-nums text-brand">
+    <span className="mt-0.5 flex h-6 w-6 flex-none items-center justify-center rounded-full border border-surface-border bg-surface text-2xs font-semibold tabular-nums text-brand">
       {index + 1}
     </span>
   )

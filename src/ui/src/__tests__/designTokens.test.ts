@@ -28,6 +28,14 @@ describe('design tokens', () => {
     expect(offenders).toEqual([])
   })
 
+  it('takes colours from theme tokens, not raw Tailwind palettes, in components', () => {
+    // Raw palettes (sky-400, purple-500…) ignore the light theme and blur the
+    // status colours; greys are themed through CSS variables.
+    const raw = /(?<![\w-])(?:[a-z-]+:)*(?:text|bg|border|ring|fill|stroke)-(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/
+    const offenders = files.filter((f) => /\.tsx$/.test(f.path) && raw.test(f.text)).map((f) => f.path)
+    expect(offenders).toEqual([])
+  })
+
   it('only uses component classes that exist', () => {
     const offenders = files.filter((f) => /className=["'`]input\b/.test(f.text)).map((f) => f.path)
     expect(offenders).toEqual([])

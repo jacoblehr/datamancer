@@ -2,9 +2,12 @@ import { useState } from 'react'
 import { AlertTriangle, CheckCircle2, Filter, Loader2, Sparkles } from 'lucide-react'
 import type { ColumnDiff, DiffResult, TransformOp } from '../../types'
 import { visibleWhitespace } from './whitespace'
+import { GridView } from '../GridView'
 
-export function TransformPreview({ preview, previewLoading, error, op, columns, outputColumn, canPreview }: {
+export function TransformPreview({ preview, previewLoading, error, op, columns, outputColumn, canPreview, inputDatasetId }: {
   preview: DiffResult | null
+  /** The data arriving at this step: shown until there is a preview, so the editor never hides the data. */
+  inputDatasetId?: string
   previewLoading: boolean
   error: string | null
   op: TransformOp
@@ -13,6 +16,23 @@ export function TransformPreview({ preview, previewLoading, error, op, columns, 
   canPreview: boolean
 }) {
   const [showChangedOnly, setShowChangedOnly] = useState(true)
+  if (!preview && !previewLoading && !error && inputDatasetId) {
+    return (
+      <div role="region" aria-label="Step preview" className="flex h-96 min-w-0 flex-1 flex-col @xl:h-auto @xl:min-h-0">
+        <p className="flex flex-none items-center gap-2 border-b border-surface-border bg-surface-raised/40 px-3 py-1.5 text-xs text-gray-400">
+          <Sparkles size={12} className="flex-none text-brand" aria-hidden />
+          <span className="truncate">
+            {op === 'derived'
+              ? 'The data arriving at this step. Enter an expression and an output column, then preview.'
+              : canPreview
+              ? 'The data arriving at this step. Preview (Ctrl+Enter) to see the before/after.'
+              : 'The data arriving at this step. Choose columns, then preview the change.'}
+          </span>
+        </p>
+        <div className="min-h-0 flex-1"><GridView datasetId={inputDatasetId} compact /></div>
+      </div>
+    )
+  }
   return (
     <div role="region" aria-label="Step preview" className="min-h-48 min-w-0 flex-1 p-4 @xl:min-h-0 @xl:overflow-y-auto">
       {preview ? (

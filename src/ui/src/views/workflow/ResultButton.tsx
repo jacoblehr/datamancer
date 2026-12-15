@@ -26,7 +26,7 @@ export function ResultButton({ selected, disabled, rowCount, enabledSteps, onCli
         <FlagTriangleRight size={15} aria-hidden />
       </span>
       <span className="min-w-0">
-        <span className="block text-xs font-semibold uppercase tracking-wider text-gray-400">Result</span>
+        <span className="block section-label">Result</span>
         <span className="block truncate text-sm text-gray-100">
           {rowCount !== null
             ? `${rowCount.toLocaleString()} rows after ${enabledSteps} step${enabledSteps === 1 ? '' : 's'}`

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import clsx from 'clsx'
-import { AlertTriangle, ArrowUpDown, Calendar, CheckCircle2, ChevronDown, ChevronRight, Columns3, Hash, HelpCircle, Search, ToggleLeft, Type, X } from 'lucide-react'
+import { AlertTriangle, ArrowUpDown, CheckCircle2, ChevronDown, ChevronRight, Columns3, Search, X } from 'lucide-react'
+import { columnTypeMeta } from '../components/ColumnType'
 import { IssueList } from '../components/IssueList'
 import { ColumnInspector } from '../components/ColumnInspector'
 import { useDatasetStore } from '../store/datasetStore'
@@ -37,6 +38,7 @@ export function ProfileView({ datasetId, onNavigateToTransform }: Props) {
   })
 
   const dataset = datasets[datasetId]
+  const storedTypes = Object.fromEntries((dataset?.columns ?? []).map((c) => [c.name, c.type]))
   const profile = profiles[datasetId]
   const [profileError, setProfileError] = useState<string | null>(null)
 
@@ -308,7 +310,7 @@ export function ProfileView({ datasetId, onNavigateToTransform }: Props) {
             {isFiltered && (
               <button
                 onClick={() => { setQuery(''); setTypeFilter(null); setColumnFilter('all') }}
-                className="inline-flex items-center gap-1 px-2 py-1 text-2xs rounded text-warning hover:text-warning/80 border border-warning/30 hover:border-warning/50 bg-warning/5 transition-colors"
+                className="btn-ghost gap-1 px-2 py-1 text-xs"
               >
                 <X size={10} aria-hidden />
                 Clear
@@ -317,7 +319,8 @@ export function ProfileView({ datasetId, onNavigateToTransform }: Props) {
           </div>
 
           <ProfileColumnCards columns={drippedColumns} remaining={filteredColumns.length - visibleCardCount}
-            activeColumnName={activeColumnName} issueCountByColumn={issueCountByColumn} setActiveColumn={setActiveColumn} />
+            activeColumnName={activeColumnName} issueCountByColumn={issueCountByColumn} setActiveColumn={setActiveColumn}
+            storedTypes={storedTypes} />
           {filteredColumns.length === 0 && (
             <div className="panel-soft py-8 text-center">
               <Search size={24} className="mx-auto mb-2 text-gray-500" aria-hidden />
@@ -442,15 +445,6 @@ function ProfileSection({
 
 // ─── Type breakdown strip ────────────────────────────────────────────────────
 
-const TYPE_META: Record<string, { label: string; color: string; Icon: React.ElementType }> = {
-  integer: { label: 'Integer', color: 'text-info bg-info/10', Icon: Hash },
-  float:   { label: 'Float',   color: 'text-info bg-info/10', Icon: Hash },
-  string:  { label: 'String',  color: 'text-brand bg-brand/10', Icon: Type },
-  date:    { label: 'Date',    color: 'text-warning bg-warning/10', Icon: Calendar },
-  boolean: { label: 'Boolean', color: 'text-success bg-success/10', Icon: ToggleLeft },
-  unknown: { label: 'Unknown', color: 'text-gray-400 bg-surface-border', Icon: HelpCircle },
-}
-
 function TypeBreakdown({
   profiles,
   activeType,
@@ -471,7 +465,7 @@ function TypeBreakdown({
   return (
     <div className="flex flex-wrap gap-1.5">
       {entries.map(([type, count]) => {
-        const meta = TYPE_META[type] ?? TYPE_META.unknown
+        const meta = columnTypeMeta(type)
         const Icon = meta.Icon
         const isActive = activeType === type
         return (
@@ -481,7 +475,7 @@ function TypeBreakdown({
             title={`Filter by ${meta.label}`}
             className={clsx(
               'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-2xs font-medium transition-all',
-              meta.color,
+              'border border-surface-border bg-surface-overlay text-gray-300',
               isActive && 'ring-1 ring-current',
               activeType && !isActive && 'opacity-40',
               onTypeClick && 'cursor-pointer hover:opacity-100',
@@ -499,7 +493,7 @@ function TypeBreakdown({
 function StatCard({ label, value, warn, delay }: { label: string; value: string; warn?: boolean; delay: number }) {
   return (
     <div className="panel p-3 stream-card" style={{ animationDelay: `${delay * 0.06}s` }}>
-      <p className="text-2xs text-gray-500 uppercase tracking-wide mb-1">{label}</p>
+      <p className="section-label mb-1">{label}</p>
       <p className={`text-sm font-semibold ${warn ? 'text-warning' : 'text-gray-100'}`}>{value}</p>
     </div>
   )

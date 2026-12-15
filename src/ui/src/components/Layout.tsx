@@ -1,5 +1,28 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useResizable } from '../hooks/useResizable'
+
+/** The centre keeps at least this width; a right panel that would squeeze it floats over it instead. */
+const MIN_CENTER_WIDTH = 480
+
+/**
+ * Whether the right panel floats over the centre, and its width: docked, it
+ * would leave the centre narrower than MIN_CENTER_WIDTH.
+ */
+function useFloatingRight(hasRight: boolean, leftWidth: number, rightSize: number) {
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const [bodyWidth, setBodyWidth] = useState<number | null>(null)
+  useEffect(() => {
+    const body = bodyRef.current
+    if (!body || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(([entry]) => setBodyWidth(entry.contentRect.width))
+    observer.observe(body)
+    return () => observer.disconnect()
+  }, [])
+  if (!hasRight || bodyWidth === null) return { bodyRef, floatRight: false, rightWidth: rightSize }
+  const floatRight = bodyWidth - leftWidth - rightSize - 4 < MIN_CENTER_WIDTH
+  const rightWidth = floatRight ? Math.min(rightSize, Math.max(280, bodyWidth - leftWidth - 48)) : rightSize
+  return { bodyRef, floatRight, rightWidth }
+}
 
 interface LayoutProps {
   left?: ReactNode
@@ -48,6 +71,7 @@ export function Layout({
   const leftPanel = useResizable({ storageKey: leftPanelKey, initial: 300, min: 220, max: 480, axis: 'x', label: 'Resize left panel' })
   const rightPanel = useResizable({ storageKey: rightPanelKey, initial: 380, min: 280, max: 640, axis: 'x', direction: -1, label: 'Resize right panel' })
   const bottomPanel = useResizable({ storageKey: bottomPanelKey, initial: 200, min: 80, max: 500, axis: 'y', direction: -1, label: 'Resize bottom panel' })
+  const { bodyRef, floatRight, rightWidth } = useFloatingRight(Boolean(right), left ? leftPanel.size + 4 : 0, rightPanel.size)
 
   return (
     <div className="h-full flex flex-col overflow-hidden bg-surface">
@@ -56,7 +80,7 @@ export function Layout({
         {topBarDetail}
       </header>
 
-      <div className="flex flex-1 overflow-hidden min-h-0">
+      <div ref={bodyRef} className="relative flex flex-1 overflow-hidden min-h-0">
         {left && (
           <>
             <aside
@@ -73,7 +97,15 @@ export function Layout({
           {center}
         </main>
 
-        {right && (
+        {right && floatRight && (
+          <aside
+            className="absolute inset-y-0 right-0 z-30 overflow-y-auto border-l border-surface-border bg-surface-raised shadow-2xl shadow-black/40"
+            style={{ width: rightWidth }}
+          >
+            {right}
+          </aside>
+        )}
+        {right && !floatRight && (
           <>
             <div className={`${HANDLE} w-1 cursor-col-resize`} {...rightPanel.handleProps} />
             <aside

@@ -198,7 +198,7 @@ export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onD
           {/* Connection string */}
           <div>
             <div className="mb-1.5 flex items-center justify-between">
-              <label htmlFor="import-sqlite-file" className="text-2xs font-semibold uppercase text-gray-500">
+              <label htmlFor="import-sqlite-file" className="field-label">
                 Database file
               </label>
               {connStatus === 'checking' && (
@@ -240,7 +240,7 @@ export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onD
 
           {/* Import target */}
           <div>
-            <p id="import-target-label" className="mb-1.5 block text-2xs font-semibold uppercase text-gray-500">Import</p>
+            <p id="import-target-label" className="field-label mb-1.5 block">Import</p>
             <div role="group" aria-labelledby="import-target-label" className="mb-2 inline-flex rounded-lg border border-surface-border bg-surface-overlay/70 p-0.5">
               <button
                 type="button"
@@ -325,7 +325,7 @@ export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onD
 
           {/* Dataset name */}
           <div>
-            <label htmlFor="import-dataset-name" className="mb-1.5 block text-2xs font-semibold uppercase text-gray-500">Dataset name</label>
+            <label htmlFor="import-dataset-name" className="field-label mb-1.5 block">Dataset name</label>
             <input
               id="import-dataset-name"
               className="field-input"

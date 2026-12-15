@@ -18,7 +18,7 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 1440, height: 900
     await expect(page.getByText('Latest run')).toBeVisible()
 
     // The pager stays on one line.
-    const pager = page.getByRole('button', { name: 'First page' }).locator('..')
+    const pager = page.getByRole('status').filter({ hasText: /^Rows 1-30 of 30/ }).locator('..')
     expect((await pager.boundingBox())!.height).toBeLessThan(48)
 
     // The label naming the point in the workflow is not cut off.
@@ -28,10 +28,10 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 1440, height: 900
 
     // The run bar reports the run; no toast repeats it over the data.
     await expect(page.locator('[role="status"]').filter({ hasText: 'Run complete' })).toHaveCount(0)
-    // The toolbar's view tabs do not overlap the step count or the actions.
+    // The toolbar's view tabs do not overlap the panel toggles.
     const tabs = (await page.getByRole('tablist', { name: 'Data views' }).boundingBox())!
-    const exportButton = (await page.getByTitle('Export the data shown').boundingBox())!
-    expect(tabs.x + tabs.width).toBeLessThanOrEqual(exportButton.x)
+    const panels = (await page.getByRole('group', { name: 'Panels' }).boundingBox())!
+    expect(tabs.x + tabs.width).toBeLessThanOrEqual(panels.x)
     await page.screenshot({ path: `test-results/layout-${viewport.width}.png` })
   })
 }

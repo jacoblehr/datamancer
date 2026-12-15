@@ -66,10 +66,11 @@ export function ScanDraft({ datasetId, existing, onAdd }: { datasetId: string; e
   }
 
   return <>
-    <button type="button" className="btn-accent px-2 py-0.5 text-xs" disabled={busy} onClick={() => void open()}
+    <button type="button" className="btn-ghost gap-1.5 whitespace-nowrap px-2 py-0.5 text-xs" disabled={busy} onClick={() => void open()}
       aria-label="Suggest steps" title="Propose cleanup steps from the issues found in this data">
-      {/* Icon only in a narrow data pane, so the cursor label keeps its room. */}
-      <Sparkles size={12} aria-hidden /> <span className="hidden @2xl:inline">Suggest steps</span>
+      {/* A short label in a narrow data pane, so the cursor label keeps its room; never icon-only. */}
+      <Sparkles size={12} className="text-brand" aria-hidden />
+      <span className="@3xl:hidden">Suggest</span><span className="hidden @3xl:inline">Suggest steps</span>
     </button>
     {error && !draft && <span role="alert" className="text-xs text-danger">{error}</span>}
     {draft && <Dialog open onClose={() => { if (!busy) close() }} title="Suggest steps"

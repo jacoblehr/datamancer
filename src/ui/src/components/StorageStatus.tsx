@@ -5,8 +5,11 @@ import { formatBytes, maintenanceApi, type CleanupPlan, type DiskUsage } from '.
 import { useToast } from './ToastProvider'
 import { errorMessage } from '../lib/errors'
 
-/** Data directory size, a low-free-space warning, cleanup and backup. */
-export function StorageStatus() {
+/**
+ * Data directory size, cleanup and backup, shown in Settings. The 'warning'
+ * variant (the project sidebar) shows only a low-free-space warning.
+ */
+export function StorageStatus({ variant = 'settings' }: { variant?: 'settings' | 'warning' }) {
   const toast = useToast()
   const [usage, setUsage] = useState<DiskUsage | null>(null)
   const [busy, setBusy] = useState(false)
@@ -72,17 +75,27 @@ export function StorageStatus() {
 
   if (!usage) return null
   const used = usage.snapshotBytes + usage.databaseBytes
+  if (variant === 'warning') {
+    if (!usage.lowSpace) return null
+    return (
+      <div role="status" className="flex items-center gap-1.5 border-t border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning" title={usage.dataDir}>
+        <AlertTriangle size={12} className="flex-none" aria-hidden />
+        <span>Low disk space: {formatBytes(usage.freeBytes)} free. Clean up in Settings.</span>
+      </div>
+    )
+  }
   return (
-    <div className="border-t border-surface-border px-3 py-2 text-2xs text-gray-500" title={usage.dataDir}>
+    <div className="space-y-2 text-xs text-gray-400" title={usage.dataDir}>
       <div className="flex items-center gap-1.5">
-        {usage.lowSpace ? <AlertTriangle size={11} className="text-warning" aria-hidden /> : <HardDrive size={11} aria-hidden />}
-        <span className={usage.lowSpace ? 'text-warning' : undefined}>
+        {usage.lowSpace ? <AlertTriangle size={12} className="text-warning" aria-hidden /> : <HardDrive size={12} aria-hidden />}
+        <span className={usage.lowSpace ? 'text-warning' : 'text-gray-300'}>
           {formatBytes(used)} used · {formatBytes(usage.freeBytes)} free{usage.lowSpace ? ' — low disk space' : ''}
         </span>
       </div>
-      <div className="mt-1 flex gap-2">
-        <button type="button" className="hover:text-gray-300 disabled:opacity-50" disabled={busy} onClick={() => void previewCleanup(keepRecent)}>Preview cleanup</button>
-        <button type="button" className="hover:text-gray-300 disabled:opacity-50" disabled={busy} onClick={backUp}>Back up…</button>
+      <p className="break-all font-mono text-2xs text-gray-400">{usage.dataDir}</p>
+      <div className="flex gap-2">
+        <button type="button" className="btn-ghost border border-surface-border px-2.5 py-1 text-xs" disabled={busy} onClick={() => void previewCleanup(keepRecent)}>Preview cleanup</button>
+        <button type="button" className="btn-ghost border border-surface-border px-2.5 py-1 text-xs" disabled={busy} onClick={backUp}>Back up…</button>
       </div>
       {plan && (
         <section className="mt-2 space-y-2 text-gray-300" aria-label="Storage cleanup preview">

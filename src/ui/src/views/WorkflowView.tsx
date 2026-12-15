@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog'
 import { useShallow } from 'zustand/react/shallow'
 import {
+  Check,
   Loader2,
+  Pencil,
   X,
 } from 'lucide-react'
 import { FileImportOptions, supportsImportPreview } from '../components/FileImportOptions'
@@ -28,7 +30,6 @@ import { referenceInputIds } from './workflow/runInputs'
 import { useWorkflowInputs } from './workflow/useWorkflowInputs'
 import { useWorkflowRun } from './workflow/useWorkflowRun'
 import { InputsSection, inputControlName } from './workflow/InputsSection'
-import { RunInputSummary } from './workflow/RunInputSummary'
 import { WorkflowInputChooser } from './workflow/WorkflowInputChooser'
 import { CursorBar } from './workflow/CursorBar'
 import { CentreMessage } from './workflow/CentreMessage'
@@ -86,6 +87,8 @@ export function WorkflowView({ workflowId }: Props) {
   const [activeStep, setActiveStep] = useState<WorkflowStep | null>(null)
   const [cursor, setCursor] = useState<StepCursor>({ kind: 'input' })
   const [inspector, setInspector] = useState<Inspector | null>(null)
+  // The cursor bar hosts the grid's search and controls, saving the grid a row.
+  const [gridToolsSlot, setGridToolsSlot] = useState<HTMLDivElement | null>(null)
   const [pendingToggle, setPendingToggle] = useState<{ id: string; name: string; enabled: boolean } | null>(null)
   const { mutate, removeStepWithUndo, addNewStep, insertStepsAtCursor, handleApplyFix } = useStepMutations({
     workflowId, steps, cursor, activeStepId: activeStep?.id,
@@ -273,11 +276,6 @@ export function WorkflowView({ workflowId }: Props) {
 
   // ── Derived display state ──────────────────────────────────────────────
   const findDataset = (id: string | null | undefined) => id ? datasets[id] ?? projectDatasets.find((d) => d.id === id) : undefined
-  const inputName = (id: string | null) => id ? findDataset(id)?.name ?? 'Selected dataset' : 'Not selected'
-  const selectedRunInputs = [
-    { name: inputName(primaryId) },
-    ...referencePairs.map(([referenceId, id]) => ({ referenceId, name: inputName(id) })),
-  ]
   const displayDatasetId = view.datasetId
   const shownDataset = displayDatasetId ? datasets[displayDatasetId] ?? null : null
   const enabledSteps = steps.filter((s) => s.enabled).length
@@ -288,6 +286,20 @@ export function WorkflowView({ workflowId }: Props) {
   const cursorLabel = mode === 'transform' && activeStep
     ? describeCursor({ kind: 'before', stepId: activeStep.id }, steps).replace(/^Before step/, 'Input to step')
     : describeCursor(cursor, steps)
+
+  // Editing is reached from the selected step, not a view tab of its own.
+  const activeStepNumber = activeStep ? [...steps].sort((a, b) => a.position - b.position).findIndex((s) => s.id === activeStep.id) + 1 : 0
+  const stepAction = mode === 'transform' ? (
+    <button type="button" className="btn-ghost flex-none gap-1 px-2 py-0.5 text-xs" onClick={() => guard(() => setMode('grid'))}
+      title="Close the step editor and show the data (Esc)">
+      <Check size={12} aria-hidden /> Done
+    </button>
+  ) : activeStep && mode !== 'binding' && cursor.kind === 'through' ? (
+    <button type="button" className="btn-ghost flex-none gap-1 px-2 py-0.5 text-xs" onClick={() => selectStep(activeStep)}
+      title="Edit the selected step">
+      <Pencil size={12} aria-hidden /> Edit step {activeStepNumber}
+    </button>
+  ) : null
 
   // ── Centre ─────────────────────────────────────────────────────────────
   function renderCentre() {
@@ -367,7 +379,8 @@ export function WorkflowView({ workflowId }: Props) {
     } else if (mode === 'profile') {
       body = <ProfileView datasetId={displayDatasetId} onNavigateToTransform={handleApplyFix} />
     } else {
-      body = <GridView datasetId={displayDatasetId} compact onApplyFix={handleApplyFix} onMakeSteps={insertStepsAtCursor} />
+      body = <GridView datasetId={displayDatasetId} compact toolbarSlot={gridToolsSlot}
+        exportHeading={describeCursor(cursor, steps)} onExport={(format) => void exportDataset(displayDatasetId, wf.name, format)} onApplyFix={handleApplyFix} onMakeSteps={insertStepsAtCursor} />
     }
     return (
       <div className="flex h-full min-h-0 flex-col">
@@ -380,6 +393,8 @@ export function WorkflowView({ workflowId }: Props) {
           error={bar.error}
           onShowInput={() => showCursor({ kind: 'input' })}
           onShowResult={() => showCursor({ kind: 'end' })}
+          toolsRef={setGridToolsSlot}
+          stepAction={stepAction}
           actions={displayDatasetId && barDataset && mode === 'grid' && (
             <ScanDraft key={`scan-${displayDatasetId}`} datasetId={displayDatasetId} existing={existingStepKeys} onAdd={insertStepsAtCursor} />
           )}
@@ -488,13 +503,10 @@ export function WorkflowView({ workflowId }: Props) {
         }} />
     )}
     <Layout
-      topBar={<WorkflowToolbar name={wf.name} enabledSteps={enabledSteps} mode={mode} inspector={inspector}
-        hasActiveStep={Boolean(activeStep)} displayDatasetId={displayDatasetId} cursorLabel={describeCursor(cursor, steps)}
+      topBar={<WorkflowToolbar name={wf.name} mode={mode} inspector={inspector}
         running={running} bindingBusy={bindingBusy} runDisabledReason={runDisabledReason}
-        onRename={handleSaveName} onShowView={showView} onEditStep={() => { if (activeStep) selectStep(activeStep) }}
-        onInspectorChange={setInspector} onRun={() => void handleRunRef.current()}
-        onExport={(format) => { if (displayDatasetId) void exportDataset(displayDatasetId, wf.name, format) }} />}
-      topBarDetail={<RunInputSummary inputs={selectedRunInputs} disabled={running || bindingBusy} onChoose={focusInputControl} />}
+        onRename={handleSaveName} onShowView={showView}
+        onInspectorChange={setInspector} onRun={() => void handleRunRef.current()} />}
       left={left}
       center={renderCentre()}
       right={inspector && <WorkflowInspector inspector={inspector} workflow={wf}

@@ -20,7 +20,7 @@ test('suggest a fix: duplicate statement IDs fail the check, dedup is proposed',
   const imported = await fetch(`${base}/import`, { method: 'POST', headers, body: JSON.stringify({ projectId: projects[0].id, source: { type: 'file', filePath: duplicates } }) })
   expect(imported.ok).toBe(true)
   await page.reload()
-  await page.getByText('Sample: statement reconciliation').first().click()
+  await page.getByTitle('Sample: statement reconciliation').first().click()
 
   // Select the duplicate file as the primary input and run: the uniqueness check fails.
   const input = page.locator('select').filter({ has: page.locator('option', { hasText: 'statement-duplicate.csv' }) }).first()

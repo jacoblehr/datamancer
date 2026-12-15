@@ -14,11 +14,25 @@ interface Props {
   setOffset: (offset: number) => void
   setPageSize: (pageSize: number) => void
   onExport?: (format: 'csv' | 'xlsx' | 'parquet') => void
+  /** Names the data an export writes. */
+  exportHeading?: string
 }
 
-export function GridPager({ offset, maxOffset, pageSize, total, visibleCount, loading, failed, isFiltered, setOffset, setPageSize, onExport }: Props) {
+export function GridPager({ offset, maxOffset, pageSize, total, visibleCount, loading, failed, isFiltered, setOffset, setPageSize, onExport, exportHeading }: Props) {
   const { showingFrom, showingTo, currentPage, totalPages } = pageRange(offset, pageSize, total, visibleCount)
   const rangeLabel = `${isFiltered ? 'Matches' : 'Rows'} ${showingFrom}-${showingTo} of ${total.toLocaleString()}`
+
+  // One page: paging controls would all be disabled, so show only the count.
+  if (totalPages <= 1 && offset === 0) {
+    return (
+      <div className="@container flex-shrink-0">
+        <div className="flex h-10 items-center gap-3 border-t border-surface-border bg-surface-raised/45 px-4 text-xs text-gray-400">
+          <span role="status" className="min-w-0 flex-1 truncate">{loading ? 'Loading rows…' : failed ? 'Page not loaded' : rangeLabel}</span>
+          {onExport && <ExportButton onExport={onExport} heading={exportHeading} />}
+        </div>
+      </div>
+    )
+  }
 
   // Keep the pager on one line as labels and page jump drop out by container width.
   return (
@@ -61,7 +75,6 @@ export function GridPager({ offset, maxOffset, pageSize, total, visibleCount, lo
               </form>
             </span>
           )}
-          {totalPages === 1 && <span className="hidden text-gray-500 @2xl:inline"> / page 1 of 1</span>}
         </span>
         <label className="hidden items-center gap-1 text-gray-500 @xl:flex">
           <span>Rows</span>
@@ -88,7 +101,7 @@ export function GridPager({ offset, maxOffset, pageSize, total, visibleCount, lo
         <button className="icon-btn h-7 w-7 disabled:opacity-40" disabled={offset >= maxOffset || loading} onClick={() => setOffset(maxOffset)} title="Last page" aria-label="Last page">
           <ChevronsRight size={14} aria-hidden />
         </button>
-        {onExport && <ExportButton onExport={onExport} />}
+        {onExport && <ExportButton onExport={onExport} heading={exportHeading} />}
       </div>
     </div>
   )

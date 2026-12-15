@@ -10,6 +10,7 @@ import {
   CheckSquare,
 } from 'lucide-react'
 import type { Column } from '../../types'
+import { TypeGlyph } from '../../components/ColumnType'
 import { DATA_COLUMN_WIDTH, ROW_HEADER_WIDTH, type GridCellAddress, type GridRow, type SortDir } from './model'
 
 interface VirtualRowProps {
@@ -21,6 +22,8 @@ interface VirtualRowProps {
   copiedColumn?: string
   pinnedColumn: string | null
   visibleColumns: readonly string[]
+  /** Each column's width; DATA_COLUMN_WIDTH when missing. */
+  columnWidths: Readonly<Record<string, number>>
   colPaddingLeft: number
   colPaddingRight: number
   onToggleRow: (rowIndex: number) => void
@@ -31,7 +34,7 @@ interface VirtualRowProps {
 // Only the rendered row's selection and the visible column slice affect its
 // cells. Moving the selection within a row must still update the copied/selected cell.
 export const VirtualRow = memo(function VirtualRow({ row, evenIndex, isRowSelected, activeColumnName, selectedColumn,
-  copiedColumn, pinnedColumn, visibleColumns, colPaddingLeft, colPaddingRight, onToggleRow, onSelectCell, onCopyCell }: VirtualRowProps) {
+  copiedColumn, pinnedColumn, visibleColumns, columnWidths, colPaddingLeft, colPaddingRight, onToggleRow, onSelectCell, onCopyCell }: VirtualRowProps) {
   const renderCell = (column: string) => {
     const value = row.values[column]
     const address = { rowIndex: row.index, column }
@@ -39,8 +42,9 @@ export const VirtualRow = memo(function VirtualRow({ row, evenIndex, isRowSelect
       copied={copiedColumn === column} selected={selectedColumn === column}
       onSelect={() => onSelectCell(address)} onCopy={() => void onCopyCell(value, address)} />
   }
+  const widthOf = (column: string) => columnWidths[column] ?? DATA_COLUMN_WIDTH
   return (
-    <tr className={`border-b border-surface-border/20 hover:bg-surface-raised/40 ${
+    <tr className={`group/row border-b border-surface-border/20 hover:bg-surface-raised/40 ${
       isRowSelected ? 'bg-brand/[0.07]' : evenIndex ? '' : 'bg-surface-raised/25'
     }`}>
       <td
@@ -51,7 +55,7 @@ export const VirtualRow = memo(function VirtualRow({ row, evenIndex, isRowSelect
       </td>
       {pinnedColumn !== null && (
         <td className="sticky z-[5] border-r border-surface-border bg-surface-raised align-top"
-          style={{ left: ROW_HEADER_WIDTH, width: DATA_COLUMN_WIDTH, minWidth: DATA_COLUMN_WIDTH }}>
+          style={{ left: ROW_HEADER_WIDTH, width: widthOf(pinnedColumn), minWidth: widthOf(pinnedColumn) }}>
           {renderCell(pinnedColumn)}
         </td>
       )}
@@ -60,7 +64,7 @@ export const VirtualRow = memo(function VirtualRow({ row, evenIndex, isRowSelect
       )}
       {visibleColumns.map((column) => (
         <td key={column} className={`border-r border-surface-border/20 align-top ${column === activeColumnName ? 'col-active-td' : ''}`}
-          style={{ width: DATA_COLUMN_WIDTH, minWidth: DATA_COLUMN_WIDTH }}>
+          style={{ width: widthOf(column), minWidth: widthOf(column) }}>
           {renderCell(column)}
         </td>
       ))}
@@ -73,6 +77,8 @@ export const VirtualRow = memo(function VirtualRow({ row, evenIndex, isRowSelect
 
 export interface ColumnHeaderProps {
   column: Column
+  /** The type the profile infers from the values, when known. */
+  inferredType?: string
   active: boolean
   sorted: SortDir | null
   filtered: boolean
@@ -81,7 +87,7 @@ export interface ColumnHeaderProps {
   onFilter: (event: MouseEvent<HTMLButtonElement>) => void
 }
 
-export function ColumnHeader({ column, active, sorted, filtered, onInspect, onSort, onFilter }: ColumnHeaderProps) {
+export function ColumnHeader({ column, inferredType, active, sorted, filtered, onInspect, onSort, onFilter }: ColumnHeaderProps) {
   return (
     <div className="w-full overflow-hidden">
       <div className="flex w-full items-center">
@@ -90,7 +96,7 @@ export function ColumnHeader({ column, active, sorted, filtered, onInspect, onSo
           onClick={onInspect}
           title={`Inspect ${column.name}`}
         >
-          <TypeIcon type={column.type} />
+          <TypeGlyph type={column.type} inferred={inferredType} />
           <span className="truncate font-mono text-xs">{column.name}</span>
         </button>
         <button
@@ -169,10 +175,11 @@ interface SelectableRowHeaderCellProps {
 
 function SelectableRowHeaderCell({ rowIndex, selected, onToggle }: SelectableRowHeaderCellProps) {
   return (
-    <div className={`grid-row-label flex min-h-7 items-center gap-1.5 px-1.5 py-1.5 ${selected ? 'text-brand' : 'text-gray-500'}`}>
+    <div className={`grid-row-label flex min-h-7 items-center gap-1 px-1.5 py-1.5 ${selected ? 'text-brand' : 'text-gray-500'}`}>
+      {/* Row selection appears on hover (or once selected), so the numbers lead. */}
       <button
         type="button"
-        className="inline-flex h-5 w-5 items-center justify-center rounded hover:bg-surface-overlay hover:text-gray-300"
+        className={`inline-flex h-5 w-5 flex-none items-center justify-center rounded transition-opacity hover:bg-surface-overlay hover:text-gray-300 focus-visible:opacity-100 ${selected ? 'opacity-100' : 'opacity-0 group-hover/row:opacity-100'}`}
         onClick={() => onToggle(rowIndex)}
         aria-label={selected ? `Deselect row ${rowIndex + 1}` : `Select row ${rowIndex + 1}`}
       >
@@ -183,16 +190,3 @@ function SelectableRowHeaderCell({ rowIndex, selected, onToggle }: SelectableRow
   )
 }
 
-function TypeIcon({ type }: { type: string }) {
-  const config: Record<string, { label: string; cls: string }> = {
-    string:  { label: 'T',  cls: 'text-sky-400' },
-    integer: { label: '#',  cls: 'text-violet-400' },
-    float:   { label: '~',  cls: 'text-indigo-400' },
-    boolean: { label: 'o',  cls: 'text-emerald-400' },
-    date:    { label: 'D',  cls: 'text-amber-400' },
-    json:    { label: '{}', cls: 'text-orange-400' },
-    unknown: { label: '?',  cls: 'text-gray-500' },
-  }
-  const { label, cls } = config[type] ?? config.unknown
-  return <span className={`w-4 flex-shrink-0 text-center text-2xs font-bold leading-none ${cls}`}>{label}</span>
-}

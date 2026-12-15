@@ -52,7 +52,7 @@ export function RecipePanel({ workflow, primary, references, onCopied }: Props) 
   return (
     <div className="space-y-4 p-3 text-xs">
       <section className="space-y-2" aria-labelledby="recipe-file">
-        <h3 id="recipe-file" className="text-xs font-semibold uppercase tracking-wider text-gray-400">Recipe file</h3>
+        <h3 id="recipe-file" className="section-label">Recipe file</h3>
         {recipePath ? (
           <>
             <p className="break-all font-mono text-gray-300">{recipePath}</p>
@@ -67,7 +67,7 @@ export function RecipePanel({ workflow, primary, references, onCopied }: Props) 
       </section>
 
       <section className="space-y-2" aria-labelledby="run-headless">
-        <h3 id="run-headless" className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-gray-400">
+        <h3 id="run-headless" className="flex items-center gap-1.5 section-label">
           <Terminal size={12} aria-hidden /> Run headless
         </h3>
         <p className="text-gray-400">Run from a terminal, scheduler, or CI using the same engine and column matching as the app. Substitute the input file paths for your run.</p>

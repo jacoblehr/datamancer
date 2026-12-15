@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { open as openDialog } from '@tauri-apps/plugin-dialog'
 import {
   ArrowLeft,
@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react'
 import { WorkflowView } from './WorkflowView'
+import { sampleTitle } from './HomeView'
 import { DatasetExplorer } from './DatasetExplorer'
 import { ProjectSidebar } from '../components/ProjectSidebar'
 import { ImportDatasetDialog } from '../components/ImportDatasetDialog'
@@ -29,6 +30,8 @@ import { useToast } from '../components/ToastProvider'
 import { workflowApi } from '../api/workflow'
 import { projectApi } from '../api/project'
 import { useResizable } from '../hooks/useResizable'
+import { useNarrowWindow } from '../hooks/useNarrowWindow'
+import { SettingsMenu } from '../components/SettingsMenu'
 import { getThemePreference, setThemePreference } from '../lib/theme'
 import { ConfirmDialog, Dialog } from '../components/Dialog'
 import type { Dataset, DatasetSource, ProjectOverview, Workflow as WorkflowType, WorkflowHealth } from '../types'
@@ -82,10 +85,17 @@ export function WorkspaceView({ projectId, initialTab, onBack, onOpenSample }: P
   const [commandOpen, setCommandOpen] = useState(false)
   const [overflowOpen, setOverflowOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+  const [sidebarPreferCollapsed, setSidebarCollapsed] = useState(() => {
     try { return localStorage.getItem('workspace-sidebar-collapsed') === '1' } catch { return false }
   })
+  // A narrow window gives the workbench the room: the sidebar starts hidden
+  // there, and showing it lasts until the window widens again.
+  const narrowWindow = useNarrowWindow()
+  const [narrowSidebarOpen, setNarrowSidebarOpen] = useState(false)
+  useEffect(() => { if (!narrowWindow) setNarrowSidebarOpen(false) }, [narrowWindow])
+  const sidebarCollapsed = narrowWindow ? !narrowSidebarOpen : sidebarPreferCollapsed
   function toggleSidebar() {
+    if (narrowWindow) { setNarrowSidebarOpen((open) => !open); return }
     setSidebarCollapsed((collapsed) => {
       try { localStorage.setItem('workspace-sidebar-collapsed', collapsed ? '0' : '1') } catch { /* preference only */ }
       return !collapsed
@@ -274,7 +284,7 @@ export function WorkspaceView({ projectId, initialTab, onBack, onOpenSample }: P
               title={activeProject ? `${activeProject.name} (click to rename)` : 'Rename project'}
               aria-label={activeProject ? `Project ${activeProject.name}, rename` : 'Rename project'}
             >
-              <span className="truncate">{activeProject?.name ?? '…'}</span>
+              <span className="truncate">{activeProject ? (activeProject.sample ? sampleTitle(activeProject.name) : activeProject.name) : '…'}</span>
               <Pencil size={11} className="flex-none text-gray-500 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden />
             </button>
           )}
@@ -335,6 +345,7 @@ export function WorkspaceView({ projectId, initialTab, onBack, onOpenSample }: P
         </div>
 
         <div className="flex flex-none items-center gap-1 px-2">
+          <SettingsMenu />
           <button className="btn-ghost px-2 py-1 text-xs" onClick={() => setCommandOpen(true)} title="Command palette (Ctrl+K)">
             <Search size={13} aria-hidden />
             <span className="hidden xl:inline">Search</span>
@@ -363,7 +374,7 @@ export function WorkspaceView({ projectId, initialTab, onBack, onOpenSample }: P
               </div>
             )}
           </div>
-          <button className="btn-primary px-2.5 py-1 text-xs" onClick={handleNewWorkflow}>
+          <button className="btn-ghost border border-surface-border px-2.5 py-1 text-xs" onClick={handleNewWorkflow}>
             <Plus size={13} aria-hidden />
             <span className="hidden lg:inline">New workflow</span>
           </button>
@@ -775,15 +786,18 @@ function CommandPalette({
           ) : (
             filtered.map((item, index) => {
               const Icon = item.Icon
+              const group = commandGroup(item.id)
+              const groupStarts = index === 0 || commandGroup(filtered[index - 1].id) !== group
               return (
+                <Fragment key={item.id}>
+                {groupStarts && <div role="presentation" className="section-label px-3 pb-1 pt-2">{group}</div>}
                 <button
-                  key={item.id}
                   id={`command-${item.id}`}
                   role="option"
                   aria-selected={index === activeIndex}
                   tabIndex={-1}
                   data-focus-skip
-                  className={`flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left transition-colors ${
+                  className={`flex w-full items-center gap-3 rounded-md px-3 py-1.5 text-left transition-colors ${
                     index === activeIndex ? 'bg-surface-overlay text-gray-100' : 'text-gray-400 hover:bg-surface-overlay/70 hover:text-gray-100'
                   }`}
                   onMouseEnter={() => setActiveIndex(index)}
@@ -792,9 +806,10 @@ function CommandPalette({
                   <Icon size={15} className={`flex-none ${item.tone}`} aria-hidden />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium">{item.label}</span>
-                    <span className="block truncate text-2xs text-gray-500">{item.meta}</span>
+                    <span className="block truncate text-2xs text-gray-400">{item.meta}</span>
                   </span>
                 </button>
+                </Fragment>
               )
             })
           )}
@@ -810,4 +825,11 @@ function CommandPalette({
       </div>
     </Dialog>
   )
+}
+
+/** The palette's section for an item: resources by kind, then actions. */
+function commandGroup(id: string): string {
+  if (id.startsWith('workflow:')) return 'Workflows'
+  if (id.startsWith('dataset:')) return 'Datasets'
+  return 'Actions'
 }

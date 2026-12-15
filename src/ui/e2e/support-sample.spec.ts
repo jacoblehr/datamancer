@@ -4,10 +4,10 @@ test('support sample: combine email and chat, then rerun on both next-week files
   void backend
   await page.goto('/')
   await page.getByRole('button', { name: /support response triage/i }).click()
-  const inputs = page.getByRole('region', { name: 'Next run inputs' })
+  const inputs = page.getByRole('group', { name: 'Next run inputs' })
   const run = page.getByRole('button', { name: 'Run', exact: true })
-  await expect(inputs.getByRole('button', { name: 'Primary: email-week-1.csv' })).toBeVisible()
-  await expect(inputs.getByRole('button', { name: 'Reference chat: chat-week-1.json' })).toBeVisible()
+  await expect(inputs.getByRole('combobox', { name: 'Primary input', exact: true }).locator('option:checked')).toHaveText(/^email-week-1\.csv/)
+  await expect(inputs.getByRole('combobox', { name: 'Reference input chat', exact: true }).locator('option:checked')).toHaveText(/^chat-week-1\.json/)
   await run.click()
   await expect(page.getByText(/3 rows in → 5 out/)).toBeVisible()
   await expect(page.getByRole('row').filter({ hasText: 'SUP-103' })).toContainText('needs_review')
