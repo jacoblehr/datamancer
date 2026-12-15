@@ -11,7 +11,6 @@ import {
 } from 'lucide-react'
 import type { Column } from '../../types'
 import { DATA_COLUMN_WIDTH, ROW_HEADER_WIDTH, type GridCellAddress, type GridRow, type SortDir } from './model'
-import { columnLabel } from './utils'
 
 interface VirtualRowProps {
   row: GridRow
@@ -74,7 +73,6 @@ export const VirtualRow = memo(function VirtualRow({ row, evenIndex, isRowSelect
 
 export interface ColumnHeaderProps {
   column: Column
-  columnIndex: number
   active: boolean
   sorted: SortDir | null
   filtered: boolean
@@ -83,12 +81,9 @@ export interface ColumnHeaderProps {
   onFilter: (event: MouseEvent<HTMLButtonElement>) => void
 }
 
-export function ColumnHeader({ column, columnIndex, active, sorted, filtered, onInspect, onSort, onFilter }: ColumnHeaderProps) {
+export function ColumnHeader({ column, active, sorted, filtered, onInspect, onSort, onFilter }: ColumnHeaderProps) {
   return (
     <div className="w-full overflow-hidden">
-      <div className="border-b border-surface-border/40 bg-surface/55 px-2 py-0.5 text-center font-mono text-2xs font-semibold text-gray-500">
-        {columnLabel(columnIndex)}
-      </div>
       <div className="flex w-full items-center">
         <button
           className={`flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1.5 text-left transition-colors hover:text-brand ${active ? 'text-brand' : 'text-gray-200'}`}

@@ -30,14 +30,3 @@ export function formatTsvCell(value: unknown) {
   if (value == null) return ''
   return String(value).replace(/\t/g, ' ').replace(/\r?\n/g, ' ')
 }
-
-export function columnLabel(index: number) {
-  let label = ''
-  let n = index + 1
-  while (n > 0) {
-    const rem = (n - 1) % 26
-    label = String.fromCharCode(65 + rem) + label
-    n = Math.floor((n - 1) / 26)
-  }
-  return label
-}

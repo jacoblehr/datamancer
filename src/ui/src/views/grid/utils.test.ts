@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { NULL_KEY } from './model'
-import { columnLabel, formatTsvCell, isActiveColumnFilter, keyValue, valueKey, valueLabel } from './utils'
+import { formatTsvCell, isActiveColumnFilter, keyValue, valueKey, valueLabel } from './utils'
 
 describe('grid utils', () => {
   it('detects an active filter from a selection or a non-blank condition', () => {
@@ -36,9 +36,5 @@ describe('grid utils', () => {
     expect(formatTsvCell(undefined)).toBe('')
     expect(formatTsvCell(7)).toBe('7')
     expect(formatTsvCell('a\tb\r\nc\nd')).toBe('a b c d')
-  })
-
-  it('labels columns like a spreadsheet', () => {
-    expect([0, 1, 25, 26, 27, 51, 52, 701, 702].map(columnLabel)).toEqual(['A', 'B', 'Z', 'AA', 'AB', 'AZ', 'BA', 'ZZ', 'AAA'])
   })
 })

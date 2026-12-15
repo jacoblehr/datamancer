@@ -49,7 +49,8 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
     setActiveColumn,
   } = useDatasetStore()
   const [pinnedColumn, setPinnedColumn] = useState<string | null>(null)
-  const [dense, setDense] = useState(() => localStorage.getItem('grid-dense') === 'true')
+  // Compact unless the user chose otherwise: more rows of data on screen.
+  const [dense, setDense] = useState(() => localStorage.getItem('grid-dense') !== 'false')
   const changeDensity = () => {
     localStorage.setItem('grid-dense', String(!dense))
     setDense(!dense)
@@ -158,7 +159,7 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
     const index = dataColumnNames.indexOf(name)
     const column = dataset?.columns[index]
     if (!column) return null
-    return <ColumnHeader column={column} columnIndex={index} active={activeColumnName === name}
+    return <ColumnHeader column={column} active={activeColumnName === name}
       sorted={sortCol === name ? sortDir : null} filtered={isActiveColumnFilter(columnFilters[name])}
       onInspect={() => setActiveColumn(activeColumnName === name ? null : name)}
       onSort={() => toggleSort(name)} onFilter={(event) => openColumnFilter(name, event)} />
