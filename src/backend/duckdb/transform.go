@@ -284,6 +284,19 @@ func cellExpression(name string, column domain.Column, spec domain.TransformSpec
 	if spec.Op == domain.OpCast {
 		return castExpression(name, column, spec)
 	}
+	if spec.Op == domain.OpParseNumber || spec.Op == domain.OpParseCurrency {
+		scale, exact, err := transform.DecimalScale(spec.Op, spec.Params)
+		if err != nil {
+			return "", err
+		}
+		if exact {
+			text := "coalesce(" + goTextSQL(column) + ", '')"
+			if spec.Op == domain.OpParseCurrency {
+				text = currencyStripSQL(text)
+			}
+			return parseDecimalSQL(text, scale), nil
+		}
+	}
 	native := spec.Op != domain.OpParseDate && spec.Op != domain.OpParseJSON
 	switch column.Type {
 	case domain.ColumnTypeString, domain.ColumnTypeUnknown, domain.ColumnTypeInteger, domain.ColumnTypeBoolean:
@@ -335,6 +348,30 @@ func parseNumberSQL(value string) string {
 	cleaned := "replace(" + unicodeTrim(value) + ", ',', '')"
 	parsed := "TRY_CAST(" + cleaned + " AS DOUBLE)"
 	return "CASE WHEN regexp_full_match(" + cleaned + ", " + quoteLiteral(transform.NumberPattern) + ") AND isfinite(" + parsed + ") THEN " + parsed + " END"
+}
+
+// currencyStripSQL mirrors transform's stripCurrency.
+func currencyStripSQL(value string) string {
+	return "regexp_replace(" + unicodeTrim(value) + ", " + quoteLiteral("["+regexp.QuoteMeta(transform.CurrencySymbols)+",]") + ", '', 'g')"
+}
+
+// parseDecimalSQL mirrors transform's parseDecimal: plain decimal text with
+// at most scale fractional digits and 38-scale integer digits becomes a
+// DECIMAL(38, scale); anything else is null, never rounded.
+func parseDecimalSQL(value string, scale int) string {
+	cleaned := "replace(" + unicodeTrim(value) + ", ',', '')"
+	unsigned := "ltrim(" + cleaned + ", '+-')"
+	whole := "ltrim(split_part(" + unsigned + ", '.', 1), '0')"
+	fraction := "split_part(" + unsigned + ", '.', 2)"
+	// Rebuild a canonical literal so the cast never depends on DuckDB's
+	// leniency for forms such as "+.5" or "5.".
+	literal := "CASE WHEN starts_with(" + cleaned + ", '-') THEN '-' ELSE '' END || CASE WHEN " + whole + " = '' THEN '0' ELSE " + whole + " END"
+	if scale > 0 {
+		literal += " || '.' || rpad(" + fraction + ", " + fmt.Sprint(scale) + ", '0')"
+	}
+	return fmt.Sprintf("CASE WHEN regexp_full_match(%s, %s) AND length(%s) <= %d AND length(%s) <= %d THEN CAST(%s AS DECIMAL(%d,%d)) END",
+		cleaned, quoteLiteral(transform.DecimalPattern), fraction, scale, whole, transform.DecimalPrecision-scale,
+		literal, transform.DecimalPrecision, scale)
 }
 
 // goSpaceClass is unicode.IsSpace / fmt's space set, as a regex class.
@@ -393,8 +430,7 @@ func cellSQL(value string, spec domain.TransformSpec) (string, error) {
 	case domain.OpParseNumber:
 		return parseNumberSQL(value), nil
 	case domain.OpParseCurrency:
-		stripped := "regexp_replace(" + unicodeTrim(value) + ", " + quoteLiteral("["+regexp.QuoteMeta(transform.CurrencySymbols)+",]") + ", '', 'g')"
-		return parseNumberSQL(stripped), nil
+		return parseNumberSQL(currencyStripSQL(value)), nil
 	case domain.OpValidateURL:
 		return "CASE WHEN regexp_full_match(" + value + ", " + quoteLiteral(transform.URLPattern) + ") THEN " + value + " END", nil
 	case domain.OpTitleCase:

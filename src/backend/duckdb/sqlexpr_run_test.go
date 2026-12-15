@@ -64,9 +64,9 @@ func TestDerivedSQLExpressionsAreTypedAndNullPropagate(t *testing.T) {
 		expr string
 		want []string
 	}{
-		{"qty * price", []string{"4", "5", "30", "<nil>", "<nil>"}}, // null in, null out
-		{"qty // 2", []string{"0", "1", "1", "<nil>", "2"}},         // integer division
-		{"round(price * 1.1, 1)", []string{"4.4", "2.8", "11", "1.1", "<nil>"}},
+		{"qty * price", []string{"4.0", "5.0", "30.0", "<nil>", "<nil>"}}, // exact DECIMAL; null in, null out
+		{"qty // 2", []string{"0", "1", "1", "<nil>", "2"}},               // integer division
+		{"round(price * 1.1, 1)", []string{"4.4", "2.8", "11.0", "1.1", "<nil>"}},
 		{"CASE WHEN qty > 2 THEN 'big' WHEN qty > 0 THEN 'small' ELSE 'none' END", []string{"small", "small", "big", "none", "big"}},
 		{"coalesce(name, 'unknown')", []string{"Ada", "bob", "unknown", "cy", ""}},
 		{"upper(left(name, 1)) || lower(substr(name, 2))", []string{"Ada", "Bob", "<nil>", "Cy", ""}},
@@ -96,7 +96,7 @@ func TestDerivedSQLCanReplaceAColumnInPlace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := column(t, out, "price"); strings.Join(got, ",") != "8,5,20,2,0" || len(out.Columns) != len(ds.Columns) {
+	if got := column(t, out, "price"); strings.Join(got, ",") != "8.0,5.0,20.0,2.0,0.0" || len(out.Columns) != len(ds.Columns) {
 		t.Errorf("price = %v, %d columns", got, len(out.Columns))
 	}
 }

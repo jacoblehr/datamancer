@@ -133,7 +133,7 @@ func TestDecimalValuesLoadAsExactText(t *testing.T) {
 	for _, row := range ds.Rows {
 		got = append(got, row["x"])
 	}
-	if len(got) != 3 || got[0] != "12.34" || got[1] != "-0.5" || got[2] != nil {
+	if len(got) != 3 || got[0] != "12.34" || got[1] != "-0.50" || got[2] != nil {
 		t.Fatalf("decimal values = %#v, want exact text", got)
 	}
 }

@@ -14,7 +14,9 @@ import (
 	"refinery/src/backend/domain"
 
 	duckdbdriver "github.com/marcboeker/go-duckdb"
+
 	_ "modernc.org/sqlite"
+	"refinery/src/backend/dbvalue"
 )
 
 // ExportSQL replaces target.Table with rows streamed from a snapshot query.
@@ -170,7 +172,7 @@ func valuesClause(n, width int) string {
 func exportValue(v any) any {
 	switch t := v.(type) {
 	case duckdbdriver.Decimal:
-		return t.String()
+		return dbvalue.DecimalText(t)
 	case *big.Int:
 		return t.String()
 	case []byte:

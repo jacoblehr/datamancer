@@ -9,7 +9,9 @@ import (
 	"io"
 
 	duckdbdriver "github.com/marcboeker/go-duckdb"
+
 	"github.com/xuri/excelize/v2"
+	"refinery/src/backend/dbvalue"
 )
 
 // rowSink receives streamed rows. write gets the 1-based worksheet row number;
@@ -84,7 +86,7 @@ func exportCell(value any, format string) any {
 	switch v := value.(type) {
 	case duckdbdriver.Decimal:
 		if format == ".csv" {
-			return v.String()
+			return dbvalue.DecimalText(v)
 		}
 		return v.Float64()
 	case map[string]any, []any:

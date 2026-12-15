@@ -22,6 +22,8 @@ import (
 	"refinery/src/backend/domain"
 
 	duckdbdriver "github.com/marcboeker/go-duckdb"
+
+	"refinery/src/backend/dbvalue"
 )
 
 // Store wraps a DuckDB connection pool for tabular operations.
@@ -394,9 +396,9 @@ func coerceValue(v any) any {
 	}
 	switch t := v.(type) {
 	case duckdbdriver.Decimal:
-		// Decimal's String method has a pointer receiver, so fmt.Sprint of the
+
 		// value prints the raw struct ("{4 2 1234}"). Use the exact decimal text.
-		return t.String()
+		return dbvalue.DecimalText(t)
 	case []byte:
 		// Try JSON first, fall back to string
 		var x any

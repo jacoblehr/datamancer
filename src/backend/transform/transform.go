@@ -265,11 +265,18 @@ func applyOp(op domain.TransformOp, value string, params map[string]interface{})
 	case domain.OpParseDate:
 		return parseDate(value, params)
 
-	case domain.OpParseNumber:
+	case domain.OpParseNumber, domain.OpParseCurrency:
+		scale, exact, err := DecimalScale(op, params)
+		if err != nil {
+			return nil, err
+		}
+		if op == domain.OpParseCurrency {
+			value = stripCurrency(value)
+		}
+		if exact {
+			return parseDecimal(value, scale), nil
+		}
 		return parseNumber(value), nil
-
-	case domain.OpParseCurrency:
-		return parseCurrency(value), nil
 
 	default:
 		return value, nil
@@ -408,15 +415,92 @@ func parseNumber(value string) interface{} {
 // CurrencySymbols are removed, with commas, before parse_currency parses a number.
 const CurrencySymbols = "$€£¥"
 
-func parseCurrency(value string) interface{} {
-	// Strip common currency symbols and separators
-	stripped := strings.Map(func(r rune) rune {
+// stripCurrency removes currency symbols and thousands separators.
+func stripCurrency(value string) string {
+	return strings.Map(func(r rune) rune {
 		if r == ',' || strings.ContainsRune(CurrencySymbols, r) {
 			return -1
 		}
 		return r
 	}, strings.TrimSpace(value))
-	return parseNumber(stripped)
+}
+
+// MaxDecimalScale bounds params.scale; results are DECIMAL(38, scale).
+const (
+	MaxDecimalScale      = 18
+	DecimalPrecision     = 38
+	DefaultCurrencyScale = 2
+)
+
+// DecimalPattern is NumberPattern without an exponent: the forms an exact
+// decimal parse accepts.
+const DecimalPattern = `^[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)$`
+
+var decimalPattern = regexp.MustCompile(DecimalPattern)
+
+// DecimalScale reads params.scale for parse_number and parse_currency. exact
+// is true when the result is a DECIMAL(38, scale): when scale is set, and by
+// default for parse_currency (scale 2). parse_number without a scale parses
+// to DOUBLE.
+func DecimalScale(op domain.TransformOp, params map[string]any) (scale int, exact bool, err error) {
+	raw, ok := params["scale"]
+	if !ok || raw == nil {
+		if op == domain.OpParseCurrency {
+			return DefaultCurrencyScale, true, nil
+		}
+		return 0, false, nil
+	}
+	var n float64
+	switch v := raw.(type) {
+	case int:
+		n = float64(v)
+	case int64:
+		n = float64(v)
+	case float64:
+		n = v
+	default:
+		return 0, false, fmt.Errorf("%s: scale must be a whole number from 0 to %d", op, MaxDecimalScale)
+	}
+	if n != math.Trunc(n) || n < 0 || n > MaxDecimalScale {
+		return 0, false, fmt.Errorf("%s: scale must be a whole number from 0 to %d", op, MaxDecimalScale)
+	}
+	return int(n), true, nil
+}
+
+// parseDecimal reads plain decimal text exactly as a DECIMAL(38, scale),
+// returned as its canonical text (-1234.50). Values with more fractional
+// digits than scale, or too many integer digits, are null: an exact parse
+// never rounds. duckdb's parseDecimalSQL applies the same rule.
+func parseDecimal(value string, scale int) interface{} {
+	value = strings.ReplaceAll(strings.TrimSpace(value), ",", "")
+	if !decimalPattern.MatchString(value) {
+		return nil
+	}
+	negative := strings.HasPrefix(value, "-")
+	value = strings.TrimLeft(value, "+-")
+	whole, fraction, _ := strings.Cut(value, ".")
+	if len(fraction) > scale {
+		return nil
+	}
+	whole = strings.TrimLeft(whole, "0")
+	if len(whole) > DecimalPrecision-scale {
+		return nil
+	}
+	if whole == "" {
+		whole = "0"
+	}
+	fraction += strings.Repeat("0", scale-len(fraction))
+	if negative && strings.Trim(whole+fraction, "0") == "" {
+		negative = false
+	}
+	text := whole
+	if scale > 0 {
+		text += "." + fraction
+	}
+	if negative {
+		text = "-" + text
+	}
+	return text
 }
 
 func toTitleCase(s string) string {

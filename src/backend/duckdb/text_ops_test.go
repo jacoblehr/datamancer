@@ -125,6 +125,10 @@ func TestParseAndURLOpsAgreeWithGo(t *testing.T) {
 		{Column: "v", Op: domain.OpValidateURL},
 		{Column: "n", Op: domain.OpParseNumber, OutputColumn: "num"},
 		{Column: "n", Op: domain.OpParseCurrency},
+		{Column: "v", Op: domain.OpParseNumber, Params: map[string]any{"scale": float64(0)}},
+		{Column: "v", Op: domain.OpParseNumber, Params: map[string]any{"scale": float64(3)}},
+		{Column: "v", Op: domain.OpParseCurrency, Params: map[string]any{"scale": 0}},
+		{Column: "n", Op: domain.OpParseNumber, Params: map[string]any{"scale": float64(4)}},
 	} {
 		t.Run(fmt.Sprintf("%s/%s", spec.Op, spec.Column), func(t *testing.T) {
 			assertSQLMatchesGo(t, s, path, ds, spec)

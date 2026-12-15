@@ -120,3 +120,33 @@ func TestParseDateNeverGuessesDayMonthOrder(t *testing.T) {
 		}
 	}
 }
+
+// Exact decimal parsing never rounds: a value with more fractional digits
+// than the scale is empty, and parse_currency is exact (scale 2) by default.
+func TestParseDecimalIsExact(t *testing.T) {
+	for _, c := range []struct {
+		op     domain.TransformOp
+		params map[string]any
+		in     string
+		want   any
+	}{
+		{domain.OpParseCurrency, nil, "$1,234.5", "1234.50"},
+		{domain.OpParseCurrency, nil, "-$0.00", "0.00"},
+		{domain.OpParseCurrency, nil, "$1.255", nil},
+		{domain.OpParseCurrency, map[string]any{"scale": 3}, "$1.255", "1.255"},
+		{domain.OpParseNumber, map[string]any{"scale": float64(2)}, " +.5 ", "0.50"},
+		{domain.OpParseNumber, map[string]any{"scale": float64(0)}, "007", "7"},
+		{domain.OpParseNumber, map[string]any{"scale": float64(2)}, "1e3", nil},
+		{domain.OpParseNumber, nil, "1.5", 1.5},
+	} {
+		got, err := Cell(c.op, c.in, c.params)
+		if err != nil || got != c.want {
+			t.Errorf("%s %v %q = %#v, %v; want %#v", c.op, c.params, c.in, got, err, c.want)
+		}
+	}
+	for _, bad := range []any{-1, 19, 1.5, "2"} {
+		if _, err := Cell(domain.OpParseNumber, "1", map[string]any{"scale": bad}); err == nil {
+			t.Errorf("scale %v accepted", bad)
+		}
+	}
+}
