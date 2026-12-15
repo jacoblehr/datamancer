@@ -40,7 +40,7 @@ Progress: 100% of active plans (includes the feasibility gate, not JSON Lines im
 
 ## Simplification (2026-12-15, branch `simplify-surface`)
 
-Removed: built-in AI assistant (providers, keychain, `generate --ai`), MySQL/Postgres import and export, `/transform/commit` and `/transform/revert`, snapshot reports and report templates (schema v5 drops the table), cron schedules in automation, and the separate Charts tab (now part of Profile). Docs: short README, new `docs/ROADMAP.md`, history under `docs/archive/`. `.planning/codebase/` maps predate this and are stale; regenerate before relying on them.
+Removed: built-in AI assistant (providers, keychain, `generate --ai`), MySQL/Postgres import and export, `/transform/commit` and `/transform/revert`, snapshot reports and report templates (schema v5 drops the table), cron schedules in automation, and the separate Charts tab (now part of Profile). Docs: short README, new `docs/ROADMAP.md`, history under `docs/archive/`. Second pass: CLI folded to `run` (`--dry-run`), `test`, `inspect` (`--draft`), `steps` (`--schema`), `automate`, `restore`; Cleanup presets removed and Draft from scan renamed **Suggest steps**. Held for a decision: recipe file as the saved workflow (and one data directory), and retiring steps (needs usage evidence). `.planning/codebase/` maps predate this and are stale; regenerate before relying on them.
 
 ## Session Continuity
 
