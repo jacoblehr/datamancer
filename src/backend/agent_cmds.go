@@ -26,7 +26,6 @@ import (
 	"syscall"
 	"time"
 
-	"refinery/src/backend/assist"
 	"refinery/src/backend/catalog"
 	"refinery/src/backend/domain"
 	"refinery/src/backend/generate"
@@ -299,35 +298,21 @@ func generateCommand(args []string) int {
 	input := flags.String("input", "", "input file (CSV, Parquet, XLSX or JSON)")
 	out := flags.String("out", "", "write the recipe to this new file instead of stdout")
 	asJSON := flags.Bool("json", false, "print recipe, steps, review items and validation as JSON")
-	goal := flags.String("goal", "", "with --ai: what the recipe is for, in one line")
-	ai := flags.String("ai", "", "refine the draft with a model: claude or codex (your logged-in CLI), openai or anthropic (API)")
-	model := flags.String("model", "", "with --ai: model name (required for openai and anthropic)")
-	baseURL := flags.String("base-url", "", "with --ai openai: server address, e.g. http://localhost:11434/v1 for a local model")
-	keyEnv := flags.String("key-env", "", "with --ai openai|anthropic: environment variable holding the API key")
 	if err := flags.Parse(args); err != nil || *input == "" || flags.NArg() != 0 {
-		fmt.Fprintln(os.Stderr, "usage: refinery-backend generate --input FILE [--out FILE] [--json] [--ai claude|codex|openai|anthropic [--goal TEXT] [--model M] [--base-url URL] [--key-env VAR]]")
+		fmt.Fprintln(os.Stderr, "usage: refinery-backend generate --input FILE [--out FILE] [--json]")
 		return exitUsage
 	}
 	var draft *generate.Draft
-	var scan *domain.InspectResult
 	err := withScratch(func(ctx context.Context, srv *server.Server) error {
 		result, err := srv.InspectFile(ctx, *input, false)
 		if err != nil {
 			return err
 		}
-		scan = result
 		draft, err = generate.FromInspect(result)
 		return err
 	})
 	if err != nil {
 		return commandResult(err)
-	}
-	if *ai != "" {
-		refined, err := refineDraft(scan, draft, *ai, *goal, *model, *baseURL, *keyEnv)
-		if err != nil {
-			return commandResult(err)
-		}
-		draft = refined
 	}
 	if *out != "" {
 		file, err := os.OpenFile(*out, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
@@ -366,40 +351,4 @@ func generateCommand(args []string) int {
 		return exitFailed
 	}
 	return exitOK
-}
-
-// refineDraft asks a model to improve the draft. The request is the same one
-// the desktop app shows before sending; what it contains is printed here too.
-// A refinement that fails validation is returned as invalid, never repaired.
-func refineDraft(scan *domain.InspectResult, draft *generate.Draft, ai, goal, model, baseURL, keyEnv string) (*generate.Draft, error) {
-	settings := assist.Settings{Kind: assist.Kind(ai), Model: model, BaseURL: baseURL, KeyEnv: keyEnv}
-	if ai == "claude" || ai == "codex" {
-		settings.Kind, settings.Command = assist.KindCLI, ai
-	}
-	provider, err := assist.New(settings, assist.Keychain{})
-	if err != nil {
-		return nil, err
-	}
-	req, err := assist.BuildRequest(assist.Input{Goal: goal, Profile: scan, Draft: draft})
-	if err != nil {
-		return nil, err
-	}
-	fmt.Fprintf(os.Stderr, "refinery: sending %d bytes (schema, issue scan and step catalog; no cell values) to %s; local: %t\n",
-		len(req.System)+len(req.Prompt), provider.Describe(), settings.Local())
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	result, err := assist.Refine(ctx, provider, req)
-	if err != nil {
-		return nil, err
-	}
-	if result.Retried {
-		fmt.Fprintln(os.Stderr, "refinery: the first reply did not validate; retried once")
-	}
-	refined := &generate.Draft{Recipe: result.Recipe, Steps: result.Steps, Disabled: []generate.Item{}, Review: draft.Review, Validation: result.Validation}
-	for _, step := range result.Steps {
-		if step.Disabled {
-			refined.Disabled = append(refined.Disabled, step)
-		}
-	}
-	return refined, nil
 }

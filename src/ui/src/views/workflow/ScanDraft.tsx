@@ -1,11 +1,9 @@
 import { useState } from 'react'
-import type { AssistResult } from '../../api/assist'
 import { recipeApi, type RecipeDraft } from '../../api/recipes'
 import { transformApi } from '../../api/transform'
 import { Dialog } from '../../components/Dialog'
 import type { DiffResult } from '../../types'
 import { errorMessage } from '../../lib/errors'
-import { AssistPanel } from './AssistPanel'
 import { chosenSteps, defaultSelection, isExisting, previewSpec, type StepDraft } from './scanDraft'
 
 /**
@@ -18,7 +16,6 @@ export function ScanDraft({ datasetId, existing, onAdd }: { datasetId: string; e
   const [results, setResults] = useState<DiffResult[] | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [refinedBy, setRefinedBy] = useState('')
   const steps = draft?.steps ?? []
   const picked = chosenSteps(steps, selected)
 
@@ -26,14 +23,6 @@ export function ScanDraft({ datasetId, existing, onAdd }: { datasetId: string; e
     setDraft(null)
     setResults(null)
     setError('')
-    setRefinedBy('')
-  }
-  function refined(result: AssistResult) {
-    if (!draft) return
-    setDraft({ ...draft, recipe: result.recipe, steps: result.steps, validation: result.validation })
-    setSelected(defaultSelection(result.steps, existing))
-    setResults(null)
-    setRefinedBy(result.provider)
   }
   async function open() {
     setBusy(true)
@@ -80,7 +69,6 @@ export function ScanDraft({ datasetId, existing, onAdd }: { datasetId: string; e
     {draft && <Dialog open onClose={() => { if (!busy) close() }} title="Draft from scan"
       description="Steps proposed from the issues found in this snapshot. No cell values leave the app. Preview, then add the ones you want.">
       <div className="mt-3 space-y-2 text-xs">
-        {refinedBy && <p role="status" className="text-gray-400">Refined by {refinedBy}. Preview before adding: these steps came from a model.</p>}
         {steps.length === 0 && <p>The scan found nothing to fix.</p>}
         {steps.map((step, index) => <label key={`${step.name}-${index}`} className="block">
           <span className="flex items-center gap-2">
@@ -101,7 +89,6 @@ export function ScanDraft({ datasetId, existing, onAdd }: { datasetId: string; e
         </div>}
         {!draft.validation.valid && <p role="alert" className="text-danger">The draft did not validate: {draft.validation.errors[0]?.message}</p>}
         {error && <p role="alert" className="text-danger">{error}</p>}
-        <AssistPanel datasetId={datasetId} onRefined={refined} />
         <div className="flex gap-2">
           <button type="button" className="btn-ghost" disabled={picked.length === 0 || busy} onClick={() => void review()}>Preview selected</button>
           <button type="button" className="btn-primary" disabled={!results || busy} onClick={() => void accept()}>Add selected {picked.length === 1 ? 'step' : 'steps'}</button>

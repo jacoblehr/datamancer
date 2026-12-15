@@ -1,7 +1,10 @@
 package server
 
 import (
+	"bytes"
+	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -81,4 +84,13 @@ func TestRunFixEndpointDiagnosesAFailedRunOnly(t *testing.T) {
 	if code, _ := call(t, s, http.MethodGet, "/runs/missing/fix", nil); code != http.StatusNotFound {
 		t.Errorf("a missing run: status %d, want 404", code)
 	}
+}
+
+func call(t *testing.T, s *Server, method, path string, body any) (int, []byte) {
+	t.Helper()
+	data, _ := json.Marshal(body)
+	req := httptest.NewRequest(method, path, bytes.NewReader(data))
+	rec := httptest.NewRecorder()
+	s.mux.ServeHTTP(rec, req)
+	return rec.Code, rec.Body.Bytes()
 }

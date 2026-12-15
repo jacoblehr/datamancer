@@ -26,17 +26,6 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /recipes/validate", s.handleValidateRecipe)
 	s.mux.HandleFunc("GET /catalog", s.handleCatalog)
 
-	// Optional model assistance (off until configured)
-	s.mux.HandleFunc("GET /assist/settings", s.handleAssistSettings)
-	s.mux.HandleFunc("PUT /assist/settings", s.handlePutAssistSettings)
-	s.mux.HandleFunc("PUT /assist/key", s.handlePutAssistKey)
-	s.mux.HandleFunc("DELETE /assist/key", s.handleDeleteAssistKey)
-	s.mux.HandleFunc("POST /assist/test", s.handleAssistTest)
-	s.mux.HandleFunc("POST /datasets/{id}/assist/prompt", s.handleAssistPrompt)
-	s.mux.HandleFunc("POST /datasets/{id}/assist/generate", s.handleAssistGenerate)
-	s.mux.HandleFunc("GET /assist/jobs/{id}", s.handleAssistJob)
-	s.mux.HandleFunc("DELETE /assist/jobs/{id}", s.handleCancelAssistJob)
-
 	// Workflows
 	s.mux.HandleFunc("GET /workflows", s.handleListWorkflows)
 	s.mux.HandleFunc("POST /workflows", s.handleCreateWorkflow)

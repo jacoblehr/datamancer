@@ -18,7 +18,6 @@ import (
 	"sync"
 	"time"
 
-	"refinery/src/backend/assist"
 	"refinery/src/backend/domain"
 	"refinery/src/backend/duckdb"
 	"refinery/src/backend/events"
@@ -59,7 +58,6 @@ type Server struct {
 	// duckDB runs disk-backed CSV/Parquet work with a shared memory/spill budget.
 	duckDB          *duckdb.Store
 	automationLocks automationLocks
-	assist          assistState
 }
 
 // New creates a Server wired to the given store, event hub, and scheduler.
@@ -87,8 +85,6 @@ func New(st *store.Store, hub *events.Hub, sched *scheduler.Scheduler) (*Server,
 		snapshots: make(map[string]snapshotEntry),
 		duckDB:    dk,
 	}
-	s.assist.keys = assist.Keychain{}
-	s.assist.newProvider = assist.New
 	s.recoverOrphanedRuns()
 	s.registerSchedulerEvents()
 	s.registerRoutes()
@@ -294,7 +290,6 @@ func (s *Server) Serve(ctx context.Context) error {
 
 // Close releases the DuckDB engine (removing its spill directory).
 func (s *Server) Close() error {
-	s.cancelAssistJobs()
 	return s.duckDB.Close()
 }
 
