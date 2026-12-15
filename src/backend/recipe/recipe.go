@@ -168,10 +168,8 @@ func Unmarshal(yamlStr string) (*domain.Workflow, error) {
 	return wf, nil
 }
 
-// tidyConfig copies a step's config without fields that say nothing: a
-// column already listed in columns, and the retired params.lang: sql
-// (expressions are always SQL). Any other lang value is kept so validation
-// can reject it.
+// tidyConfig copies a step's config without a column already listed in
+// columns, which says nothing extra.
 func tidyConfig(config map[string]interface{}) map[string]interface{} {
 	out := make(map[string]interface{}, len(config))
 	for k, v := range config {
@@ -181,19 +179,6 @@ func tidyConfig(config map[string]interface{}) map[string]interface{} {
 		delete(out, "column")
 	} else if columns, ok := out["columns"].([]string); ok && len(columns) > 0 {
 		delete(out, "column")
-	}
-	if params, ok := out["params"].(map[string]interface{}); ok && params["lang"] == "sql" {
-		trimmed := make(map[string]interface{}, len(params))
-		for k, v := range params {
-			if k != "lang" {
-				trimmed[k] = v
-			}
-		}
-		if len(trimmed) == 0 {
-			delete(out, "params")
-		} else {
-			out["params"] = trimmed
-		}
 	}
 	return out
 }

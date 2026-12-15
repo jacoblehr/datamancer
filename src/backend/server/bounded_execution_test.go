@@ -199,12 +199,12 @@ func TestLargeTransformsWithoutNativeSQLStayDiskBacked(t *testing.T) {
 	var split domain.Dataset
 	commitTransform(t, s, map[string]any{
 		"datasetId": ds.ID, "stepId": "split",
-		"spec": domain.TransformSpec{Op: domain.OpDerived, OutputColumn: "first", Params: map[string]any{"lang": "sql", "expression": `split_part(name, ' ', 1)`}},
+		"spec": domain.TransformSpec{Op: domain.OpDerived, OutputColumn: "first", Params: map[string]any{"expression": `split_part(name, ' ', 1)`}},
 	}, &split)
 	if split.RowCount != maxGoRows+1 || split.SnapshotPath == "" {
 		t.Fatalf("split should stay disk-backed: %+v", split)
 	}
-	wf := &domain.Workflow{ID: "split-large", Steps: []domain.WorkflowStep{{ID: "split", Type: domain.StepTypeTransform, Enabled: true, Config: domain.StepConfig{"op": "derived", "outputColumn": "first", "params": map[string]any{"lang": "sql", "expression": `split_part(name, ' ', 1)`}}}}}
+	wf := &domain.Workflow{ID: "split-large", Steps: []domain.WorkflowStep{{ID: "split", Type: domain.StepTypeTransform, Enabled: true, Config: domain.StepConfig{"op": "derived", "outputColumn": "first", "params": map[string]any{"expression": `split_part(name, ' ', 1)`}}}}}
 	if err := s.store.SaveWorkflow(wf); err != nil {
 		t.Fatal(err)
 	}

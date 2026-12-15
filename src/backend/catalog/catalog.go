@@ -311,7 +311,7 @@ func ByOp(op domain.TransformOp) (Step, bool) {
 	return Step{}, false
 }
 
-// SQLExpressionDoc describes the typed expression mode (lang: sql).
+// SQLExpressionDoc describes the typed SQL expressions.
 type SQLExpressionDoc struct {
 	Functions map[string][]string `json:"functions"`
 	Notes     []string            `json:"notes"`
@@ -342,7 +342,6 @@ func Expressions() SQLExpressionDoc {
 		Cookbook:  cookbook,
 		Functions: duckdb.SQLExpressionFunctions(),
 		Notes: []string{
-			"Write lang: sql on every derived or filter_rows step.",
 			"Reference columns by name; quote names with spaces or punctuation in double quotes, e.g. \"unit price\" * qty. Text is in single quotes.",
 			"Arithmetic: + - * /, // for integer division and % for remainder. / always gives a decimal result; qty // 2 stays an integer.",
 			"Logic: AND, OR, NOT, comparisons, IS NULL, IN (...), BETWEEN, LIKE, and CASE WHEN ... THEN ... ELSE ... END.",

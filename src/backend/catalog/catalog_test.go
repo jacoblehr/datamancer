@@ -139,7 +139,7 @@ func TestValidateReportsStepLevelErrors(t *testing.T) {
 		{"missing param", step("op: replace\n    column: a\n    params: {to: x}"), "from is required", 1},
 		{"bad enum", step("op: cast\n    column: a\n    params: {type: money}"), "must be one of", 1},
 		{"typo field", step("op: trim\n    colum: a\n    column: a"), "unknown field", 1},
-		{"bad expression", step("op: filter_rows\n    params: {lang: sql, expression: 'a =='}"), "the expression is incomplete", 1},
+		{"bad expression", step("op: filter_rows\n    params: {expression: 'a =='}"), "the expression is incomplete", 1},
 		{"undeclared input", step("op: join\n    params: {input: nope, on: [k]}"), "not declared", 1},
 		{"derived output", step("op: derived\n    params: {expression: a + 1}"), "needs outputColumn", 1},
 		{"not a step", "version: workflow.v1\nname: x\nsteps:\n  - id: s\n    type: graph\n", "must be transform", 1},
@@ -210,7 +210,6 @@ func TestSQLExpressionsAreValidatedPerStep(t *testing.T) {
 	bad := []struct{ body, want string }{
 		{"op: derived\n    outputColumn: o\n    params: {expression: 'random()'}", `"random" is not allowed`},
 		{"op: filter_rows\n    params: {expression: '(SELECT 1)'}", "subqueries"},
-		{"op: derived\n    outputColumn: o\n    params: {lang: python, expression: 'a'}", "expressions are always SQL"},
 	}
 	for _, c := range bad {
 		report := Validate(step(c.body))
@@ -230,38 +229,6 @@ func TestSQLExpressionsAreValidatedPerStep(t *testing.T) {
 	}
 }
 
-// Expressions are always SQL: params.lang is retired. Old recipes that say
-// lang: sql (or leave it empty) still validate; any other language is refused.
-func TestSQLIsTheOnlyExpressionLanguage(t *testing.T) {
-	for _, op := range []string{"derived", "filter_rows"} {
-		entry, ok := ByOp(domain.TransformOp(op))
-		if !ok {
-			t.Fatalf("%s missing from the catalog", op)
-		}
-		if params, _ := entry.Example["params"].(map[string]any); params["lang"] != nil {
-			t.Errorf("the %s example still shows lang: %v", op, params)
-		}
-		for _, p := range entry.Params {
-			if p.Name == "lang" {
-				t.Errorf("%s still documents a lang parameter", op)
-			}
-		}
-	}
-	for _, body := range []string{
-		"op: filter_rows\n    params: {expression: \"status = 'paid'\"}",
-		"op: filter_rows\n    params: {lang: sql, expression: \"status = 'paid'\"}",
-		"op: derived\n    outputColumn: o\n    params: {lang: '', expression: 'lower(trim(name))'}",
-	} {
-		if report := Validate(step(body)); !report.Valid || len(report.Warnings) != 0 {
-			t.Errorf("%s: %+v %+v", body, report.Errors, report.Warnings)
-		}
-	}
-	report := Validate(step("op: derived\n    outputColumn: o\n    params: {lang: classic, expression: 'a'}"))
-	if report.Valid || len(report.Errors) != 1 || report.Errors[0].Field != "params.lang" {
-		t.Errorf("another language must be refused at params.lang: %+v", report.Errors)
-	}
-}
-
 // The cookbook is how most "new cleaning steps" are done: one derived or
 // filter step. Each entry must validate as a step, and the duckdb tests run it.
 func TestCookbookIsPublishedAndEveryEntryValidatesAsAStep(t *testing.T) {
@@ -271,9 +238,9 @@ func TestCookbookIsPublishedAndEveryEntryValidatesAsAStep(t *testing.T) {
 	}
 	for _, item := range doc.Cookbook {
 		expression := "\"" + strings.ReplaceAll(strings.ReplaceAll(item.Expression, `\`, `\\`), `"`, `\"`) + "\""
-		body := "op: derived\n    outputColumn: out\n    params: {lang: sql, expression: " + expression + "}"
+		body := "op: derived\n    outputColumn: out\n    params: {expression: " + expression + "}"
 		if item.Filter {
-			body = "op: filter_rows\n    params: {lang: sql, expression: " + expression + "}"
+			body = "op: filter_rows\n    params: {expression: " + expression + "}"
 		}
 		if report := Validate(step(body)); !report.Valid {
 			t.Errorf("%s: %v", item.Task, report.Errors)

@@ -42,11 +42,11 @@ func TestSQLExpressionCost(t *testing.T) {
 		wantRows   int
 	}{
 		{"dedicated trim", `{id: s, type: transform, column: email, op: trim}`, rows},
-		{"derived trim", `{id: s, type: transform, op: derived, outputColumn: email, params: {lang: sql, expression: "trim(email)"}}`, rows},
-		{"derived case", `{id: s, type: transform, op: derived, outputColumn: out, params: {lang: sql, expression: "CASE WHEN region = 'North' THEN 'n' ELSE 'other' END"}}`, rows},
-		{"derived split", `{id: s, type: transform, op: derived, outputColumn: out, params: {lang: sql, expression: "split_part(email, '@', 1)"}}`, rows},
-		{"derived numeric cast", `{id: s, type: transform, op: derived, outputColumn: out, params: {lang: sql, expression: "TRY_CAST(substr(price, 2) AS DOUBLE)"}}`, rows},
-		{"filter by region", `{id: s, type: transform, op: filter_rows, params: {lang: sql, expression: "region = 'North'"}}`, (rows-1)/4 + 1},
+		{"derived trim", `{id: s, type: transform, op: derived, outputColumn: email, params: {expression: "trim(email)"}}`, rows},
+		{"derived case", `{id: s, type: transform, op: derived, outputColumn: out, params: {expression: "CASE WHEN region = 'North' THEN 'n' ELSE 'other' END"}}`, rows},
+		{"derived split", `{id: s, type: transform, op: derived, outputColumn: out, params: {expression: "split_part(email, '@', 1)"}}`, rows},
+		{"derived numeric cast", `{id: s, type: transform, op: derived, outputColumn: out, params: {expression: "TRY_CAST(substr(price, 2) AS DOUBLE)"}}`, rows},
+		{"filter by region", `{id: s, type: transform, op: filter_rows, params: {expression: "region = 'North'"}}`, (rows-1)/4 + 1},
 	}
 	for i, c := range cases {
 		recipe := fmt.Sprintf("version: workflow.v1\nname: Expression cost %d\ninputs:\n  - id: main\nsteps:\n  - %s\n", i, c.step)

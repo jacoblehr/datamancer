@@ -50,20 +50,20 @@ func TestRecipeRoundTripKeepsContractAndStepOrder(t *testing.T) {
 }
 
 // A written recipe says only what matters: no step type (every step is a
-// transform), no retired params.lang, and no column already in columns.
+// transform) and no column already in columns.
 // Reading it back restores the type.
 func TestRecipeOmitsFieldsThatSayNothing(t *testing.T) {
 	wf := &domain.Workflow{Name: "Tidy", Steps: []domain.WorkflowStep{
 		{ID: "trim", Type: domain.StepTypeTransform, Enabled: true, Position: 0,
 			Config: domain.StepConfig{"op": "trim", "column": "a", "columns": []any{"a", "b"}}},
 		{ID: "keep", Type: domain.StepTypeTransform, Enabled: true, Position: 1,
-			Config: domain.StepConfig{"op": "filter_rows", "params": map[string]any{"lang": "sql", "expression": "a <> ''"}}},
+			Config: domain.StepConfig{"op": "filter_rows", "params": map[string]any{"expression": "a <> ''"}}},
 	}}
 	text, err := Marshal(wf)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, unwanted := range []string{"type:", "lang:", "column: a"} {
+	for _, unwanted := range []string{"type:", "column: a"} {
 		if strings.Contains(text, unwanted) {
 			t.Errorf("recipe still writes %q:\n%s", unwanted, text)
 		}
@@ -74,8 +74,5 @@ func TestRecipeOmitsFieldsThatSayNothing(t *testing.T) {
 	}
 	if back.Steps[0].Type != domain.StepTypeTransform || back.Steps[1].Config["params"].(map[string]any)["expression"] != "a <> ''" {
 		t.Fatalf("round trip lost a step: %+v", back.Steps)
-	}
-	if _, err := Unmarshal("version: workflow.v1\nname: x\nsteps:\n  - {id: s, op: trim, column: a, params: {lang: sql}}\n"); err != nil {
-		t.Fatal(err)
 	}
 }

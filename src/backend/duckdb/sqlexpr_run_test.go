@@ -38,11 +38,11 @@ func runExpr(t *testing.T, s *Store, path string, ds *domain.Dataset, spec domai
 }
 
 func derived(expr string) domain.TransformSpec {
-	return domain.TransformSpec{Op: domain.OpDerived, OutputColumn: "out", Params: map[string]any{"lang": "sql", "expression": expr}}
+	return domain.TransformSpec{Op: domain.OpDerived, OutputColumn: "out", Params: map[string]any{"expression": expr}}
 }
 
 func filter(expr, mode string) domain.TransformSpec {
-	params := map[string]any{"lang": "sql", "expression": expr}
+	params := map[string]any{"expression": expr}
 	if mode != "" {
 		params["mode"] = mode
 	}
@@ -139,31 +139,9 @@ func TestSQLExpressionErrorsAreReportedBeforeAnyRowIsRead(t *testing.T) {
 		{derived("(SELECT 1)"), "subqueries"},
 		{filter("1 FROM items --", ""), "invalid expression"}, // refused as a syntax error, before any shape check is needed
 		{derived("qty * prise"), "Candidate bindings"},        // DuckDB's own suggestion, at run time
-		{func() domain.TransformSpec {
-			spec := derived("qty")
-			spec.Params["lang"] = "python"
-			return spec
-		}(), "always SQL"},
 	} {
 		if _, err := runExpr(t, s, path, ds, c.spec); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%v: error %v, want one containing %q", c.spec.Params, err, c.want)
-		}
-	}
-}
-
-// params.lang is retired: a step without it, or with an empty one, is SQL.
-func TestStepsWithoutLangRunAsSQL(t *testing.T) {
-	s, path, ds := exprFixture(t)
-	for _, c := range []struct {
-		name string
-		spec domain.TransformSpec
-	}{
-		{"derived", domain.TransformSpec{Op: domain.OpDerived, OutputColumn: "out", Params: map[string]any{"expression": "lower(trim(name))"}}},
-		{"filter", domain.TransformSpec{Op: domain.OpFilterRows, Params: map[string]any{"expression": "qty > 1"}}},
-		{"empty lang", domain.TransformSpec{Op: domain.OpFilterRows, Params: map[string]any{"lang": "", "expression": "qty > 1"}}},
-	} {
-		if _, err := runExpr(t, s, path, ds, c.spec); err != nil {
-			t.Errorf("%s: %v", c.name, err)
 		}
 	}
 }

@@ -11,7 +11,7 @@ import (
 	"sync"
 )
 
-// Typed SQL expressions (params.lang: "sql") for derived and filter_rows.
+// Typed SQL expressions for derived and filter_rows.
 //
 // Expressions support arithmetic, boolean logic, CASE, IN, and selected
 // functions, with DuckDB's typing and NULL rules.

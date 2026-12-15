@@ -45,7 +45,7 @@ func TestPreviewShowsRealResultAndFullCounts(t *testing.T) {
 		t.Fatalf("sorted preview must show the real first rows: before %v after %v", sorted.Before.Rows[0], sorted.After.Rows[0])
 	}
 
-	filtered, err := s.Preview(ctx, input, domain.TransformSpec{Op: domain.OpFilterRows, Params: map[string]any{"lang": "sql", "expression": "n > 1500"}}, nil, 10, 1<<20)
+	filtered, err := s.Preview(ctx, input, domain.TransformSpec{Op: domain.OpFilterRows, Params: map[string]any{"expression": "n > 1500"}}, nil, 10, 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func TestPreviewShowsRealResultAndFullCounts(t *testing.T) {
 		t.Fatalf("trim summary: %+v", trimmed.Summary)
 	}
 
-	derived, err := s.Preview(ctx, input, domain.TransformSpec{Op: domain.OpDerived, OutputColumn: "copy", Params: map[string]any{"lang": "sql", "expression": "label"}}, nil, 2, 1<<20)
+	derived, err := s.Preview(ctx, input, domain.TransformSpec{Op: domain.OpDerived, OutputColumn: "copy", Params: map[string]any{"expression": "label"}}, nil, 2, 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}

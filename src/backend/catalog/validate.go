@@ -188,14 +188,6 @@ func checkStep(report *Report, n int, step recipe.StepSpec, inputs map[string]bo
 	for _, p := range entry.Params {
 		known[p.Name] = p
 	}
-	if lang, present := params["lang"]; present {
-		// Retired: expressions are always SQL. lang: sql is accepted and
-		// dropped when the recipe is written again; anything else is refused.
-		if lang != "sql" && lang != "" && lang != nil {
-			fail("params.lang", "%s", duckdb.SQLExpressionLanguageOnly)
-		}
-		delete(params, "lang")
-	}
 	for _, p := range entry.Params {
 		value, present := params[p.Name]
 		if !present || value == nil {

@@ -44,7 +44,7 @@ func TestCookbookEntriesRunAndGiveTheirStatedResult(t *testing.T) {
 		ds := snapshotOf(t, s, table, "SELECT "+strings.Join(parts, ", "))
 
 		if e.Filter {
-			spec := domain.TransformSpec{Op: domain.OpFilterRows, Params: map[string]any{"lang": "sql", "expression": e.Expression}}
+			spec := domain.TransformSpec{Op: domain.OpFilterRows, Params: map[string]any{"expression": e.Expression}}
 			query, err := s.TransformQuery(t.Context(), ds.SnapshotPath, ds.Columns, spec, ds.RowCount)
 			if err != nil {
 				t.Errorf("%s: %v", e.Task, err)
@@ -61,7 +61,7 @@ func TestCookbookEntriesRunAndGiveTheirStatedResult(t *testing.T) {
 			}
 			continue
 		}
-		spec := domain.TransformSpec{Op: domain.OpDerived, OutputColumn: "result", Params: map[string]any{"lang": "sql", "expression": e.Expression}}
+		spec := domain.TransformSpec{Op: domain.OpDerived, OutputColumn: "result", Params: map[string]any{"expression": e.Expression}}
 		query, err := s.TransformQuery(t.Context(), ds.SnapshotPath, ds.Columns, spec, ds.RowCount)
 		if err != nil {
 			t.Errorf("%s: %v", e.Task, err)

@@ -7,19 +7,6 @@ import (
 	"refinery/src/backend/domain"
 )
 
-// SQLExpressionLanguageOnly is shared by execution and recipe validation.
-const SQLExpressionLanguageOnly = "expressions are always SQL; remove params.lang"
-
-// requireSQLExpression refuses a step that names another expression language.
-// params.lang is retired: absent, empty or "sql" all mean SQL.
-func requireSQLExpression(spec domain.TransformSpec) error {
-	raw, present := spec.Params["lang"]
-	if !present || raw == nil || raw == "" || raw == "sql" {
-		return nil
-	}
-	return fmt.Errorf("%s (got %v)", SQLExpressionLanguageOnly, raw)
-}
-
 // filterSQL keeps (or removes) rows for which the SQL condition is true. An
 // empty (NULL) result counts as not true: keep drops those rows and remove
 // keeps them.
@@ -31,9 +18,6 @@ func filterSQL(source string, spec domain.TransformSpec) (string, error) {
 	}
 	if strings.TrimSpace(expression) == "" {
 		return "SELECT * FROM " + source, nil
-	}
-	if err := requireSQLExpression(spec); err != nil {
-		return "", fmt.Errorf("filter_rows: %w", err)
 	}
 	if _, err := CheckSQLExpression(expression); err != nil {
 		return "", fmt.Errorf("filter_rows: %w", err)
@@ -62,9 +46,6 @@ func derivedSQL(source string, columns []domain.Column, spec domain.TransformSpe
 	}
 	if err := checkOutputName(columns, output); err != nil {
 		return "", err
-	}
-	if err := requireSQLExpression(spec); err != nil {
-		return "", fmt.Errorf("transform: %w", err)
 	}
 	if _, err := CheckSQLExpression(expression); err != nil {
 		return "", fmt.Errorf("transform: %w", err)
