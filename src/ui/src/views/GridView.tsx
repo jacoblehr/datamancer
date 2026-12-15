@@ -243,13 +243,14 @@ export function GridView({ datasetId, onExport, compact = false, onApplyFix, onM
                 {activeColumnName === pinnedColumn ? 'Unpin column' : 'Pin column'}
               </button>
             )}
-            <button type="button" aria-pressed={dense} className="btn-ghost ml-auto flex-none whitespace-nowrap px-2 py-0.5 text-xs" onClick={changeDensity}>
+            <button type="button" aria-pressed={dense} onClick={changeDensity}
+              className={`btn-ghost ml-auto flex-none whitespace-nowrap px-2 py-0.5 text-xs ${dense ? 'bg-surface-overlay text-gray-100' : ''}`}>
               Compact rows
             </button>
             {onMakeSteps && (sortCol || activeColumnFilterCount > 0) && (
               <button
                 type="button"
-                className="inline-flex flex-none items-center gap-1 rounded-md border border-brand/40 bg-brand/15 px-2.5 py-0.5 text-brand hover:bg-brand/25"
+                className="btn-accent flex-none gap-1 px-2.5 py-0.5 text-xs"
                 title="Add steps that apply this filter and sort on every run"
                 onClick={async () => {
                   const steps = gridToSteps(Object.fromEntries(Object.entries(columnFilters).filter(([, f]) => isActiveColumnFilter(f))), sortCol, sortDir)

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Sparkles } from 'lucide-react'
 import { recipeApi, type RecipeDraft } from '../../api/recipes'
 import { transformApi } from '../../api/transform'
 import { Dialog } from '../../components/Dialog'
@@ -65,7 +66,11 @@ export function ScanDraft({ datasetId, existing, onAdd }: { datasetId: string; e
   }
 
   return <>
-    <button type="button" className="btn-ghost text-xs" disabled={busy} onClick={() => void open()}>Suggest steps</button>
+    <button type="button" className="btn-accent px-2 py-0.5 text-xs" disabled={busy} onClick={() => void open()}
+      aria-label="Suggest steps" title="Propose cleanup steps from the issues found in this data">
+      {/* Icon only in a narrow data pane, so the cursor label keeps its room. */}
+      <Sparkles size={12} aria-hidden /> <span className="hidden @2xl:inline">Suggest steps</span>
+    </button>
     {error && !draft && <span role="alert" className="text-xs text-danger">{error}</span>}
     {draft && <Dialog open onClose={() => { if (!busy) close() }} title="Suggest steps"
       description="Steps proposed from the issues found in this snapshot. No cell values leave the app. Preview, then add the ones you want.">

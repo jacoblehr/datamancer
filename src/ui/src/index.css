@@ -130,6 +130,10 @@
   .btn-danger {
     @apply btn bg-danger/20 hover:bg-danger/30 text-danger;
   }
+  /* A secondary action worth noticing, e.g. Suggest steps. */
+  .btn-accent {
+    @apply btn border border-brand/40 bg-brand/15 text-brand hover:bg-brand/25 active:translate-y-px disabled:opacity-50;
+  }
   .icon-btn {
     @apply inline-flex h-7 w-7 items-center justify-center rounded-md text-gray-500 transition-all duration-150
       hover:bg-surface-overlay hover:text-gray-100 active:translate-y-px focus-visible:outline-none
@@ -157,8 +161,9 @@
     @apply bg-surface-overlay border border-surface-border rounded-md px-2.5 py-1.5 text-xs text-gray-200 w-full
       placeholder:text-gray-500 focus:outline-none focus:border-brand/60 focus:ring-1 focus:ring-brand/20 transition-colors;
   }
+  /* Placeholders stay in the UI font so a hint never reads as a value. */
   .field-input-mono {
-    @apply field-input font-mono;
+    @apply field-input font-mono placeholder:font-sans;
   }
 
   /* Tab bar */

@@ -1,5 +1,6 @@
 import { AlertTriangle, Link2, Loader2 } from 'lucide-react'
 import clsx from 'clsx'
+import type { ReactNode } from 'react'
 import type { Dataset, MaterializeResult, StepCursor } from '../../types'
 
 interface Props {
@@ -11,13 +12,15 @@ interface Props {
   error: string | null
   onShowInput: () => void
   onShowResult: () => void
+  /** Actions on the data shown, e.g. Suggest steps; placed before Input/Result. */
+  actions?: ReactNode
 }
 
 /**
  * States which point of the workflow the data view shows, e.g.
  * "After step 4 · Trim names · 30 rows", with shortcuts to the input and the result.
  */
-export function CursorBar({ label, cursor, dataset, result, loading, error, onShowInput, onShowResult }: Props) {
+export function CursorBar({ label, cursor, dataset, result, loading, error, onShowInput, onShowResult, actions }: Props) {
   return (
     // Secondary facts drop out as the pane narrows (container queries), so the
     // label naming the point in the workflow keeps its room.
@@ -48,7 +51,9 @@ export function CursorBar({ label, cursor, dataset, result, loading, error, onSh
           <span className="truncate">{error}</span>
         </span>
       )}
-      <div className="ml-auto flex flex-none items-center gap-1" role="group" aria-label="Jump to">
+      <div className="ml-auto flex flex-none items-center gap-2">
+      {actions}
+      <div className="flex flex-none items-center gap-1" role="group" aria-label="Jump to">
         <button
           type="button"
           className={clsx('btn-ghost px-2 py-0.5 text-xs', cursor.kind === 'input' && 'bg-surface-overlay text-gray-100')}
@@ -65,6 +70,7 @@ export function CursorBar({ label, cursor, dataset, result, loading, error, onSh
         >
           Result
         </button>
+      </div>
       </div>
     </div>
     </div>

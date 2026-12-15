@@ -380,12 +380,10 @@ export function WorkflowView({ workflowId }: Props) {
           error={bar.error}
           onShowInput={() => showCursor({ kind: 'input' })}
           onShowResult={() => showCursor({ kind: 'end' })}
-        />
-        {displayDatasetId && barDataset && mode === 'grid' && (
-          <div className="flex gap-2 border-b border-surface-border px-3 py-1">
+          actions={displayDatasetId && barDataset && mode === 'grid' && (
             <ScanDraft key={`scan-${displayDatasetId}`} datasetId={displayDatasetId} existing={existingStepKeys} onAdd={insertStepsAtCursor} />
-          </div>
-        )}
+          )}
+        />
         <div className="min-h-0 flex-1 overflow-auto">{body}</div>
       </div>
     )
