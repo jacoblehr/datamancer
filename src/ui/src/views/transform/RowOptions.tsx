@@ -119,6 +119,16 @@ export function RowOptions({ op, params, updateParam, allCols, datasets, dataset
                 <option value="left">Keep them with empty values (left join)</option>
               </select>
             </Field>
+            <Field label="Keys repeated in the reference">
+              <select
+                className="field-input text-xs"
+                value={params.matches ?? 'one'}
+                onChange={(e) => updateParam('matches', e.target.value)}
+              >
+                <option value="one">Stop the run (each key must be unique)</option>
+                <option value="many">Keep every match (adds a row per extra match)</option>
+              </select>
+            </Field>
           </>
         )}
         {op === 'union' && (

@@ -1,6 +1,7 @@
 package duckdb
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -12,8 +13,10 @@ import (
 // join: every input column, then the reference's non-key columns (renamed
 // with a "_right" suffix when a name is already taken). Keys match with SQL
 // equality, so null keys never match. Input row order is kept; an input row
-// matching several reference rows appears once per match, in reference order.
-// "left" keeps unmatched input rows with nulls.
+// matching several reference rows appears once per match, in reference order;
+// that only happens with params.matches "many" (checkJoinReference rejects a
+// reference that repeats a key otherwise). "left" keeps unmatched input rows
+// with nulls.
 //
 // union: input rows, then reference rows, with columns matched by name
 // (UNION ALL BY NAME); a column missing on one side is null there.
@@ -30,25 +33,15 @@ func combineSQL(left, right *domain.Dataset, spec domain.TransformSpec) (string,
 			") ORDER BY " + side + ", " + li, nil
 	}
 
-	var keys []string
-	switch on := spec.Params["on"].(type) {
-	case []any:
-		for _, k := range on {
-			if name, ok := k.(string); ok && name != "" {
-				keys = append(keys, name)
-			}
-		}
-	case []string:
-		keys = append(keys, on...)
-	case string:
-		if on != "" {
-			keys = []string{on}
-		}
-	}
+	keys := joinKeys(spec)
 	if len(keys) == 0 {
 		return "", fmt.Errorf("join: params.on needs at least one key column")
 	}
+	if _, err := joinMatches(spec); err != nil {
+		return "", err
+	}
 	has := func(columns []domain.Column, name string) bool {
+
 		for _, c := range columns {
 			if c.Name == name {
 				return true
@@ -97,4 +90,97 @@ func combineSQL(left, right *domain.Dataset, spec domain.TransformSpec) (string,
 		"(SELECT *, row_number() OVER () AS " + li + " FROM " + lsrc + ") l " + how + " JOIN " +
 		"(SELECT *, row_number() OVER () AS " + ri + " FROM " + rsrc + ") r ON " + strings.Join(conditions, " AND ") +
 		" ORDER BY l." + li + ", r." + ri + " NULLS FIRST", nil
+}
+
+// joinKeys returns params.on as a list of column names.
+func joinKeys(spec domain.TransformSpec) []string {
+	var keys []string
+	switch on := spec.Params["on"].(type) {
+	case []any:
+		for _, k := range on {
+			if name, ok := k.(string); ok && name != "" {
+				keys = append(keys, name)
+			}
+		}
+	case []string:
+		for _, name := range on {
+			if name != "" {
+				keys = append(keys, name)
+			}
+		}
+	case string:
+		if on != "" {
+			keys = []string{on}
+		}
+	}
+	return keys
+}
+
+// JoinMatchesOne and JoinMatchesMany are the values of a join's params.matches.
+const (
+	JoinMatchesOne  = "one"
+	JoinMatchesMany = "many"
+)
+
+// joinMatches reads params.matches: "one" (the default) requires the
+// reference to be unique on the join keys; "many" keeps every match.
+func joinMatches(spec domain.TransformSpec) (string, error) {
+	switch value := spec.Params["matches"].(type) {
+	case nil:
+		return JoinMatchesOne, nil
+	case string:
+		switch value {
+		case "", JoinMatchesOne:
+			return JoinMatchesOne, nil
+		case JoinMatchesMany:
+			return JoinMatchesMany, nil
+		}
+	}
+	return "", fmt.Errorf("join: params.matches must be %q or %q", JoinMatchesOne, JoinMatchesMany)
+}
+
+// checkJoinReference rejects a join whose reference repeats a (non-null) key
+// unless params.matches is "many": a repeated key would silently add a row
+// to the result for every extra match.
+func (s *Store) checkJoinReference(ctx context.Context, right *domain.Dataset, spec domain.TransformSpec) error {
+	matches, err := joinMatches(spec)
+	if err != nil || matches == JoinMatchesMany {
+		return err
+	}
+	keys := joinKeys(spec)
+	quoted := make([]string, len(keys))
+	notNull := make([]string, len(keys))
+	for i, k := range keys {
+		quoted[i] = quoteIdent(k)
+		notNull[i] = quoteIdent(k) + " IS NOT NULL"
+	}
+	sample := "concat_ws(', ', " + strings.Join(func() []string {
+		parts := make([]string, len(keys))
+		for i, k := range keys {
+			parts[i] = quoteLiteral(k+"=") + " || CAST(" + quoteIdent(k) + " AS VARCHAR)"
+		}
+		return parts
+	}(), ", ") + ")"
+	query := "SELECT count(*), coalesce(sum(n), 0), min(example) FROM (SELECT count(*) AS n, " + sample + " AS example FROM " +
+		SnapshotSource(right.SnapshotPath) + " WHERE " + strings.Join(notNull, " AND ") +
+		" GROUP BY " + strings.Join(quoted, ", ") + " HAVING count(*) > 1)"
+	var repeated, rows int64
+	var example *string
+	if err := s.db.QueryRowContext(ctx, query).Scan(&repeated, &rows, &example); err != nil {
+		return fmt.Errorf("join: check reference keys: %w", err)
+	}
+	if repeated == 0 {
+		return nil
+	}
+	name := right.Name
+	if name == "" {
+		name = "the reference"
+	}
+	first := ""
+	if example != nil {
+		first = " (for example " + *example + ")"
+	}
+	return fmt.Errorf("join: %s has %d key value(s) on %s that appear on more than one row (%d rows)%s; "+
+		"each would repeat matching input rows. Remove the duplicates first (dedup_rows on the reference), "+
+		"or set matches: many to keep every match", name, repeated, strings.Join(keys, ", "), rows, first)
 }

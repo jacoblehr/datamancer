@@ -53,7 +53,15 @@ func (s *Store) TransformRelation(ctx context.Context, input *domain.Dataset, sp
 			return "", nil, fmt.Errorf("%s: dataset %q has no snapshot", spec.Op, id)
 		}
 		query, err := combineSQL(input, right, spec)
-		return query, func() {}, err
+		if err != nil {
+			return "", nil, err
+		}
+		if spec.Op == domain.OpJoin {
+			if err := s.checkJoinReference(ctx, right, spec); err != nil {
+				return "", nil, err
+			}
+		}
+		return query, func() {}, nil
 	}
 	query, err := s.TransformQuery(ctx, input.SnapshotPath, input.Columns, spec, input.RowCount)
 	return query, func() {}, err

@@ -3,6 +3,7 @@ package duckdb
 import (
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"refinery/src/backend/domain"
@@ -56,14 +57,19 @@ func TestJoinAndUnionReferenceDatasets(t *testing.T) {
 		}
 		return got.Rows
 	}
-	inner := run(domain.TransformSpec{Op: domain.OpJoin, Params: map[string]any{"dataset": "customers", "on": []any{"customer"}}})
+	// By default a reference that repeats a key is refused: the join would add rows.
+	_, _, err := s.TransformRelation(ctx, orders, domain.TransformSpec{Op: domain.OpJoin, Params: map[string]any{"dataset": "customers", "on": []any{"customer"}}}, resolve)
+	if err == nil || !strings.Contains(err.Error(), "customer=2") || !strings.Contains(err.Error(), "matches: many") {
+		t.Fatalf("repeated reference key: %v", err)
+	}
+	inner := run(domain.TransformSpec{Op: domain.OpJoin, Params: map[string]any{"dataset": "customers", "on": []any{"customer"}, "matches": "many"}})
 	// Input order kept; customer 2 matches twice; null and unmatched keys dropped;
 	// the reference's "note" collides and becomes note_right.
 	want := `[{"amount":10,"customer":1,"name":"Ada","note":"a","note_right":"x"},{"amount":20,"customer":2,"name":"Bob","note":"b","note_right":"y"},{"amount":20,"customer":2,"name":"Bob again","note":"b","note_right":"y2"},{"amount":11,"customer":1,"name":"Ada","note":"a2","note_right":"x"}]`
 	if jsonText(inner) != want {
 		t.Fatalf("inner join:\n%s\nwant\n%s", jsonText(inner), want)
 	}
-	left := run(domain.TransformSpec{Op: domain.OpJoin, Params: map[string]any{"dataset": "customers", "on": "customer", "how": "left"}})
+	left := run(domain.TransformSpec{Op: domain.OpJoin, Params: map[string]any{"dataset": "customers", "on": "customer", "how": "left", "matches": "many"}})
 	if len(left) != 6 || fmt.Sprint(left[0]["customer"]) != "3" || left[0]["name"] != nil {
 		t.Fatalf("left join keeps unmatched rows first-in-order with nulls: %s", jsonText(left))
 	}
@@ -77,6 +83,7 @@ func TestJoinAndUnionReferenceDatasets(t *testing.T) {
 		"no keys":         {Op: domain.OpJoin, Params: map[string]any{"dataset": "customers"}},
 		"bad key":         {Op: domain.OpJoin, Params: map[string]any{"dataset": "customers", "on": "amount"}},
 		"bad how":         {Op: domain.OpJoin, Params: map[string]any{"dataset": "customers", "on": "customer", "how": "outer"}},
+		"bad matches":     {Op: domain.OpJoin, Params: map[string]any{"dataset": "customers", "on": "customer", "matches": "all", "how": "left"}},
 	} {
 		if _, _, err := s.TransformRelation(ctx, orders, spec, resolve); err == nil {
 			t.Errorf("%s: accepted", name)

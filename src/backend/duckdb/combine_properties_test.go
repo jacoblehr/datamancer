@@ -125,7 +125,7 @@ func TestGeneratedJoinUnionAggregateMatchReferenceModels(t *testing.T) {
 					want = append(want, map[string]any{"k": val(lk[i]), "v": val(lv[i]), "w": nil})
 				}
 			}
-			check("join "+how, exec(domain.TransformSpec{Op: domain.OpJoin, Params: map[string]any{"dataset": "r", "on": []any{"k"}, "how": how}}), want)
+			check("join "+how, exec(domain.TransformSpec{Op: domain.OpJoin, Params: map[string]any{"dataset": "r", "on": []any{"k"}, "how": how, "matches": "many"}}), want)
 		}
 
 		// Union by name: input rows, then reference rows; missing columns are NULL.

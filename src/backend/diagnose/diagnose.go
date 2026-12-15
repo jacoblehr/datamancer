@@ -93,7 +93,7 @@ func (d *Diagnosis) unique(run *domain.Run, f *domain.RunCheckFailure, names map
 		d.Evidence = append(d.Evidence, fmt.Sprintf("Step %s took %d rows in and produced %d.", label(names, m), m.RowsIn, m.RowsOut))
 		d.Suggestions = append(d.Suggestions, Suggestion{
 			Title:       "Check the reference input's keys",
-			Explanation: "A join repeats a row for every match. If the reference has several rows per key, the join creates the duplicates; make the reference unique on its key, or deduplicate it before joining.",
+			Explanation: "A join repeats a row for every match. If the reference has several rows per key, the join creates the duplicates; make the reference unique on its key, or deduplicate it before joining. (A join set to keep every match allows this; the default refuses a reference with repeated keys.)",
 		})
 	}
 	if len(f.Columns) > 0 {

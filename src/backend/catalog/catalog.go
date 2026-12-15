@@ -197,6 +197,7 @@ func Steps() []Step {
 				{Name: "keep", Type: "string", Enum: []string{"first", "last"}, Description: "Which duplicate to keep. Default first."},
 			},
 			Example: example("dedup_rows", "dedup-email", map[string]any{"params": map[string]any{"columns": []any{"email"}}}),
+			Notes:   []string{"Null key values are treated as equal, so rows whose keys are all empty count as duplicates of each other (join, by contrast, never matches a null key)."},
 		},
 		{
 			Op: domain.OpSortRows, Category: "rows", Summary: "Sort rows by one column; ties keep their original order.",
@@ -252,9 +253,11 @@ func Steps() []Step {
 				text("input", "ID of the named input (an `inputs:` entry supplied with --input NAME=FILE) to join.", false),
 				{Name: "on", Type: "string[]", Required: true, Description: "Key columns that exist in both datasets."},
 				{Name: "how", Type: "string", Enum: []string{"inner", "left"}, Description: "Default inner."},
+				{Name: "matches", Type: "string", Enum: []string{"one", "many"}, Description: "Default one: the run fails if the reference repeats a key, because each repeat would add rows. many keeps one output row per match."},
 			},
 			Example: example("join", "add-prices", map[string]any{"params": map[string]any{"input": "prices", "on": []any{"sku"}, "how": "left"}}),
-			Notes:   []string{"Set params.input (a run input) or params.dataset (a fixed dataset); recipes should use input."},
+			Notes: []string{"Set params.input (a run input) or params.dataset (a fixed dataset); recipes should use input.",
+				"Keys match with SQL equality: a null key never matches anything (dedup_rows, by contrast, treats null keys as equal)."},
 		},
 		{
 			Op: domain.OpUnion, Category: "combine", Summary: "Append the rows of a reference input, matching columns by name.",
