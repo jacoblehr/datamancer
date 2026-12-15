@@ -14,6 +14,7 @@ import (
 	"refinery/src/backend/domain"
 	"refinery/src/backend/duckdb"
 	"refinery/src/backend/recipe"
+	"refinery/src/backend/transform"
 	"refinery/src/backend/workflow"
 )
 
@@ -215,6 +216,14 @@ func checkStep(report *Report, n int, step recipe.StepSpec, inputs map[string]bo
 		}
 	}
 	switch op {
+	case "parse_date":
+		for _, key := range []string{"format", "outputFormat"} {
+			if format, ok := params[key].(string); ok && format != "" {
+				if _, err := transform.DateLayout(format, key == "format"); err != nil {
+					fail("params."+key, "%v", err)
+				}
+			}
+		}
 	case "join", "union":
 		input, _ := params["input"].(string)
 		dataset, _ := params["dataset"].(string)

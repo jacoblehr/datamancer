@@ -93,14 +93,17 @@ func Steps() []Step {
 			Example: example("map_enum", "country-codes", map[string]any{"column": "country", "params": map[string]any{"mapping": map[string]any{"USA": "US", "United States": "US"}}}),
 		},
 		{
-			Op: domain.OpParseDate, Category: "parsing", Summary: "Parse text dates into ISO dates; unparseable values become empty.",
+			Op: domain.OpParseDate, Category: "parsing", Summary: "Parse text dates into ISO dates; values that do not match become empty.",
 			Target: TargetColumn, OutputColumn: true,
 			Params: []Param{
-				text("format", "Go reference layout tried before the built-in formats, e.g. 02/01/2006.", false),
-				text("outputFormat", "Go reference layout for the result. Default 2006-01-02.", false),
+				text("format", "The input format in strftime codes, e.g. %d/%m/%Y. Only this format is read. Without it, only unambiguous dates are read: year-first (2025-04-03) or with a written month (3 Apr 2025).", false),
+				text("outputFormat", "The result format in strftime codes. Default %Y-%m-%d.", false),
 			},
-			Example: example("parse_date", "order-date", map[string]any{"column": "order_date"}),
-			Notes:   []string{"Values that cannot be parsed become empty and are counted in the run's emptied-values warnings."},
+			Example: example("parse_date", "order-date", map[string]any{"column": "order_date", "params": map[string]any{"format": "%d/%m/%Y"}}),
+			Notes: []string{
+				"Day/month order is never guessed: 03/04/2025 needs a format.",
+				"Values that do not match become empty and are counted in the run's emptied-values warnings.",
+			},
 		},
 		{
 			Op: domain.OpParseNumber, Category: "parsing", Summary: "Parse plain decimal text into numbers, removing thousands separators.",

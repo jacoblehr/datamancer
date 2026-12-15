@@ -132,7 +132,7 @@ func FromInspect(result *domain.InspectResult) (*Draft, error) {
 		case domain.IssueTypeMixedDateFormats:
 			// Slash and dash dates can be day-first or month-first; the scan
 			// cannot tell, so the user opts in after checking.
-			add(orderParse, "parse_date", issue.Column, issue.Message+"; check day/month order, then enable", nil, true)
+			add(orderParse, "parse_date", issue.Column, issue.Message+"; set format (e.g. %d/%m/%Y or %m/%d/%Y), then enable", nil, true)
 		case domain.IssueTypeDuplicateRows:
 			add(orderDedup, "dedup_rows", "", issue.Message, nil, false)
 		case domain.IssueTypeHighNullRate, domain.IssueTypeMixedTypes, domain.IssueTypeSuspiciousOutlier:

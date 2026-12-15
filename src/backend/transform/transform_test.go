@@ -84,3 +84,36 @@ func dataset(columns []domain.Column, rows []domain.Row) *domain.Dataset {
 		RowCount: int64(len(rows)),
 	}
 }
+
+// parse_date never guesses day/month order, and a set format is the only one
+// read. Formats use the same strftime codes as SQL expressions.
+func TestParseDateNeverGuessesDayMonthOrder(t *testing.T) {
+	for _, c := range []struct {
+		value, format string
+		want          any
+	}{
+		{"03/04/2025", "", nil},
+		{"13/04/2025", "", nil},
+		{"2025-04-03", "", "2025-04-03"},
+		{"3 Apr 2025", "", "2025-04-03"},
+		{"2025-04-03T10:00:00Z", "", "2025-04-03"},
+		{"1700000000", "", nil},
+		{"03/04/2025", "%d/%m/%Y", "2025-04-03"},
+		{"3/4/2025", "%d/%m/%Y", "2025-04-03"},
+		{"03/04/2025", "%m/%d/%Y", "2025-03-04"},
+		{"2025-04-03", "%d/%m/%Y", nil},
+	} {
+		got, err := Cell(domain.OpParseDate, c.value, map[string]any{"format": c.format})
+		if err != nil || got != c.want {
+			t.Errorf("%q with %q: %v (%v), want %v", c.value, c.format, got, err, c.want)
+		}
+	}
+	if got, _ := Cell(domain.OpParseDate, "2025-04-03", map[string]any{"outputFormat": "%d %b %Y"}); got != "03 Apr 2025" {
+		t.Errorf("outputFormat: %v", got)
+	}
+	for _, bad := range []string{"02/01/2006", "%d/%m/%Y at 5", "%Q", "%Y%"} {
+		if _, err := Cell(domain.OpParseDate, "2025-04-03", map[string]any{"format": bad}); err == nil {
+			t.Errorf("format %q was accepted", bad)
+		}
+	}
+}

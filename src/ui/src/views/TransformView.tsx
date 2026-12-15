@@ -436,7 +436,7 @@ function operationHint(op: TransformOp) {
     lowercase: 'Convert text to lowercase.',
     uppercase: 'Convert text to uppercase.',
     titlecase: 'Capitalize each word.',
-    parse_date: 'Parse strings into dates using an optional format.',
+    parse_date: 'Parse dates. Set a format such as %d/%m/%Y for day/month dates; without one only year-first or written-month dates are read.',
     parse_number: 'Parse numeric text into numbers.',
     parse_currency: 'Remove currency symbols and parse a number.',
     parse_json: 'Parse JSON strings. Optionally extract a single key.',

@@ -22,9 +22,9 @@ export function TextOptions({ op, params, updateParam }: { op: TransformOp; para
           className="field-input-mono"
           value={params.format ?? ''}
           onChange={(e) => updateParam('format', e.target.value)}
-          placeholder="e.g. 2006-01-02"
+          placeholder="e.g. %d/%m/%Y"
         />
-        <p className="mt-1 text-2xs text-gray-500">Leave blank to auto-detect.</p>
+        <p className="mt-1 text-2xs text-gray-500">%d day, %m month, %Y year (%b for Jan). Blank reads only year-first or written-month dates; day/month order is never guessed.</p>
       </Field>
     )}
 

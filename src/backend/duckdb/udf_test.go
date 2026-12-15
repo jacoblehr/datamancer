@@ -54,7 +54,7 @@ func TestCellUDFsAgreeWithGo(t *testing.T) {
 			domain.TransformSpec{Column: column, Op: domain.OpMapEnum, Params: map[string]any{"mapping": map[string]any{"1.5": "one and a half"}}},
 		)
 	}
-	for _, params := range []map[string]any{nil, {"format": "02/01/2006"}, {"outputFormat": "Jan 2, 2006"}} {
+	for _, params := range []map[string]any{nil, {"format": "%d/%m/%Y"}, {"outputFormat": "%b %d, %Y"}} {
 		specs = append(specs, domain.TransformSpec{Column: "datestr", Op: domain.OpParseDate, Params: params})
 	}
 	for _, params := range []map[string]any{nil, {"key": "name"}, {"key": "n"}} {

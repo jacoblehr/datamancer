@@ -276,77 +276,116 @@ func applyOp(op domain.TransformOp, value string, params map[string]interface{})
 	}
 }
 
+// unambiguousDateLayouts are read when parse_date has no format. Each one says
+// which part is the day and which the month: ISO 8601 and other year-first
+// dates, and dates with a written month. Numeric day/month dates such as
+// 03/04/2025 are not guessed; they need a format.
+var unambiguousDateLayouts = []string{
+	time.RFC3339Nano,
+	time.RFC3339,
+	"2006-01-02T15:04:05.999999999",
+	"2006-01-02T15:04:05",
+	"2006-01-02 15:04:05 MST",
+	"2006-01-02 15:04:05.999999999",
+	"2006-01-02 15:04:05",
+	"2006-01-02",
+	"2006/01/02",
+	"2006.01.02",
+	"January 2, 2006",
+	"Jan 2, 2006",
+	"2 January 2006",
+	"2 Jan 2006",
+	"Jan 2 2006",
+	time.RFC1123,
+	time.RFC1123Z,
+	"January 2006",
+	"Jan 2006",
+}
+
+// parseDate reads text as a date. With params.format (strftime codes, as in
+// SQL expressions: %d/%m/%Y) only that format is read. Without one, only
+// unambiguous forms are (see unambiguousDateLayouts). Anything else becomes
+// empty, so a day/month guess never reaches the output; emptied values are
+// counted by every run.
 func parseDate(value string, params map[string]interface{}) (interface{}, error) {
+	out, err := DateLayout(stringParam(params, "outputFormat", "%Y-%m-%d"), false)
+	if err != nil {
+		return nil, fmt.Errorf("outputFormat: %w", err)
+	}
+	layouts := unambiguousDateLayouts
+	if format := stringParam(params, "format", ""); format != "" {
+		layout, err := DateLayout(format, true)
+		if err != nil {
+			return nil, fmt.Errorf("format: %w", err)
+		}
+		layouts = []string{layout}
+	}
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
 		return nil, nil
 	}
-
-	outFmt := dateOutputFormat(params)
-
-	// Handle Unix timestamps (integer seconds or milliseconds)
-	if unix, err := strconv.ParseInt(trimmed, 10, 64); err == nil {
-		var t time.Time
-		switch {
-		case unix >= 1_000_000_000_000: // milliseconds (~year 2001 at ms scale)
-			t = time.Unix(unix/1000, (unix%1000)*1_000_000).UTC()
-		case unix >= 100_000_000: // seconds (>= ~1973)
-			t = time.Unix(unix, 0).UTC()
-		}
-		if !t.IsZero() {
-			return t.Format(outFmt), nil
-		}
-	}
-
-	formats := []string{
-		time.RFC3339Nano,
-		time.RFC3339,
-		"2006-01-02T15:04:05.999999999",
-		"2006-01-02T15:04:05",
-		"2006-01-02 15:04:05 MST",
-		"2006-01-02 15:04:05",
-		"2006-01-02",
-		"01/02/2006",
-		"01/02/06",
-		"1/2/2006",
-		"1/2/06",
-		"02-01-2006",
-		"02/01/2006",
-		"2/1/2006",
-		"January 2, 2006",
-		"Jan 2, 2006",
-		"2 January 2006",
-		"2 Jan 2006",
-		"02 Jan 2006",
-		"Jan 2 2006",
-		"2006/01/02",
-		"2006.01.02",
-		"01-02-2006",
-		time.RFC1123,
-		time.RFC1123Z,
-		"Jan 2006",
-		"January 2006",
-	}
-	if fmt2, ok := params["format"].(string); ok && fmt2 != "" {
-		formats = append([]string{fmt2}, formats...)
-	}
-	for _, f := range formats {
-		if t, err := time.Parse(f, trimmed); err == nil {
-			return t.Format(outFmt), nil
+	for _, layout := range layouts {
+		if t, err := time.Parse(layout, trimmed); err == nil {
+			return t.Format(out), nil
 		}
 	}
 	return nil, nil
 }
 
-// dateOutputFormat returns the strftime-like layout from params["outputFormat"],
-// defaulting to ISO date only ("2006-01-02").
-func dateOutputFormat(params map[string]interface{}) string {
-	if params != nil {
-		if f, ok := params["outputFormat"].(string); ok && f != "" {
-			return f
+func stringParam(params map[string]interface{}, key, fallback string) string {
+	if v, ok := params[key].(string); ok && v != "" {
+		return v
+	}
+	return fallback
+}
+
+// dateCodes maps strftime codes to Go layout elements. When reading, numbers
+// accept one or two digits (3/4/2025); when writing they are zero-padded.
+var dateCodes = map[byte]struct{ read, write string }{
+	'Y': {"2006", "2006"}, 'y': {"06", "06"},
+	'm': {"1", "01"}, 'd': {"2", "02"},
+	'H': {"15", "15"}, 'I': {"3", "03"}, 'M': {"4", "04"}, 'S': {"5", "05"}, 'p': {"PM", "PM"},
+	'b': {"Jan", "Jan"}, 'B': {"January", "January"}, 'a': {"Mon", "Mon"}, 'A': {"Monday", "Monday"},
+	'z': {"-0700", "-0700"}, 'Z': {"MST", "MST"},
+}
+
+// DateLayout turns a strftime-style format (%Y-%m-%d) into a Go time layout.
+// Text between codes may only be separators, spaces and the letter T, since
+// Go would read letters and digits as layout elements. A format without any %
+// code is refused: it is most likely an old Go layout such as 02/01/2006.
+func DateLayout(format string, reading bool) (string, error) {
+	if !strings.Contains(format, "%") {
+		return "", fmt.Errorf("%q has no %% codes; write formats like %%d/%%m/%%Y (day/month/year)", format)
+	}
+	var b strings.Builder
+	for i := 0; i < len(format); i++ {
+		c := format[i]
+		if c != '%' {
+			if (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z' && c != 'T') {
+				return "", fmt.Errorf("%q: only %% codes, separators and T may appear in a date format", format)
+			}
+			b.WriteByte(c)
+			continue
+		}
+		if i+1 == len(format) {
+			return "", fmt.Errorf("%q ends with a lone %%", format)
+		}
+		i++
+		if format[i] == '%' {
+			b.WriteByte('%')
+			continue
+		}
+		code, ok := dateCodes[format[i]]
+		if !ok {
+			return "", fmt.Errorf("%q: %%%c is not supported (use %%Y %%y %%m %%d %%H %%I %%M %%S %%p %%b %%B %%a %%A %%z %%Z)", format, format[i])
+		}
+		if reading {
+			b.WriteString(code.read)
+		} else {
+			b.WriteString(code.write)
 		}
 	}
-	return "2006-01-02"
+	return b.String(), nil
 }
 
 // parseNumber trims the value, removes thousands separators (commas) and
