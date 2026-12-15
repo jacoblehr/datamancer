@@ -18,6 +18,10 @@ test('README screenshots', async ({ page, backend }) => {
   await expect(page.getByText(/^Rows 1-39 of 39/)).toBeVisible()
   await page.getByRole('button', { name: 'Run', exact: true }).click()
   await expect(page.getByText(/39 rows in → 30 out/)).toBeVisible()
+  // Wait for the data view to settle on the result, not the run bar alone.
+  await expect(page.getByRole('button', { name: 'Result', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByText(/^Rows 1-30 of 30/)).toBeVisible()
+  await expect(page.getByText('Updating…')).toHaveCount(0)
   await page.screenshot({ path: docs('workflow.png') })
 
   await page.getByRole('button', { name: 'Automate' }).click()

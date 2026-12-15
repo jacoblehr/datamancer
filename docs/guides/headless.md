@@ -37,7 +37,7 @@ space for snapshots, intermediate results and spill; the amount depends on the r
 
 ## Back up and restore
 
- `refinery-backend restore <archive>` restores a backup from the app's sidebar into an empty data directory (`REFINERY_DATA_DIR`, default `~/.refinery`) while the app is closed. If the restore process is interrupted before it finishes publishing, rerun the restore against the same data directory; it rolls back the unfinished attempt before retrying. Do not remove the restore files manually.
+ `refinery-backend restore <archive>` restores a backup made in the app (Settings → Back up…) into an empty data directory (`REFINERY_DATA_DIR`, default `~/.refinery`) while the app is closed. If the restore process is interrupted before it finishes publishing, rerun the restore against the same data directory; it rolls back the unfinished attempt before retrying. Do not remove the restore files manually.
 
 `refinery-backend restore --verify <archive>` checks archive integrity, SQLite integrity and the presence of archived snapshots referenced by the database. It does not scan Parquet contents or verify snapshots outside the data directory. Invalid archives are rejected before publishing restored data.
 
