@@ -85,9 +85,12 @@ func TestOpenUpgradesVersion1(t *testing.T) {
 	if err := s.db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil || version != SchemaVersion {
 		t.Fatalf("user_version = %d (%v), want %d", version, err, SchemaVersion)
 	}
-	versions, err := s.ListWorkflowVersions("wf")
-	if err != nil || len(versions) != 1 || versions[0].Version != 4 || versions[0].StepCount != 1 {
-		t.Fatalf("versions after upgrade = %+v, %v", versions, err)
+	if wf, err := s.GetWorkflow("wf"); err != nil || wf.Version != 4 || len(wf.Steps) != 1 {
+		t.Fatalf("workflow after upgrade = %+v, %v", wf, err)
+	}
+	var tables int
+	if err := s.db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE name IN ('workflow_versions', 'report_templates')`).Scan(&tables); err != nil || tables != 0 {
+		t.Fatalf("retired tables remain after upgrade: %d (%v)", tables, err)
 	}
 }
 

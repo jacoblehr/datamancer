@@ -1,4 +1,3 @@
-import { workflowApi } from '../../api/workflow'
 import { useToast } from '../../components/ToastProvider'
 import { errorMessage } from '../../lib/errors'
 import { useTabStore } from '../../store/tabStore'
@@ -12,9 +11,8 @@ export function insertionIndex(steps: WorkflowStep[], cursor: StepCursor) {
   return sorted.findIndex((step) => step.id === cursor.stepId) + (cursor.kind === 'through' ? 1 : 0)
 }
 
-export function useStepMutations({ workflowId, version, steps, cursor, activeStepId, onSelect, onClear }: {
+export function useStepMutations({ workflowId, steps, cursor, activeStepId, onSelect, onClear }: {
   workflowId: string
-  version: number | undefined
   steps: WorkflowStep[]
   cursor: StepCursor
   activeStepId: string | undefined
@@ -23,28 +21,32 @@ export function useStepMutations({ workflowId, version, steps, cursor, activeSte
 }) {
   const addStep = useWorkflowStore((s) => s.addStep)
   const removeStep = useWorkflowStore((s) => s.removeStep)
-  const acceptWorkflow = useWorkflowStore((s) => s.acceptWorkflow)
+  const updateStep = useWorkflowStore((s) => s.updateStep)
   const toast = useToast()
   /** Runs a step mutation in the background and reports a failure. */
   function mutate(action: Promise<unknown>) {
     action.catch((err: unknown) => toast.error(errorMessage(err)))
   }
 
-  /** Removes a step and offers to restore the recipe version before it. */
+  /** Removes a step and offers to put it back where it was. */
   async function removeStepWithUndo(stepId: string) {
-    const before = version
-    const name = steps.find((s) => s.id === stepId)?.name ?? 'step'
+    const ordered = [...steps].sort((x, y) => x.position - y.position)
+    const index = ordered.findIndex((s) => s.id === stepId)
+    const removed = ordered[index]
+    const name = removed?.name ?? 'step'
     await removeStep(workflowId, stepId)
     if (activeStepId === stepId) onClear()
-    if (before === undefined) { toast.success(`Removed "${name}"`); return }
+    if (!removed) { toast.success(`Removed "${name}"`); return }
     toast.withAction(`Removed "${name}"`, {
       label: 'Undo',
       onClick: () => {
         if (useTabStore.getState().dirty[workflowId]) {
-          toast.error('Save or discard your step changes before restoring a version.')
+          toast.error('Save or discard your step changes before undoing.')
           return
         }
-        mutate(workflowApi.restoreVersion(workflowId, before, before + 1).then(acceptWorkflow))
+        const { type, name: stepName, config, enabled } = removed
+        mutate(addStep(workflowId, { type, name: stepName, config }, index).then((restored) =>
+          enabled ? undefined : updateStep(workflowId, restored.id, { enabled: false })))
       },
     })
   }

@@ -190,14 +190,6 @@ export interface Workflow {
   updatedAt: string
 }
 
-/** One saved version of a workflow's recipe (steps and contracts). */
-export interface WorkflowVersion {
-  version: number
-  name: string
-  stepCount: number
-  savedAt: string
-}
-
 // ─── Project ─────────────────────────────────────────────────────────────────
 
 export interface Project {

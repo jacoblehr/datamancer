@@ -78,7 +78,6 @@ export function WorkflowInspector({ inspector, workflow: wf, primary, referenceI
         primary={primary}
         references={references}
         onCopied={onCopied}
-        onWorkflowChange={acceptWorkflow}
       />
     )
   }

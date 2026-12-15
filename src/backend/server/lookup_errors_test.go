@@ -17,8 +17,6 @@ func TestLookupErrorsSeparateMissingFromFailure(t *testing.T) {
 		"/workflows/missing",
 		"/workflows/missing/recipe",
 		"/workflows/missing/automation",
-		"/workflows/missing/versions",
-		"/workflows/missing/versions/1/recipe",
 		"/runs/missing",
 		"/projects/missing",
 		"/profile/missing",

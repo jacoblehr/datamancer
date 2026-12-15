@@ -26,26 +26,3 @@ test('README screenshots', async ({ page, backend }) => {
   await page.getByPlaceholder('/path/to/inbox').first().fill('/tmp/refinery-demo/inbox')
   await page.screenshot({ path: docs('automation.png') })
 })
-
-test('recipe versions screenshot', async ({ page, backend }) => {
-  void backend
-  await page.goto('/')
-  await page.getByRole('button', { name: 'Open sample' }).first().click()
-  await expect(page.getByText(/^Rows 1-39 of 39/)).toBeVisible()
-
-  await page.getByRole('button', { name: /^1 Trim whitespace/ }).click()
-  await page.getByRole('button', { name: 'Rename step' }).click()
-  const name = page.locator('input:focus')
-  await name.fill('Trim customer whitespace')
-  await name.press('Enter')
-  await expect(page.getByText('Trim customer whitespace', { exact: true })).toBeVisible()
-
-  await page.getByRole('button', { name: 'Recipe' }).click()
-  const versions = page.getByRole('region', { name: 'Versions' })
-  await versions.getByRole('button', { name: /Compare version/ }).first().click()
-  const diff = page.getByRole('dialog', { name: /Version .*current/ })
-  const change = diff.getByText(/Trim customer whitespace/)
-  await change.scrollIntoViewIfNeeded()
-  await expect(change).toBeInViewport()
-  await page.screenshot({ path: docs('recipe-versions.png') })
-})

@@ -14,8 +14,8 @@ import (
 // ErrWorkflowNotFound is the ErrNotFound of workflow lookups.
 var ErrWorkflowNotFound = ErrNotFound
 
-// EditWorkflow applies a recipe edit to the latest saved workflow and records
-// its next version in the same transaction. A false result skips the write.
+// EditWorkflow applies a recipe edit to the latest saved workflow and bumps
+// its revision number in the same transaction. A false result skips the write.
 // edit must only work on the supplied record: calling the store from inside it
 // would wait for the SQLite connection held by this transaction.
 func (s *Store) EditWorkflow(ctx context.Context, id string, edit func(*domain.Workflow) (bool, error)) (*domain.Workflow, error) {
@@ -78,11 +78,6 @@ func (s *Store) mutateWorkflow(ctx context.Context, id string, versioned bool, e
 		SET project_id = ?, name = ?, version = ?, data = ?, updated_at = ? WHERE id = ?`,
 		projectID, wf.Name, wf.Version, string(data), sortable(wf.UpdatedAt), id); err != nil {
 		return nil, err
-	}
-	if versioned {
-		if err := recordWorkflowVersion(tx, wf); err != nil {
-			return nil, err
-		}
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, err

@@ -113,7 +113,7 @@ Go backend events ──► useBackendEvents ──► subscribed run/automation
 - [`workflowStore.ts`](../../src/ui/src/store/workflowStore.ts) caches workflows by ID and wraps step load/add/update/remove/reorder operations.
 - [`tabStore.ts`](../../src/ui/src/store/tabStore.ts) persists per-project open-tab sessions in local storage. Dirty flags remain transient and are used to guard tab closure/navigation.
 - [`api/index.ts`](../../src/ui/src/api/index.ts) is the only low-level backend request boundary. `api()` invokes the Tauri `invoke_backend` command and normalizes failures as `ApiError`.
-- [`api/project.ts`](../../src/ui/src/api/project.ts), [`api/workflow.ts`](../../src/ui/src/api/workflow.ts), and sibling modules expose typed domain operations. Workflow APIs cover materialization, runs, binding, automation, versions, import/export, and dataset export.
+- [`api/project.ts`](../../src/ui/src/api/project.ts), [`api/workflow.ts`](../../src/ui/src/api/workflow.ts), and sibling modules expose typed domain operations. Workflow APIs cover materialization, runs, binding, automation, import/export, and dataset export.
 - [`types/index.ts`](../../src/ui/src/types/index.ts) defines the shared frontend domain model, including projects, datasets, workflow steps, contracts, cursors, runs, and profiles.
 
 ## Tests and verification points

@@ -59,9 +59,6 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("DELETE /workflows/{id}/automation", s.handleDeleteAutomation)
 	s.mux.HandleFunc("POST /workflows/{id}/automation/run", s.handleRunAutomationNow)
 	s.mux.HandleFunc("POST /workflows/{id}/automation/jobs/{jobId}/retry", s.handleRetryInboxJob)
-	s.mux.HandleFunc("GET /workflows/{id}/versions", s.handleListWorkflowVersions)
-	s.mux.HandleFunc("GET /workflows/{id}/versions/{version}/recipe", s.handleGetVersionRecipe)
-	s.mux.HandleFunc("POST /workflows/{id}/versions/{version}/restore", s.handleRestoreVersion)
 
 	// Transform
 	s.mux.HandleFunc("POST /transform/preview", s.handleTransformPreview)

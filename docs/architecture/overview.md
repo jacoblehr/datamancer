@@ -82,7 +82,7 @@ Each data directory has one SQLite metadata database and a collection of immutab
   ...                          # backup and restore working files as applicable
 ```
 
-`src/backend/store/store.go` persists projects, workflows, runs, execution events, profiles, datasets, workflow versions, automations, and automation jobs. SQLite is opened with a single connection, WAL mode, and a versioned schema (version 5 drops the retired report-template table). Existing data directories are migrated on open, and cursor queries can seek by start time without sorting the workflow’s history.
+`src/backend/store/store.go` persists projects, workflows, runs, execution events, profiles, datasets, automations, and automation jobs. SQLite is opened with a single connection, WAL mode, and a versioned schema (versions 5 and 6 drop the retired report-template and workflow-version tables). Existing data directories are migrated on open, and cursor queries can seek by start time without sorting the workflow’s history.
 
 Dataset metadata stores a snapshot reference; row data is not kept in the in-memory server cache. `src/backend/duckdb/snapshot.go` reads Parquet pages and bounded results through DuckDB. The server caches metadata only and validates that a referenced snapshot can be opened before restoring it into active use.
 

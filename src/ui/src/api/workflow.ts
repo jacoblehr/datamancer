@@ -1,5 +1,5 @@
 import { api } from './index'
-import type { Automation, AutomationEvent, AutomationJob, AutomationSettings, ColumnContract, ColumnMapping, CorrectionDraft, DatasetSource, InboxApproval, InputBinding, MaterializeResult, Run, StepCursor, Workflow, WorkflowStep, WorkflowVersion } from '../types'
+import type { Automation, AutomationEvent, AutomationJob, AutomationSettings, ColumnContract, ColumnMapping, CorrectionDraft, DatasetSource, InboxApproval, InputBinding, MaterializeResult, Run, StepCursor, Workflow, WorkflowStep } from '../types'
 
 export const workflowApi = {
   list(): Promise<Workflow[]> {
@@ -22,7 +22,7 @@ export const workflowApi = {
     return api('DELETE', `/workflows/${id}`)
   },
 
-  /** Appends a step, or inserts it at `insertAt`, as one recipe version. */
+  /** Appends a step, or inserts it at `insertAt`. */
   addStep(workflowId: string, step: Partial<WorkflowStep>, insertAt?: number): Promise<WorkflowStep> {
     return api('POST', `/workflows/${workflowId}/steps`, insertAt === undefined ? step : { ...step, insertAt })
   },
@@ -145,22 +145,6 @@ export const workflowApi = {
 
   retryAutomationJob(workflowId: string, jobId: string, approval?: InboxApproval): Promise<AutomationJob> {
     return api('POST', `/workflows/${workflowId}/automation/jobs/${jobId}/retry`, approval)
-  },
-
-  /** Saved versions of the workflow's recipe, newest first. */
-  listVersions(workflowId: string): Promise<WorkflowVersion[]> {
-    return api('GET', `/workflows/${workflowId}/versions`)
-  },
-
-  /** The YAML recipe as it was at a version. */
-  versionRecipe(workflowId: string, version: number): Promise<{ version: number; recipe: string }> {
-    return api('GET', `/workflows/${workflowId}/versions/${version}/recipe`)
-  },
-
-  /** Make an old version's steps and contracts current again (as a new version). */
-  restoreVersion(workflowId: string, version: number, expectedVersion?: number): Promise<Workflow> {
-    const query = expectedVersion === undefined ? '' : `?expectedVersion=${expectedVersion}`
-    return api('POST', `/workflows/${workflowId}/versions/${version}/restore${query}`)
   },
 
   /** Export a workflow as a YAML recipe (.yaml or .yml). */

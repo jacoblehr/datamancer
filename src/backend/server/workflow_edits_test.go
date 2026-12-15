@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"refinery/src/backend/domain"
-	"refinery/src/backend/store"
 )
 
 func TestWorkflowEditPreservesChangesMadeWhileReadingRequest(t *testing.T) {
@@ -33,11 +32,6 @@ func TestWorkflowEditPreservesChangesMadeWhileReadingRequest(t *testing.T) {
 	lifecycleRequest(t, s, http.MethodGet, url, nil, &current)
 	if current.Name != "Renamed" || len(current.Steps) != 1 || current.Version != 3 {
 		t.Fatalf("edit lost a concurrent change or reused a version: %+v", current)
-	}
-	var versions []store.WorkflowVersion
-	lifecycleRequest(t, s, http.MethodGet, url+"/versions", nil, &versions)
-	if len(versions) != 3 || versions[1].Name != "Orders" || versions[1].StepCount != 1 {
-		t.Fatalf("unexpected version history: %+v", versions)
 	}
 }
 

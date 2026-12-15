@@ -10,7 +10,7 @@ import (
 	"refinery/src/backend/domain"
 )
 
-func TestConcurrentWorkflowEditsRecordDistinctVersions(t *testing.T) {
+func TestConcurrentWorkflowEditsAreAllKept(t *testing.T) {
 	s, err := Open(filepath.Join(t.TempDir(), "metadata.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -36,14 +36,9 @@ func TestConcurrentWorkflowEditsRecordDistinctVersions(t *testing.T) {
 	}
 	workers.Wait()
 
-	versions, err := s.ListWorkflowVersions(wf.ID)
-	if err != nil || len(versions) != edits+1 {
-		t.Fatalf("expected %d versions, got %+v (%v)", edits+1, versions, err)
-	}
-	for i, v := range versions {
-		if v.Version != edits+1-i || v.StepCount != edits-i {
-			t.Fatalf("version %d lost an edit: %+v", i, v)
-		}
+	after, err := s.GetWorkflow(wf.ID)
+	if err != nil || after.Version != edits+1 || len(after.Steps) != edits {
+		t.Fatalf("concurrent edits were lost: %+v (%v)", after, err)
 	}
 
 	rejected := errors.New("invalid change")

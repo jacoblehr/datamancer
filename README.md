@@ -32,7 +32,7 @@ lesson for every step.
 | **Build workflows** | Ordered steps you can preview, toggle and reorder. **Suggest steps** proposes steps, with columns chosen, from the issues found in the data. |
 | **Rerun safely** | Named inputs with contracts (types, required columns, aliases). A renamed column asks for a mapping instead of failing; drift against earlier runs is reported per column. |
 | **Check and explain** | Checks for duplicate keys, fill rate, row counts and emptied values stop a run before publishing. **Suggest a fix** explains a failed run from its record and proposes a step. |
-| **Runs and versions** | Live progress, run comparison, replay from captured snapshots, and a self-contained HTML run report. Recipe versions can be compared and restored. |
+| **Runs** | Live progress, run comparison, replay from captured snapshots, and a self-contained HTML run report. Every run keeps the recipe it ran; track recipe changes in git. |
 | **Export** | CSV, XLSX, Parquet, or a SQLite table. Existing output files are never overwritten by automation. |
 | **Automate** | Watch an inbox folder and run each new, settled file. For schedules, run the exported recipe from cron, Task Scheduler or CI. |
 

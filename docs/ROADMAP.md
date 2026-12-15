@@ -23,7 +23,7 @@ These reduce what users and maintainers have to understand. Each needs a design 
 | Candidate | Why |
 |---|---|
 | One **Suggestions** list per dataset or failed run | Suggest steps (workflow), per-issue fixes (Profile), value groups (map values) and Suggest a fix (failed run) all propose steps from the same scan. Cleanup presets are gone; whether the remaining contextual entry points should become one list depends on what users reach for. |
-| **The recipe file is the workflow** | The desktop keeps workflows in SQLite and exports YAML; the CLI uses YAML and its own data directory (`~/.refinery-cli`). Making the YAML file the saved form would remove import/export, a second data directory, and much of the versioning UI (git or plain file history could take its place). |
+| **The recipe file is the workflow** | Decided: the YAML recipe becomes the saved form of a workflow, kept as a file (version history is git's job; in-app versions are already removed). The CLI keeps its own data directory. Open question: where the file lives by default. |
 | Fewer steps | Retire catalogued steps that a one-line SQL expression already covers (the cookbook has 18), keeping only the steps users actually pick. |
 
 ## Not doing

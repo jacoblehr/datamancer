@@ -112,7 +112,7 @@ func (s *Store) decodeDataset(data string) (*domain.Dataset, error) {
 // SchemaVersion identifies the metadata schema. Older versions are upgraded
 // by the additive steps in migrations; databases from any other version
 // (newer, or pre-versioning) are refused rather than partially read.
-const SchemaVersion = 5
+const SchemaVersion = 6
 
 // ErrUnsupportedSchema means the data directory was written by a different
 // Refinery version.
@@ -165,7 +165,6 @@ var schema = []string{
 		created_at TEXT NOT NULL,
 		updated_at TEXT NOT NULL
 	)`,
-	workflowVersionsTable,
 	automationsTable,
 	automationJobsTable,
 	automationJobsActivityIndex,
@@ -175,8 +174,8 @@ var schema = []string{
 	`CREATE INDEX idx_events_run ON execution_events(run_id)`,
 }
 
-// workflowVersionsTable keeps every saved version of each workflow's recipe
-// (steps and contracts), for history, diff and restore.
+// workflowVersionsTable is created by migration 1 and dropped by migration 5,
+// when in-app version history was removed (recipes are versioned in git).
 const workflowVersionsTable = `CREATE TABLE workflow_versions (
 		workflow_id TEXT NOT NULL,
 		version     INTEGER NOT NULL,
@@ -224,6 +223,7 @@ var migrations = map[int][]string{
 	2: {automationJobsTable, automationJobsActivityIndex, reportTemplatesTable},
 	3: {runHistoryIndex, `DROP INDEX idx_runs_workflow`},
 	4: {`DROP TABLE IF EXISTS report_templates`},
+	5: {`DROP TABLE IF EXISTS workflow_versions`},
 }
 
 // initSchema creates the schema in an empty database, upgrades an older one,
@@ -323,9 +323,6 @@ func (s *Store) SaveWorkflow(wf *domain.Workflow) error {
 	if err != nil {
 		return err
 	}
-	if err := recordWorkflowVersion(tx, wf); err != nil {
-		return err
-	}
 	return tx.Commit()
 }
 
@@ -393,9 +390,6 @@ func (s *Store) DeleteWorkflow(id string) error {
 		return err
 	}
 	if _, err := tx.Exec(`DELETE FROM runs WHERE workflow_id = ?`, id); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(`DELETE FROM workflow_versions WHERE workflow_id = ?`, id); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(`DELETE FROM automation_jobs WHERE workflow_id = ?`, id); err != nil {

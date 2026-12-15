@@ -88,7 +88,7 @@ export function WorkflowView({ workflowId }: Props) {
   const [inspector, setInspector] = useState<Inspector | null>(null)
   const [pendingToggle, setPendingToggle] = useState<{ id: string; name: string; enabled: boolean } | null>(null)
   const { mutate, removeStepWithUndo, addNewStep, insertStepsAtCursor, handleApplyFix } = useStepMutations({
-    workflowId, version: workflow?.version, steps, cursor, activeStepId: activeStep?.id,
+    workflowId, steps, cursor, activeStepId: activeStep?.id,
     onSelect: (step, edit) => {
       setActiveStep(step)
       setCursor({ kind: 'through', stepId: step.id })
