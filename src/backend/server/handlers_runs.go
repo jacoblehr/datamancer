@@ -333,6 +333,9 @@ func rowAlignedColumns(spec domain.TransformSpec, columns []domain.Column) []duc
 	if !transform.CellOp(spec.Op) && spec.Op != domain.OpCast {
 		return nil
 	}
+	if !transform.CanEmpty(spec.Op) {
+		return nil // nothing to count; the net check also finds no new empties
+	}
 	targets := spec.Columns
 	if len(targets) == 0 && spec.Column != "" {
 		targets = []string{spec.Column}

@@ -106,6 +106,18 @@ func CellOp(op domain.TransformOp) bool {
 	return false
 }
 
+// CanEmpty reports whether a cell op can turn a present value into null.
+// Text edits (trim, case, replace, map_enum, fill_null) cannot: they keep
+// nulls null and return text for text.
+func CanEmpty(op domain.TransformOp) bool {
+	switch op {
+	case domain.OpTrim, domain.OpLowerCase, domain.OpUpperCase, domain.OpTitleCase,
+		domain.OpReplace, domain.OpMapEnum, domain.OpFill:
+		return false
+	}
+	return true
+}
+
 // ValidateOperation rejects unknown operations even for empty datasets, where
 // the per-row execution loop would otherwise never discover the error.
 func ValidateOperation(op domain.TransformOp) error {

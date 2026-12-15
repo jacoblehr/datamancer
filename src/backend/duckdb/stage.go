@@ -117,38 +117,68 @@ func StageText(v any) (string, bool) {
 // integers too wide for BIGINT (long identifiers) and decimals wider than 38
 // digits.
 const (
-	stagedInteger  = `^[+-]?(0|[1-9][0-9]*)$`
-	stagedDigits   = `^[+-]?[0-9]+$`
-	stagedDecimal  = `^-?(0|[1-9][0-9]*)(\.[0-9]+)?$`
-	leadingZero    = `^[+-]?0[0-9]`
 	stagedDate     = `^[0-9]{4}-[0-9]{2}-[0-9]{2}$`
 	stagedTime     = `^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]{1,6})?)?`
 	stagedZone     = `(Z|[+-][0-9]{2}(:?[0-9]{2})?)$`
 	maxDecimalSize = 38
 )
 
-// inferenceChecks are the per-column aggregates TypedProjection evaluates, in
-// the order their results are scanned.
-func inferenceChecks(v string) []string {
-	present := " FILTER (WHERE " + v + " IS NOT NULL)"
-	all := func(condition string) string {
-		return "coalesce(bool_and(" + condition + ")" + present + ", false)"
+// numericChecks returns, for a column whose values all cast to DOUBLE, the
+// per-row tests (projected once, as p0, p1, … prefixed by alias) and the
+// aggregates over them: integer, decimal, its integer digits and scale, and
+// double. Only NumberPattern is a regular expression.
+func numericChecks(v, alias string) (tests, aggregates []string) {
+	name := func(n int) string { return alias + "_" + strconv.Itoa(n) }
+	unsigned := "ltrim(" + v + ", '+-')"
+	tests = []string{
+		v + " IS NOT NULL", // 0 present
+		"regexp_full_match(" + v + ", " + quoteLiteral(transform.NumberPattern) + ")", // 1 number
+		// 2: a leading zero followed by a digit ("007", "-01.5"): kept as text.
+		"starts_with(" + unsigned + ", '0') AND length(" + unsigned + ") > 1 AND substr(" + unsigned + ", 2, 1) BETWEEN '0' AND '9'",
+		"contains(" + v + ", 'e') OR contains(" + v + ", 'E')", // 3 exponent
+		"contains(" + v + ", '.')",                  // 4 point
+		"TRY_CAST(" + v + " AS BIGINT) IS NOT NULL", // 5 fits BIGINT
+		"starts_with(" + v + ", '+') OR starts_with(" + unsigned + ", '.') OR ends_with(" + v + ", '.')", // 6 non-canonical decimal
+		"length(split_part(" + unsigned + ", '.', 1))",                                                   // 7 integer digits
+		"length(split_part(" + v + ", '.', 2))",                                                          // 8 scale
+		"isfinite(TRY_CAST(" + v + " AS DOUBLE))",                                                        // 9 finite
 	}
+	for i := range tests {
+		tests[i] = "(" + tests[i] + ") AS " + name(i)
+	}
+	present := " FILTER (WHERE " + name(0) + ")"
+	all := func(condition string) string { return "coalesce(bool_and(" + condition + ")" + present + ", false)" }
+	number, zero, exponent, point, fits := name(1), name(2), name(3), name(4), name(5)
+	digits := "NOT " + exponent + " AND NOT " + point
+	aggregates = []string{
+		all(number + " AND " + digits + " AND NOT " + zero + " AND " + fits),
+		all(number+" AND NOT "+exponent+" AND NOT "+name(6)+" AND NOT "+zero) + " AND coalesce(bool_or(" + point + ")" + present + ", false)",
+		"coalesce(max(" + name(7) + ")" + present + ", 0)",
+		"coalesce(max(" + name(8) + ")" + present + ", 0)",
+		all(number + " AND NOT " + zero + " AND NOT (" + digits + " AND NOT " + fits + ") AND " + name(9)),
+	}
+	return tests, aggregates
+}
+
+// temporalChecks is numericChecks for a column whose values all look like
+// dates: date, plain timestamp, and timestamp with a UTC offset.
+func temporalChecks(v, alias string) (tests, aggregates []string) {
+	name := func(n int) string { return alias + "_" + strconv.Itoa(n) }
 	match := func(pattern string) string { return "regexp_full_match(" + v + ", " + quoteLiteral(pattern) + ")" }
-	wideInteger := "(" + match(stagedDigits) + " AND TRY_CAST(" + v + " AS BIGINT) IS NULL)"
-	unsigned := "ltrim(" + v + ", '-')"
-	return []string{
-		all(match(stagedInteger) + " AND TRY_CAST(" + v + " AS BIGINT) IS NOT NULL"),
-		all(match(stagedDecimal)) + " AND coalesce(bool_or(contains(" + v + ", '.'))" + present + ", false)",
-		"coalesce(max(length(split_part(" + unsigned + ", '.', 1)))" + present + ", 0)",
-		"coalesce(max(length(split_part(" + v + ", '.', 2)))" + present + ", 0)",
-		all(match(transform.NumberPattern) + " AND NOT regexp_matches(" + v + ", " + quoteLiteral(leadingZero) + ") AND NOT " + wideInteger +
-			" AND isfinite(TRY_CAST(" + v + " AS DOUBLE))"),
-		all("lower(" + v + ") IN ('true', 'false')"),
-		all(match(stagedDate) + " AND TRY_CAST(" + v + " AS DATE) IS NOT NULL"),
-		all(match(stagedTime+"$") + " AND TRY_CAST(" + v + " AS TIMESTAMP) IS NOT NULL"),
-		all(match(stagedTime+stagedZone) + " AND TRY_CAST(" + v + " AS TIMESTAMP) IS NOT NULL"),
+	tests = []string{
+		v + " IS NOT NULL",
+		match(stagedDate) + " AND TRY_CAST(" + v + " AS DATE) IS NOT NULL",
+		match(stagedTime+"$") + " AND TRY_CAST(" + v + " AS TIMESTAMP) IS NOT NULL",
+		match(stagedTime+stagedZone) + " AND TRY_CAST(" + v + " AS TIMESTAMP) IS NOT NULL",
 	}
+	for i := range tests {
+		tests[i] = "(" + tests[i] + ") AS " + name(i)
+	}
+	present := " FILTER (WHERE " + name(0) + ")"
+	for i := 1; i < len(tests); i++ {
+		aggregates = append(aggregates, "coalesce(bool_and("+name(i)+")"+present+", false)")
+	}
+	return tests, aggregates
 }
 
 // inferStagedType returns the DuckDB type for one column from its
@@ -175,7 +205,8 @@ func inferStagedType(integer, decimal bool, intDigits, scale int64, double, bool
 }
 
 // TypedProjection selects a staged table's (or view's) VARCHAR columns cast
-// to inferred types. It scans the whole relation once.
+// to inferred types. It scans the relation once, and once more when some
+// columns could be numbers, dates or times.
 func (s *Store) TypedProjection(ctx context.Context, table string) (string, error) {
 	return s.typedProjection(ctx, quoteIdent(table))
 }
@@ -190,23 +221,64 @@ func (s *Store) typedProjection(ctx context.Context, relation string) (string, e
 	if len(columns) == 0 {
 		return "SELECT * FROM " + relation, nil
 	}
-	const perColumn = 9
-	checks := make([]string, 0, len(columns)*perColumn)
+	// Phase 1 (cheap tests, one scan) finds the columns that could be typed:
+	// every value casts to DOUBLE, or has the YYYY-MM-DD dashes of a date;
+	// phase 2 runs the exact checks only on those. Text columns, usually the
+	// majority, never pay for the regular expressions.
+	type candidate struct{ present, numeric, temporal, boolean, integer int64 }
+	phase1 := make([]string, 0, len(columns)*5)
 	for _, c := range columns {
-		checks = append(checks, inferenceChecks(quoteIdent(c))...)
+		v := quoteIdent(c)
+		phase1 = append(phase1, "count("+v+")", "count(TRY_CAST("+v+" AS DOUBLE))",
+			"count(*) FILTER (WHERE substr("+v+", 5, 1) = '-' AND substr("+v+", 8, 1) = '-')", "count(*) FILTER (WHERE lower("+v+") IN ('true', 'false'))",
+			// Text that round-trips through BIGINT unchanged passes every integer rule.
+			"count(*) FILTER (WHERE CAST(TRY_CAST("+v+" AS BIGINT) AS VARCHAR) = "+v+")")
+	}
+	candidates := make([]candidate, len(columns))
+	pointers := make([]any, 0, len(phase1))
+	for i := range candidates {
+		c := &candidates[i]
+		pointers = append(pointers, &c.present, &c.numeric, &c.temporal, &c.boolean, &c.integer)
+	}
+	if err := s.db.QueryRowContext(ctx, "SELECT "+strings.Join(phase1, ", ")+" FROM "+relation).Scan(pointers...); err != nil {
+		return "", fmt.Errorf("duckdb: infer staged types: %w", err)
 	}
 	type result struct {
 		integer, decimal, double, boolean, date, timestamp, zoned bool
 		intDigits, scale                                          int64
 	}
 	results := make([]result, len(columns))
-	pointers := make([]any, 0, len(checks))
-	for i := range results {
-		r := &results[i]
-		pointers = append(pointers, &r.integer, &r.decimal, &r.intDigits, &r.scale, &r.double, &r.boolean, &r.date, &r.timestamp, &r.zoned)
+	var tests, checks []string
+	pointers = pointers[:0]
+	for i, c := range columns {
+		cand, r := candidates[i], &results[i]
+		if cand.present == 0 {
+			continue
+		}
+		if cand.boolean == cand.present {
+			r.boolean = true
+			continue
+		}
+		if cand.integer == cand.present {
+			r.integer = true
+			continue
+		}
+		if cand.numeric == cand.present {
+			t, a := numericChecks(quoteIdent(c), fmt.Sprintf("n%d", i))
+			tests, checks = append(tests, t...), append(checks, a...)
+			pointers = append(pointers, &r.integer, &r.decimal, &r.intDigits, &r.scale, &r.double)
+		}
+		if cand.temporal == cand.present {
+			t, a := temporalChecks(quoteIdent(c), fmt.Sprintf("t%d", i))
+			tests, checks = append(tests, t...), append(checks, a...)
+			pointers = append(pointers, &r.date, &r.timestamp, &r.zoned)
+		}
 	}
-	if err := s.db.QueryRowContext(ctx, "SELECT "+strings.Join(checks, ", ")+" FROM "+relation).Scan(pointers...); err != nil {
-		return "", fmt.Errorf("duckdb: infer staged types: %w", err)
+	if len(checks) > 0 {
+		query := "SELECT " + strings.Join(checks, ", ") + " FROM (SELECT " + strings.Join(tests, ", ") + " FROM " + relation + ")"
+		if err := s.db.QueryRowContext(ctx, query).Scan(pointers...); err != nil {
+			return "", fmt.Errorf("duckdb: infer staged types: %w", err)
+		}
 	}
 	selected := make([]string, len(columns))
 	for i, c := range columns {
