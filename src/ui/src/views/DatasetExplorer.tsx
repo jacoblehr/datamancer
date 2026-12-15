@@ -113,6 +113,7 @@ export function DatasetExplorer({ datasetId }: Props) {
         {activeTab === 'grid' && (
           <GridView
             datasetId={datasetId}
+            compact // the explorer's header already names the dataset and its size
             onApplyFix={(fix) => void newWorkflow(fix)}
             onExport={async (format) => {
               const savePath = await saveDialog({

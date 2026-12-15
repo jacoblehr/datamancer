@@ -220,7 +220,7 @@ export function AutomationPanel({ workflow, onRan }: Props) {
             Choose…
           </button>
         </div>
-        <span className="block text-gray-400">Placeholders: {'{yyyy-mm}'}, {'{yyyy-mm-dd}'}, {'{input}'} (the file's name)…</span>
+        <span className="block text-gray-400">Placeholders: {'{yyyy-mm}'}, {'{yyyy-mm-dd}'}, {'{yyyy}'}, {'{mm}'}, {'{dd}'}, {'{input}'} (the file's name)</span>
         <label className="flex items-start gap-2 text-gray-300">
           <input type="checkbox" className="mt-0.5" checked={draft.failOnDrift} onChange={(e) => update({ failOnDrift: e.target.checked })} />
           <span>Don't write output when an input drifts</span>

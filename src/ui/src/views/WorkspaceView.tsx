@@ -638,6 +638,25 @@ function CommandPalette({
   }, [open])
 
   const items: CommandItem[] = [
+    // Resources first, as the search placeholder promises; settings last.
+    ...workflows.map((workflow) => ({
+      id: `workflow:${workflow.id}`,
+      label: workflow.name,
+      meta: `${(workflow.steps ?? []).length} steps · workflow`,
+      keywords: `${workflow.name} workflow steps transform pipeline`,
+      Icon: Layers,
+      tone: 'text-brand',
+      run: () => onOpenWorkflow(workflow),
+    })),
+    ...datasets.map((dataset) => ({
+      id: `dataset:${dataset.id}`,
+      label: dataset.name,
+      meta: `${dataset.rowCount.toLocaleString()} rows · ${dataset.columns.length} cols`,
+      keywords: `${dataset.name} dataset table rows columns data`,
+      Icon: Database,
+      tone: 'text-info',
+      run: () => onOpenDataset(dataset),
+    })),
     {
       id: 'new-workflow',
       label: 'New workflow',
@@ -665,24 +684,6 @@ function CommandPalette({
       tone: 'text-info',
       run: onConnectSQL,
     },
-    ...(['dark', 'light', 'system'] as const).map((preference) => ({
-      id: `theme-${preference}`,
-      label: `Theme: ${preference === 'system' ? 'Match system' : preference === 'dark' ? 'Dark' : 'Light'}`,
-      meta: preference === getThemePreference() ? 'Current' : 'Appearance',
-      keywords: 'theme appearance dark light mode colour color system',
-      Icon: preference === 'light' ? Sun : Moon,
-      tone: 'text-gray-400',
-      run: () => setThemePreference(preference),
-    } satisfies CommandItem)),
-    ...(onOpenSample ? [{
-      id: 'open-sample',
-      label: 'Open sample project',
-      meta: 'Monthly orders: a guided tour of workflows, reruns and drift',
-      keywords: 'sample demo example tutorial walkthrough orders learn',
-      Icon: GraduationCap,
-      tone: 'text-brand',
-      run: onOpenSample,
-    } satisfies CommandItem] : []),
     {
       id: 'import-workflow',
       label: 'Import workflow recipe',
@@ -701,24 +702,24 @@ function CommandPalette({
       tone: 'text-gray-500',
       run: onCloseTab,
     } satisfies CommandItem] : []),
-    ...workflows.map((workflow) => ({
-      id: `workflow:${workflow.id}`,
-      label: workflow.name,
-      meta: `${(workflow.steps ?? []).length} steps · workflow`,
-      keywords: `${workflow.name} workflow steps transform pipeline`,
-      Icon: Layers,
+    ...(onOpenSample ? [{
+      id: 'open-sample',
+      label: 'Open sample project',
+      meta: 'Monthly orders tour of workflows, reruns and drift, as a new project',
+      keywords: 'sample demo example tutorial walkthrough orders learn',
+      Icon: GraduationCap,
       tone: 'text-brand',
-      run: () => onOpenWorkflow(workflow),
-    })),
-    ...datasets.map((dataset) => ({
-      id: `dataset:${dataset.id}`,
-      label: dataset.name,
-      meta: `${dataset.rowCount.toLocaleString()} rows · ${dataset.columns.length} cols`,
-      keywords: `${dataset.name} dataset table rows columns data`,
-      Icon: Database,
-      tone: 'text-info',
-      run: () => onOpenDataset(dataset),
-    })),
+      run: onOpenSample,
+    } satisfies CommandItem] : []),
+    ...(['dark', 'light', 'system'] as const).map((preference) => ({
+      id: `theme-${preference}`,
+      label: `Theme: ${preference === 'system' ? 'Match system' : preference === 'dark' ? 'Dark' : 'Light'}`,
+      meta: preference === getThemePreference() ? 'Current' : 'Appearance',
+      keywords: 'theme appearance dark light mode colour color system',
+      Icon: preference === 'light' ? Sun : Moon,
+      tone: 'text-gray-400',
+      run: () => setThemePreference(preference),
+    } satisfies CommandItem)),
   ]
 
   const needle = query.trim().toLowerCase()

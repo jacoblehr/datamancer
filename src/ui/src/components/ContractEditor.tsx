@@ -13,6 +13,8 @@ const DRIFT_OPTIONS: ReadonlyArray<readonly [DriftPolicy, string]> = [
 
 interface Props {
   contract: InputContract
+  /** How the workflow names this input, e.g. "Primary" or "Reference prices". */
+  label?: string
   onSave: (schema: ColumnContract[]) => Promise<void>
 }
 
@@ -44,7 +46,7 @@ export function draftToSchema(rows: Draft[]): ColumnContract[] {
 /** Edits the columns a workflow expects from each new input file: names,
  *  types, whether they are required, alternative names (aliases) that bind
  *  automatically, how drift is checked, and how many values steps may empty. The server validates the result. */
-export function ContractEditor({ contract, onSave }: Props) {
+export function ContractEditor({ contract, label, onSave }: Props) {
   const [rows, setRows] = useState<Draft[]>(() => (contract.schema ?? []).map(toDraft))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -65,7 +67,7 @@ export function ContractEditor({ contract, onSave }: Props) {
   return (
     <div className="flex flex-col gap-2 text-xs">
       <p className="text-gray-400">
-        Expected columns for the <span className="font-mono text-gray-200">{contract.name || contract.id}</span> input.
+        Expected columns for the <span className="text-gray-200">{label ?? (contract.name || contract.id)}</span> input.
         Use aliases for alternate column names Refinery should match automatically.
       </p>
       <ul className="space-y-2">

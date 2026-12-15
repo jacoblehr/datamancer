@@ -33,6 +33,8 @@ export function WorkflowInspector({ inspector, workflow: wf, primary, referenceI
     const contracts = wf.inputContracts ?? []
     const contract = contracts.find((input) => input.id === contractSelection)
       ?? contracts.find((input) => !referenceIds.includes(input.id)) ?? contracts[0]
+    // Named as the run bar and inputs card name them, not by internal ID.
+    const inputLabel = (id: string) => referenceIds.includes(id) ? `Reference ${id}` : 'Primary'
     content = !contract ? (
       <p className="p-3 text-xs text-gray-400">
         No input contract yet. The first run captures it from the selected input; then you can add aliases and
@@ -44,13 +46,14 @@ export function WorkflowInspector({ inspector, workflow: wf, primary, referenceI
           <label className="block space-y-1 text-xs text-gray-300">
             <span>Input</span>
             <select className="field-input" value={contract.id} onChange={(e) => setContractSelection(e.target.value)}>
-              {contracts.map((input) => <option key={input.id} value={input.id}>{input.id}</option>)}
+              {contracts.map((input) => <option key={input.id} value={input.id}>{inputLabel(input.id)}</option>)}
             </select>
           </label>
         )}
         <ContractEditor
           key={`${wf.id}:${wf.version}:${contract.id}`}
           contract={contract}
+          label={inputLabel(contract.id)}
           onSave={async (schema) => {
             const updated = await workflowApi.updateContractSchema(wf.id, contract.id, schema)
             acceptWorkflow(updated)
