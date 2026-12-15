@@ -210,4 +210,3 @@ func TestGeneratedDraftsPreviewOnTheShippedSamples(t *testing.T) {
 		}
 	}
 }
-

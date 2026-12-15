@@ -80,9 +80,6 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /runs/{id}/replay", s.handleReplayRun)
 	s.mux.HandleFunc("GET /runs/{id}/check-sample", s.handleCheckSample)
 	s.mux.HandleFunc("GET /runs/{id}/fix", s.handleRunFix)
-	s.mux.HandleFunc("GET /report-templates", s.handleListReportTemplates)
-	s.mux.HandleFunc("PUT /report-templates", s.handleSaveReportTemplate)
-	s.mux.HandleFunc("POST /reports/snapshot", s.handleSnapshotReport)
 
 	// Projects
 	s.mux.HandleFunc("GET /projects", s.handleListProjects)

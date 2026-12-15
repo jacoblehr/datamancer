@@ -4,7 +4,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -61,39 +60,6 @@ func TestConfiguredImportPreviewAndSnapshot(t *testing.T) {
 	lifecycleRequest(t, s, http.MethodPost, "/import", map[string]any{"source": source}, &ds)
 	if ds.Columns[0].Name != "second_sheet" {
 		t.Fatalf("wrong worksheet: %+v", ds.Columns)
-	}
-}
-
-func TestSnapshotTemplateRendersAndExportsSameReport(t *testing.T) {
-	dir := t.TempDir()
-	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
-	p := filepath.Join(dir, "data.csv")
-	if err := os.WriteFile(p, []byte("name,optional\n<script>,\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	ds, err := s.importDataset(t.Context(), domain.DatasetSource{Type: domain.DatasetSourceFile, FilePath: p}, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var tpl domain.SnapshotReportTemplate
-	lifecycleRequest(t, s, http.MethodPut, "/report-templates", domain.SnapshotReportTemplate{Title: "<title>", Counts: true, Missing: true, SampleRows: 1}, &tpl)
-	var templates []domain.SnapshotReportTemplate
-	lifecycleRequest(t, s, http.MethodGet, "/report-templates", nil, &templates)
-	if len(templates) != 1 || templates[0] != tpl || tpl.ID == "" {
-		t.Fatalf("templates: %+v", templates)
-	}
-	req := reportSelection{DatasetID: ds.ID, Template: tpl}
-	var rendered map[string]string
-	lifecycleRequest(t, s, http.MethodPost, "/reports/snapshot", req, &rendered)
-	html := rendered["html"]
-	if !strings.Contains(html, ds.ID) || !strings.Contains(html, "&lt;script&gt;") || strings.Contains(html, "<script>") {
-		t.Fatalf("report failed to identify or escape its input")
-	}
-	req.OutputPath = filepath.Join(dir, "report.html")
-	lifecycleRequest(t, s, http.MethodPost, "/reports/snapshot", req, nil)
-	file, err := os.ReadFile(req.OutputPath)
-	if err != nil || string(file) != html {
-		t.Fatalf("export differed from inline HTML: %v", err)
 	}
 }
 

@@ -3,7 +3,6 @@ import { AlertTriangle, Download, ExternalLink, FileText, GitCompare } from 'luc
 import { save as saveDialog } from '@tauri-apps/plugin-dialog'
 import { CheckFailureDetails } from './CheckFailureDetails'
 import { FixSuggestions } from './FixSuggestions'
-import { SnapshotReport } from './SnapshotReport'
 import { useToast } from './ToastProvider'
 import { useRunHistory } from './useRunHistory'
 import { RunComparisonDialog } from '../views/workflow/RunComparisonDialog'
@@ -58,7 +57,6 @@ export function RunHistory({ workflowId, refreshKey, onOpenDataset, onExportData
   const [comparing, setComparing] = useState<[Run, Run] | null>(null)
   const toast = useToast()
   const [replaying, setReplaying] = useState(false)
-  const [reportRun, setReportRun] = useState<string | null>(null)
 
   async function replay(run: Run) {
     setReplaying(true)
@@ -165,10 +163,6 @@ export function RunHistory({ workflowId, refreshKey, onOpenDataset, onExportData
                 <button type="button" className="btn-ghost border border-surface-border px-2 py-0.5 text-xs" disabled={replaying}
                   onClick={() => void replay(run)} title="Run the recorded recipe against its retained input snapshots">Replay this run</button>
               )}
-              {output && run.status === 'succeeded' && (
-                <button type="button" className="btn-ghost border border-surface-border px-2 py-0.5 text-xs"
-                  onClick={() => setReportRun(reportRun === run.id ? null : run.id)}>Inline report</button>
-              )}
               {previous && (
                 <button type="button" className="btn-ghost border border-surface-border px-2 py-0.5 text-xs" onClick={() => setComparing([previous, run])}>
                   <GitCompare size={11} aria-hidden /> Compare with previous
@@ -185,7 +179,6 @@ export function RunHistory({ workflowId, refreshKey, onOpenDataset, onExportData
                 </>
               )}
             </div>
-            {reportRun === run.id && <SnapshotReport key={run.id} source={{ runId: run.id }} />}
           </li>
         )
       })}

@@ -48,15 +48,6 @@ type RunProvenance struct {
 	Snapshots map[string]string `json:"snapshots,omitempty"`
 }
 
-// SnapshotReportTemplate describes built-in report blocks; it contains no code.
-type SnapshotReportTemplate struct {
-	ID         string `json:"id"`
-	Title      string `json:"title"`
-	Counts     bool   `json:"counts"`
-	Missing    bool   `json:"missing"`
-	SampleRows int    `json:"sampleRows"`
-}
-
 // RunCheckFailure describes a rejected check. No failing row values are stored.
 type RunCheckFailure struct {
 	StepID     string   `json:"stepId"`

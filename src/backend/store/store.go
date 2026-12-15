@@ -112,7 +112,7 @@ func (s *Store) decodeDataset(data string) (*domain.Dataset, error) {
 // SchemaVersion identifies the metadata schema. Older versions are upgraded
 // by the additive steps in migrations; databases from any other version
 // (newer, or pre-versioning) are refused rather than partially read.
-const SchemaVersion = 4
+const SchemaVersion = 5
 
 // ErrUnsupportedSchema means the data directory was written by a different
 // Refinery version.
@@ -169,7 +169,6 @@ var schema = []string{
 	automationsTable,
 	automationJobsTable,
 	automationJobsActivityIndex,
-	reportTemplatesTable,
 	`CREATE INDEX idx_datasets_project ON datasets(project_id)`,
 	`CREATE INDEX idx_workflows_project ON workflows(project_id)`,
 	runHistoryIndex,
@@ -204,6 +203,13 @@ const automationJobsTable = `CREATE TABLE automation_jobs (
 const automationJobsActivityIndex = `CREATE INDEX idx_automation_jobs_activity
 	ON automation_jobs(workflow_id, updated_at DESC, id)`
 
+// reportTemplatesTable is created by migration 2 and dropped by migration 4,
+// when saved snapshot-report templates were removed.
+const reportTemplatesTable = `CREATE TABLE report_templates (
+	id TEXT PRIMARY KEY, title TEXT NOT NULL, counts INTEGER NOT NULL,
+	missing INTEGER NOT NULL, sample_rows INTEGER NOT NULL
+)`
+
 // SQLite appends rowid in ascending order to the index key, matching the
 // tie-breaker in the workflow run list and its cursor.
 const runHistoryIndex = `CREATE INDEX idx_runs_workflow_started ON runs(workflow_id, started_at DESC)`
@@ -217,6 +223,7 @@ var migrations = map[int][]string{
 		 SELECT id, version, data, updated_at FROM workflows`},
 	2: {automationJobsTable, automationJobsActivityIndex, reportTemplatesTable},
 	3: {runHistoryIndex, `DROP INDEX idx_runs_workflow`},
+	4: {`DROP TABLE report_templates`},
 }
 
 // initSchema creates the schema in an empty database, upgrades an older one,

@@ -174,8 +174,8 @@ func TestHandleCancelRunRequiresScheduledJob(t *testing.T) {
 }
 func TestImportWorkflowMissingFile(t *testing.T) {
 	s := &Server{
-		mux:       http.NewServeMux(),
-		datasets:  make(map[string]*domain.Dataset),
+		mux:      http.NewServeMux(),
+		datasets: make(map[string]*domain.Dataset),
 	}
 	s.registerRoutes()
 

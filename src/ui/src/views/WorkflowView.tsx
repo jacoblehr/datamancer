@@ -40,7 +40,6 @@ import { CleanupPresets } from './workflow/CleanupPresets'
 import { ScanDraft } from './workflow/ScanDraft'
 import { coveredKeys } from './workflow/scanDraft'
 import { CorrectionsEditor } from './workflow/CorrectionsEditor'
-import { SnapshotReport } from '../components/SnapshotReport'
 import { StepTogglePreview } from './workflow/StepTogglePreview'
 import { SampleChecklist } from './workflow/SampleChecklist'
 import { useSampleChecklist } from './workflow/useSampleChecklist'
@@ -63,7 +62,6 @@ export function WorkflowView({ workflowId }: Props) {
     }),
   ))
   const { loadDataset, importFile, importSource, datasets } = useDatasetStore()
-  const [stepReport, setStepReport] = useState(false)
   const inputControlsRef = useRef<HTMLFieldSetElement>(null)
   const [inputImport, setInputImport] = useState<{ path: string; referenceId?: string } | null>(null)
   const { addProjectDataset, projectDatasets, activeProject } = useProjectStore()
@@ -368,8 +366,6 @@ export function WorkflowView({ workflowId }: Props) {
       ) : <CentreMessage loading={stepInput.loading} error={stepInput.error} />
     } else if (!displayDatasetId) {
       body = <CentreMessage loading={view.loading} error={view.error} />
-    } else if (stepReport && mode === 'grid') {
-      body = <SnapshotReport key={displayDatasetId} source={{ datasetId: displayDatasetId }} />
     } else if (mode === 'profile') {
       body = <ProfileView datasetId={displayDatasetId} onNavigateToTransform={handleApplyFix} />
     } else if (mode === 'chart') {
@@ -393,7 +389,6 @@ export function WorkflowView({ workflowId }: Props) {
           <div className="flex gap-2 border-b border-surface-border px-3 py-1">
             <CleanupPresets key={displayDatasetId} datasetId={displayDatasetId} columns={barDataset.columns} onAdd={insertStepsAtCursor} />
             <ScanDraft key={`scan-${displayDatasetId}`} datasetId={displayDatasetId} existing={existingStepKeys} onAdd={insertStepsAtCursor} />
-            <button type="button" className="btn-ghost text-xs" onClick={() => setStepReport(!stepReport)}>{stepReport ? 'Back to data' : 'Report on this snapshot'}</button>
           </div>
         )}
         <div className="min-h-0 flex-1 overflow-auto">{body}</div>
