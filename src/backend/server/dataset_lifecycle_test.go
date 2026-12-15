@@ -41,6 +41,37 @@ func lifecycleServer(t *testing.T, dbPath string) (*Server, func()) {
 	return s, closeServer
 }
 
+// commitTransform applies one transform to a dataset and publishes the result,
+// as a workflow step does, and decodes its summary into result.
+func commitTransform(t *testing.T, s *Server, body, result any) {
+	t.Helper()
+	var req struct {
+		DatasetID string               `json:"datasetId"`
+		Spec      domain.TransformSpec `json:"spec"`
+	}
+	data, err := json.Marshal(body)
+	if err == nil {
+		err = json.Unmarshal(data, &req)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	ds, err := s.bindingDataset(t.Context(), req.DatasetID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := s.applyDatasetTransform(t.Context(), ds, req.Spec, ds.ProjectID, "")
+	if err != nil {
+		t.Fatalf("commit: %v", err)
+	}
+	if result != nil {
+		data, _ := json.Marshal(datasetSummary(out))
+		if err := json.Unmarshal(data, result); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func lifecycleRequest(t *testing.T, s *Server, method, path string, body, result any) {
 	t.Helper()
 	var data []byte
@@ -117,7 +148,7 @@ func TestCSVImportProfilePreviewCommitExport(t *testing.T) {
 		t.Fatalf("preview: %+v", preview.After)
 	}
 	var committed domain.Dataset
-	lifecycleRequest(t, s, http.MethodPost, "/transform/commit", body, &committed)
+	commitTransform(t, s, body, &committed)
 	if committed.RowCount != 3 || len(committed.Rows) != 0 {
 		t.Fatalf("commit: %+v", committed)
 	}
@@ -155,7 +186,7 @@ func TestDatasetsSurviveRestartWithoutOriginalFile(t *testing.T) {
 	s, closeServer := lifecycleServer(t, dbPath)
 	ds := importLifecycleCSV(t, s, dir)
 	var committed domain.Dataset
-	lifecycleRequest(t, s, http.MethodPost, "/transform/commit", map[string]any{
+	commitTransform(t, s, map[string]any{
 		"datasetId": ds.ID, "stepId": "trim-name", "spec": map[string]any{"column": "name", "op": "trim"},
 	}, &committed)
 	closeServer()

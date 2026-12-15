@@ -145,7 +145,7 @@ func TestRecurringFileReplayWithReviewedHeadersAndRestart(t *testing.T) {
 		body := map[string]any{"datasetId": previewID, "spec": step.Config, "stepId": step.ID}
 		lifecycleRequest(t, s, http.MethodPost, "/transform/preview", body, &lastPreview)
 		var committed domain.Dataset
-		lifecycleRequest(t, s, http.MethodPost, "/transform/commit", body, &committed)
+		commitTransform(t, s, body, &committed)
 		previewID = committed.ID
 	}
 

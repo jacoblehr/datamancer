@@ -65,8 +65,6 @@ func (s *Server) registerRoutes() {
 
 	// Transform
 	s.mux.HandleFunc("POST /transform/preview", s.handleTransformPreview)
-	s.mux.HandleFunc("POST /transform/commit", s.handleTransformCommit)
-	s.mux.HandleFunc("POST /transform/revert", s.handleTransformRevert)
 
 	// Binding
 	s.mux.HandleFunc("POST /bind", s.handleBind)

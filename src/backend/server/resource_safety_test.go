@@ -28,36 +28,6 @@ func TestPageByteBudgetIsCheckedInsideDuckDB(t *testing.T) {
 		t.Fatalf("smaller page failed: rows %d, total %d, error %v", len(rows), total, err)
 	}
 }
-
-func TestUndoCacheExpiresAndEvictsOldestEntries(t *testing.T) {
-	now := time.Now()
-	s := &Server{snapshots: map[string]snapshotEntry{}}
-	for i := 0; i < maxDatasetCacheSize; i++ {
-		s.snapshots[fmt.Sprint("filler", i)] = snapshotEntry{dataset: &domain.Dataset{}, expiresAt: now.Add(time.Duration(i+2) * time.Minute)}
-	}
-	s.snapshots["old"] = snapshotEntry{dataset: &domain.Dataset{}, expiresAt: now.Add(time.Minute)}
-	s.storeSnapshot("input", "step", &domain.Dataset{ID: "input", Rows: []domain.Row{{"x": 1}}})
-	if _, exists := s.snapshots["old"]; exists {
-		t.Fatal("oldest undo entry was retained over the limit")
-	}
-	if got, ok := s.getSnapshot("input", "step"); !ok || got.Rows != nil {
-		t.Fatalf("undo entry should hold metadata only: %+v, %v", got, ok)
-	}
-	s.snapshots["expired:step"] = snapshotEntry{dataset: &domain.Dataset{}, expiresAt: now.Add(-time.Minute)}
-	if _, ok := s.getSnapshot("expired", "step"); ok {
-		t.Fatal("expired undo returned")
-	}
-	if _, exists := s.snapshots["expired:step"]; exists {
-		t.Fatal("expired undo was not released")
-	}
-	for i := 0; i < maxDatasetCacheSize+2; i++ {
-		s.storeSnapshot(fmt.Sprint(i), "step", &domain.Dataset{})
-	}
-	if len(s.snapshots) > maxDatasetCacheSize {
-		t.Fatalf("undo count unbounded: %d", len(s.snapshots))
-	}
-}
-
 func TestHTTPBudgetBoundsConcurrentAdmissions(t *testing.T) {
 	entered, done, release := make(chan struct{}, 2), make(chan struct{}, 2), make(chan struct{})
 	handler := withOperationBudget(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { entered <- struct{}{}; <-release }))

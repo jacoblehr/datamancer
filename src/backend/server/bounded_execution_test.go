@@ -79,7 +79,7 @@ func TestLargeCleanupAndExportsNeverRequireGoMaterialization(t *testing.T) {
 		t.Fatal("unbounded Go loads must be refused")
 	}
 	var committed domain.Dataset
-	lifecycleRequest(t, s, http.MethodPost, "/transform/commit", map[string]any{
+	commitTransform(t, s, map[string]any{
 		"datasetId": ds.ID, "stepId": "trim", "spec": domain.TransformSpec{Column: "name", Op: domain.OpTrim},
 	}, &committed)
 	if committed.RowCount != maxGoRows+1 || committed.SnapshotPath == "" {
@@ -188,7 +188,7 @@ func TestLargeTransformsWithoutNativeSQLStayDiskBacked(t *testing.T) {
 	ds := largeCSV(t, s, dir)
 	// parse_date runs through the cell UDF: disk-backed, no Go row limit.
 	var parsed domain.Dataset
-	lifecycleRequest(t, s, http.MethodPost, "/transform/commit", map[string]any{
+	commitTransform(t, s, map[string]any{
 		"datasetId": ds.ID, "stepId": "parse", "spec": domain.TransformSpec{Column: "name", Op: domain.OpParseDate},
 	}, &parsed)
 	if parsed.RowCount != maxGoRows+1 || parsed.SnapshotPath == "" {
@@ -197,7 +197,7 @@ func TestLargeTransformsWithoutNativeSQLStayDiskBacked(t *testing.T) {
 	// A SQL expression runs in DuckDB, disk-backed and without the Go row
 	// limit, in commits and workflow runs.
 	var split domain.Dataset
-	lifecycleRequest(t, s, http.MethodPost, "/transform/commit", map[string]any{
+	commitTransform(t, s, map[string]any{
 		"datasetId": ds.ID, "stepId": "split",
 		"spec": domain.TransformSpec{Op: domain.OpDerived, OutputColumn: "first", Params: map[string]any{"lang": "sql", "expression": `split_part(name, ' ', 1)`}},
 	}, &split)
@@ -240,22 +240,6 @@ func TestCancelledExportPreservesExistingFileAndCleansTemps(t *testing.T) {
 		t.Fatal("export overwrote a managed snapshot")
 	}
 }
-
-func TestMetadataUndoSurvivesViewEviction(t *testing.T) {
-	dir := t.TempDir()
-	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
-	ds := importLifecycleCSV(t, s, dir)
-	var committed domain.Dataset
-	lifecycleRequest(t, s, http.MethodPost, "/transform/commit", map[string]any{"datasetId": ds.ID, "stepId": "trim", "spec": domain.TransformSpec{Column: "name", Op: domain.OpTrim}}, &committed)
-	for i := 0; i <= maxDatasetCacheSize; i++ {
-		s.cacheDataset(&domain.Dataset{ID: fmt.Sprintf("evict-%d", i)})
-	}
-	lifecycleRequest(t, s, http.MethodPost, "/transform/revert", map[string]any{"datasetId": ds.ID, "stepId": "trim"}, nil)
-	if got := lifecycleRows(t, s, ds.ID); len(got.Rows) != 3 || got.Rows[0]["name"] != " Alice " {
-		t.Fatalf("metadata undo lost original data: %+v", got)
-	}
-}
-
 func TestHTTPBudgetAndMetadataCache(t *testing.T) {
 	handler := withOperationBudget(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		deadline, bounded := r.Context().Deadline()

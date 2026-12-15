@@ -24,7 +24,7 @@ func TestExportWritesJSONColumnsAsJSONText(t *testing.T) {
 	var ds domain.Dataset
 	lifecycleRequest(t, s, http.MethodPost, "/import", map[string]string{"filePath": input, "projectId": project.ID}, &ds)
 	var parsed domain.Dataset
-	lifecycleRequest(t, s, http.MethodPost, "/transform/commit", map[string]any{
+	commitTransform(t, s, map[string]any{
 		"datasetId": ds.ID, "stepId": "parse",
 		// A SQL step can produce a real DuckDB JSON column.
 		"spec": domain.TransformSpec{Op: domain.OpSQL, Params: map[string]any{"query": "SELECT id, payload::JSON AS parsed FROM input"}},

@@ -1,7 +1,6 @@
 package server
 
 import (
-	"net/http"
 	"path/filepath"
 	"testing"
 
@@ -59,8 +58,8 @@ func TestStepResultsAreCachedByInputAndSpec(t *testing.T) {
 
 	sqlSpec := domain.TransformSpec{Op: domain.OpSQL, Params: map[string]any{"query": "SELECT name FROM input"}}
 	var a, b domain.Dataset
-	lifecycleRequest(t, s, http.MethodPost, "/transform/commit", map[string]any{"datasetId": ds.ID, "stepId": "q1", "spec": sqlSpec}, &a)
-	lifecycleRequest(t, s, http.MethodPost, "/transform/commit", map[string]any{"datasetId": ds.ID, "stepId": "q2", "spec": sqlSpec}, &b)
+	commitTransform(t, s, map[string]any{"datasetId": ds.ID, "stepId": "q1", "spec": sqlSpec}, &a)
+	commitTransform(t, s, map[string]any{"datasetId": ds.ID, "stepId": "q2", "spec": sqlSpec}, &b)
 	if a.ID == b.ID {
 		t.Fatal("SQL steps must not be cached")
 	}
@@ -72,7 +71,7 @@ func TestJoinCommitUsesReferenceDataset(t *testing.T) {
 	orders := replayImport(t, s, dir, "orders.csv", "id,customer\n1,a\n2,b\n3,c\n")
 	customers := replayImport(t, s, dir, "customers.csv", "customer,name\na,Ada\nb,Bob\n")
 	var joined domain.Dataset
-	lifecycleRequest(t, s, http.MethodPost, "/transform/commit", map[string]any{
+	commitTransform(t, s, map[string]any{
 		"datasetId": orders.ID, "stepId": "join",
 		"spec": domain.TransformSpec{Op: domain.OpJoin, Params: map[string]any{"dataset": customers.ID, "on": []string{"customer"}, "how": "left"}},
 	}, &joined)

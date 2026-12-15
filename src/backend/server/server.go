@@ -30,14 +30,6 @@ import (
 // maxDatasetCacheSize bounds the dataset metadata cache.
 const maxDatasetCacheSize = 20
 
-// revertSnapshotTTL is the window during which an undo revert is available.
-const revertSnapshotTTL = 5 * time.Minute
-
-type snapshotEntry struct {
-	dataset   *domain.Dataset // metadata of the pre-commit input
-	expiresAt time.Time
-}
-
 // Server holds the HTTP mux and shared application dependencies.
 type Server struct {
 	store     *store.Store
@@ -52,9 +44,6 @@ type Server struct {
 	// cleanup, backup and explicit deletion until their file and metadata
 	// changes are complete. It coordinates one backend per data directory.
 	snapshotWork sync.RWMutex
-	// snapshots holds pre-commit dataset snapshots keyed by "datasetId:stepId".
-	snapshotMu sync.Mutex
-	snapshots  map[string]snapshotEntry
 	// duckDB runs disk-backed CSV/Parquet work with a shared memory/spill budget.
 	duckDB          *duckdb.Store
 	automationLocks automationLocks
@@ -77,13 +66,12 @@ func New(st *store.Store, hub *events.Hub, sched *scheduler.Scheduler) (*Server,
 	log.Printf("server: engine budget: %s", dk.Budget())
 
 	s := &Server{
-		store:     st,
-		hub:       hub,
-		sched:     sched,
-		mux:       http.NewServeMux(),
-		datasets:  make(map[string]*domain.Dataset),
-		snapshots: make(map[string]snapshotEntry),
-		duckDB:    dk,
+		store:    st,
+		hub:      hub,
+		sched:    sched,
+		mux:      http.NewServeMux(),
+		datasets: make(map[string]*domain.Dataset),
+		duckDB:   dk,
 	}
 	s.recoverOrphanedRuns()
 	s.registerSchedulerEvents()
@@ -186,51 +174,6 @@ func (s *Server) removeDataset(id string) {
 	defer s.datasetMu.Unlock()
 	delete(s.datasets, id)
 	s.datasetKeys = slices.DeleteFunc(s.datasetKeys, func(k string) bool { return k == id })
-}
-
-// storeSnapshot records a commit's input metadata for undo. The input's
-// Parquet snapshot is immutable, so metadata is all a revert needs.
-func (s *Server) storeSnapshot(datasetID, stepID string, ds *domain.Dataset) {
-	meta := datasetSummary(ds)
-	s.snapshotMu.Lock()
-	defer s.snapshotMu.Unlock()
-	if s.snapshots == nil {
-		s.snapshots = make(map[string]snapshotEntry)
-	}
-	now := time.Now()
-	for key, entry := range s.snapshots {
-		if now.After(entry.expiresAt) {
-			delete(s.snapshots, key)
-		}
-	}
-	s.snapshots[datasetID+":"+stepID] = snapshotEntry{dataset: &meta, expiresAt: now.Add(revertSnapshotTTL)}
-	for len(s.snapshots) > maxDatasetCacheSize {
-		oldest := ""
-		var expiry time.Time
-		for key, entry := range s.snapshots {
-			if oldest == "" || entry.expiresAt.Before(expiry) {
-				oldest, expiry = key, entry.expiresAt
-			}
-		}
-		delete(s.snapshots, oldest)
-	}
-}
-
-// getSnapshot retrieves a valid undo entry for a (datasetId, stepId) pair.
-func (s *Server) getSnapshot(datasetID, stepID string) (*domain.Dataset, bool) {
-	s.snapshotMu.Lock()
-	defer s.snapshotMu.Unlock()
-	key := datasetID + ":" + stepID
-	entry, ok := s.snapshots[key]
-	if !ok {
-		return nil, false
-	}
-	if time.Now().After(entry.expiresAt) {
-		delete(s.snapshots, key)
-		return nil, false
-	}
-	meta := datasetSummary(entry.dataset)
-	return &meta, true
 }
 
 // restoreDataset caches a dataset's metadata after checking that DuckDB can

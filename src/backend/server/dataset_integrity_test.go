@@ -1,9 +1,7 @@
 package server
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -61,12 +59,9 @@ func TestCommitDoesNotPublishWhenPersistenceFails(t *testing.T) {
 	if err := s.store.Close(); err != nil {
 		t.Fatal(err)
 	}
-	body, _ := json.Marshal(map[string]any{"datasetId": ds.ID, "stepId": "trim-name",
-		"spec": map[string]any{"column": "name", "op": "trim"}})
-	rec := httptest.NewRecorder()
-	s.mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/transform/commit", bytes.NewReader(body)))
-	if rec.Code != http.StatusInternalServerError || len(s.datasets) != 1 || len(s.snapshots) != 0 {
-		t.Fatalf("failed commit was published: status %d, datasets %d, undo snapshots %d", rec.Code, len(s.datasets), len(s.snapshots))
+	_, err := s.applyDatasetTransform(t.Context(), &ds, domain.TransformSpec{Column: "name", Op: domain.OpTrim}, ds.ProjectID, "")
+	if err == nil || len(s.datasets) != 1 {
+		t.Fatalf("failed commit was published: err %v, datasets %d", err, len(s.datasets))
 	}
 }
 
@@ -76,7 +71,7 @@ func TestEmptyTransformSurvivesRestart(t *testing.T) {
 	s, closeServer := lifecycleServer(t, dbPath)
 	ds := importLifecycleCSV(t, s, dir)
 	var empty domain.Dataset
-	lifecycleRequest(t, s, http.MethodPost, "/transform/commit", map[string]any{"datasetId": ds.ID,
+	commitTransform(t, s, map[string]any{"datasetId": ds.ID,
 		"spec": map[string]any{"op": "slice_rows", "params": map[string]any{"start": 0, "end": 0}}}, &empty)
 	closeServer()
 	s, _ = lifecycleServer(t, dbPath)

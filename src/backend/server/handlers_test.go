@@ -172,36 +172,10 @@ func TestHandleCancelRunRequiresScheduledJob(t *testing.T) {
 		t.Fatalf("run status = %q, want running", got.Status)
 	}
 }
-
-// Commit then revert returns the input dataset (metadata only: its snapshot
-// is immutable and durable).
-func TestRevertTransform(t *testing.T) {
-	dir := t.TempDir()
-	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
-	ds := importLifecycleCSV(t, s, dir)
-	var committed domain.Dataset
-	lifecycleRequest(t, s, http.MethodPost, "/transform/commit", map[string]any{
-		"datasetId": ds.ID, "stepId": "step-1", "spec": domain.TransformSpec{Column: "name", Op: domain.OpUpperCase},
-	}, &committed)
-	if committed.ID == ds.ID || committed.SnapshotPath == "" {
-		t.Fatalf("commit: %+v", committed)
-	}
-	var reverted domain.Dataset
-	lifecycleRequest(t, s, http.MethodPost, "/transform/revert", map[string]any{"datasetId": ds.ID, "stepId": "step-1"}, &reverted)
-	if reverted.ID != ds.ID || reverted.SnapshotPath != ds.SnapshotPath || len(reverted.Rows) != 0 {
-		t.Fatalf("revert: %+v", reverted)
-	}
-	page := lifecycleRows(t, s, reverted.ID)
-	if len(page.Rows) != 3 || page.Rows[0]["name"] != " Alice " {
-		t.Fatalf("reverted rows: %+v", page.Rows)
-	}
-}
-
 func TestImportWorkflowMissingFile(t *testing.T) {
 	s := &Server{
 		mux:       http.NewServeMux(),
 		datasets:  make(map[string]*domain.Dataset),
-		snapshots: make(map[string]snapshotEntry),
 	}
 	s.registerRoutes()
 

@@ -43,57 +43,6 @@ func (s *Server) handleTransformPreview(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, diff)
 }
 
-func (s *Server) handleTransformCommit(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		DatasetID string               `json:"datasetId"`
-		Spec      domain.TransformSpec `json:"spec"`
-		StepID    string               `json:"stepId"`
-	}
-	if err := readBody(w, r, &req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid body")
-		return
-	}
-	s.snapshotWork.RLock()
-	defer s.snapshotWork.RUnlock()
-	if err := r.Context().Err(); err != nil {
-		s.datasetError(w, err)
-		return
-	}
-	ds, err := s.bindingDataset(r.Context(), req.DatasetID)
-	if err != nil {
-		s.datasetError(w, err)
-		return
-	}
-	newDS, err := s.applyDatasetTransform(r.Context(), ds, req.Spec, ds.ProjectID, "")
-	if err != nil {
-		s.stepError(w, err)
-		return
-	}
-	// Undo needs only metadata: the input's immutable snapshot is durable.
-	s.storeSnapshot(req.DatasetID, req.StepID, ds)
-	writeJSON(w, http.StatusOK, datasetSummary(newDS))
-}
-
-func (s *Server) handleTransformRevert(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		DatasetID string `json:"datasetId"`
-		StepID    string `json:"stepId"`
-	}
-	if err := readBody(w, r, &req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid body")
-		return
-	}
-	snapshot, ok := s.getSnapshot(req.DatasetID, req.StepID)
-	if !ok {
-		writeError(w, http.StatusGone, "no snapshot available — revert window may have expired")
-		return
-	}
-	s.cacheDataset(snapshot)
-	meta := *snapshot
-	meta.Rows = nil
-	writeJSON(w, http.StatusOK, &meta)
-}
-
 // ── Binding ───────────────────────────────────────────────────────────────────
 
 // handleBind captures the initial contract once and revalidates manual edits.
