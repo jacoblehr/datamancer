@@ -12,7 +12,7 @@ const VIEW_TABS: ReadonlyArray<{ mode: ViewMode; label: string; Icon: typeof Tab
 export const INSPECTORS: ReadonlyArray<{ id: Inspector; label: string; Icon: typeof Table2; title: string }> = [
   { id: 'contract', label: 'Contract', Icon: ScrollText, title: 'Columns, types and aliases expected from each input' },
   { id: 'runs', label: 'Runs', Icon: History, title: 'Latest run details and run history' },
-  { id: 'automate', label: 'Automate', Icon: FolderInput, title: 'Run new files from a folder automatically, or on a schedule' },
+  { id: 'automate', label: 'Automate', Icon: FolderInput, title: 'Run new files from a folder automatically' },
   { id: 'recipe', label: 'Recipe', Icon: FileCode2, title: 'Export the YAML recipe and run it headless' },
 ]
 

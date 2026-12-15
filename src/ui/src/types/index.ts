@@ -500,7 +500,7 @@ export interface StepMetrics {
   newNulls?: Record<string, number>
 }
 
-/** One automated attempt of a watched folder or schedule. */
+/** One automated attempt of a watched folder. */
 export interface AutomationEvent {
   at: string
   file?: string
@@ -523,31 +523,24 @@ export interface InboxApproval {
   saveAliases: boolean
 }
 
-export type AutomationTrigger = 'watch' | 'schedule'
-
-/** A workflow's watched folder / schedule, with its next run and pending files. */
+/** A workflow's watched folder, with its pending files. */
 export interface Automation {
   workflowId: string
   enabled: boolean
-  trigger: AutomationTrigger
   folder: string
   pattern?: string
-  schedule?: string
   outputPath?: string
   failOnDrift?: boolean
   lastCheck: string
   history?: AutomationEvent[]
   jobs?: AutomationJob[]
-  nextRun?: string
   pending: number
 }
 
 export interface AutomationSettings {
   enabled: boolean
-  trigger: AutomationTrigger
   folder: string
   pattern: string
-  schedule: string
   outputPath: string
   failOnDrift: boolean
   runExisting?: boolean

@@ -12,10 +12,9 @@ import (
 	"refinery/src/backend/domain"
 )
 
-// AutomationStatus includes the next scheduled check and recent inbox jobs.
+// AutomationStatus includes the pending count and recent inbox jobs.
 type AutomationStatus struct {
 	*domain.Automation
-	NextRun *time.Time `json:"nextRun,omitempty"`
 	// Pending counts files that have not been attempted yet.
 	Pending int                    `json:"pending"`
 	Jobs    []domain.AutomationJob `json:"jobs,omitempty"`
@@ -23,13 +22,6 @@ type AutomationStatus struct {
 
 func (s *Server) automationStatus(a *domain.Automation, now time.Time) AutomationStatus {
 	status := AutomationStatus{Automation: a}
-	if a.Trigger == domain.TriggerSchedule && a.Enabled {
-		if sched, err := automation.ParseCron(a.Schedule); err == nil {
-			if next := sched.Next(now); !next.IsZero() {
-				status.NextRun = &next
-			}
-		}
-	}
 	if jobs, err := s.store.ListAutomationJobs(a.WorkflowID, "", domain.AutomationHistoryLimit); err == nil {
 		status.Jobs = jobs
 	}
@@ -74,24 +66,22 @@ func (s *Server) lockAutomationRequest(w http.ResponseWriter, r *http.Request, i
 }
 
 type automationSettings struct {
-	Enabled     bool                     `json:"enabled"`
-	Trigger     domain.AutomationTrigger `json:"trigger"`
-	Folder      string                   `json:"folder"`
-	Pattern     string                   `json:"pattern"`
-	Schedule    string                   `json:"schedule"`
-	OutputPath  string                   `json:"outputPath"`
-	FailOnDrift bool                     `json:"failOnDrift"`
-	RunExisting bool                     `json:"runExisting"`
+	Enabled     bool   `json:"enabled"`
+	Folder      string `json:"folder"`
+	Pattern     string `json:"pattern"`
+	OutputPath  string `json:"outputPath"`
+	FailOnDrift bool   `json:"failOnDrift"`
+	RunExisting bool   `json:"runExisting"`
 }
 
 func (req automationSettings) apply(id string, existing *domain.Automation, now time.Time) (*domain.Automation, error) {
 	a := &domain.Automation{
 		WorkflowID: id,
-		Enabled:    req.Enabled, Trigger: req.Trigger,
-		Folder: filepath.Clean(strings.TrimSpace(req.Folder)), Pattern: strings.TrimSpace(req.Pattern),
-		Schedule: strings.TrimSpace(req.Schedule), OutputPath: strings.TrimSpace(req.OutputPath), FailOnDrift: req.FailOnDrift,
+		Enabled:    req.Enabled,
+		Folder:     filepath.Clean(strings.TrimSpace(req.Folder)), Pattern: strings.TrimSpace(req.Pattern),
+		OutputPath: strings.TrimSpace(req.OutputPath), FailOnDrift: req.FailOnDrift,
 	}
-	if err := validateAutomation(a, now); err != nil {
+	if err := validateAutomation(a); err != nil {
 		return nil, err
 	}
 	if existing != nil {
@@ -110,8 +100,8 @@ func (req automationSettings) apply(id string, existing *domain.Automation, now 
 			}
 		}
 	}
-	if existing == nil || !existing.Enabled || existing.Trigger != a.Trigger || existing.Schedule != a.Schedule {
-		a.LastCheck = now // schedules count from now, not from the past
+	if existing == nil || !existing.Enabled {
+		a.LastCheck = now
 	}
 	return a, nil
 }
@@ -194,10 +184,7 @@ func (s *Server) handleRunAutomationNow(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, map[string]any{"automation": s.automationStatus(a, now), "events": events})
 }
 
-func validateAutomation(a *domain.Automation, now time.Time) error {
-	if a.Trigger != domain.TriggerWatch && a.Trigger != domain.TriggerSchedule {
-		return fmt.Errorf("trigger must be watch or schedule")
-	}
+func validateAutomation(a *domain.Automation) error {
 	if !filepath.IsAbs(a.Folder) {
 		return fmt.Errorf("choose a folder (absolute path)")
 	}
@@ -206,15 +193,6 @@ func validateAutomation(a *domain.Automation, now time.Time) error {
 	}
 	if _, err := automation.MatchPattern(a.Pattern, "probe.csv"); err != nil {
 		return fmt.Errorf("file pattern: %w", err)
-	}
-	if a.Trigger == domain.TriggerSchedule {
-		sched, err := automation.ParseCron(a.Schedule)
-		if err != nil {
-			return err
-		}
-		if sched.Next(now).IsZero() {
-			return fmt.Errorf("schedule %q never runs", a.Schedule)
-		}
 	}
 	if a.OutputPath == "" {
 		return nil

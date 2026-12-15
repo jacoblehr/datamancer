@@ -24,7 +24,6 @@ test('README screenshots', async ({ page, backend }) => {
 
   await page.getByRole('button', { name: 'Automate' }).click()
   await page.getByPlaceholder('/path/to/inbox').first().fill('/tmp/refinery-demo/inbox')
-  await page.getByRole('radio', { name: /On a schedule/ }).check()
   await page.screenshot({ path: docs('automation.png') })
 })
 

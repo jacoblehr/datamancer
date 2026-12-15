@@ -2,20 +2,16 @@ package domain
 
 import "time"
 
-// Automation runs a workflow on files that arrive in a folder: as soon as a
-// new file appears (TriggerWatch), or at scheduled times (TriggerSchedule).
+// Automation runs a workflow on each new file that arrives in a folder.
 // It runs while the backend is running (the desktop app is open); for
 // unattended machines use the headless runner with the OS scheduler.
 type Automation struct {
-	WorkflowID string            `json:"workflowId"`
-	Enabled    bool              `json:"enabled"`
-	Trigger    AutomationTrigger `json:"trigger"`
+	WorkflowID string `json:"workflowId"`
+	Enabled    bool   `json:"enabled"`
 	// Folder is the inbox; Pattern selects files in it (glob, with one
 	// {a,b} alternation; default: every importable file type).
 	Folder  string `json:"folder"`
 	Pattern string `json:"pattern,omitempty"`
-	// Schedule is a five-field cron expression in local time (TriggerSchedule).
-	Schedule string `json:"schedule,omitempty"`
 	// OutputPath, if set, receives each successful run's output. Accepts
 	// {yyyy-mm}, {yyyy-mm-dd}, {yyyy}, {mm}, {dd} and {input}.
 	OutputPath string `json:"outputPath,omitempty"`
@@ -29,14 +25,6 @@ type Automation struct {
 	// History lists recent automated runs, newest first.
 	History []AutomationEvent `json:"history,omitempty"`
 }
-
-// AutomationTrigger selects when an automation looks for new files.
-type AutomationTrigger string
-
-const (
-	TriggerWatch    AutomationTrigger = "watch"
-	TriggerSchedule AutomationTrigger = "schedule"
-)
 
 // AutomationEvent is one automated attempt.
 type AutomationEvent struct {

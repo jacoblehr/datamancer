@@ -125,7 +125,7 @@ export const workflowApi = {
     return api('POST', `/runs/${runId}/replay`)
   },
 
-  /** The workflow's watched folder / schedule, or null. */
+  /** The workflow's watched folder, or null. */
   getAutomation(workflowId: string): Promise<Automation | null> {
     return api('GET', `/workflows/${workflowId}/automation`)
   },

@@ -40,19 +40,15 @@ func TestWatchedFolderRunsNewFiles(t *testing.T) {
 		map[string]any{"name": "Trim", "type": "transform", "config": map[string]any{"op": "trim", "column": "name"}}, nil)
 
 	// Validation.
-	rec := httptestDo(s, http.MethodPut, "/workflows/"+wf.ID+"/automation", `{"enabled":true,"trigger":"watch","folder":"relative"}`)
+	rec := httptestDo(s, http.MethodPut, "/workflows/"+wf.ID+"/automation", `{"enabled":true,"folder":"relative"}`)
 	if rec != http.StatusUnprocessableEntity {
 		t.Fatalf("relative folder: %d", rec)
-	}
-	rec = httptestDo(s, http.MethodPut, "/workflows/"+wf.ID+"/automation", `{"enabled":true,"trigger":"schedule","folder":"`+inbox+`","schedule":"61 * * * *"}`)
-	if rec != http.StatusUnprocessableEntity {
-		t.Fatalf("bad schedule: %d", rec)
 	}
 
 	out := filepath.Join(dir, "out", "{input}-clean.csv")
 	var status AutomationStatus
 	lifecycleRequest(t, s, http.MethodPut, "/workflows/"+wf.ID+"/automation", map[string]any{
-		"enabled": true, "trigger": "watch", "folder": inbox, "pattern": "*.csv", "outputPath": out,
+		"enabled": true, "folder": inbox, "pattern": "*.csv", "outputPath": out,
 	}, &status)
 	if status.Pending != 0 {
 		t.Fatalf("existing files should count as processed: %+v", status)
@@ -100,50 +96,13 @@ func TestWatchedFolderRunsNewFiles(t *testing.T) {
 
 	// Disabled automations do nothing.
 	lifecycleRequest(t, s, http.MethodPut, "/workflows/"+wf.ID+"/automation", map[string]any{
-		"enabled": false, "trigger": "watch", "folder": inbox, "pattern": "*.csv",
+		"enabled": false, "folder": inbox, "pattern": "*.csv",
 	}, nil)
 	write("april.csv", "name\nDi\n", time.Minute)
 	s.CheckAutomations(t.Context(), time.Now().Add(2*time.Minute))
 	a, _ = s.store.GetAutomation(wf.ID)
 	if len(a.History) != 3 {
 		t.Fatalf("disabled automation ran: %+v", a.History)
-	}
-}
-
-// A schedule only checks the folder when a scheduled minute has passed.
-func TestScheduledAutomationRunsWhenDue(t *testing.T) {
-	dir := t.TempDir()
-	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
-	var wf domain.Workflow
-	lifecycleRequest(t, s, http.MethodPost, "/workflows", map[string]any{"name": "Nightly"}, &wf)
-	// Scheduled an hour from now, so the test's files are already settled.
-	at := time.Now().Truncate(time.Minute).Add(time.Hour)
-	lifecycleRequest(t, s, http.MethodPut, "/workflows/"+wf.ID+"/automation", map[string]any{
-		"enabled": true, "trigger": "schedule", "folder": dir, "pattern": "*.csv", "schedule": fmt.Sprintf("%d %d * * *", at.Minute(), at.Hour()),
-	}, nil)
-	a, _ := s.store.GetAutomation(wf.ID)
-	a.LastCheck = at.Add(-time.Hour)
-	if err := s.store.SaveAutomation(a); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "d.csv"), []byte("name\nA\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	old := time.Now().Add(-time.Hour)
-	_ = os.Chtimes(filepath.Join(dir, "d.csv"), old, old)
-
-	s.CheckAutomations(t.Context(), at.Add(-time.Minute))
-	if a, _ = s.store.GetAutomation(wf.ID); len(a.History) != 0 {
-		t.Fatalf("ran before the scheduled time: %+v", a.History)
-	}
-	s.CheckAutomations(t.Context(), at.Add(30*time.Second))
-	if a, _ = s.store.GetAutomation(wf.ID); len(a.History) != 1 || a.History[0].Status != "succeeded" {
-		t.Fatalf("scheduled run: %+v", a.History)
-	}
-	// Next day, nothing new: recorded as skipped.
-	s.CheckAutomations(t.Context(), at.Add(24*time.Hour+time.Minute))
-	if a, _ = s.store.GetAutomation(wf.ID); len(a.History) != 2 || !strings.Contains(a.History[0].Message, "no new files") {
-		t.Fatalf("second day: %+v", a.History)
 	}
 }
 
@@ -168,7 +127,7 @@ func TestInboxRecoveryAndNoClobber(t *testing.T) {
 	out := filepath.Join(dir, "result.csv")
 	base := "/workflows/" + wf.ID + "/automation"
 	lifecycleRequest(t, s, http.MethodPut, base, map[string]any{
-		"enabled": true, "trigger": "watch", "folder": inbox, "outputPath": out, "runExisting": true,
+		"enabled": true, "folder": inbox, "outputPath": out, "runExisting": true,
 	}, nil)
 	info, err := os.Stat(path)
 	if err != nil {

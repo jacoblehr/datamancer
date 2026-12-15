@@ -7,42 +7,6 @@ import (
 	"time"
 )
 
-func TestParseCronAndNext(t *testing.T) {
-	loc := time.UTC
-	base := time.Date(2025, 3, 14, 10, 7, 30, 0, loc) // Friday
-	cases := []struct {
-		expr string
-		want time.Time
-	}{
-		{"*/15 * * * *", time.Date(2025, 3, 14, 10, 15, 0, 0, loc)},
-		{"0 6 * * *", time.Date(2025, 3, 15, 6, 0, 0, 0, loc)},
-		{"30 8 * * mon-fri", time.Date(2025, 3, 17, 8, 30, 0, 0, loc)},
-		{"0 0 1 * *", time.Date(2025, 4, 1, 0, 0, 0, 0, loc)},
-		{"@hourly", time.Date(2025, 3, 14, 11, 0, 0, 0, loc)},
-		{"0 9 * * 7", time.Date(2025, 3, 16, 9, 0, 0, 0, loc)},
-		{"0 12 1 jan *", time.Date(2026, 1, 1, 12, 0, 0, 0, loc)},
-		// Both day fields restricted: either matches (the 20th, or Mondays).
-		{"0 0 20 * 1", time.Date(2025, 3, 17, 0, 0, 0, 0, loc)},
-	}
-	for _, c := range cases {
-		s, err := ParseCron(c.expr)
-		if err != nil {
-			t.Fatalf("%s: %v", c.expr, err)
-		}
-		if got := s.Next(base); !got.Equal(c.want) {
-			t.Errorf("%s: next = %v, want %v", c.expr, got, c.want)
-		}
-	}
-	for _, bad := range []string{"", "* * * *", "60 * * * *", "* 24 * * *", "*/0 * * * *", "a * * * *", "5-1 * * * *"} {
-		if _, err := ParseCron(bad); err == nil {
-			t.Errorf("%q accepted", bad)
-		}
-	}
-	if s, _ := ParseCron("0 0 31 2 *"); !s.Next(base).IsZero() {
-		t.Error("impossible schedule should have no next time")
-	}
-}
-
 func TestScanFindsNewSettledFiles(t *testing.T) {
 	dir := t.TempDir()
 	now := time.Now()

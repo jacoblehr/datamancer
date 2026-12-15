@@ -75,7 +75,7 @@ func setupWatch(t *testing.T, s *Server, modified time.Time) string {
 	if err := s.store.SaveWorkflow(wf); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.store.SaveAutomation(&domain.Automation{WorkflowID: wf.ID, Enabled: true, Trigger: domain.TriggerWatch, Folder: folder}); err != nil {
+	if err := s.store.SaveAutomation(&domain.Automation{WorkflowID: wf.ID, Enabled: true, Folder: folder}); err != nil {
 		t.Fatal(err)
 	}
 	return wf.ID

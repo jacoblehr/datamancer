@@ -96,20 +96,7 @@ func (s *Server) checkAutomation(ctx context.Context, id string, now time.Time) 
 }
 
 func automationDue(a *domain.Automation, now time.Time) bool {
-	if !a.Enabled || now.Before(a.LastCheck) {
-		return false
-	}
-	switch a.Trigger {
-	case domain.TriggerWatch:
-		return true
-	case domain.TriggerSchedule:
-		sched, err := automation.ParseCron(a.Schedule)
-		if err == nil {
-			next := sched.Next(a.LastCheck.In(time.Local))
-			return !next.IsZero() && !next.After(now)
-		}
-	}
-	return false
+	return a.Enabled && !now.Before(a.LastCheck)
 }
 
 func (s *Server) recordAutomation(a *domain.Automation, wf *domain.Workflow, ev domain.AutomationEvent) {
@@ -158,7 +145,7 @@ func (s *Server) processAutomation(ctx context.Context, a *domain.Automation, no
 		record(domain.AutomationEvent{At: now, Status: domain.AutomationFailed, Message: "cannot queue inbox files: " + err.Error()})
 		return recorded
 	}
-	if len(jobs) == 0 && (a.Trigger == domain.TriggerSchedule || manual) {
+	if len(jobs) == 0 && manual {
 		record(domain.AutomationEvent{At: now, Status: "skipped", Message: "no new files ready; recent writes wait until settled"})
 	}
 	for _, job := range jobs {

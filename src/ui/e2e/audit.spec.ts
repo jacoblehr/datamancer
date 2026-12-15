@@ -70,12 +70,8 @@ for (const { width, height, theme } of [
     await page.screenshot({ path: `test-results/audit-step-editor-${theme}.png` })
 
     await activate(page.getByRole('button', { name: 'Automate' }))
-    const schedule = page.getByRole('radio', { name: /^On a schedule/ })
-    await schedule.press('Space')
-    await expect(schedule).toBeChecked()
-    await expect(page.getByRole('combobox', { name: 'Schedule' })).toBeVisible()
     await expect(page.getByRole('textbox', { name: 'Files to pick up' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Save schedule' })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'Start watching' })).toBeDisabled()
     await page.screenshot({ path: `test-results/audit-automate-${theme}.png` })
     const preview = page.getByRole('region', { name: 'Step preview' })
     expect((await preview.boundingBox())!.width).toBeGreaterThan(220)

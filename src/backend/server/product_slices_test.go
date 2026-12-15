@@ -84,7 +84,7 @@ func TestInboxApprovalCanUseAndSaveActualSourceColumn(t *testing.T) {
 		t.Fatal(err)
 	}
 	base := "/workflows/" + wf.ID + "/automation"
-	lifecycleRequest(t, s, http.MethodPut, base, map[string]any{"enabled": true, "trigger": "watch", "folder": inbox, "runExisting": true}, nil)
+	lifecycleRequest(t, s, http.MethodPut, base, map[string]any{"enabled": true, "folder": inbox, "runExisting": true}, nil)
 	s.CheckAutomations(t.Context(), time.Now())
 	var status AutomationStatus
 	lifecycleRequest(t, s, http.MethodGet, base, nil, &status)

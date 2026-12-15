@@ -45,7 +45,7 @@ export function useWorkflowRun({ workflowId, primaryId, referenceMap, referenceP
   const [runError, setRunError] = useState<string | null>(null)
   const [pendingBindings, setPendingBindings] = useState<InputBinding[] | null>(null)
   const [bindingBusy, setBindingBusy] = useState(false)
-  // Bumped after automated runs (watched folder / schedule).
+  // Bumped after automated runs (watched folder).
   const [runsVersion, setRunsVersion] = useState(0)
   const reviewIndex = pendingBindings?.findIndex((b) => b.status !== 'ready') ?? -1
   const activeBinding = pendingBindings?.[reviewIndex]

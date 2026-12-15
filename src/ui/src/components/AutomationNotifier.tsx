@@ -18,12 +18,12 @@ export function automationMessage({ workflowName, event }: Payload): string | nu
     case 'drift': return `${workflowName}${file}: input drift detected; output not written`
     case 'check_failed':
     case 'failed': return `${workflowName}${file} failed: ${event.message ?? 'unknown error'}`
-    default: return null // nothing new on a schedule: not worth interrupting
+    default: return null // nothing new: not worth interrupting
   }
 }
 
 /**
- * Announces watched-folder and scheduled runs: a toast in the app, plus a
+ * Announces watched-folder runs: a toast in the app, plus a
  * system notification when the window is in the background and the run
  * needs attention.
  */
