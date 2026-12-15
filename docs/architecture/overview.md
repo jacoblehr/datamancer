@@ -54,7 +54,7 @@ The WebSocket hook in `src/ui/src/hooks/useBackendEvents.ts` obtains the current
 
 `src/backend/main.go` is both the desktop sidecar entry point and the headless CLI entry point. With no command it opens the desktop service; other commands include `run`, `test`, `validate`, `preview`, `inspect`, `generate`, `steps`, `schema`, `automate`, and `restore`.
 
-`src/backend/server/` contains the HTTP handlers and orchestration boundary. Routes cover imports, datasets, profiling, transforms, workflows, runs, recipes, automation, projects, reports, maintenance, and event streaming. The server coordinates the store, scheduler, event hub, DuckDB engine, imports, exports, binding, and optional assistance providers.
+`src/backend/server/` contains the HTTP handlers and orchestration boundary. Routes cover imports, datasets, profiling, transforms, workflows, runs, recipes, automation, projects, reports, maintenance, and event streaming. The server coordinates the store, scheduler, event hub, DuckDB engine, imports, exports, and binding.
 
 The main backend boundaries are:
 
@@ -67,7 +67,7 @@ The main backend boundaries are:
 - `src/backend/scheduler/` — run and automation job scheduling.
 - `src/backend/recipe/` — YAML serialization and parsing for `workflow.v1`.
 - `src/backend/exporter/` — CSV, XLSX, Parquet, and database destinations.
-- `src/backend/automation/` — watched-folder matching and local-time schedules.
+- `src/backend/automation/` — watched-folder matching.
 - `src/backend/backup/`, `src/backend/report/`, and `src/backend/diagnose/` — data-directory portability, run reports, and recorded-run diagnostics.
 
 ## Storage model
@@ -82,7 +82,7 @@ Each data directory has one SQLite metadata database and a collection of immutab
   ...                          # backup and restore working files as applicable
 ```
 
-`src/backend/store/store.go` persists projects, workflows, runs, execution events, profiles, datasets, workflow versions, automations, automation jobs, and report templates. SQLite is opened with a single connection, WAL mode, and a versioned schema. Schema version 4 replaces the workflow-only run index with a composite workflow and descending start-time index. Existing data directories are migrated on open, and cursor queries can seek by start time without sorting the workflow’s history.
+`src/backend/store/store.go` persists projects, workflows, runs, execution events, profiles, datasets, workflow versions, automations, and automation jobs. SQLite is opened with a single connection, WAL mode, and a versioned schema (version 5 drops the retired report-template table). Existing data directories are migrated on open, and cursor queries can seek by start time without sorting the workflow’s history.
 
 Dataset metadata stores a snapshot reference; row data is not kept in the in-memory server cache. `src/backend/duckdb/snapshot.go` reads Parquet pages and bounded results through DuckDB. The server caches metadata only and validates that a referenced snapshot can be opened before restoring it into active use.
 
@@ -129,7 +129,7 @@ Transform execution is DuckDB-backed. Imports become snapshots, previews read bo
 
 ### Shipped
 
-The repository currently contains the desktop shell, Go sidecar, snapshot-backed DuckDB execution, SQLite metadata store, workflow contracts and binding, recipe import/export, deterministic runs, run history and events, automation, backup/restore, reports, headless commands, sample projects, and optional BYOK assistance. Linux `.deb` packaging is configured, and the CI/build configuration also produces macOS ARM64 and Windows x64 bundle candidates.
+The repository currently contains the desktop shell, Go sidecar, snapshot-backed DuckDB execution, SQLite metadata store, workflow contracts and binding, recipe import/export, deterministic runs, run history and events, watched-folder automation, backup/restore, HTML run reports, headless commands, and sample projects. Linux `.deb` packaging is configured, and the CI/build configuration also produces macOS ARM64 and Windows x64 bundle candidates.
 
 See the [project README](../../README.md) for supported commands and examples, and the [roadmap](../ROADMAP.md) for feature-level delivery status.
 
@@ -137,7 +137,7 @@ See the [project README](../../README.md) for supported commands and examples, a
 
 The main current release gate is clean-machine installation and installed-app verification for Linux, macOS ARM64, and Windows x64. Signed production releases, notarization, an update channel, and rehearsed public-release rollback are not yet available. The plugin architecture remains explicitly on hold, and JSON Lines import has a no-go decision pending a representative producer/workflow fixture. AI-assistance evaluation and quality thresholds remain incomplete even though the provider and refinement paths exist.
 
-These items are deliberately outside the shipped execution boundary: they should not be treated as available architecture dependencies until their roadmap gates are met. See [release readiness](../ROADMAP.md#phase-10--release-readiness), [JSON Lines](../ROADMAP.md#phase-19--json-lines-import), [assisted suggestions](../ROADMAP.md#phase-22--assisted-step-suggestions-byok), and [plugin architecture](../ROADMAP.md#phase-16--plugin-architecture-on-hold).
+These items are deliberately outside the shipped execution boundary: they should not be treated as available architecture dependencies until their roadmap gates are met. See the [roadmap](../ROADMAP.md), including what is deliberately not being built.
 
 ## Source map
 

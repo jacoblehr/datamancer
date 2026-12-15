@@ -12,7 +12,7 @@ Checked on the day of the change against the production dependency closure of ea
 
 | Ecosystem | Result |
 |---|---|
-| Go (39 modules) | MIT, BSD-2/3, Apache-2.0 and one MPL-2.0 module (`github.com/go-sql-driver/mysql`). MPL-2.0 allows combination with AGPL-3.0 (its section 3.3); keep that module's own licence file with it. |
+| Go (30 modules) | MIT, BSD-2/3 and Apache-2.0. |
 | npm, production (54 packages) | MIT, ISC, BSD-3-Clause, Apache-2.0 and dual-licensed `MIT OR Apache-2.0`. |
 | Rust (443 crates, mostly build-time and platform glue) | MIT, Apache-2.0, Zlib, Unlicense and dual combinations, plus MPL-2.0 (`cssparser`, `dtoa-short`). |
 

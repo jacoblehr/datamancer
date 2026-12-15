@@ -89,12 +89,11 @@ These commands do not need an external database, hosted service, or model provid
 - **`npm run dev` cannot find Rust or Tauri dependencies:** install stable Rust with `rustup` and the host-specific Tauri WebView packages listed under [Prerequisites](#desktop-development), then rerun `npm install` if dependency installation was interrupted.
 - **The Go build fails in DuckDB or CGO:** use a native compiler and ensure CGO is enabled. Windows builds specifically require MSYS2 UCRT64 GCC on `PATH` and `CGO_ENABLED=1`.
 - **The desktop or CLI reports that the data directory is already in use:** Refinery permits one writer per data directory. Stop the desktop, automation worker, or other CLI process, or pass a different `--data-dir` to the headless command.
-- **The optional assistant asks for provider setup:** assistant features are off by default and are not part of the onboarding path. Skip them; the bundled samples, desktop workflow engine, and CLI recipes work without API credentials, a subscription CLI, or network access.
 
 ## Next steps
 
 - [Architecture overview](../architecture/overview.md) — component boundaries and data flow.
-- [Configuration reference](../configuration/reference.md) — data directories, resource limits, and optional assistant settings.
+- [Configuration reference](../configuration/reference.md) — data directories and resource limits.
 - [Development guide](development.md) — build, lint, and contributor commands.
 - [Testing overview](../testing/overview.md) — test commands and CI coverage.
 - [README](../../README.md) — product features and additional recipe examples.

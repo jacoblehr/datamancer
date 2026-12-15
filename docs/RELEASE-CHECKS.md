@@ -58,4 +58,4 @@ Use a disposable VM or test account on each target with no prior Refinery instal
 
 **Local preflight:** On Debian 13 x64, the bundle built, the staged installer checksum verified, and the extracted package passed the CLI and Xvfb startup smoke. This was not a clean installation or an interactive sample test and does not close any matrix entry.
 
-Public release still requires the [release-readiness gates](ROADMAP-PLAN.md#phase-10--release-readiness), including rollback rehearsal, signing/notarization, and staged update verification.
+Public release still requires the [release-readiness gates](archive/ROADMAP-PLAN.md#phase-10--release-readiness), including rollback rehearsal, signing/notarization, and staged update verification.

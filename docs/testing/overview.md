@@ -71,7 +71,6 @@ npm run e2e --workspace=src/ui -- -g "sample walkthrough"
 
 | Scope | Command | Purpose |
 |---|---|---|
-| Database exporters | `make test-db` | Runs MySQL and PostgreSQL exporter tests against disposable Docker containers defined in [`compose.test.yaml`](../../compose.test.yaml). |
 | Deterministic properties | `make test-properties` | Runs binding, DuckDB parity/reference-model, and selected UI property tests. |
 | Extended properties and fuzzing | `make test-fuzz` | Runs binding properties, `FuzzBindingProperties`, `FuzzCheckSQLExpression`, DuckDB generated parity tests, and selected grid properties. |
 | Scoped mutation | `make test-mutation` | Runs Go Gremlins mutations for binding and the SQL-expression allow-list, plus Stryker for grid modules. |
@@ -99,16 +98,6 @@ Add workflow tests under `src/ui/e2e/` with the shared `test` and `expect` expor
 
 No project-wide line, branch, function, or statement coverage threshold is configured. Mutation thresholds are scoped to the UI Stryker target: `src/ui/stryker.config.json` reports a high threshold of 80 and low threshold of 60, but `break` is `null`, so the score alone does not fail the run. The SQL-expression Gremlins scope uses a 95% efficacy threshold in `scripts/test-discovery.sh` and fails on errored or timed-out mutants.
 
-## Offline assistant tests and live evaluation
-
-Assistant tests are deliberately offline:
-
-- `src/backend/assist/assist_test.go` uses an in-memory key store, fake providers, local `httptest` servers, and shell-script stand-ins for `claude` or `codex`.
-- `src/backend/server/handlers_assist_ai_test.go` uses a scripted provider and temporary imported data. It verifies prompt hashing, no cell values in prompts, validation, retry behavior, cancellation, and the one-running-job limit.
-- `src/backend/agent_cmds_test.go` verifies the CLI path with a stand-in command and checks that cell values do not reach the provider.
-
-These tests must not be changed into live provider calls. Live API or subscription-CLI comparisons are an opt-in evaluation activity, not part of `make test`, CI, or browser tests. The roadmap records that work under [Phase 22](../ROADMAP.md) as evaluation-only; it remains separate from recipe validity and the offline safety tests. The assistant is disabled by default, and ordinary samples and headless workflows require no provider credentials.
-
 ## Evidence and replay conventions
 
 Record enough information for another developer to reproduce a result:
@@ -117,7 +106,6 @@ Record enough information for another developer to reproduce a result:
 - Keep logs and JSON reports in `.testing-results/`; keep minimized Go fuzz corpus entries in the relevant `testdata/fuzz/` directory.
 - For UI property failures, preserve `REFINERY_TEST_SEED` and `REFINERY_PROPERTY_PATH`. For Go fuzz failures, replay the generated corpus test with `go test` and its target name.
 - Browser failures should retain the Playwright HTML report, trace, screenshot, and `test-results/` output. CI uploads `src/ui/playwright-report` and `src/ui/test-results` on failure.
-- Database tests use disposable containers and the DSNs documented in [`compose.test.yaml`](../../compose.test.yaml); do not use production databases or real dataset rows.
 - Native package verification is a separate release check. Its evidence is the candidate checksum, the `BUILD-INFO.txt` file staged in the workflow's `candidate/` directory and uploaded with the candidate artifact, smoke log, synthetic export, and the install/relaunch matrix described in [`RELEASE-CHECKS.md`](../RELEASE-CHECKS.md).
 
 Do not commit generated binaries, local data directories, test reports, provider credentials, or real dataset rows.

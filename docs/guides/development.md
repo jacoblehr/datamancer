@@ -105,10 +105,29 @@ The Makefile provides the common cross-layer workflow:
 | `make go-build` | Builds the native Go sidecar through `scripts/build-sidecar.mjs`. |
 | `make test` | Runs Go tests and UI tests. |
 | `make lint` | Runs UI linting, `go vet`, and staticcheck. |
-| `make test-db` | Runs MySQL and PostgreSQL exporter tests using `scripts/test-db.sh` and Docker. |
 | `make bench-large` | Runs the opt-in large-data benchmark; `REFINERY_BENCH_ROWS` controls generated rows. |
 | `make notices` | Regenerates third-party license notices. |
 | `make vuln` | Runs Go vulnerability checks and the production npm audit. |
+
+## Project layout
+
+```
+src/backend/          Go sidecar and CLI (refinery-backend)
+  main.go, testcmd.go, agent_cmds.go   desktop, run, test, automate, restore and the script commands
+  domain/             core types: Dataset, Workflow, Step, Run, Binding, Issue
+  server/             HTTP API used by the desktop
+  duckdb/             snapshot-backed engine: transforms, profiles, grid queries
+  workflow/ recipe/   step plans and workflow.v1 YAML
+  binding/            input contracts and column mapping
+  catalog/            step catalog, recipe JSON Schema and validation
+  profiler/ generate/ diagnose/   issue scan, scan drafts, failed-run fixes
+  importer/ exporter/ files and SQLite in and out
+  automation/ scheduler/          inbox folders and the job queue
+  store/ backup/ report/          SQLite metadata, archives, HTML run reports
+  transform/          per-cell rules shared with DuckDB UDFs, and the row model used by parity tests
+src/ui/src/           React UI: api/, store/, hooks/, components/, views/
+src-tauri/            Tauri shell: sidecar lifecycle and the invoke bridge
+```
 
 ## Go development
 
@@ -189,4 +208,4 @@ For UI browser behavior, add:
 npm run e2e --workspace=src/ui
 ```
 
-For exporter changes, also run `make test-db` with Docker available. Avoid committing generated binaries, build output, test reports, or local data directories.
+Avoid committing generated binaries, build output, test reports, or local data directories.

@@ -60,4 +60,4 @@ The pivot's failure fixture contains tickets for only one team. Don't rely on it
 - **Dates:** parse with `try_strptime` and an explicit format; use `CAST`, `strftime`, and `date_diff` to derive a month and elapsed days. The examples rely on input dates, not today's date.
 - **Missing values and filtering:** compare the excluded draft with the retained `needs_review` rows. A syntactically valid predicate that evaluates to NULL is not true; don't rely on it to retain an incomplete record.
 
-For more small, tested expressions, use **Insert an example** in the workflow editor or `refinery-backend steps --json` and see [Expression language](../../README.md#expression-language). Use the dedicated step where it reads clearly; use a SQL step when the operation genuinely needs to work across rows.
+For more small, tested expressions, use **Insert an example** in the workflow editor or `refinery-backend steps --json` and see [SQL expressions](../../docs/guides/expressions.md). Use the dedicated step where it reads clearly; use a SQL step when the operation genuinely needs to work across rows.

@@ -1,0 +1,62 @@
+# Headless runs
+
+`workflow.v1` is the only supported recipe format. These YAML recipes run without the desktop app, using the same engine and column-matching rules:
+
+```bash
+refinery-backend run --recipe examples/monthly-customers.recipe.yaml \
+  --input examples/monthly-customers-next.csv --out clean.csv --fail-on-drift
+```
+
+It keeps its own data directory (`~/.refinery-cli`, or `--data-dir`) so contracts, drift baselines and the step cache persist between runs. Supply the primary file as `--input FILE` and each named reference as `--input NAME=FILE`, for example `--input prices=prices.csv`.
+
+If the recipe omits `inputs:` or leaves the primary input's columns unspecified, the first run captures its schema. Use a representative first file: later runs with the same recipe name, input key and data directory reuse that contract. Renaming a required column can then exit `2` rather than failing inside a step. Explicit recipe columns override the captured schema.
+
+For a SQLite destination, use `--target-file target.json` instead of `--out`. For example,
+`{"type":"sqlite","filePath":"clean.db","table":"customers"}` creates or replaces the `customers` table.
+`--report run-{yyyy-mm-dd}.html` writes a run report, including for rejected runs.
+
+Exit codes: `0` success, `1` failure, `2` needs a column mapping decision, `3` rejected by a data check or by
+`--fail-on-drift`, `64` invalid CLI arguments. Exit `3` leaves the destination and previous baseline untouched.
+Drift is advisory without `--fail-on-drift`. In **Contract**, set an emptied-values limit (`max_emptied` on a recipe
+column) to fail when the run reports more newly emptied values than allowed. This uses per-step net null increases,
+not a count of distinct rows affected.
+
+## Resource limits
+
+Refinery processes snapshot-backed data in DuckDB, which can spill to disk for supported operations. At startup the
+backend sizes its engine from the host and logs the result (`engine budget: …`): a quarter of physical memory
+(256 MiB–8 GiB), half the CPUs (2–8 threads) and half the free disk space under the data directory for spill files
+(1–64 GiB). These are cooperative limits, not an OS-level cap. Override them with `REFINERY_DUCKDB_MEMORY` (e.g.
+`4GB`), `REFINERY_DUCKDB_THREADS` and `REFINERY_DUCKDB_SPILL`.
+
+Reference measurement (Linux, 16 CPUs, 27 GB RAM, NVMe): a 1.3 GB, 20M-row CSV ran import, trim, lowercase, a full sort,
+deduplication, group-by and export headlessly in about 34 s. On that snapshot, the first grid page took about 0.9 s
+for a numeric sort or filter and 2.2 s for free-text search across all columns. These are measurements, not size or
+speed guarantees. Reproduce them with `make bench-large` (`REFINERY_BENCH_ROWS` changes the size). Allow disk
+space for snapshots, intermediate results and spill; the amount depends on the recipe and data.
+
+## Back up and restore
+
+ `refinery-backend restore <archive>` restores a backup from the app's sidebar into an empty data directory (`REFINERY_DATA_DIR`, default `~/.refinery`) while the app is closed. If the restore process is interrupted before it finishes publishing, rerun the restore against the same data directory; it rolls back the unfinished attempt before retrying. Do not remove the restore files manually.
+
+`refinery-backend restore --verify <archive>` checks archive integrity, SQLite integrity and the presence of archived snapshots referenced by the database. It does not scan Parquet contents or verify snapshots outside the data directory. Invalid archives are rejected before publishing restored data.
+
+## Commands for scripts and agents
+
+Machine-readable commands let scripts, CI jobs and coding agents write and check recipes without guessing. None needs the desktop app, and none writes anywhere except standard output and a throwaway scratch directory.
+
+| Command | What it does |
+|---|---|
+| `refinery-backend steps [--json]` | Lists every step with its parameters, an example and the [expression language](expressions.md). |
+| `refinery-backend schema` | Prints a JSON Schema for `workflow.v1` recipes, generated from the same catalog. |
+| `refinery-backend validate --recipe FILE [--json]` | Checks a recipe without data and reports errors by step number, step ID and field. Exit `0` valid, `1` invalid. |
+| `refinery-backend inspect --input FILE [--samples]` | Prints row count, inferred column types, null and unique rates, patterns, detected issues and suggested steps as JSON. **No cell values** unless you add `--samples`. |
+| `refinery-backend generate --input FILE [--out FILE] [--json]` | Drafts a recipe from an issue scan of the file: trim, lowercase, email validation, duplicate removal, plus a disabled date-parsing step where formats are mixed. Needs no model and reads no cell values. Problems it can't fix safely (mostly empty columns, mixed types, outliers) are listed for review. It never runs the recipe, so check the draft with `preview`. `--out` refuses to overwrite a file. The desktop app offers the same draft as **Draft from scan** next to *Cleanup presets*: preview each proposed step, then add the ones you want. |
+| `refinery-backend preview --recipe FILE --input FILE [--limit N]` | Runs the recipe on a scratch copy and prints JSON: rows in and out for every step, values emptied, drift, and the first `N` result rows (default 10, at most 100). Exit codes match `run`. |
+| `run … --json`, `test … --json` | Add a JSON summary on stdout. Exit codes and stderr messages are unchanged. |
+
+`preview` and `inspect` use a temporary data directory, so they never change a contract, baseline or step cache. `preview` returns result rows, so use it only with data you are willing to show the caller. The catalog is checked by tests against the engine's operation list and against every shipped example recipe.
+
+## Recipe regression cases
+
+`refinery-backend test --recipe FILE --cases DIR` runs a recipe against case folders, each with a `case.json` (inputs, expected exit code, expected output CSV), and prints a row diff on failure. See `examples/sample-reconciliation/cases`.

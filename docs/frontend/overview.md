@@ -57,9 +57,9 @@ The workspace loads the project’s workflows and datasets whether or not the si
 Its primary areas are:
 
 - **Pipeline/navigation:** [`StepStack.tsx`](../../src/ui/src/components/StepStack.tsx), workflow inputs, cursor bar, and run controls.
-- **Data modes:** [`GridView.tsx`](../../src/ui/src/views/GridView.tsx), [`ProfileView.tsx`](../../src/ui/src/views/ProfileView.tsx), and [`ChartView.tsx`](../../src/ui/src/views/ChartView.tsx).
+- **Data modes:** [`GridView.tsx`](../../src/ui/src/views/GridView.tsx) and [`ProfileView.tsx`](../../src/ui/src/views/ProfileView.tsx), which includes the distribution charts.
 - **Editing:** [`TransformView.tsx`](../../src/ui/src/views/TransformView.tsx), corrections editing, and step preview helpers under [`views/transform`](../../src/ui/src/views/transform).
-- **Inspection and operations:** workflow inspector, binding review, run history/summary, snapshot reporting, automation panels, and sample checklist components.
+- **Inspection and operations:** workflow inspector, binding review, run history/summary, automation panels, and sample checklist components.
 - **Panel layout:** [`Layout.tsx`](../../src/ui/src/components/Layout.tsx) provides the reusable top-bar/left-center-right/bottom resizable workbench frame.
 
 The transform editor keeps a local draft, reports dirty state to the tab store, and uses the workflow store/API to persist step changes. The preview hook scopes results to the current step, input dataset, and transform specification; a result from a different draft cannot enable Save. Clicking Preview replaces the pending automatic preview.
@@ -72,8 +72,7 @@ The Runs panel initially shows the 20 newest runs. **Load older runs** continues
 
 - **Data:** [`GridView`](../../src/ui/src/views/GridView.tsx) renders the backend’s paged, sorted, and filtered rows directly in a native HTML table. The row and column virtualizers limit what is mounted, and cell selection uses the source row index and literal column name.
 - **Profile:** progressive column cards and issue-focused filtering in [`ProfileView`](../../src/ui/src/views/ProfileView.tsx);
-- **Charts:** distributions, missingness, patterns, and cardinality in [`ChartView`](../../src/ui/src/views/ChartView.tsx) and [`views/charts`](../../src/ui/src/views/charts);
-- **Report:** [`SnapshotReport`](../../src/ui/src/components/SnapshotReport.tsx).
+- **Charts:** distributions, missingness, patterns, and cardinality in [`ProfileCharts`](../../src/ui/src/views/charts/ProfileCharts.tsx) and [`views/charts`](../../src/ui/src/views/charts);
 
 Changing the effective search, column filters, or sort resets to the first page before a request is sent. Search edits are debounced. While the grid fetches a new page, it keeps the previous page of the same dataset visible and reports the pending or failed request instead of labeling those rows as the new page. The loading indicator does not render placeholder cells for each column.
 
