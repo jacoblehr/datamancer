@@ -253,7 +253,7 @@ func runCommand(args []string) int {
 	inputs := inputFlags{}
 	flags.Var(&inputs, "input", "input file (CSV, Parquet, XLSX or JSON); repeat as NAME=FILE for inputs used by join/union steps")
 	output := flags.String("out", "", "output file (.csv, .xlsx or .parquet)")
-	targetFile := flags.String("target-file", "", "JSON SQLite, MySQL or Postgres export target (instead of --out)")
+	targetFile := flags.String("target-file", "", "JSON SQLite export target (instead of --out)")
 	dataDir := flags.String("data-dir", "", "data directory (default ~/.refinery-cli)")
 	failOnDrift := flags.Bool("fail-on-drift", false, "reject input drift before export and exit 3")
 	reportPath := flags.String("report", "", "also write an HTML run report (written for failed runs too)")
@@ -376,17 +376,11 @@ func readDatabaseTarget(path string) (*domain.DatasetSource, error) {
 	if strings.TrimSpace(target.Table) == "" || target.Query != "" {
 		return nil, fmt.Errorf("a table name (not a query) is required")
 	}
-	switch target.Type {
-	case domain.DatasetSourceSQLite:
-		if (target.FilePath == "") == (target.DSN == "") {
-			return nil, fmt.Errorf("SQLite needs exactly one of filePath or dsn")
-		}
-	case domain.DatasetSourceMySQL, domain.DatasetSourcePostgres:
-		if target.DSN == "" || target.FilePath != "" {
-			return nil, fmt.Errorf("%s needs a dsn", target.Type)
-		}
-	default:
-		return nil, fmt.Errorf("type must be sqlite, mysql or postgres")
+	if target.Type != domain.DatasetSourceSQLite {
+		return nil, fmt.Errorf("type must be sqlite")
+	}
+	if (target.FilePath == "") == (target.DSN == "") {
+		return nil, fmt.Errorf("SQLite needs exactly one of filePath or dsn")
 	}
 	return &target, nil
 }

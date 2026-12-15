@@ -51,7 +51,7 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
   const [importing, setImporting] = useState(false)
   const [creatingWf, setCreatingWf] = useState(false)
   const [connectDialogOpen, setConnectDialogOpen] = useState(false)
-  const sqlDraftRef = useRef<{ sourceType: 'sqlite' | 'mysql' | 'postgres'; dsn: string; filePath: string } | null>(null)
+  const sqlDraftRef = useRef<{ sourceType: 'sqlite'; dsn: string; filePath: string } | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [confirmDeleteWfId, setConfirmDeleteWfId] = useState<string | null>(null)
   const [confirmDeleteDsId, setConfirmDeleteDsId] = useState<string | null>(null)
@@ -256,7 +256,7 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
               <button
                 className="icon-btn h-5 w-5"
                 onClick={(e) => { e.stopPropagation(); setConnectDialogOpen(true) }}
-                title="Connect SQL"
+                title="Import from SQLite"
                 disabled={importing}
               >
                 <Database size={12} />

@@ -34,7 +34,7 @@ export interface Dataset {
   meta?: Record<string, string>
 }
 
-export type DatasetSourceType = 'file' | 'sqlite' | 'parquet' | 'mysql' | 'postgres'
+export type DatasetSourceType = 'file' | 'sqlite' | 'parquet'
 
 export interface ImportOptions {
   sheet?: string

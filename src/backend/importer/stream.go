@@ -61,7 +61,7 @@ func OpenStream(ctx context.Context, source domain.DatasetSource) (*RowStream, e
 			return openJSON(source.FilePath)
 		}
 		return nil, fmt.Errorf("importer: unsupported file format %q", filepath.Ext(source.FilePath))
-	case domain.DatasetSourceSQLite, domain.DatasetSourceMySQL, domain.DatasetSourcePostgres:
+	case domain.DatasetSourceSQLite:
 		return openSQL(ctx, source)
 	}
 	return nil, fmt.Errorf("importer: unsupported dataset source %q", source.Type)

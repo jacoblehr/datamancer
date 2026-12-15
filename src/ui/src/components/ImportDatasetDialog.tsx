@@ -1,13 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { open as openDialog } from '@tauri-apps/plugin-dialog'
-import { CheckCircle2, ChevronDown, Database, FileUp, Loader2, Server, Table2, X, XCircle } from 'lucide-react'
+import { CheckCircle2, ChevronDown, Database, FileUp, Loader2, Table2, X, XCircle } from 'lucide-react'
 import type { DatasetSource, DatasetSourceType } from '../types'
 import { importApi } from '../api/import'
 import { Dialog } from './Dialog'
 import { createRequestTracker, getAutoSelectedTable, withTimeout } from './requestTracking'
 import { errorMessage } from '../lib/errors'
 
-type SQLSourceType = Extract<DatasetSourceType, 'sqlite' | 'mysql' | 'postgres'>
+type SQLSourceType = Extract<DatasetSourceType, 'sqlite'>
 type QueryMode = 'table' | 'query'
 type ConnStatus = 'idle' | 'checking' | 'ok' | 'error'
 
@@ -25,14 +25,8 @@ interface Props {
   onDraftChange?: (draft: SQLDraft) => void
 }
 
-const SQL_TYPES: { value: SQLSourceType; label: string; hint: string }[] = [
-  { value: 'sqlite', label: 'SQLite', hint: 'Local .sqlite or .db file' },
-  { value: 'postgres', label: 'Postgres', hint: 'host:5432 connection URL' },
-  { value: 'mysql', label: 'MySQL', hint: 'host:3306 connection string' },
-]
-
 export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onDraftChange }: Props) {
-  const [sourceType, setSourceType] = useState<SQLSourceType>(initialDraft?.sourceType ?? 'sqlite')
+  const sourceType: SQLSourceType = 'sqlite'
   const [queryMode, setQueryMode] = useState<QueryMode>('table')
   const [filePath, setFilePath] = useState(initialDraft?.filePath ?? '')
   const [dsn, setDsn] = useState(initialDraft?.dsn ?? '')
@@ -53,19 +47,14 @@ export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onD
   const queryModeRef = useRef(queryMode)
   const tableRef = useRef(table)
 
-  const selectedType = SQL_TYPES.find((t) => t.value === sourceType) ?? SQL_TYPES[0]
-  const connectionValue = sourceType === 'sqlite' ? filePath.trim() || dsn.trim() : dsn.trim()
-  // A SQLite file path is sent as filePath; every other connection as a DSN.
-  const connectionField = sourceType === 'sqlite' && filePath.trim() ? 'filePath' : 'dsn'
+  const connectionValue = filePath.trim() || dsn.trim()
+  // A chosen file is sent as filePath; a typed path or URI as a DSN.
+  const connectionField = filePath.trim() ? 'filePath' : 'dsn'
   const targetValue = queryMode === 'table' ? table.trim() : query.trim()
   const queryLooksSelect = queryMode !== 'query' || query.trim().toLowerCase().startsWith('select')
   const canSubmit = connectionValue.length > 0 && targetValue.length > 0 && queryLooksSelect && !submitting
 
-  const dsnPlaceholder = useMemo(() => {
-    if (sourceType === 'postgres') return 'postgres://user:password@localhost:5432/database'
-    if (sourceType === 'mysql') return 'user:password@tcp(localhost:3306)/database'
-    return '/path/to/database.sqlite'
-  }, [sourceType])
+  const dsnPlaceholder = '/path/to/database.sqlite'
 
   useEffect(() => {
     queryModeRef.current = queryMode
@@ -147,14 +136,6 @@ export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onD
     }
   }, [connectionField, connectionValue, open, sourceType])
 
-  // Reset table auto-selection when source type changes
-  useEffect(() => {
-    setAvailableTables(null)
-    setConnStatus('idle')
-    setConnError(null)
-    setTable('')
-  }, [sourceType])
-
   // Persist draft to parent so settings survive dialog close/reopen
   useEffect(() => {
     onDraftChange?.({ sourceType, dsn, filePath })
@@ -180,11 +161,7 @@ export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onD
     setError(null)
     const source: DatasetSource = {
       type: sourceType,
-      ...(sourceType === 'sqlite'
-        ? filePath.trim()
-          ? { filePath: filePath.trim() }
-          : { dsn: dsn.trim() }
-        : { dsn: dsn.trim() }),
+      ...(filePath.trim() ? { filePath: filePath.trim() } : { dsn: dsn.trim() }),
       ...(queryMode === 'table' ? { table: table.trim() } : { query: query.trim() }),
       ...(name.trim() ? { name: name.trim() } : {}),
     }
@@ -202,14 +179,14 @@ export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onD
   }
 
   return (
-    <Dialog open onClose={onClose} title="Connect SQL dataset" hideTitle className="max-h-[calc(100vh-3rem)] w-full max-w-lg overflow-y-auto">
+    <Dialog open onClose={onClose} title="Import from SQLite" hideTitle className="max-h-[calc(100vh-3rem)] w-full max-w-lg overflow-y-auto">
       <form onSubmit={submit}>
         <div className="flex items-center gap-3 border-b border-surface-border px-4 py-3">
           <span className="flex h-8 w-8 flex-none items-center justify-center rounded-lg border border-info/25 bg-info/10 text-info">
             <Database size={16} aria-hidden />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold text-gray-100" aria-hidden>Connect SQL dataset</p>
+            <p className="text-sm font-semibold text-gray-100" aria-hidden>Import from SQLite</p>
             <p className="text-2xs text-gray-500">Import a table or query result as a Refinery dataset.</p>
           </div>
           <button type="button" className="icon-btn h-7 w-7 flex-none" onClick={onClose} aria-label="Close connector dialog">
@@ -218,36 +195,11 @@ export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onD
         </div>
 
         <div className="space-y-4 px-4 py-4">
-          {/* Connector type picker */}
-          <div>
-            <p id="import-connector-label" className="mb-1.5 block text-2xs font-semibold uppercase text-gray-500">Connector</p>
-            <div role="group" aria-labelledby="import-connector-label" className="grid grid-cols-3 gap-2">
-              {SQL_TYPES.map((type) => (
-                <button
-                  key={type.value}
-                  type="button"
-                  className={`flex min-h-16 flex-col items-start gap-1 overflow-hidden rounded-lg border px-3 py-2 text-left transition-colors ${
-                    sourceType === type.value
-                      ? 'border-info/50 bg-info/10 text-gray-100'
-                      : 'border-surface-border bg-surface text-gray-500 hover:border-surface-border/80 hover:text-gray-300'
-                  }`}
-                  onClick={() => setSourceType(type.value)}
-                >
-                  <span className="flex items-center gap-1.5 text-xs font-semibold">
-                    {type.value === 'sqlite' ? <FileUp size={13} aria-hidden /> : <Server size={13} aria-hidden />}
-                    {type.label}
-                  </span>
-                  <span className="break-words text-2xs text-gray-500">{type.hint}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
           {/* Connection string */}
           <div>
             <div className="mb-1.5 flex items-center justify-between">
-              <label className="text-2xs font-semibold uppercase text-gray-500">
-                {sourceType === 'sqlite' ? 'Database file or DSN' : 'Connection string'}
+              <label htmlFor="import-sqlite-file" className="text-2xs font-semibold uppercase text-gray-500">
+                Database file
               </label>
               {connStatus === 'checking' && (
                 <span className="flex items-center gap-1 text-2xs text-gray-500">
@@ -266,30 +218,20 @@ export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onD
               )}
             </div>
 
-            {sourceType === 'sqlite' ? (
-              <div className="flex min-w-0 gap-2">
-                <input
-                  className="field-input-mono min-w-0 flex-1"
-                  value={filePath || dsn}
-                  onChange={(e) => { setFilePath(''); setDsn(e.target.value) }}
-                  placeholder={dsnPlaceholder}
-                  spellCheck={false}
-                />
-                <button type="button" className="btn-ghost flex-none border border-surface-border text-xs" onClick={chooseSQLiteFile}>
-                  <FileUp size={13} aria-hidden />
-                  Browse
-                </button>
-              </div>
-            ) : (
+            <div className="flex min-w-0 gap-2">
               <input
-                className="field-input-mono min-w-0 w-full"
-                value={dsn}
-                onChange={(e) => setDsn(e.target.value)}
+                id="import-sqlite-file"
+                className="field-input-mono min-w-0 flex-1"
+                value={filePath || dsn}
+                onChange={(e) => { setFilePath(''); setDsn(e.target.value) }}
                 placeholder={dsnPlaceholder}
                 spellCheck={false}
-                autoComplete="off"
               />
-            )}
+              <button type="button" className="btn-ghost flex-none border border-surface-border text-xs" onClick={chooseSQLiteFile}>
+                <FileUp size={13} aria-hidden />
+                Browse
+              </button>
+            </div>
 
             {connStatus === 'error' && connError && (
               <p className="mt-1.5 text-2xs text-danger/80">{connError}</p>
@@ -363,7 +305,7 @@ export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onD
                   className="field-input-mono"
                   value={table}
                   onChange={(e) => setTable(e.target.value)}
-                  placeholder={connStatus === 'checking' ? 'Detecting tables…' : sourceType === 'postgres' ? 'public.orders' : 'orders'}
+                  placeholder={connStatus === 'checking' ? 'Detecting tables…' : 'orders'}
                   disabled={connStatus === 'checking'}
                 />
               )
@@ -389,7 +331,7 @@ export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onD
               className="field-input"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder={queryMode === 'table' ? table || selectedType.label : `${selectedType.label} query`}
+              placeholder={queryMode === 'table' ? table || 'SQLite' : 'SQLite query'}
             />
           </div>
 

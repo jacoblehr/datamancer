@@ -11,8 +11,6 @@ import (
 
 	"refinery/src/backend/domain"
 
-	_ "github.com/go-sql-driver/mysql"
-	_ "github.com/jackc/pgx/v5/stdlib"
 	_ "github.com/marcboeker/go-duckdb"
 	_ "modernc.org/sqlite"
 )
@@ -28,16 +26,6 @@ func sqlDriverAndDSN(source domain.DatasetSource) (string, string, error) {
 			return "", "", fmt.Errorf("importer/sqlite: filePath or dsn is required")
 		}
 		return "sqlite", dsn, nil
-	case domain.DatasetSourceMySQL:
-		if source.DSN == "" {
-			return "", "", fmt.Errorf("importer/mysql: dsn is required")
-		}
-		return "mysql", source.DSN, nil
-	case domain.DatasetSourcePostgres:
-		if source.DSN == "" {
-			return "", "", fmt.Errorf("importer/postgres: dsn is required")
-		}
-		return "pgx", source.DSN, nil
 	default:
 		return "", "", fmt.Errorf("importer: unsupported SQL source %q", source.Type)
 	}
@@ -63,7 +51,7 @@ func selectQuery(source domain.DatasetSource) (string, error) {
 	if source.Table == "" {
 		return "", fmt.Errorf("importer/%s: table or query is required", source.Type)
 	}
-	return "SELECT * FROM " + sqlident.QuoteQualified(source.Table, sqlident.QuoteChar(source.Type)), nil
+	return "SELECT * FROM " + sqlident.QuoteQualified(source.Table), nil
 }
 
 func sourceMeta(source domain.DatasetSource) map[string]string {
@@ -101,10 +89,6 @@ func ListTables(ctx context.Context, source domain.DatasetSource) ([]string, err
 	switch source.Type {
 	case domain.DatasetSourceSQLite:
 		q = `SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name`
-	case domain.DatasetSourceMySQL:
-		q = `SHOW TABLES`
-	case domain.DatasetSourcePostgres:
-		q = `SELECT tablename FROM pg_tables WHERE schemaname NOT IN ('pg_catalog','information_schema') ORDER BY schemaname, tablename`
 	default:
 		return nil, fmt.Errorf("importer: unsupported SQL source %q", source.Type)
 	}

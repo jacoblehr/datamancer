@@ -1,4 +1,4 @@
-.PHONY: notices vuln dev build test lint go-build go-test ui-test test-db bench-large install test-properties test-fuzz test-mutation
+.PHONY: notices vuln dev build test lint go-build go-test ui-test bench-large install test-properties test-fuzz test-mutation
 
 # ── Dev ──────────────────────────────────────────────────────────────────────
 dev:
@@ -30,10 +30,6 @@ test-fuzz:
 
 test-mutation:
 	bash scripts/test-discovery.sh mutation
-
-# Exporter tests against disposable MySQL and Postgres containers.
-test-db:
-	bash scripts/test-db.sh
 
 # Headless run over a generated ~1.3 GB CSV (20M rows); logs the engine budget
 # and timings. Override the size with REFINERY_BENCH_ROWS.

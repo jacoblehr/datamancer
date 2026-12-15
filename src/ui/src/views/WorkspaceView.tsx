@@ -93,7 +93,7 @@ export function WorkspaceView({ projectId, initialTab, onBack, onOpenSample }: P
   const [confirmClose, setConfirmClose] = useState<Tab | null>(null)
   const initialTabRef = useRef<string | null>(null)
   const overflowRef = useRef<HTMLDivElement>(null)
-  const sqlDraftRef = useRef<{ sourceType: 'sqlite' | 'mysql' | 'postgres'; dsn: string; filePath: string } | null>(null)
+  const sqlDraftRef = useRef<{ sourceType: 'sqlite'; dsn: string; filePath: string } | null>(null)
   const sidebar = useResizable({ storageKey: 'workspace-sidebar-width', initial: 224, min: 160, max: 360, axis: 'x', label: 'Resize project sidebar' })
   const sidebarWidth = sidebar.size
 
@@ -543,7 +543,7 @@ function EmptyWorkspace({
             <UploadCloud size={14} className="text-info" aria-hidden /> Import dataset
           </button>
           <button className="btn-ghost border border-surface-border px-3 py-1.5 text-xs" onClick={onConnectSQL}>
-            <Database size={14} className="text-info" aria-hidden /> Connect SQL
+            <Database size={14} className="text-info" aria-hidden /> Import from SQLite
           </button>
         </div>
         {overview && workflows.length === 0 && (
@@ -656,9 +656,9 @@ function CommandPalette({
     },
     {
       id: 'connect-sql',
-      label: 'Connect SQL',
-      meta: 'SQLite, Postgres, or MySQL table/query',
-      keywords: 'database sql sqlite postgres mysql query table',
+      label: 'Import from SQLite',
+      meta: 'SQLite table or query',
+      keywords: 'database sql sqlite query table',
       Icon: Database,
       tone: 'text-info',
       run: onConnectSQL,
