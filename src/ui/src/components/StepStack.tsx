@@ -11,7 +11,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import type { StepMetrics, WorkflowStep } from '../types'
-import { describeStep, opLabel } from '../views/workflow/stepText'
+import { stepSubtitle } from '../views/workflow/stepText'
 
 interface Props {
   steps: WorkflowStep[]
@@ -209,10 +209,7 @@ function StepRow({
   onRenameValueChange: (value: string) => void
   onInsertAfter?: (stepId: string) => void
 }) {
-  const Icon = Settings2
-  const summary = describeStep(step)
-  // A step named after its own summary shows the operation instead of repeating itself.
-  const description = summary === step.name ? opLabel(String(step.config?.op ?? '')) : summary
+  const description = stepSubtitle(step)
   const removed = metrics ? metrics.rowsIn - metrics.rowsOut : 0
   const emptied = Object.entries(metrics?.newNulls ?? {})
   const emptiedTotal = emptied.reduce((sum, [, n]) => sum + n, 0)
@@ -235,11 +232,7 @@ function StepRow({
     >
       {renamingId === step.id ? (
         <div className="flex min-w-0 items-center gap-2">
-          <StepIcon
-            Icon={Icon}
-            colorClass="text-brand"
-            index={index}
-          />
+          <StepNumber index={index} />
           <input
             autoFocus
             className="field-input py-0 text-xs w-full"
@@ -260,16 +253,14 @@ function StepRow({
           onClick={() => onSelect(step)}
           aria-current={active ? 'step' : undefined}
         >
-          <StepIcon
-            Icon={Icon}
-            colorClass="text-brand"
-            index={index}
-          />
-          <span className="min-w-0 flex-1">
+          <StepNumber index={index} />
+          <span className="min-w-0 flex-1 self-center">
             <span className="block truncate font-medium text-gray-100">{step.name}</span>
-            <span className="mt-0.5 block truncate text-xs text-gray-400" title={description}>
-              {description}
-            </span>
+            {description && (
+              <span className="mt-0.5 block truncate text-xs text-gray-400" title={description}>
+                {description}
+              </span>
+            )}
             {metrics && (removed !== 0 || emptiedTotal > 0) && (
               <span className="mt-1 flex flex-wrap gap-1">
                 {removed > 0 && (
@@ -376,21 +367,11 @@ function StepRow({
   )
 }
 
-function StepIcon({
-  Icon,
-  colorClass,
-  index,
-}: {
-  Icon: typeof Settings2
-  colorClass: string
-  index: number
-}) {
+/** The step's position, on the connector line. Every step shared one icon, so the number is the marker. */
+function StepNumber({ index }: { index: number }) {
   return (
-    <span className={clsx('relative flex h-8 w-8 flex-none items-center justify-center rounded-md bg-surface', colorClass)}>
-      <Icon size={15} aria-hidden />
-      <span className="absolute -bottom-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-surface-overlay border border-surface-border px-0.5 text-2xs font-bold text-gray-400 leading-none tabular-nums">
-          {index + 1}
-        </span>
+    <span className="flex h-8 w-8 flex-none items-center justify-center rounded-full border border-surface-border bg-surface text-xs font-semibold tabular-nums text-brand">
+      {index + 1}
     </span>
   )
 }

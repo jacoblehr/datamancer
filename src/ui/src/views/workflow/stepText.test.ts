@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { describeConfig, OP_LABELS, opLabel } from './stepText'
+import { describeConfig, OP_LABELS, opLabel, stepSubtitle } from './stepText'
+import type { WorkflowStep } from '../../types'
+
+describe('stepSubtitle', () => {
+  const step = (name: string, config: Record<string, unknown>) => ({ name, config } as unknown as WorkflowStep)
+  it('hides a summary that only repeats the name', () => {
+    expect(stepSubtitle(step('Lowercase emails', { op: 'lowercase', column: 'email' }))).toBeNull()
+    expect(stepSubtitle(step('Lowercase email', { op: 'lowercase', column: 'email' }))).toBeNull()
+  })
+  it('keeps a summary that adds detail', () => {
+    expect(stepSubtitle(step('Trim whitespace', { op: 'trim', columns: ['customer', 'email'] })))
+      .toBe('Trim whitespace in customer, email')
+    expect(stepSubtitle(step('New step', {}))).toBe('Not configured yet')
+  })
+})
 
 describe('describeConfig', () => {
   it('summarises the sample workflow steps in plain language', () => {

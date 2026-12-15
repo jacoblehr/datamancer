@@ -271,7 +271,8 @@ export function WorkspaceView({ projectId, initialTab, onBack, onOpenSample }: P
             <button
               className="group inline-flex min-w-0 flex-1 items-center gap-1.5 rounded px-1 py-0.5 text-sm font-semibold text-gray-100 transition-colors hover:text-brand"
               onClick={() => setEditingName(true)}
-              title="Rename project"
+              title={activeProject ? `${activeProject.name} (click to rename)` : 'Rename project'}
+              aria-label={activeProject ? `Project ${activeProject.name}, rename` : 'Rename project'}
             >
               <span className="truncate">{activeProject?.name ?? '…'}</span>
               <Pencil size={11} className="flex-none text-gray-500 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden />

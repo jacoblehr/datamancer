@@ -155,3 +155,17 @@ export function describeConfig(config: Config | undefined): string {
 export function describeStep(step: WorkflowStep): string {
   return describeConfig(step.config as Config)
 }
+
+/** Words, lower-cased and without a plural s, for comparing a name with a summary. */
+function gist(text: string): string {
+  return text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map((w) => w.replace(/s$/, '')).join(' ')
+}
+
+/**
+ * The line shown under a step's name: its summary, or nothing when the
+ * summary only repeats the name ("Lowercase emails" / "Lowercase email").
+ */
+export function stepSubtitle(step: WorkflowStep): string | null {
+  const summary = describeStep(step)
+  return gist(summary) === gist(step.name) ? null : summary
+}

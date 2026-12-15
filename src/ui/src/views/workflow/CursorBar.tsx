@@ -25,7 +25,22 @@ export function CursorBar({ label, cursor, dataset, result, loading, error, onSh
     // Secondary facts drop out as the pane narrows (container queries), so the
     // label naming the point in the workflow keeps its room.
     <div className="@container flex-none">
-    <div className="flex min-h-9 items-center gap-3 border-b border-surface-border bg-surface-raised/40 px-4 py-1.5 text-xs">
+    <div className="flex min-h-9 items-center gap-3 border-b border-surface-border bg-surface-raised/40 px-3 py-1 text-xs">
+      {/* Input or Result is the first thing to know about the data shown, so
+          it leads the bar; a step in between selects neither. */}
+      <div className="tab-bar flex-none" role="group" aria-label="Jump to">
+        {([['input', 'Input', onShowInput], ['end', 'Result', onShowResult]] as const).map(([kind, text, onClick]) => (
+          <button
+            key={kind}
+            type="button"
+            className={clsx(cursor.kind === kind ? 'tab-item-active' : 'tab-item-inactive', 'px-2.5 py-0.5')}
+            onClick={onClick}
+            aria-pressed={cursor.kind === kind}
+          >
+            {text}
+          </button>
+        ))}
+      </div>
       <span className="min-w-[6rem] shrink truncate font-medium text-gray-200" title={label}>{label}</span>
       {dataset && !error && (
         <span className="hidden flex-none tabular-nums text-gray-400 whitespace-nowrap @lg:inline">
@@ -51,27 +66,7 @@ export function CursorBar({ label, cursor, dataset, result, loading, error, onSh
           <span className="truncate">{error}</span>
         </span>
       )}
-      <div className="ml-auto flex flex-none items-center gap-2">
-      {actions}
-      <div className="flex flex-none items-center gap-1" role="group" aria-label="Jump to">
-        <button
-          type="button"
-          className={clsx('btn-ghost px-2 py-0.5 text-xs', cursor.kind === 'input' && 'bg-surface-overlay text-gray-100')}
-          onClick={onShowInput}
-          aria-pressed={cursor.kind === 'input'}
-        >
-          Input
-        </button>
-        <button
-          type="button"
-          className={clsx('btn-ghost px-2 py-0.5 text-xs', cursor.kind === 'end' && 'bg-surface-overlay text-gray-100')}
-          onClick={onShowResult}
-          aria-pressed={cursor.kind === 'end'}
-        >
-          Result
-        </button>
-      </div>
-      </div>
+      {actions && <div className="ml-auto flex flex-none items-center">{actions}</div>}
     </div>
     </div>
   )

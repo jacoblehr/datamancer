@@ -156,12 +156,7 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
 
   return (
     <div className="flex flex-col h-full text-xs select-none">
-      {/* Project name */}
-      <div className="px-3 py-3 border-b border-surface-border">
-        <p className="text-2xs text-gray-500 uppercase tracking-wider font-semibold mb-0.5">Project</p>
-        <p className="text-gray-200 font-semibold truncate">{activeProject?.name ?? '…'}</p>
-      </div>
-
+      {/* The project's name is in the top bar, above this sidebar. */}
       {/* Search */}
       <div className="px-3 py-2 border-b border-surface-border">
         <div className="relative flex items-center">
