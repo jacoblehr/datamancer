@@ -23,7 +23,7 @@ export function ExpressionOptions({ op, params, updateParam }: { op: TransformOp
         label="Expression"
         params={params}
         placeholder={expressionPlaceholder.derived}
-        onChange={(value) => { updateParam('lang', 'sql'); updateParam('expression', value) }}
+        onChange={(value) => updateParam('expression', value)}
       />
     )}
     </>

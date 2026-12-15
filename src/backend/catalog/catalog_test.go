@@ -198,9 +198,9 @@ func TestSQLExpressionsAreValidatedPerStep(t *testing.T) {
 		return "version: workflow.v1\nname: x\ninputs:\n  - id: main\nsteps:\n  - id: s\n    type: transform\n    " + body + "\n"
 	}
 	good := []string{
-		"op: derived\n    outputColumn: total\n    params: {lang: sql, expression: 'price * quantity'}",
-		"op: filter_rows\n    params: {lang: sql, expression: 'qty > 3 AND price < 10', mode: remove}",
-		"op: derived\n    outputColumn: n\n    params: {lang: sql, expression: \"CASE WHEN a IN ('x', 'y') THEN 1 ELSE 0 END\"}",
+		"op: derived\n    outputColumn: total\n    params: {expression: 'price * quantity'}",
+		"op: filter_rows\n    params: {expression: 'qty > 3 AND price < 10', mode: remove}",
+		"op: derived\n    outputColumn: n\n    params: {expression: \"CASE WHEN a IN ('x', 'y') THEN 1 ELSE 0 END\"}",
 	}
 	for _, body := range good {
 		if report := Validate(step(body)); !report.Valid {
@@ -208,10 +208,9 @@ func TestSQLExpressionsAreValidatedPerStep(t *testing.T) {
 		}
 	}
 	bad := []struct{ body, want string }{
-		{"op: derived\n    outputColumn: o\n    params: {lang: sql, expression: 'random()'}", `"random" is not allowed`},
-		{"op: filter_rows\n    params: {lang: sql, expression: '(SELECT 1)'}", "subqueries"},
-		{"op: derived\n    outputColumn: o\n    params: {lang: python, expression: 'a'}", "lang must be one of sql"},
-		{"op: derived\n    outputColumn: o\n    params: {expression: 'price * quantity'}", "expression steps require params.lang: sql"},
+		{"op: derived\n    outputColumn: o\n    params: {expression: 'random()'}", `"random" is not allowed`},
+		{"op: filter_rows\n    params: {expression: '(SELECT 1)'}", "subqueries"},
+		{"op: derived\n    outputColumn: o\n    params: {lang: python, expression: 'a'}", "expressions are always SQL"},
 	}
 	for _, c := range bad {
 		report := Validate(step(c.body))
@@ -224,53 +223,42 @@ func TestSQLExpressionsAreValidatedPerStep(t *testing.T) {
 		t.Fatalf("the typed mode is undocumented: %+v", doc)
 	}
 	for _, example := range doc.Examples {
-		body := "op: derived\n    outputColumn: o\n    params: {lang: sql, expression: \"" + strings.ReplaceAll(example, `"`, `\"`) + "\"}"
+		body := "op: derived\n    outputColumn: o\n    params: {expression: \"" + strings.ReplaceAll(example, `"`, `\"`) + "\"}"
 		if report := Validate(step(body)); !report.Valid {
 			t.Errorf("documented example %q is invalid: %v", example, report.Errors)
 		}
 	}
 }
 
+// Expressions are always SQL: params.lang is retired. Old recipes that say
+// lang: sql (or leave it empty) still validate; any other language is refused.
 func TestSQLIsTheOnlyExpressionLanguage(t *testing.T) {
 	for _, op := range []string{"derived", "filter_rows"} {
 		entry, ok := ByOp(domain.TransformOp(op))
 		if !ok {
 			t.Fatalf("%s missing from the catalog", op)
 		}
-		params, _ := entry.Example["params"].(map[string]any)
-		if params["lang"] != "sql" {
-			t.Errorf("the %s example must show lang: sql, got %v", op, params)
+		if params, _ := entry.Example["params"].(map[string]any); params["lang"] != nil {
+			t.Errorf("the %s example still shows lang: %v", op, params)
 		}
-		var lang *Param
-		for i := range entry.Params {
-			if entry.Params[i].Name == "lang" {
-				lang = &entry.Params[i]
+		for _, p := range entry.Params {
+			if p.Name == "lang" {
+				t.Errorf("%s still documents a lang parameter", op)
 			}
 		}
-		if lang == nil || !lang.Required || len(lang.Enum) != 1 || lang.Enum[0] != "sql" {
-			t.Errorf("%s: lang must be a required parameter whose only value is sql: %+v", op, lang)
-		}
 	}
-}
-
-func TestExpressionStepsRequireExplicitLanguage(t *testing.T) {
 	for _, body := range []string{
-		"op: filter_rows\n    params: {expression: 'status = \"paid\"'}",
-		"op: derived\n    outputColumn: o\n    params: {expression: 'lower(trim(name))'}",
-		"op: derived\n    outputColumn: o\n    params: {lang: '', expression: 'a'}",
+		"op: filter_rows\n    params: {expression: \"status = 'paid'\"}",
+		"op: filter_rows\n    params: {lang: sql, expression: \"status = 'paid'\"}",
+		"op: derived\n    outputColumn: o\n    params: {lang: '', expression: 'lower(trim(name))'}",
 	} {
-		report := Validate(step(body))
-		if report.Valid || len(report.Errors) != 1 {
-			t.Errorf("%s: want exactly one error, got %+v", body, report.Errors)
-			continue
-		}
-		got := report.Errors[0]
-		if got.Step != 1 || got.Field != "params.lang" || got.Message != "expression steps require params.lang: sql" {
-			t.Errorf("%s: %+v", body, got)
+		if report := Validate(step(body)); !report.Valid || len(report.Warnings) != 0 {
+			t.Errorf("%s: %+v %+v", body, report.Errors, report.Warnings)
 		}
 	}
-	if report := Validate(step("op: filter_rows\n    params: {lang: sql, expression: \"status = 'paid'\"}")); !report.Valid {
-		t.Errorf("the SQL form must be valid: %+v", report.Errors)
+	report := Validate(step("op: derived\n    outputColumn: o\n    params: {lang: classic, expression: 'a'}"))
+	if report.Valid || len(report.Errors) != 1 || report.Errors[0].Field != "params.lang" {
+		t.Errorf("another language must be refused at params.lang: %+v", report.Errors)
 	}
 }
 

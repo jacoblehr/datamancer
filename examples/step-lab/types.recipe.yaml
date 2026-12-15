@@ -2,19 +2,17 @@ version: workflow.v1
 name: Type imported survey fields and preview a page
 steps:
   - id: rename
-    type: transform
     name: Give vendor headers readable names
     op: rename_columns
     params: {mapping: {n_txt: units, consent_txt: consent, meta: metadata}}
-  - {id: number, type: transform, name: Parse unit counts with separators, op: parse_number, column: units}
-  - {id: boolean, type: transform, name: Parse consent tokens, op: parse_boolean, column: consent}
+  - {id: number, name: Parse unit counts with separators, op: parse_number, column: units}
+  - {id: boolean, name: Parse consent tokens, op: parse_boolean, column: consent}
   - id: json
-    type: transform
     name: Extract the plan key from JSON text
     op: parse_json
     column: metadata
     outputColumn: plan
     params: {key: plan}
-  - {id: keep, type: transform, name: Keep typed review fields, op: select_columns, params: {columns: [entry_id, units, consent, plan]}}
-  - {id: sort, type: transform, name: Sort survey entries by ID, op: sort_rows, params: {column: entry_id}}
-  - {id: page, type: transform, name: Keep the first three sorted rows, op: slice_rows, params: {count: 3}}
+  - {id: keep, name: Keep typed review fields, op: select_columns, params: {columns: [entry_id, units, consent, plan]}}
+  - {id: sort, name: Sort survey entries by ID, op: sort_rows, params: {column: entry_id}}
+  - {id: page, name: Keep the first three sorted rows, op: slice_rows, params: {count: 3}}

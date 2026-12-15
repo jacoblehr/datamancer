@@ -26,7 +26,7 @@ func TestUITypesMatchDomainStructs(t *testing.T) {
 		DriftWarning{}, BindingProfile{}, CorrectionSpec{}, Dataset{}, Column{}, DatasetSource{}, FileImportOptions{}, Issue{},
 		SuggestedFix{}, Profile{}, TopValue{}, StringLengthStats{}, ColumnProfile{}, DetectedPattern{}, DistributionBin{}, Project{},
 		Run{}, RunProvenance{}, RunCheckFailure{}, RunReferenceInput{}, RunMetrics{}, StepMetrics{}, TransformSpec{}, Workflow{},
-		InputContract{}, ColumnContract{}, SchemaFingerprint{}, OutputContract{}, WorkflowStep{},
+		InputContract{}, ColumnContract{}, SchemaFingerprint{}, WorkflowStep{},
 	} {
 		structs[reflect.TypeOf(v).Name()] = reflect.TypeOf(v)
 	}

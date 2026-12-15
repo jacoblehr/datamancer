@@ -7,19 +7,17 @@ import (
 	"refinery/src/backend/domain"
 )
 
-// SQLExpressionLanguageRequired is shared by execution and recipe validation.
-const SQLExpressionLanguageRequired = "expression steps require params.lang: sql"
+// SQLExpressionLanguageOnly is shared by execution and recipe validation.
+const SQLExpressionLanguageOnly = "expressions are always SQL; remove params.lang"
 
-// requireSQLExpression checks that the step declares SQL.
+// requireSQLExpression refuses a step that names another expression language.
+// params.lang is retired: absent, empty or "sql" all mean SQL.
 func requireSQLExpression(spec domain.TransformSpec) error {
 	raw, present := spec.Params["lang"]
-	if !present || raw == nil || raw == "" {
-		return fmt.Errorf("%s", SQLExpressionLanguageRequired)
+	if !present || raw == nil || raw == "" || raw == "sql" {
+		return nil
 	}
-	if lang, _ := raw.(string); lang != "sql" {
-		return fmt.Errorf("expression language %v is not supported: use lang: sql", raw)
-	}
-	return nil
+	return fmt.Errorf("%s (got %v)", SQLExpressionLanguageOnly, raw)
 }
 
 // filterSQL keeps (or removes) rows for which the SQL condition is true. An

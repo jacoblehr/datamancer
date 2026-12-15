@@ -44,7 +44,6 @@ export default function App() {
         projectId: project.id,
         steps: [],
         inputContracts: [],
-        outputContracts: [],
       })
       await workflowApi.selectInputs(workflow.id, { [SELECTED_PRIMARY_INPUT]: dataset.id })
       setInitialTab({ id: workflow.id, type: 'workflow', resourceId: workflow.id, title: workflow.name })

@@ -10,7 +10,6 @@ inputs:
       - {name: response_status, type: string, required: true}
 steps:
   - id: counts
-    type: transform
     name: Count tickets by channel and response status
     op: aggregate
     params:
@@ -18,12 +17,10 @@ steps:
       aggregations:
         - {fn: count, as: tickets}
   - id: by-status
-    type: transform
     name: Sort by response status
     op: sort_rows
     params: {column: response_status}
   - id: by-channel
-    type: transform
     name: Sort by channel, keeping status order
     op: sort_rows
     params: {column: channel}

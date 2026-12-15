@@ -6,7 +6,7 @@ import { useWorkflowStore } from '../workflowStore'
 vi.mock('../../api/workflow', () => ({ workflowApi: { get: vi.fn(), addStep: vi.fn() } }))
 
 function wf(id: string, version = 1, updatedAt = '2025-01-01T00:00:00Z'): Workflow {
-  return { id, version, name: id, steps: [], inputContracts: [], outputContracts: [], updatedAt, createdAt: updatedAt }
+  return { id, version, name: id, steps: [], inputContracts: [], updatedAt, createdAt: updatedAt }
 }
 
 beforeEach(() => {

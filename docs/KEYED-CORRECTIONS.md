@@ -37,7 +37,6 @@ inputs:
     required: true
 steps:
   - id: correct-label
-    type: transform
     name: Correct label
     op: apply_corrections
     column: label

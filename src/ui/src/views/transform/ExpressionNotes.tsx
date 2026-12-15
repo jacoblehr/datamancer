@@ -4,20 +4,10 @@ import { Field } from './Field'
 
 export const expressionPlaceholder = { derived: 'round(quantity * unit_price, 2)', filter: "status IN ('paid', 'shipped') AND amount > 0" }
 
-/** A configured expression must declare SQL. */
-export function needsSQLLanguage(params: Record<string, string>): boolean {
-  return params.lang !== 'sql' && Boolean(params.expression?.trim())
-}
-
 /** SQL syntax and behavior shown under every expression field. */
-export function ExpressionNotes({ params, filter }: { params: Record<string, string>; filter?: boolean }) {
+export function ExpressionNotes({ filter }: { filter?: boolean }) {
   return (
     <>
-      {needsSQLLanguage(params) && (
-        <p role="alert" className="text-2xs text-warning">
-          Expression steps require SQL. Edit the expression, then preview and save.
-        </p>
-      )}
       <p className="mt-1 text-2xs text-gray-500">
         {filter
           ? 'SQL. Rows where this is true. An empty result counts as not true: keep drops those rows and remove keeps them. '
@@ -39,7 +29,7 @@ export function ExpressionField({ label, params, placeholder, onChange, filter }
     <Field label={label}>
       <input className="field-input-mono" value={params.expression ?? ''} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} />
       <ExampleChooser filter={Boolean(filter)} onPick={onChange} />
-      <ExpressionNotes params={params} filter={filter} />
+      <ExpressionNotes filter={filter} />
     </Field>
   )
 }

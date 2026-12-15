@@ -19,12 +19,10 @@ inputs:
         type: string
 steps:
   - id: trim-name
-    type: transform
     name: Trim names
     column: name
     op: trim
   - id: valid-email
-    type: transform
     name: Blank out invalid emails
     column: email
     op: validate_email

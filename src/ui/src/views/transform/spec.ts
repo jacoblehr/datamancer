@@ -85,15 +85,6 @@ function buildParams(op: TransformOp, params: Record<string, string>, enumPairs:
   return Object.keys(out).length ? out : undefined
 }
 
-/**
- * Default unconfigured expression steps to SQL. Preserve saved parameters so
- * opening a step does not silently repair an invalid language declaration.
- */
-export function withDefaultExpressionLanguage(op: TransformOp, params: Record<string, string>): Record<string, string> {
-  if ((op !== 'derived' && op !== 'filter_rows') || params.lang !== undefined || params.expression?.trim()) return params
-  return { ...params, lang: 'sql' }
-}
-
 export function stringifyParams(value: unknown): Record<string, string> {
   if (!value || typeof value !== 'object') return {}
   return Object.fromEntries(

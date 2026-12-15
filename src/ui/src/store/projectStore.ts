@@ -103,7 +103,6 @@ export const useProjectStore = create<ProjectState>((set) => ({
       projectId,
       steps: [],
       inputContracts: [],
-      outputContracts: [],
     })
     set((s) => ({ projectWorkflows: [wf, ...s.projectWorkflows] }))
     return wf

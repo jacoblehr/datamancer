@@ -23,10 +23,6 @@ func Schema() map[string]any {
 			"name":    map[string]any{"type": "string", "minLength": 1},
 			"inputs":  map[string]any{"type": "array", "items": map[string]any{"$ref": "#/$defs/input"}},
 			"steps":   map[string]any{"type": "array", "items": map[string]any{"$ref": "#/$defs/step"}},
-			"outputs": map[string]any{"type": "array", "items": map[string]any{
-				"type": "object", "required": []any{"id"}, "additionalProperties": false,
-				"properties": map[string]any{"id": map[string]any{"type": "string"}, "format": map[string]any{"type": "string"}},
-			}},
 		},
 		"$defs": map[string]any{
 			"input": map[string]any{
@@ -48,7 +44,7 @@ func Schema() map[string]any {
 				},
 			},
 			"step": map[string]any{
-				"type": "object", "required": []any{"type", "op"},
+				"type": "object", "required": []any{"op"},
 				"properties": map[string]any{"op": map[string]any{"enum": ops}},
 				"oneOf":      variants,
 			},
@@ -64,7 +60,7 @@ func stepVariant(s Step) map[string]any {
 		"enabled": map[string]any{"type": "boolean"},
 		"op":      map[string]any{"const": string(s.Op)},
 	}
-	required := []any{"type", "op"}
+	required := []any{"op"}
 	columnRef := map[string]any{"type": "string", "minLength": 1}
 	switch s.Target {
 	case TargetColumn:

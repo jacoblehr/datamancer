@@ -40,11 +40,10 @@ const schemaVersion = "workflow.v1"
 
 // Recipe is the YAML-serializable form of a Workflow.
 type Recipe struct {
-	Version string       `yaml:"version"`
-	Name    string       `yaml:"name"`
-	Inputs  []InputSpec  `yaml:"inputs,omitempty"`
-	Steps   []StepSpec   `yaml:"steps,omitempty"`
-	Outputs []OutputSpec `yaml:"outputs,omitempty"`
+	Version string      `yaml:"version"`
+	Name    string      `yaml:"name"`
+	Inputs  []InputSpec `yaml:"inputs,omitempty"`
+	Steps   []StepSpec  `yaml:"steps,omitempty"`
 }
 
 // InputSpec is a workflow input contract. Without columns, the first run
@@ -67,17 +66,11 @@ type ColumnSpec struct {
 	MaxEmptied *int64 `yaml:"max_emptied,omitempty"`
 }
 
-// OutputSpec describes a workflow output in the recipe.
-type OutputSpec struct {
-	ID     string `yaml:"id"`
-	Format string `yaml:"format,omitempty"`
-}
-
 // StepSpec represents a single step in the recipe YAML.
 // Fields are deliberately generic; type-specific fields use the Config map.
 type StepSpec struct {
 	ID      string                 `yaml:"id"`
-	Type    string                 `yaml:"type"`
+	Type    string                 `yaml:"type,omitempty"` // only "transform"; omitted when written
 	Name    string                 `yaml:"name,omitempty"`
 	Enabled *bool                  `yaml:"enabled,omitempty"` // nil = true
 	Config  map[string]interface{} `yaml:",inline"`
@@ -102,26 +95,18 @@ func Marshal(wf *domain.Workflow) (string, error) {
 	}
 
 	for _, step := range wf.OrderedSteps() {
-		spec := StepSpec{
-			ID:   step.ID,
-			Type: string(step.Type),
-			Name: step.Name,
+		spec := StepSpec{ID: step.ID, Name: step.Name}
+		if step.Type != domain.StepTypeTransform {
+			spec.Type = string(step.Type)
 		}
 		if !step.Enabled {
 			f := false
 			spec.Enabled = &f
 		}
 		if step.Config != nil {
-			spec.Config = make(map[string]interface{})
-			for k, v := range step.Config {
-				spec.Config[k] = v
-			}
+			spec.Config = tidyConfig(step.Config)
 		}
 		r.Steps = append(r.Steps, spec)
-	}
-
-	for _, oc := range wf.OutputContracts {
-		r.Outputs = append(r.Outputs, OutputSpec{ID: oc.ID})
 	}
 
 	buf, err := yaml.Marshal(&r)
@@ -163,24 +148,17 @@ func Unmarshal(yamlStr string) (*domain.Workflow, error) {
 		if s.Enabled != nil {
 			enabled = *s.Enabled
 		}
-		cfg := domain.StepConfig{}
-		for k, v := range s.Config {
-			cfg[k] = v
+		stepType := domain.StepType(s.Type)
+		if stepType == "" {
+			stepType = domain.StepTypeTransform
 		}
 		wf.Steps = append(wf.Steps, domain.WorkflowStep{
 			ID:       s.ID,
-			Type:     domain.StepType(s.Type),
+			Type:     stepType,
 			Name:     s.Name,
 			Enabled:  enabled,
-			Config:   cfg,
+			Config:   domain.StepConfig(tidyConfig(s.Config)),
 			Position: i,
-		})
-	}
-
-	for _, out := range r.Outputs {
-		wf.OutputContracts = append(wf.OutputContracts, domain.OutputContract{
-			ID:   out.ID,
-			Name: out.ID,
 		})
 	}
 
@@ -188,4 +166,34 @@ func Unmarshal(yamlStr string) (*domain.Workflow, error) {
 		return nil, err
 	}
 	return wf, nil
+}
+
+// tidyConfig copies a step's config without fields that say nothing: a
+// column already listed in columns, and the retired params.lang: sql
+// (expressions are always SQL). Any other lang value is kept so validation
+// can reject it.
+func tidyConfig(config map[string]interface{}) map[string]interface{} {
+	out := make(map[string]interface{}, len(config))
+	for k, v := range config {
+		out[k] = v
+	}
+	if columns, ok := out["columns"].([]interface{}); ok && len(columns) > 0 {
+		delete(out, "column")
+	} else if columns, ok := out["columns"].([]string); ok && len(columns) > 0 {
+		delete(out, "column")
+	}
+	if params, ok := out["params"].(map[string]interface{}); ok && params["lang"] == "sql" {
+		trimmed := make(map[string]interface{}, len(params))
+		for k, v := range params {
+			if k != "lang" {
+				trimmed[k] = v
+			}
+		}
+		if len(trimmed) == 0 {
+			delete(out, "params")
+		} else {
+			out["params"] = trimmed
+		}
+	}
+	return out
 }

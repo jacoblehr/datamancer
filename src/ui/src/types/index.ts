@@ -89,13 +89,8 @@ export interface GridPage {
 
 // ─── Workflow ────────────────────────────────────────────────────────────────
 
-export type StepType =
-  | 'import'
-  | 'transform'
-  | 'analysis'
-  | 'visual'
-  | 'script'
-  | 'export'
+/** Every saved step is a transform. */
+export type StepType = 'transform'
 
 export type StepConfig = Record<string, unknown>
 
@@ -139,11 +134,6 @@ export interface InputContract {
   fingerprint: SchemaFingerprint
 }
 
-export interface OutputContract {
-  id: string
-  name: string
-  schema: ColumnContract[]
-}
 
 /**
  * Where in a workflow to look at the data: the raw input, the input to a step
@@ -183,7 +173,6 @@ export interface Workflow {
   version: number
   inputContracts: InputContract[]
   steps: WorkflowStep[]
-  outputContracts: OutputContract[]
   /** Datasets last selected for each input (primary under SELECTED_PRIMARY_INPUT). */
   selectedInputs?: Record<string, string>
   createdAt: string

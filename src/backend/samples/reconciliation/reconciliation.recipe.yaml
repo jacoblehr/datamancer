@@ -15,36 +15,29 @@ inputs:
       - {name: ledger_minor, type: integer, required: true}
 steps:
   - id: filled-statement-ids
-    type: transform
     name: Statement IDs must be filled
     op: assert
     params: {check: not_null, column: transaction_id, minPercent: 100}
   - id: join-ledger
-    type: transform
     name: Match exact transaction IDs
     op: join
     params: {input: ledger, on: [transaction_id], how: left}
   - id: unique-statement-ids
-    type: transform
     name: Statement IDs must be unique after matching
     op: assert
     params: {check: unique, columns: [transaction_id]}
   - id: match-status
-    type: transform
     name: Compare signed minor units
     op: derived
     outputColumn: status
     params:
-      lang: sql
       expression: >-
         CASE WHEN ledger_minor IS NULL THEN 'missing_in_ledger'
         WHEN statement_minor = ledger_minor THEN 'matched'
         ELSE 'amount_mismatch' END
   - id: report-columns
-    type: transform
     op: select_columns
     params: {columns: [transaction_id, statement_minor, ledger_minor, status], mode: keep}
   - id: by-transaction
-    type: transform
     op: sort_rows
     params: {column: transaction_id, direction: asc}

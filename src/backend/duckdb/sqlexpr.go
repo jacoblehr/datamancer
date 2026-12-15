@@ -41,18 +41,18 @@ var sqlExpressionFunctions = map[string]string{
 	"||": "operator", "~~": "operator", "!~~": "operator", "~~*": "operator", "!~~*": "operator",
 	"regexp_full_match": "operator",
 	// Numbers
-	"abs": "number", "round": "number", "floor": "number", "ceil": "number", "ceiling": "number", "sign": "number",
-	"sqrt": "number", "ln": "number", "log10": "number", "exp": "number", "power": "number", "pow": "number",
+	"abs": "number", "round": "number", "floor": "number", "ceil": "number", "sign": "number",
+	"sqrt": "number", "ln": "number", "log10": "number", "exp": "number", "pow": "number",
 	"greatest": "number", "least": "number", "trunc": "number",
 	// Text
 	"lower": "text", "upper": "text", "trim": "text", "ltrim": "text", "rtrim": "text", "length": "text",
-	"left": "text", "right": "text", "substr": "text", "substring": "text", "replace": "text",
+	"left": "text", "right": "text", "substr": "text", "replace": "text",
 	"regexp_replace": "text", "regexp_extract": "text", "regexp_matches": "text",
 	"starts_with": "text", "ends_with": "text", "contains": "text", "concat": "text", "concat_ws": "text",
 	"strip_accents": "text", "reverse": "text", "split_part": "text", "strpos": "text", "nullif": "text",
 	// Dates
-	"year": "date", "month": "date", "day": "date", "dayofmonth": "date", "dayofweek": "date", "dayofyear": "date",
-	"week": "date", "quarter": "date", "date_part": "date", "date_diff": "date", "datediff": "date",
+	"year": "date", "month": "date", "day": "date", "dayofweek": "date", "dayofyear": "date",
+	"week": "date", "quarter": "date", "date_part": "date", "date_diff": "date",
 	"date_trunc": "date", "strftime": "date", "strptime": "date", "try_strptime": "date", "make_date": "date",
 	"last_day": "date", "to_days": "date", "to_months": "date", "to_years": "date",
 	"to_hours": "date", "to_minutes": "date", "to_seconds": "date",

@@ -132,8 +132,8 @@ func checkStep(report *Report, n int, step recipe.StepSpec, inputs map[string]bo
 	if step.ID == "" {
 		warn("id", "give every step a unique id so runs and errors can refer to it")
 	}
-	if step.Type != "transform" {
-		fail("type", "must be transform (got %q)", step.Type)
+	if step.Type != "" && step.Type != "transform" {
+		fail("type", "must be transform or omitted (got %q)", step.Type)
 		return
 	}
 	for key := range step.Config {
@@ -187,16 +187,18 @@ func checkStep(report *Report, n int, step recipe.StepSpec, inputs map[string]bo
 	for _, p := range entry.Params {
 		known[p.Name] = p
 	}
+	if lang, present := params["lang"]; present {
+		// Retired: expressions are always SQL. lang: sql is accepted and
+		// dropped when the recipe is written again; anything else is refused.
+		if lang != "sql" && lang != "" && lang != nil {
+			fail("params.lang", "%s", duckdb.SQLExpressionLanguageOnly)
+		}
+		delete(params, "lang")
+	}
 	for _, p := range entry.Params {
 		value, present := params[p.Name]
-		if p.Name == "lang" && value == "" {
-			present = false // an empty language is no language
-		}
 		if !present || value == nil {
-			switch {
-			case p.Required && p.Name == "lang":
-				fail("params.lang", "%s", duckdb.SQLExpressionLanguageRequired)
-			case p.Required:
+			if p.Required {
 				fail("params."+p.Name, "%s is required", p.Name)
 			}
 			continue
@@ -325,15 +327,11 @@ func isStringList(v any) bool {
 	return true
 }
 
-// checkExpression validates params.expression once params.lang is valid.
+// checkExpression validates params.expression as SQL.
 func checkExpression(params map[string]any, fail func(field, format string, args ...any)) {
 	expression, ok := params["expression"].(string)
 	if !ok || strings.TrimSpace(expression) == "" {
 		return
-	}
-	lang, present := params["lang"]
-	if !present || lang != "sql" {
-		return // a missing or unknown lang is reported by the parameter checks
 	}
 	if _, err := duckdb.CheckSQLExpression(expression); err != nil {
 		fail("params.expression", "%v", err)

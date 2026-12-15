@@ -1,28 +1,25 @@
 version: workflow.v1
 name: Clean and extract vendor fields
 steps:
-  - {id: trim-code, type: transform, name: Trim SKU spaces, op: trim, column: sku}
-  - {id: upper-code, type: transform, name: Capitalise SKU, op: uppercase, column: sku}
+  - {id: trim-code, name: Trim SKU spaces, op: trim, column: sku}
+  - {id: upper-code, name: Capitalise SKU, op: uppercase, column: sku}
   - id: valid-code
-    type: transform
     name: Blank malformed SKUs
     op: validate_regex
     column: sku
     params: {pattern: '^[A-Z]{3}-[0-9]{3}$'}
   - id: family
-    type: transform
     name: First part of the SKU
     op: split
     column: sku
     outputColumn: family
     params: {sep: '-', index: 0}
   - id: number
-    type: transform
     name: Extract the numeric SKU suffix as text
     op: extract_regex
     column: sku
     outputColumn: sku_suffix
     params: {pattern: '([0-9]{3})$'}
-  - {id: valid-url, type: transform, name: Blank invalid website URLs, op: validate_url, column: website}
-  - {id: domain, type: transform, name: Extract the email domain, op: extract_domain, column: email, outputColumn: email_domain}
-  - {id: sort, type: transform, name: Sort by vendor ID, op: sort_rows, params: {column: vendor_id}}
+  - {id: valid-url, name: Blank invalid website URLs, op: validate_url, column: website}
+  - {id: domain, name: Extract the email domain, op: extract_domain, column: email, outputColumn: email_domain}
+  - {id: sort, name: Sort by vendor ID, op: sort_rows, params: {column: vendor_id}}

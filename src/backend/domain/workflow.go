@@ -8,13 +8,12 @@ import (
 
 // Workflow is an ordered, serializable list of steps that transforms one or more inputs.
 type Workflow struct {
-	ID              string           `json:"id"`
-	ProjectID       string           `json:"projectId,omitempty"`
-	Name            string           `json:"name"`
-	Version         int              `json:"version"`
-	InputContracts  []InputContract  `json:"inputContracts"`
-	Steps           []WorkflowStep   `json:"steps"`
-	OutputContracts []OutputContract `json:"outputContracts"`
+	ID             string          `json:"id"`
+	ProjectID      string          `json:"projectId,omitempty"`
+	Name           string          `json:"name"`
+	Version        int             `json:"version"`
+	InputContracts []InputContract `json:"inputContracts"`
+	Steps          []WorkflowStep  `json:"steps"`
 	// SelectedInputs remembers the datasets last chosen in the desktop app for
 	// each input (primary under SelectedPrimaryInput, references by input ID).
 	// It is UI state, not part of the recipe, and does not change Version.
@@ -77,13 +76,6 @@ type SchemaFingerprint struct {
 	Patterns map[string]string `json:"patterns"`
 }
 
-// OutputContract describes the expected shape of a workflow output.
-type OutputContract struct {
-	ID     string           `json:"id"`
-	Name   string           `json:"name"`
-	Schema []ColumnContract `json:"schema"`
-}
-
 // WorkflowStep is a saved operation at a position in the workflow.
 type WorkflowStep struct {
 	ID       string     `json:"id"`
@@ -94,17 +86,11 @@ type WorkflowStep struct {
 	Position int        `json:"position"`
 }
 
-// StepType classifies a WorkflowStep.
+// StepType classifies a WorkflowStep. Transform is the only kind; the field
+// stays so a step from a newer or hand-edited recipe is refused, not skipped.
 type StepType string
 
-const (
-	StepTypeImport    StepType = "import"
-	StepTypeTransform StepType = "transform"
-	StepTypeAnalysis  StepType = "analysis"
-	StepTypeVisual    StepType = "visual"
-	StepTypeScript    StepType = "script"
-	StepTypeExport    StepType = "export"
-)
+const StepTypeTransform StepType = "transform"
 
 // StepConfig is an open map of step-specific parameters.
 type StepConfig map[string]interface{}

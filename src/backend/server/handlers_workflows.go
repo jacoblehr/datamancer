@@ -398,7 +398,6 @@ func applyWorkflowRecipe(current, recipe *domain.Workflow) {
 	current.Name = recipe.Name
 	current.Steps = recipe.Steps
 	current.InputContracts = recipe.InputContracts
-	current.OutputContracts = recipe.OutputContracts
 }
 
 func (s *Server) handleImportRecipe(w http.ResponseWriter, r *http.Request) {

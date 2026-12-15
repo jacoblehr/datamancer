@@ -13,7 +13,7 @@ func TestCompileIsDeterministicAndPreservesAllSpecFields(t *testing.T) {
 			Config: domain.StepConfig{"op": "uppercase", "columns": []string{"name", "email"}, "outputColumn": "copied"}},
 		{ID: "first", Position: 1, Type: domain.StepTypeTransform, Enabled: true,
 			Config: domain.StepConfig{"op": "trim", "column": "name"}},
-		{ID: "disabled", Type: domain.StepTypeScript, Enabled: false},
+		{ID: "disabled", Type: domain.StepType("script"), Enabled: false},
 	}}
 	plan, err := Compile(wf)
 	if err != nil || len(plan) != 2 || plan[0].Step.ID != "first" || plan[1].Spec.OutputColumn != "copied" || len(plan[1].Spec.Columns) != 2 {
@@ -25,7 +25,7 @@ func TestCompileIsDeterministicAndPreservesAllSpecFields(t *testing.T) {
 }
 
 func TestCompileRejectsUnsupportedEnabledStepsBeforeExecution(t *testing.T) {
-	for _, kind := range []domain.StepType{domain.StepTypeImport, domain.StepTypeScript, domain.StepTypeExport, domain.StepTypeAnalysis, domain.StepTypeVisual, "unknown"} {
+	for _, kind := range []domain.StepType{"import", "script", "export", "analysis", "visual", "unknown"} {
 		t.Run(string(kind), func(t *testing.T) {
 			if _, err := Compile(&domain.Workflow{Steps: []domain.WorkflowStep{{Type: kind, Name: "unsupported", Enabled: true}}}); err == nil {
 				t.Fatal("unsupported step was silently skipped")

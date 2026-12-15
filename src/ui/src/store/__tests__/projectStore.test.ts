@@ -6,7 +6,7 @@ import { useProjectStore } from '../projectStore'
 const time = '2025-01-01T00:00:00Z'
 const project = (id: string): Project => ({ id, name: id, directory: '', createdAt: time, updatedAt: time })
 const workflow = (id: string): Workflow => ({
-  id, name: id, version: 1, inputContracts: [], outputContracts: [], steps: [], createdAt: time, updatedAt: time,
+  id, name: id, version: 1, inputContracts: [], steps: [], createdAt: time, updatedAt: time,
 })
 const dataset = (id: string): Dataset => ({ id, name: id, columns: [], rowCount: 0, createdAt: time })
 

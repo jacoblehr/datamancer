@@ -13,9 +13,8 @@ inputs:
       - {name: reviewed_label, type: string, required: true}
 steps:
   - id: require-label
-    type: transform
     name: Apply only the reviewed labels
     op: apply_corrections
     column: label
     params: {input: approved, key: sku, value: reviewed_label}
-  - {id: sort, type: transform, name: Sort labels by SKU, op: sort_rows, params: {column: sku}}
+  - {id: sort, name: Sort labels by SKU, op: sort_rows, params: {column: sku}}

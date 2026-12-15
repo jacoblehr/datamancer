@@ -210,7 +210,7 @@ func TestReplayRejectsUnsafeInputsAndUnsupportedPlans(t *testing.T) {
 				input = replayFixture(t, s, dir, "month-2.csv")
 				approval, want = &ready, "different dataset"
 			case "script-step":
-				wf.Steps = append(wf.Steps, domain.WorkflowStep{ID: "script", Name: "Custom script", Type: domain.StepTypeScript, Enabled: true})
+				wf.Steps = append(wf.Steps, domain.WorkflowStep{ID: "script", Name: "Custom script", Type: domain.StepType("script"), Enabled: true})
 				if err := s.store.SaveWorkflow(wf); err != nil {
 					t.Fatal(err)
 				}

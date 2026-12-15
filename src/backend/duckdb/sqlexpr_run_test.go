@@ -143,7 +143,7 @@ func TestSQLExpressionErrorsAreReportedBeforeAnyRowIsRead(t *testing.T) {
 			spec := derived("qty")
 			spec.Params["lang"] = "python"
 			return spec
-		}(), "not supported"},
+		}(), "always SQL"},
 	} {
 		if _, err := runExpr(t, s, path, ds, c.spec); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%v: error %v, want one containing %q", c.spec.Params, err, c.want)
@@ -151,20 +151,19 @@ func TestSQLExpressionErrorsAreReportedBeforeAnyRowIsRead(t *testing.T) {
 	}
 }
 
-// Even a valid SQL expression must declare params.lang.
-func TestStepsWithoutLangFailInsteadOfBeingReadAsSQL(t *testing.T) {
+// params.lang is retired: a step without it, or with an empty one, is SQL.
+func TestStepsWithoutLangRunAsSQL(t *testing.T) {
 	s, path, ds := exprFixture(t)
 	for _, c := range []struct {
 		name string
 		spec domain.TransformSpec
 	}{
-		{"derived, valid as SQL", domain.TransformSpec{Op: domain.OpDerived, OutputColumn: "out", Params: map[string]any{"expression": "lower(trim(name))"}}},
-		{"filter, valid as SQL", domain.TransformSpec{Op: domain.OpFilterRows, Params: map[string]any{"expression": "qty > 1"}}},
+		{"derived", domain.TransformSpec{Op: domain.OpDerived, OutputColumn: "out", Params: map[string]any{"expression": "lower(trim(name))"}}},
+		{"filter", domain.TransformSpec{Op: domain.OpFilterRows, Params: map[string]any{"expression": "qty > 1"}}},
 		{"empty lang", domain.TransformSpec{Op: domain.OpFilterRows, Params: map[string]any{"lang": "", "expression": "qty > 1"}}},
 	} {
-		_, err := runExpr(t, s, path, ds, c.spec)
-		if err == nil || !strings.Contains(err.Error(), "expression steps require params.lang: sql") {
-			t.Errorf("%s: error %v, want a missing-language error", c.name, err)
+		if _, err := runExpr(t, s, path, ds, c.spec); err != nil {
+			t.Errorf("%s: %v", c.name, err)
 		}
 	}
 }

@@ -13,7 +13,7 @@ import { MappingOptions } from './transform/MappingOptions'
 import { Field } from './transform/Field'
 import { TransformPreview } from './transform/TransformPreview'
 import { useTransformPreview } from './transform/useTransformPreview'
-import { canPreviewForm, isRowOp, stepConfigFromSpec, makeSpec, picksColumns, readForm, withDefaultExpressionLanguage, type Aggregation } from './transform/spec'
+import { canPreviewForm, isRowOp, stepConfigFromSpec, makeSpec, picksColumns, readForm, type Aggregation } from './transform/spec'
 
 interface Props {
   /** The data as it arrives at this step (output of every earlier enabled step). */
@@ -114,7 +114,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
   }, [step.id, step.config])
 
   function selectOp(next: TransformOp) {
-    editForm(({ params }) => ({ op: next, params: withDefaultExpressionLanguage(next, params) }))
+    editForm(({ params }) => ({ op: next, params }))
   }
 
   function toggleColumn(name: string, checked: boolean) {

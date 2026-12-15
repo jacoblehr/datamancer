@@ -2,7 +2,6 @@ version: workflow.v1
 name: List the two highest priority tickets per team
 steps:
   - id: rank
-    type: transform
     name: Rank tickets within each team using an explicit tie breaker
     op: sql
     params:

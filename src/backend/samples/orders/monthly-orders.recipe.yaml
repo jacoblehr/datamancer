@@ -32,23 +32,18 @@ inputs:
       - {name: category, type: string}
 steps:
   - id: trim-text
-    type: transform
     name: Trim whitespace
     op: trim
     columns: [customer, email, region]
-    column: customer
   - id: lower-email
-    type: transform
     name: Lowercase emails
     op: lowercase
     column: email
   - id: check-email
-    type: transform
     name: Blank out invalid emails
     op: validate_email
     column: email
   - id: tidy-region
-    type: transform
     name: Standardise region codes
     op: map_enum
     column: region
@@ -57,44 +52,36 @@ steps:
   # Some rows say "85.50 USD". Without this step parse_currency turns them into
   # blanks: disable it in the app and preview the next step to see the failures.
   - id: strip-currency-code
-    type: transform
     name: Strip "USD" suffix
     op: replace
     column: amount
     params: {from: " USD", to: ""}
   - id: parse-amount
-    type: transform
     name: Parse amount as currency
     op: parse_currency
     column: amount
   - id: parse-date
-    type: transform
     name: Parse order date
     op: parse_date
     column: order_date
     params: {format: "2006-01-02"}
   - id: drop-test
-    type: transform
     name: Remove test orders
     op: filter_rows
-    params: {lang: sql, expression: "status = 'test'", mode: remove}
+    params: {expression: "status = 'test'", mode: remove}
   - id: dedup
-    type: transform
     name: Remove re-exported duplicates
     op: dedup_rows
     params: {columns: [order_id], keep: first}
   - id: check-unique
-    type: transform
     name: Order IDs are unique
     op: assert
     params: {check: unique, columns: [order_id]}
   - id: add-prices
-    type: transform
     name: Join price list
     op: join
     params: {input: prices, on: [sku], how: left}
   - id: sort
-    type: transform
     name: Sort by date
     op: sort_rows
     params: {column: order_date, direction: asc}

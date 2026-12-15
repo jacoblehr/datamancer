@@ -12,7 +12,7 @@ export function RowOptions({ op, params, updateParam, allCols, datasets, dataset
           params={params}
           placeholder={expressionPlaceholder.filter}
           filter
-          onChange={(value) => { updateParam('lang', 'sql'); updateParam('expression', value) }}
+          onChange={(value) => updateParam('expression', value)}
         />
         <Field label="Mode">
           <select
