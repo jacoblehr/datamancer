@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Activity, BarChart3, Database, Layers, Loader2, Table2 } from 'lucide-react'
+import { Activity, Database, Layers, Loader2, Table2 } from 'lucide-react'
 import { save as saveDialog } from '@tauri-apps/plugin-dialog'
 import { GridView } from './GridView'
 import { ProfileView } from './ProfileView'
-import { ChartView } from './ChartView'
 import { useDatasetStore } from '../store/datasetStore'
 import { workflowApi } from '../api/workflow'
 import { useToast } from '../components/ToastProvider'
@@ -13,7 +12,7 @@ import { describeConfig } from './workflow/stepText'
 import { SELECTED_PRIMARY_INPUT, type TransformSpec } from '../types'
 import { errorMessage } from '../lib/errors'
 
-type ExplorerTab = 'grid' | 'profile' | 'chart'
+type ExplorerTab = 'grid' | 'profile'
 
 interface Props {
   datasetId: string
@@ -22,7 +21,6 @@ interface Props {
 const TAB_META: { id: ExplorerTab; label: string; Icon: typeof Table2 }[] = [
   { id: 'grid', label: 'Data', Icon: Table2 },
   { id: 'profile', label: 'Profile', Icon: Activity },
-  { id: 'chart', label: 'Charts', Icon: BarChart3 },
 ]
 
 /**
@@ -132,7 +130,6 @@ export function DatasetExplorer({ datasetId }: Props) {
           />
         )}
         {activeTab === 'profile' && <ProfileView datasetId={datasetId} onNavigateToTransform={(fix) => void newWorkflow(fix)} />}
-        {activeTab === 'chart' && <ChartView datasetId={datasetId} />}
       </div>
     </div>
   )

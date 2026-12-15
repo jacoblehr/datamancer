@@ -45,7 +45,7 @@ test('charts follow the light theme', async ({ page, backend }) => {
   void backend
   await page.addInitScript(() => localStorage.setItem('refinery-theme', 'light'))
   await openSampleAndRun(page)
-  await page.getByRole('tab', { name: 'Charts' }).click()
+  await page.getByRole('tab', { name: 'Profile' }).click()
   await page.waitForTimeout(1500)
   await page.screenshot({ path: 'test-results/charts-light.png' })
   // No chart surface keeps the dark theme's tooltip or grid colours.

@@ -15,7 +15,6 @@ import type { Inspector, PanelMode, ViewMode } from './workflow/workbenchModes'
 import { ProfileView } from './ProfileView'
 import { TransformView } from './TransformView'
 import { GridView } from './GridView'
-import { ChartView } from './ChartView'
 import { BindingReview } from '../components/BindingReview'
 import { useWorkflowStore } from '../store/workflowStore'
 import { useDatasetStore } from '../store/datasetStore'
@@ -180,7 +179,7 @@ export function WorkflowView({ workflowId }: Props) {
         e.preventDefault()
         if (!busy && input) void handleRunRef.current()
       }
-      const views: Record<string, ViewMode> = { 1: 'grid', 2: 'profile', 3: 'chart' }
+      const views: Record<string, ViewMode> = { 1: 'grid', 2: 'profile' }
       if (ctrl && views[e.key]) { e.preventDefault(); g(() => setMode(views[e.key])) }
       if (e.key === 'Escape' && m === 'transform') g(() => setMode('grid'))
     }
@@ -368,8 +367,6 @@ export function WorkflowView({ workflowId }: Props) {
       body = <CentreMessage loading={view.loading} error={view.error} />
     } else if (mode === 'profile') {
       body = <ProfileView datasetId={displayDatasetId} onNavigateToTransform={handleApplyFix} />
-    } else if (mode === 'chart') {
-      body = <ChartView datasetId={displayDatasetId} />
     } else {
       body = <GridView datasetId={displayDatasetId} compact onApplyFix={handleApplyFix} onMakeSteps={insertStepsAtCursor} />
     }

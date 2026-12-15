@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react'
 import clsx from 'clsx'
-import { Activity, BarChart3, ChevronDown, Download, FileCode2, FileDown, FolderInput, History, Loader2, Pencil, Play, ScrollText, Settings2, Table2 } from 'lucide-react'
+import { Activity, ChevronDown, Download, FileCode2, FileDown, FolderInput, History, Loader2, Pencil, Play, ScrollText, Settings2, Table2 } from 'lucide-react'
 import type { Inspector, PanelMode, ViewMode } from './workbenchModes'
 
 const VIEW_TABS: ReadonlyArray<{ mode: ViewMode; label: string; Icon: typeof Table2 }> = [
   { mode: 'grid', label: 'Data', Icon: Table2 },
   { mode: 'profile', label: 'Profile', Icon: Activity },
-  { mode: 'chart', label: 'Charts', Icon: BarChart3 },
 ]
 
 export const INSPECTORS: ReadonlyArray<{ id: Inspector; label: string; Icon: typeof Table2; title: string }> = [

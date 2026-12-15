@@ -36,7 +36,7 @@ test('the production build runs under the release CSP', async ({ page, backend }
   await expect(page.getByText(/^Rows 1-39 of 39/)).toBeVisible()
   await page.getByRole('button', { name: 'Run', exact: true }).click()
   await expect(page.getByText(/39 rows in → 30 out/)).toBeVisible()
-  await page.getByRole('tab', { name: 'Charts' }).click()
+  await page.getByRole('tab', { name: 'Profile' }).click()
   await page.waitForTimeout(1000)
   expect(violations).toEqual([])
 })

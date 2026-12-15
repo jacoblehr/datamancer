@@ -7,6 +7,7 @@ import { useDatasetStore } from '../store/datasetStore'
 import type { ColumnProfile, TransformSpec } from '../types'
 import { errorMessage } from '../lib/errors'
 import { ProfileColumnCards } from './profile/ProfileColumnCards'
+import { ProfileCharts } from './charts/ProfileCharts'
 
 type SortBy = 'name' | 'null_rate' | 'unique_rate' | 'type'
 
@@ -351,6 +352,19 @@ export function ProfileView({ datasetId, onNavigateToTransform }: Props) {
             ) : (
               <IssueList issues={profile.issues} onApplyFix={onNavigateToTransform ? handleApplyFix : undefined} />
             )}
+          </ProfileSection>
+        )}
+
+        {/* ── Charts for the columns shown above ───────────── */}
+        {visibleCardCount >= filteredColumns.length && filteredColumns.length > 0 && (
+          <ProfileSection
+            id="charts"
+            label="Charts"
+            count={filteredColumns.length}
+            collapsed={isSectionCollapsed('charts')}
+            onToggle={() => toggleSection('charts')}
+          >
+            <ProfileCharts columns={filteredColumns} />
           </ProfileSection>
         )}
       </div>
