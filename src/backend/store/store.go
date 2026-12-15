@@ -223,7 +223,7 @@ var migrations = map[int][]string{
 		 SELECT id, version, data, updated_at FROM workflows`},
 	2: {automationJobsTable, automationJobsActivityIndex, reportTemplatesTable},
 	3: {runHistoryIndex, `DROP INDEX idx_runs_workflow`},
-	4: {`DROP TABLE report_templates`},
+	4: {`DROP TABLE IF EXISTS report_templates`},
 }
 
 // initSchema creates the schema in an empty database, upgrades an older one,
