@@ -101,7 +101,10 @@ func TestParseDateNeverGuessesDayMonthOrder(t *testing.T) {
 		{"03/04/2025", "%d/%m/%Y", "2025-04-03"},
 		{"3/4/2025", "%d/%m/%Y", "2025-04-03"},
 		{"03/04/2025", "%m/%d/%Y", "2025-03-04"},
-		{"2025-04-03", "%d/%m/%Y", nil},
+		// A format adds a form; unambiguous dates are still read beside it.
+		{"2025-04-03", "%d/%m/%Y", "2025-04-03"},
+		{"2025-01-21T08:00:00", "%m/%d/%Y", "2025-01-21"},
+		{"13/04/2025", "%m/%d/%Y", nil},
 	} {
 		got, err := Cell(domain.OpParseDate, c.value, map[string]any{"format": c.format})
 		if err != nil || got != c.want {

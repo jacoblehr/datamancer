@@ -302,11 +302,12 @@ var unambiguousDateLayouts = []string{
 	"Jan 2006",
 }
 
-// parseDate reads text as a date. With params.format (strftime codes, as in
-// SQL expressions: %d/%m/%Y) only that format is read. Without one, only
-// unambiguous forms are (see unambiguousDateLayouts). Anything else becomes
-// empty, so a day/month guess never reaches the output; emptied values are
-// counted by every run.
+// parseDate reads text as a date. Unambiguous forms are always read (see
+// unambiguousDateLayouts). params.format (strftime codes, as in SQL
+// expressions: %d/%m/%Y) adds one more form, tried first; it is how a
+// day/month order is chosen, so a column mixing ISO dates with 01/20/2025
+// parses in one step. Anything else becomes empty, so a day/month guess never
+// reaches the output; emptied values are counted by every run.
 func parseDate(value string, params map[string]interface{}) (interface{}, error) {
 	out, err := DateLayout(stringParam(params, "outputFormat", "%Y-%m-%d"), false)
 	if err != nil {
@@ -318,7 +319,7 @@ func parseDate(value string, params map[string]interface{}) (interface{}, error)
 		if err != nil {
 			return nil, fmt.Errorf("format: %w", err)
 		}
-		layouts = []string{layout}
+		layouts = append([]string{layout}, unambiguousDateLayouts...)
 	}
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {

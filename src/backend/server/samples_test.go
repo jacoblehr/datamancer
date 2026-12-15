@@ -50,8 +50,9 @@ func TestInstallOrdersSampleRunsLikeTheWalkthrough(t *testing.T) {
 		byStep[m.StepID] = m
 	}
 	// Invalid emails are blanked; currency parses cleanly once "USD" is
-	// stripped; row-removing steps report rows, not emptied values.
-	if byStep["check-email"].NewNulls["email"] == 0 || byStep["parse-amount"].EmptiedValues() != 0 {
+	// stripped; all three date formats parse; row-removing steps report rows,
+	// not emptied values.
+	if byStep["check-email"].NewNulls["email"] == 0 || byStep["parse-amount"].EmptiedValues() != 0 || byStep["parse-date"].EmptiedValues() != 0 {
 		t.Fatalf("value metrics: %+v", run.StepMetrics)
 	}
 	if d := byStep["dedup"]; d.RowsOut >= d.RowsIn || d.EmptiedValues() != 0 {

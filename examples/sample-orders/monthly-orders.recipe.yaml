@@ -64,7 +64,7 @@ steps:
     name: Parse order date
     op: parse_date
     column: order_date
-    params: {format: "%Y-%m-%d"}
+    params: {format: "%m/%d/%Y"}
   - id: drop-test
     name: Remove test orders
     op: filter_rows

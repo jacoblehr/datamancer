@@ -96,7 +96,7 @@ func Steps() []Step {
 			Op: domain.OpParseDate, Category: "parsing", Summary: "Parse text dates into ISO dates; values that do not match become empty.",
 			Target: TargetColumn, OutputColumn: true,
 			Params: []Param{
-				text("format", "The input format in strftime codes, e.g. %d/%m/%Y. Only this format is read. Without it, only unambiguous dates are read: year-first (2025-04-03) or with a written month (3 Apr 2025).", false),
+				text("format", "The input format in strftime codes, e.g. %d/%m/%Y. Unambiguous dates, year-first (2025-04-03) or with a written month (3 Apr 2025), are always read; the format adds the one form, such as day/month, that cannot be read without it.", false),
 				text("outputFormat", "The result format in strftime codes. Default %Y-%m-%d.", false),
 			},
 			Example: example("parse_date", "order-date", map[string]any{"column": "order_date", "params": map[string]any{"format": "%d/%m/%Y"}}),

@@ -24,7 +24,7 @@ export function TextOptions({ op, params, updateParam }: { op: TransformOp; para
           onChange={(e) => updateParam('format', e.target.value)}
           placeholder="e.g. %d/%m/%Y"
         />
-        <p className="mt-1 text-2xs text-gray-500">%d day, %m month, %Y year (%b for Jan). Blank reads only year-first or written-month dates; day/month order is never guessed.</p>
+        <p className="mt-1 text-2xs text-gray-500">%d day, %m month, %Y year (%b for Jan). Year-first and written-month dates are always read; set a format for day/month dates, whose order is never guessed.</p>
       </Field>
     )}
 
