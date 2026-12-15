@@ -53,7 +53,7 @@ func openDelimited(source domain.DatasetSource, limit int64) (*RowStream, error)
 	}
 	switch options.Encoding {
 	case "", "utf-8":
-		reader = transform.NewReader(reader, unicode.UTF8BOM.NewDecoder())
+		reader = transform.NewReader(newUTF8Reader(reader, limit > 0), unicode.UTF8BOM.NewDecoder())
 	case "windows-1252":
 		reader = transform.NewReader(reader, charmap.Windows1252.NewDecoder())
 	case "utf-16le":

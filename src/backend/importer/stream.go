@@ -8,8 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -87,6 +90,14 @@ func uniqueColumns(names []string) []string {
 	return out
 }
 
+// openXLSX streams a worksheet's stored values. Two row iterators run in
+// step over the same sheet: one reads raw stored values, the other the values
+// as Excel displays them. Raw values are used, so number formats never cut
+// precision or add currency signs and separators; the displayed text is only
+// consulted to recognise dates and times (stored as serial numbers) and
+// booleans, which become ISO text and true/false. The column count comes from
+// the widest row (a quick raw pass), so values to the right of the last
+// header are imported as column_N rather than dropped.
 func openXLSX(path, sheet string) (*RowStream, error) {
 	// Worksheet XML above UnzipXMLSizeLimit is extracted to a temporary file
 	// rather than held in memory.
@@ -103,36 +114,69 @@ func openXLSX(path, sheet string) (*RowStream, error) {
 	if sheet == "" {
 		sheet = sheets[0]
 	}
-	rows, err := file.Rows(sheet)
+	props, err := file.GetWorkbookProps()
 	if err != nil {
 		stream.Close()
 		return nil, err
 	}
-	stream.closers = append(stream.closers, rows.Close)
-	if !rows.Next() {
-		if err := rows.Error(); err != nil {
-			stream.Close()
-			return nil, err
+	date1904 := props.Date1904 != nil && *props.Date1904
+	raw, err := file.Rows(sheet)
+	if err != nil {
+		stream.Close()
+		return nil, err
+	}
+	stream.closers = append(stream.closers, raw.Close)
+	shown, err := file.Rows(sheet)
+	if err != nil {
+		stream.Close()
+		return nil, err
+	}
+	stream.closers = append(stream.closers, shown.Close)
+	read := func() ([]string, bool, error) {
+		if !raw.Next() {
+			return nil, false, raw.Error()
 		}
+		shown.Next()
+		values, err := raw.Columns(excelize.Options{RawCellValue: true})
+		if err != nil {
+			return nil, false, err
+		}
+		display, err := shown.Columns()
+		if err != nil {
+			return nil, false, err
+		}
+		for i, value := range values {
+			text := ""
+			if i < len(display) {
+				text = display[i]
+			}
+			values[i] = xlsxValue(value, text, date1904)
+		}
+		return values, true, nil
+	}
+	headers, ok, err := read()
+	if err != nil {
+		stream.Close()
+		return nil, err
+	}
+	if !ok {
 		stream.next = func() ([]any, error) { return nil, io.EOF }
 		return stream, nil
 	}
-	headers, err := rows.Columns()
+	width, err := xlsxWidth(file, sheet, len(headers))
 	if err != nil {
 		stream.Close()
 		return nil, err
 	}
+	headers = append(headers, make([]string, width-len(headers))...)
 	stream.columns = uniqueColumns(headers)
 	stream.next = func() ([]any, error) {
-		if !rows.Next() {
-			if err := rows.Error(); err != nil {
-				return nil, err
-			}
-			return nil, io.EOF
-		}
-		record, err := rows.Columns()
+		record, ok, err := read()
 		if err != nil {
 			return nil, err
+		}
+		if !ok {
+			return nil, io.EOF
 		}
 		values := make([]any, len(stream.columns))
 		for i := range values {
@@ -143,6 +187,66 @@ func openXLSX(path, sheet string) (*RowStream, error) {
 		return values, nil
 	}
 	return stream, nil
+}
+
+// xlsxWidth is the sheet's widest row, from a raw pass over the sheet. The
+// sheet's recorded dimension is not used: writers often leave it stale.
+func xlsxWidth(file *excelize.File, sheet string, header int) (int, error) {
+	rows, err := file.Rows(sheet)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	width := header
+	for rows.Next() {
+		values, err := rows.Columns(excelize.Options{RawCellValue: true})
+		if err != nil {
+			return 0, err
+		}
+		width = max(width, len(values))
+	}
+	return width, rows.Error()
+}
+
+// xlsxDateLike matches displayed text of date and time number formats:
+// numeric dates (2024-01-31, 31/01/2024, 1.31.24), clock times and month names.
+var xlsxDateLike = regexp.MustCompile(`(?i)\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}|\d{1,2}:\d{2}|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b`)
+
+// xlsxValue chooses a cell's imported text from its raw stored value and its
+// displayed text. Numbers keep the stored value (rounded to Excel's 15
+// significant digits, without exponent) unless the display is a date or time.
+func xlsxValue(raw, shown string, date1904 bool) string {
+	if raw == shown {
+		// Text cells (including digits stored as text, like "00042") and
+		// numbers that display as stored.
+		return raw
+	}
+	number, err := strconv.ParseFloat(raw, 64)
+	if err != nil || raw == "" {
+		return raw
+	}
+	switch {
+	case (raw == "1" && shown == "TRUE") || (raw == "0" && shown == "FALSE"):
+		return strings.ToLower(shown)
+	case xlsxDateLike.MatchString(shown) && number >= 0:
+		if t, err := excelize.ExcelDateToTime(number, date1904); err == nil {
+			t = t.Round(time.Millisecond)
+			whole := number == math.Trunc(number)
+			switch {
+			case number < 1 && !whole:
+				return t.Format("15:04:05.999")
+			case whole:
+				return t.Format("2006-01-02")
+			default:
+				return t.Format("2006-01-02 15:04:05.999")
+			}
+		}
+	}
+	if math.IsInf(number, 0) || math.IsNaN(number) {
+		return raw
+	}
+	rounded, _ := strconv.ParseFloat(strconv.FormatFloat(number, 'g', 15, 64), 64)
+	return strconv.FormatFloat(rounded, 'f', -1, 64)
 }
 
 // openJSON streams an array of objects, or the first array-valued key of a
@@ -235,7 +339,8 @@ func eachJSONRecord(path string, visit func(map[string]json.RawMessage, []string
 		return fmt.Errorf("importer/json: open: %w", err)
 	}
 	defer file.Close()
-	dec := json.NewDecoder(file)
+	// encoding/json replaces invalid UTF-8 with U+FFFD; reject it instead.
+	dec := json.NewDecoder(newUTF8Reader(file, false))
 	dec.UseNumber()
 	token, err := dec.Token()
 	if err != nil {

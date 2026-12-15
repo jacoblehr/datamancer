@@ -198,3 +198,13 @@ func TestImportCSVInfersTypesFromAllRows(t *testing.T) {
 		t.Fatalf("rows %d, max ref %s", rows, last)
 	}
 }
+
+// DuckDB's CSV reader rejects invalid UTF-8 rather than replacing it, and the
+// error says how to fix it.
+func TestImportCSVRejectsInvalidUTF8(t *testing.T) {
+	s := openTestStore(t)
+	path := writeTempCSV(t, "id,name\n1,caf\xe9\n")
+	if err := s.ImportCSV(t.Context(), path, "latin1"); err == nil || !strings.Contains(err.Error(), "choose its encoding") {
+		t.Fatalf("invalid UTF-8: %v", err)
+	}
+}

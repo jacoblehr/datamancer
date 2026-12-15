@@ -133,6 +133,9 @@ func (s *Store) ImportCSV(ctx context.Context, csvPath, tableName string) error 
 	raw := fmt.Sprintf("read_csv(%s, header=true, all_varchar=true)", quoteLiteral(csvPath))
 	projection, err := s.typedProjection(ctx, raw)
 	if err != nil {
+		if strings.Contains(err.Error(), "Invalid unicode") {
+			return fmt.Errorf("duckdb: import csv: the file is not valid UTF-8; choose its encoding (for example windows-1252) in the import options: %w", err)
+		}
 		return fmt.Errorf("duckdb: import csv: %w", err)
 	}
 	_, err = s.db.ExecContext(ctx, "CREATE OR REPLACE VIEW "+quoteIdent(tableName)+" AS "+projection)
