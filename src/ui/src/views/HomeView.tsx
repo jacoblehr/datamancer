@@ -135,6 +135,174 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
     }
   }
 
+  // Someone with projects comes back to them; the drop zone and samples
+  // that onboard a first-time user follow, with the samples folded away.
+  const returning = projects.length > 0
+  const dropZone = (
+    <>
+    {/* Drop zone: also a button that opens the file picker. */}
+    <div
+      role="button"
+      tabIndex={0}
+      aria-label="Choose a file to import, or drop one here"
+      onClick={openFilePicker}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          openFilePicker()
+        }
+      }}
+      onDragEnter={(e) => {
+        e.preventDefault()
+        dragDepthRef.current += 1
+        setDragging(true)
+      }}
+      onDragOver={(e) => { e.preventDefault(); setDragging(true) }}
+      onDragLeave={(e) => {
+        e.preventDefault()
+        dragDepthRef.current = Math.max(0, dragDepthRef.current - 1)
+        if (dragDepthRef.current === 0) setDragging(false)
+      }}
+      onDrop={handleDrop}
+      className={`
+        relative w-full max-w-3xl border border-dashed rounded-xl p-8 flex flex-col items-center gap-5
+        transition-all cursor-pointer select-none panel-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand
+        ${dragging
+          ? 'border-brand bg-brand/10 scale-[1.01] shadow-lg shadow-brand/10'
+          : 'hover:border-brand/50 hover:bg-surface-raised/80'}
+      `}
+    >
+      <div className={`flex h-16 w-16 items-center justify-center rounded-xl border transition-colors ${
+        dragging ? 'border-brand/50 bg-brand/15 text-brand' : 'border-surface-border bg-surface-raised text-gray-400'
+      }`}>
+        <UploadCloud size={32} aria-hidden />
+      </div>
+      <div className="text-center">
+        <p className="text-base text-gray-200 font-semibold">
+          {dragging ? 'Drop to create a project' : 'Drop a file here, or click to choose one'}
+        </p>
+        <p className="text-xs text-gray-400 mt-1.5">Refinery creates a project and a workflow that uses this file as its input. Database tables can be imported from a project.</p>
+        <div className="mt-4 flex justify-center gap-2">
+          {['CSV', 'TSV', 'XLSX', 'JSON', 'Parquet'].map((format) => (
+            <span key={format} className="rounded-full border border-surface-border bg-surface px-2.5 py-1 text-xs font-medium text-gray-400">
+              {format}
+            </span>
+          ))}
+        </div>
+      </div>
+      {loading && (
+        <div className="absolute inset-0 bg-surface/70 rounded-xl flex items-center justify-center backdrop-blur-[1px]">
+          <span className="inline-flex items-center gap-2 text-sm text-gray-300">
+            <span className="h-2 w-2 rounded-full bg-brand animate-pulse" aria-hidden />
+            Importing…
+          </span>
+        </div>
+      )}
+    </div>
+    </>
+  )
+  const samples = (
+    <>
+    {/* Sample project */}
+    <section className="mt-4 w-full max-w-3xl panel-soft flex flex-wrap items-center gap-4 p-4" aria-labelledby="sample-heading">
+      <span className="flex h-10 w-10 flex-none items-center justify-center rounded-lg border border-brand/30 bg-brand/10 text-brand">
+        <GraduationCap size={20} aria-hidden />
+      </span>
+      <div className="min-w-0 flex-1">
+        <h2 id="sample-heading" className="text-sm font-semibold text-gray-100">New here? Open the sample project</h2>
+        <p className="mt-0.5 text-xs text-gray-400">
+          A messy monthly orders export with a 12-step cleanup workflow, a price list to join, and next month's file to
+          show renamed columns and drift. A short checklist walks you through it.
+        </p>
+      </div>
+      <button className="btn-primary text-xs" onClick={() => void openSample()} disabled={sampleLoading !== null}>
+        {sampleLoading === 'orders' ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <GraduationCap size={14} aria-hidden />}
+        {sampleLoading === 'orders' ? 'Setting up…' : 'Open sample'}
+      </button>
+      {packs.length > 1 && (
+        <div className="w-full border-t border-surface-border pt-3">
+          <h3 className="mb-2 text-xs font-medium text-gray-300">More samples</h3>
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {packs.filter((p) => p.id !== 'orders').map((pack) => (
+              <li key={pack.id}>
+                <button
+                  type="button"
+                  className="flex h-full w-full items-start gap-2 rounded-lg border border-surface-border bg-surface/50 p-2.5 text-left hover:border-brand/40 disabled:opacity-60"
+                  onClick={() => void openSample(pack.id)}
+                  disabled={sampleLoading !== null}
+                >
+                  {sampleLoading === pack.id
+                    ? <Loader2 size={14} className="mt-0.5 flex-none animate-spin text-brand" aria-hidden />
+                    : <Boxes size={14} className="mt-0.5 flex-none text-brand" aria-hidden />}
+                  <span className="min-w-0">
+                    <span className="block text-xs font-medium text-gray-100">{sampleTitle(pack.projectName)}</span>
+                    <span className="mt-0.5 block text-xs text-gray-400">{pack.summary}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
+    </>
+  )
+  const projectList = (
+    <>
+    {/* Projects list */}
+    <section className={`${returning ? 'mt-2' : 'mt-10'} w-full max-w-3xl`}>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-500">Projects</h2>
+          <p className="mt-1 text-xs text-gray-500">
+            {projects.length === 0 ? 'Nothing saved yet' : `${projects.length} project${projects.length === 1 ? '' : 's'}`}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <label className="relative block">
+            <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-500" aria-hidden />
+            <input
+              className="field-input w-48 pl-8"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search projects"
+            />
+          </label>
+        </div>
+      </div>
+
+      {projects.length === 0 ? (
+        <div className="panel-soft py-10 text-center">
+          <Boxes size={28} className="mx-auto mb-3 text-gray-500" aria-hidden />
+          <p className="text-gray-400 text-sm font-medium">No projects yet</p>
+          <p className="text-xs text-gray-500 mt-1.5">Drop a file above or create a blank project to get started.</p>
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="panel-soft py-10 text-center">
+          <Search size={26} className="mx-auto mb-3 text-gray-500" aria-hidden />
+          <p className="text-gray-400 text-sm font-medium">No matching projects</p>
+          <button className="btn-ghost mt-3 text-xs" onClick={() => setQuery('')}>Clear search</button>
+        </div>
+      ) : (
+        <ul className="grid gap-2 sm:grid-cols-2">
+          {filtered.map((p) => (
+            <ProjectCard
+              key={p.id}
+              project={p}
+              overview={overviews[p.id]}
+              onClick={() => onOpenProject(p.id)}
+              onDeleteRequest={(e) => handleDeleteProject(e, p.id, p.name)}
+              confirmingDelete={deletingId === p.id}
+              onConfirmDelete={() => confirmDeleteProject(p.id, p.name)}
+              onCancelDelete={() => setDeletingId(null)}
+            />
+          ))}
+        </ul>
+      )}
+    </section>
+    </>
+  )
+
   return (
     <div className="min-h-screen bg-surface flex flex-col items-center px-6 py-10 overflow-y-auto">
       <header className="mb-8 w-full max-w-3xl">
@@ -168,170 +336,32 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
         </div>
       </header>
 
-      {/* Drop zone: also a button that opens the file picker. */}
-      <div
-        role="button"
-        tabIndex={0}
-        aria-label="Choose a file to import, or drop one here"
-        onClick={openFilePicker}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault()
-            openFilePicker()
-          }
-        }}
-        onDragEnter={(e) => {
-          e.preventDefault()
-          dragDepthRef.current += 1
-          setDragging(true)
-        }}
-        onDragOver={(e) => { e.preventDefault(); setDragging(true) }}
-        onDragLeave={(e) => {
-          e.preventDefault()
-          dragDepthRef.current = Math.max(0, dragDepthRef.current - 1)
-          if (dragDepthRef.current === 0) setDragging(false)
-        }}
-        onDrop={handleDrop}
-        className={`
-          relative w-full max-w-3xl border border-dashed rounded-xl p-8 flex flex-col items-center gap-5
-          transition-all cursor-pointer select-none panel-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand
-          ${dragging
-            ? 'border-brand bg-brand/10 scale-[1.01] shadow-lg shadow-brand/10'
-            : 'hover:border-brand/50 hover:bg-surface-raised/80'}
-        `}
-      >
-        <div className={`flex h-16 w-16 items-center justify-center rounded-xl border transition-colors ${
-          dragging ? 'border-brand/50 bg-brand/15 text-brand' : 'border-surface-border bg-surface-raised text-gray-400'
-        }`}>
-          <UploadCloud size={32} aria-hidden />
-        </div>
-        <div className="text-center">
-          <p className="text-base text-gray-200 font-semibold">
-            {dragging ? 'Drop to create a project' : 'Drop a file here, or click to choose one'}
-          </p>
-          <p className="text-xs text-gray-400 mt-1.5">Refinery creates a project and a workflow that uses this file as its input. Database tables can be imported from a project.</p>
-          <div className="mt-4 flex justify-center gap-2">
-            {['CSV', 'TSV', 'XLSX', 'JSON', 'Parquet'].map((format) => (
-              <span key={format} className="rounded-full border border-surface-border bg-surface px-2.5 py-1 text-xs font-medium text-gray-400">
-                {format}
-              </span>
-            ))}
-          </div>
-        </div>
-        {loading && (
-          <div className="absolute inset-0 bg-surface/70 rounded-xl flex items-center justify-center backdrop-blur-[1px]">
-            <span className="inline-flex items-center gap-2 text-sm text-gray-300">
-              <span className="h-2 w-2 rounded-full bg-brand animate-pulse" aria-hidden />
-              Importing…
-            </span>
-          </div>
-        )}
-      </div>
-
-      {/* Sample project */}
-      <section className="mt-4 w-full max-w-3xl panel-soft flex flex-wrap items-center gap-4 p-4" aria-labelledby="sample-heading">
-        <span className="flex h-10 w-10 flex-none items-center justify-center rounded-lg border border-brand/30 bg-brand/10 text-brand">
-          <GraduationCap size={20} aria-hidden />
-        </span>
-        <div className="min-w-0 flex-1">
-          <h2 id="sample-heading" className="text-sm font-semibold text-gray-100">New here? Open the sample project</h2>
-          <p className="mt-0.5 text-xs text-gray-400">
-            A messy monthly orders export with a 12-step cleanup workflow, a price list to join, and next month's file to
-            show renamed columns and drift. A short checklist walks you through it.
-          </p>
-        </div>
-        <button className="btn-primary text-xs" onClick={() => void openSample()} disabled={sampleLoading !== null}>
-          {sampleLoading === 'orders' ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <GraduationCap size={14} aria-hidden />}
-          {sampleLoading === 'orders' ? 'Setting up…' : 'Open sample'}
-        </button>
-        {packs.length > 1 && (
-          <div className="w-full border-t border-surface-border pt-3">
-            <h3 className="mb-2 text-xs font-medium text-gray-300">More samples</h3>
-            <ul className="grid gap-2 sm:grid-cols-2">
-              {packs.filter((p) => p.id !== 'orders').map((pack) => (
-                <li key={pack.id}>
-                  <button
-                    type="button"
-                    className="flex h-full w-full items-start gap-2 rounded-lg border border-surface-border bg-surface/50 p-2.5 text-left hover:border-brand/40 disabled:opacity-60"
-                    onClick={() => void openSample(pack.id)}
-                    disabled={sampleLoading !== null}
-                  >
-                    {sampleLoading === pack.id
-                      ? <Loader2 size={14} className="mt-0.5 flex-none animate-spin text-brand" aria-hidden />
-                      : <Boxes size={14} className="mt-0.5 flex-none text-brand" aria-hidden />}
-                    <span className="min-w-0">
-                      <span className="block text-xs font-medium text-gray-100">{sampleTitle(pack.projectName)}</span>
-                      <span className="mt-0.5 block text-xs text-gray-400">{pack.summary}</span>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </section>
-
-      {importError && (
+      {returning ? (
+        <>
+          {projectList}
+          <div className="mt-8 flex w-full justify-center">{dropZone}</div>
+          {importError && (
         <div className="mt-3 w-full max-w-3xl bg-danger/10 border border-danger/30 rounded-lg px-3 py-2 text-xs text-danger">
-          {importError}
+              {importError}
         </div>
       )}
-
-      {/* Projects list */}
-      <section className="mt-10 w-full max-w-3xl">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-500">Projects</h2>
-            <p className="mt-1 text-xs text-gray-500">
-              {projects.length === 0 ? 'Nothing saved yet' : `${projects.length} project${projects.length === 1 ? '' : 's'}`}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <label className="relative block">
-              <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-500" aria-hidden />
-              <input
-                className="field-input w-48 pl-8"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search projects"
-              />
-            </label>
-            <button className="btn-primary text-xs px-3 py-1.5" onClick={() => void newProject()}>
-              <Plus size={14} aria-hidden />
-              New
-            </button>
-          </div>
+          <details className="mt-4 w-full max-w-3xl">
+            <summary className="cursor-pointer select-none text-xs font-semibold uppercase tracking-wider text-gray-500 hover:text-gray-300">Samples</summary>
+            {samples}
+          </details>
+        </>
+      ) : (
+        <>
+          {dropZone}
+          {samples}
+          {importError && (
+        <div className="mt-3 w-full max-w-3xl bg-danger/10 border border-danger/30 rounded-lg px-3 py-2 text-xs text-danger">
+              {importError}
         </div>
-
-        {projects.length === 0 ? (
-          <div className="panel-soft py-10 text-center">
-            <Boxes size={28} className="mx-auto mb-3 text-gray-500" aria-hidden />
-            <p className="text-gray-400 text-sm font-medium">No projects yet</p>
-            <p className="text-xs text-gray-500 mt-1.5">Drop a file above or create a blank project to get started.</p>
-          </div>
-        ) : filtered.length === 0 ? (
-          <div className="panel-soft py-10 text-center">
-            <Search size={26} className="mx-auto mb-3 text-gray-500" aria-hidden />
-            <p className="text-gray-400 text-sm font-medium">No matching projects</p>
-            <button className="btn-ghost mt-3 text-xs" onClick={() => setQuery('')}>Clear search</button>
-          </div>
-        ) : (
-          <ul className="grid gap-2 sm:grid-cols-2">
-            {filtered.map((p) => (
-              <ProjectCard
-                key={p.id}
-                project={p}
-                overview={overviews[p.id]}
-                onClick={() => onOpenProject(p.id)}
-                onDeleteRequest={(e) => handleDeleteProject(e, p.id, p.name)}
-                confirmingDelete={deletingId === p.id}
-                onConfirmDelete={() => confirmDeleteProject(p.id, p.name)}
-                onCancelDelete={() => setDeletingId(null)}
-              />
-            ))}
-          </ul>
-        )}
-      </section>
+      )}
+          {projectList}
+        </>
+      )}
       <footer className="mt-auto pt-8 text-center text-2xs text-gray-500">
         Refinery is free software under the GNU Affero General Public License, version 3. Source code and licence notices:{' '}
         <span className="select-all">https://github.com/jacoblehr/refinery</span>
