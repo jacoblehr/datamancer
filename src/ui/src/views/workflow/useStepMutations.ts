@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { useToast } from '../../components/ToastProvider'
 import { errorMessage } from '../../lib/errors'
 import { useTabStore } from '../../store/tabStore'
@@ -28,12 +29,31 @@ export function useStepMutations({ workflowId, steps, cursor, activeStepId, onSe
     action.catch((err: unknown) => toast.error(errorMessage(err)))
   }
 
+  // A step added blank (the + button) is removed again if the user moves to
+  // another step, or leaves the workflow, before configuring it, so an empty
+  // step never stays in the recipe file.
+  const blankStepRef = useRef<string | null>(null)
+  const stepsRef = useRef(steps)
+  stepsRef.current = steps
+  const discardBlank = useRef(() => {})
+  discardBlank.current = () => {
+    const id = blankStepRef.current
+    blankStepRef.current = null
+    const step = id ? stepsRef.current.find((s) => s.id === id) : undefined
+    if (step && !step.config?.op) mutate(removeStep(workflowId, step.id))
+  }
+  useEffect(() => {
+    if (blankStepRef.current && blankStepRef.current !== activeStepId) discardBlank.current()
+  }, [activeStepId])
+  useEffect(() => () => discardBlank.current(), [])
+
   /** Removes a step and offers to put it back where it was. */
   async function removeStepWithUndo(stepId: string) {
     const ordered = [...steps].sort((x, y) => x.position - y.position)
     const index = ordered.findIndex((s) => s.id === stepId)
     const removed = ordered[index]
     const name = removed?.name ?? 'step'
+    if (blankStepRef.current === stepId) blankStepRef.current = null
     await removeStep(workflowId, stepId)
     if (activeStepId === stepId) onClear()
     if (!removed) { toast.success(`Removed "${name}"`); return }
@@ -53,6 +73,10 @@ export function useStepMutations({ workflowId, steps, cursor, activeStepId, onSe
 
   async function addNewStep(step: Partial<WorkflowStep>, insertAt?: number) {
     const created = await addStep(workflowId, { type: 'transform', enabled: true, ...step }, insertAt)
+    if (!created.config?.op) {
+      discardBlank.current()
+      blankStepRef.current = created.id
+    }
     onSelect(created, true)
     return created
   }

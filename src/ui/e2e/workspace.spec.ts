@@ -17,3 +17,20 @@ test('the command palette can open project resources with the sidebar collapsed'
   await palette.getByRole('option', { name: /^price-list\.csv / }).click()
   await expect(page.getByRole('tab', { name: 'price-list.csv', selected: true })).toBeVisible()
 })
+
+test('a step added blank is removed again if the user leaves it unconfigured', async ({ page, backend }) => {
+  void backend
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Open sample' }).first().click()
+  await expect(page.getByText('12 enabled of 12')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Add step', exact: true }).first().click()
+  await expect(page.getByText('13 enabled of 13')).toBeVisible()
+  // The new step, below the fold, is scrolled into view.
+  await expect(page.getByText('New step', { exact: true })).toBeInViewport()
+
+  // Moving to another step without configuring it takes the blank step back out.
+  await page.getByText('Trim whitespace', { exact: true }).click()
+  await expect(page.getByText('12 enabled of 12')).toBeVisible()
+  await expect(page.getByText('New step', { exact: true })).toHaveCount(0)
+})

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import {
   ArrowDown,
@@ -216,9 +216,15 @@ function StepRow({
   const removed = metrics ? metrics.rowsIn - metrics.rowsOut : 0
   const emptied = Object.entries(metrics?.newNulls ?? {})
   const emptiedTotal = emptied.reduce((sum, [, n]) => sum + n, 0)
+  // The selected step is kept in view, e.g. one just added below the fold.
+  const rowRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (active) rowRef.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [active])
 
   return (
     <div
+      ref={rowRef}
       className={clsx(
         'relative group rounded-lg border px-2.5 py-2 text-sm transition-all',
         active
