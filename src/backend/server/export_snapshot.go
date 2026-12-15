@@ -34,6 +34,22 @@ func (s *Server) exportSnapshot(ctx context.Context, id string, target domain.Da
 		return fmt.Errorf("dataset %q has no snapshot", id)
 	}
 	if !fileTarget {
+		mode, err := exporter.ExportMode(target, meta.Columns)
+		if err != nil {
+			return err
+		}
+		if mode == domain.ExportModeUpsert {
+			// One output row per key, or the upsert would silently keep
+			// whichever duplicate came last.
+			repeated, rows, example, err := s.duckDB.RepeatedKeys(ctx, meta.SnapshotPath, target.Keys)
+			if err != nil {
+				return err
+			}
+			if repeated > 0 {
+				return fmt.Errorf("upsert keys %s repeat in the output: %d key value(s) on %d rows (for example %s); remove the duplicates (dedup_rows) or choose keys that identify one row",
+					strings.Join(target.Keys, ", "), repeated, rows, example)
+			}
+		}
 		// Database tables: stream snapshot rows inside one transaction.
 		rows, err := s.duckDB.QuerySnapshot(ctx, meta.SnapshotPath)
 		if err != nil {

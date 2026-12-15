@@ -148,25 +148,8 @@ func (s *Store) checkJoinReference(ctx context.Context, right *domain.Dataset, s
 		return err
 	}
 	keys := joinKeys(spec)
-	quoted := make([]string, len(keys))
-	notNull := make([]string, len(keys))
-	for i, k := range keys {
-		quoted[i] = quoteIdent(k)
-		notNull[i] = quoteIdent(k) + " IS NOT NULL"
-	}
-	sample := "concat_ws(', ', " + strings.Join(func() []string {
-		parts := make([]string, len(keys))
-		for i, k := range keys {
-			parts[i] = quoteLiteral(k+"=") + " || CAST(" + quoteIdent(k) + " AS VARCHAR)"
-		}
-		return parts
-	}(), ", ") + ")"
-	query := "SELECT count(*), coalesce(sum(n), 0), min(example) FROM (SELECT count(*) AS n, " + sample + " AS example FROM " +
-		SnapshotSource(right.SnapshotPath) + " WHERE " + strings.Join(notNull, " AND ") +
-		" GROUP BY " + strings.Join(quoted, ", ") + " HAVING count(*) > 1)"
-	var repeated, rows int64
-	var example *string
-	if err := s.db.QueryRowContext(ctx, query).Scan(&repeated, &rows, &example); err != nil {
+	repeated, rows, example, err := s.RepeatedKeys(ctx, right.SnapshotPath, keys)
+	if err != nil {
 		return fmt.Errorf("join: check reference keys: %w", err)
 	}
 	if repeated == 0 {
@@ -177,10 +160,32 @@ func (s *Store) checkJoinReference(ctx context.Context, right *domain.Dataset, s
 		name = "the reference"
 	}
 	first := ""
-	if example != nil {
-		first = " (for example " + *example + ")"
+	if example != "" {
+		first = " (for example " + example + ")"
 	}
 	return fmt.Errorf("join: %s has %d key value(s) on %s that appear on more than one row (%d rows)%s; "+
 		"each would repeat matching input rows. Remove the duplicates first (dedup_rows on the reference), "+
 		"or set matches: many to keep every match", name, repeated, strings.Join(keys, ", "), rows, first)
+}
+
+// RepeatedKeys counts the key values (all key columns non-null) that appear
+// on more than one row of a snapshot, the rows they cover, and one example
+// such as "id=7".
+func (s *Store) RepeatedKeys(ctx context.Context, snapshotPath string, keys []string) (repeated, rows int64, example string, err error) {
+	if len(keys) == 0 {
+		return 0, 0, "", fmt.Errorf("no key columns")
+	}
+	quoted := make([]string, len(keys))
+	notNull := make([]string, len(keys))
+	parts := make([]string, len(keys))
+	for i, k := range keys {
+		quoted[i] = quoteIdent(k)
+		notNull[i] = quoteIdent(k) + " IS NOT NULL"
+		parts[i] = quoteLiteral(k+"=") + " || CAST(" + quoteIdent(k) + " AS VARCHAR)"
+	}
+	query := "SELECT count(*), coalesce(sum(n), 0), coalesce(min(example), '') FROM (SELECT count(*) AS n, concat_ws(', ', " +
+		strings.Join(parts, ", ") + ") AS example FROM " + SnapshotSource(snapshotPath) + " WHERE " + strings.Join(notNull, " AND ") +
+		" GROUP BY " + strings.Join(quoted, ", ") + " HAVING count(*) > 1)"
+	err = s.db.QueryRowContext(ctx, query).Scan(&repeated, &rows, &example)
+	return repeated, rows, example, err
 }

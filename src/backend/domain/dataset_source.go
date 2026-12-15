@@ -22,7 +22,18 @@ type DatasetSource struct {
 	Query    string             `json:"query,omitempty"`
 	Name     string             `json:"name,omitempty"`
 	Import   *FileImportOptions `json:"import,omitempty"`
+	// Mode is how a database export writes Table: "replace" (the default)
+	// recreates it, "append" adds rows, "upsert" inserts or updates rows by Keys.
+	Mode string   `json:"mode,omitempty"`
+	Keys []string `json:"keys,omitempty"`
 }
+
+// Database export modes (DatasetSource.Mode).
+const (
+	ExportModeReplace = "replace"
+	ExportModeAppend  = "append"
+	ExportModeUpsert  = "upsert"
+)
 
 // FileImportOptions are retained with file provenance for future imports.
 type FileImportOptions struct {

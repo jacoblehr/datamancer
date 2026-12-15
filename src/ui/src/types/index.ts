@@ -53,6 +53,9 @@ export interface DatasetSource {
   query?: string
   name?: string
   import?: ImportOptions
+  /** Database exports: replace (default), append, or upsert by keys. */
+  mode?: 'replace' | 'append' | 'upsert'
+  keys?: string[]
 }
 
 export interface PagedRows {
