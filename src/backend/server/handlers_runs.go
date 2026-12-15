@@ -18,6 +18,7 @@ import (
 	"refinery/src/backend/events"
 	"refinery/src/backend/scheduler"
 	"refinery/src/backend/store"
+	"refinery/src/backend/transform"
 	"refinery/src/backend/workflow"
 
 	"github.com/google/uuid"
@@ -278,8 +279,27 @@ func (s *Server) stepMetrics(ctx context.Context, planned workflow.PlannedStep, 
 	m := domain.StepMetrics{StepID: planned.Step.ID, Name: planned.Step.Name, Op: string(planned.Spec.Op), RowsIn: before.RowCount, RowsOut: after.RowCount}
 	// Row-removing steps lower null counts; only value-level steps (same rows)
 	// can turn values empty, so compare counts only when rows are unchanged.
+	// Steps that keep every row in place are counted row by row, so values a
+	// step fills cannot offset values it empties; others use the net change.
+	exact := map[string]int64{}
+	if pairs := rowAlignedColumns(planned.Spec, before.Columns); before.RowCount == after.RowCount && len(pairs) > 0 {
+		if exact, err = s.duckDB.EmptiedByRow(ctx, before.SnapshotPath, after.SnapshotPath, pairs); err != nil {
+			return domain.StepMetrics{}, nil, err
+		}
+		for column, n := range exact {
+			if n > 0 {
+				if m.NewNulls == nil {
+					m.NewNulls = map[string]int64{}
+				}
+				m.NewNulls[column] = n
+			}
+		}
+	}
 	if before.RowCount == after.RowCount {
 		for column, n := range afterNulls {
+			if _, counted := exact[column]; counted {
+				continue
+			}
 			prior, existed := beforeNulls[column]
 			if added := n - prior; added > 0 || (!existed && n > 0) {
 				if m.NewNulls == nil {
@@ -294,6 +314,41 @@ func (s *Server) stepMetrics(ctx context.Context, planned workflow.PlannedStep, 
 		}
 	}
 	return m, afterNulls, nil
+}
+
+// rowAlignedColumns lists, for steps that keep every row in place (cell
+// steps, cast, and a derived column that replaces an existing one), each
+// changed column paired with its source column. Other steps return nil.
+func rowAlignedColumns(spec domain.TransformSpec, columns []domain.Column) []duckdb.ColumnPair {
+	exists := map[string]bool{}
+	for _, c := range columns {
+		exists[c.Name] = true
+	}
+	if spec.Op == domain.OpDerived {
+		if spec.OutputColumn != "" && exists[spec.OutputColumn] {
+			return []duckdb.ColumnPair{{Before: spec.OutputColumn, After: spec.OutputColumn}}
+		}
+		return nil
+	}
+	if !transform.CellOp(spec.Op) && spec.Op != domain.OpCast {
+		return nil
+	}
+	targets := spec.Columns
+	if len(targets) == 0 && spec.Column != "" {
+		targets = []string{spec.Column}
+	}
+	var pairs []duckdb.ColumnPair
+	for _, name := range targets {
+		if !exists[name] {
+			return nil
+		}
+		output := name
+		if len(targets) == 1 && spec.OutputColumn != "" && spec.Op != domain.OpCast {
+			output = spec.OutputColumn
+		}
+		pairs = append(pairs, duckdb.ColumnPair{Before: name, After: output})
+	}
+	return pairs
 }
 
 func (s *Server) failRun(run *domain.Run, msg string) error {

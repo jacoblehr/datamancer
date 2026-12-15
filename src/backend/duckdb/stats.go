@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 
 	"refinery/src/backend/domain"
 )
@@ -77,3 +78,45 @@ func (s *Store) NullCounts(ctx context.Context, path string, columns []domain.Co
 }
 
 func ptr(f float64) *float64 { return &f }
+
+// ColumnPair names a column before a row-preserving step and the column that
+// holds its result after it.
+type ColumnPair struct{ Before, After string }
+
+// EmptiedByRow counts, per pair, rows whose value was present before a
+// row-preserving step and is null after it, matching rows by position. Unlike
+// a difference of null counts, a step that fills some values and empties
+// others cannot hide the emptied ones. Both snapshots must have the same rows
+// in the same order.
+func (s *Store) EmptiedByRow(ctx context.Context, beforePath, afterPath string, pairs []ColumnPair) (map[string]int64, error) {
+	if len(pairs) == 0 {
+		return map[string]int64{}, nil
+	}
+	const position = "file_row_number"
+	before := make([]string, len(pairs))
+	after := make([]string, len(pairs))
+	counts := make([]string, len(pairs))
+	for i, p := range pairs {
+		b, a := fmt.Sprintf("b%d", i), fmt.Sprintf("a%d", i)
+		before[i] = quoteIdent(p.Before) + " AS " + b
+		after[i] = quoteIdent(p.After) + " AS " + a
+		counts[i] = "count(*) FILTER (WHERE b." + b + " IS NOT NULL AND a." + a + " IS NULL)"
+	}
+	query := "SELECT " + strings.Join(counts, ", ") +
+		" FROM (SELECT " + position + ", " + strings.Join(before, ", ") + " FROM read_parquet(" + quoteLiteral(beforePath) + ", file_row_number = true)) b" +
+		" JOIN (SELECT " + position + ", " + strings.Join(after, ", ") + " FROM read_parquet(" + quoteLiteral(afterPath) + ", file_row_number = true)) a" +
+		" USING (" + position + ")"
+	values := make([]int64, len(pairs))
+	pointers := make([]any, len(pairs))
+	for i := range values {
+		pointers[i] = &values[i]
+	}
+	if err := s.db.QueryRowContext(ctx, query).Scan(pointers...); err != nil {
+		return nil, fmt.Errorf("duckdb: emptied values: %w", err)
+	}
+	result := make(map[string]int64, len(pairs))
+	for i, p := range pairs {
+		result[p.After] += values[i]
+	}
+	return result, nil
+}

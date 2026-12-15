@@ -92,6 +92,20 @@ func effectiveColumns(spec domain.TransformSpec) []string {
 	return nil
 }
 
+// CellOp reports whether op transforms each targeted cell independently
+// (Cell), keeping every row in place.
+func CellOp(op domain.TransformOp) bool {
+	switch op {
+	case domain.OpTrim, domain.OpLowerCase, domain.OpUpperCase, domain.OpTitleCase,
+		domain.OpParseDate, domain.OpParseNumber, domain.OpParseCurrency, domain.OpParseJSON, domain.OpParseBoolean,
+		domain.OpExtractDomain, domain.OpExtractRegex, domain.OpSplit,
+		domain.OpReplace, domain.OpMapEnum, domain.OpFill,
+		domain.OpValidateEmail, domain.OpValidateURL, domain.OpValidateRegex:
+		return true
+	}
+	return false
+}
+
 // ValidateOperation rejects unknown operations even for empty datasets, where
 // the per-row execution loop would otherwise never discover the error.
 func ValidateOperation(op domain.TransformOp) error {

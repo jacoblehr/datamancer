@@ -208,3 +208,21 @@ func TestImportCSVRejectsInvalidUTF8(t *testing.T) {
 		t.Fatalf("invalid UTF-8: %v", err)
 	}
 }
+
+// A step that fills one value and empties another leaves the null count
+// unchanged; counting row by row still reports the emptied value.
+func TestEmptiedByRowSeesOffsettingChanges(t *testing.T) {
+	s := openTestStore(t)
+	ctx := t.Context()
+	before := snapshotOf(t, s, "before_step", `SELECT * FROM (VALUES ('a'), (NULL), ('c')) v(x)`)
+	after := snapshotOf(t, s, "after_step", `SELECT * FROM (VALUES (NULL), ('filled'), ('c')) v(x)`)
+	_, beforeNulls, _ := s.NullCounts(ctx, before.SnapshotPath, before.Columns)
+	_, afterNulls, _ := s.NullCounts(ctx, after.SnapshotPath, after.Columns)
+	if beforeNulls["x"] != afterNulls["x"] {
+		t.Fatalf("fixture: null counts %d and %d should match", beforeNulls["x"], afterNulls["x"])
+	}
+	got, err := s.EmptiedByRow(ctx, before.SnapshotPath, after.SnapshotPath, []ColumnPair{{Before: "x", After: "x"}})
+	if err != nil || got["x"] != 1 {
+		t.Fatalf("emptied = %v, %v; want x: 1", got, err)
+	}
+}
