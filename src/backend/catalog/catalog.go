@@ -93,11 +93,12 @@ func Steps() []Step {
 			Example: example("map_enum", "country-codes", map[string]any{"column": "country", "params": map[string]any{"mapping": map[string]any{"USA": "US", "United States": "US"}}}),
 		},
 		{
-			Op: domain.OpParseDate, Category: "parsing", Summary: "Parse text dates into ISO dates; values that do not match become empty.",
+			Op: domain.OpParseDate, Category: "parsing", Summary: "Parse text dates into typed dates (or timestamps); values that do not match become empty.",
 			Target: TargetColumn, OutputColumn: true,
 			Params: []Param{
 				text("format", "The input format in strftime codes, e.g. %d/%m/%Y. Unambiguous dates, year-first (2025-04-03) or with a written month (3 Apr 2025), are always read; the format adds the one form, such as day/month, that cannot be read without it.", false),
-				text("outputFormat", "The result format in strftime codes. Default %Y-%m-%d.", false),
+				{Name: "outputType", Type: "string", Enum: []string{"date", "timestamp"}, Description: "Default date: the calendar date as written, time of day dropped. timestamp keeps the time; text with a UTC offset (Z, +02:00) is converted to UTC."},
+				text("outputFormat", "Return text in this strftime format instead of a typed date, e.g. %d %b %Y.", false),
 			},
 			Example: example("parse_date", "order-date", map[string]any{"column": "order_date", "params": map[string]any{"format": "%d/%m/%Y"}}),
 			Notes: []string{

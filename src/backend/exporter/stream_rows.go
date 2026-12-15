@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strings"
+	"time"
 
 	duckdbdriver "github.com/marcboeker/go-duckdb"
 
@@ -112,6 +114,26 @@ func exportCell(value any, format string) any {
 	return value
 }
 
+// csvTime renders date and time values as ISO text for CSV (fmt.Sprint of a
+// time.Time would print "2024-01-31 00:00:00 +0000 UTC"): DATE 2024-01-31,
+// TIME 14:30:00, TIMESTAMP 2024-01-31 14:30:00[.ffffff], and a time-zone
+// aware timestamp in UTC with a Z.
+func csvTime(value any, dbType string) any {
+	t, ok := value.(time.Time)
+	if !ok {
+		return value
+	}
+	switch {
+	case dbType == "DATE":
+		return t.Format("2006-01-02")
+	case strings.HasPrefix(dbType, "TIME") && !strings.HasPrefix(dbType, "TIMESTAMP"):
+		return t.Format("15:04:05.999999")
+	case strings.Contains(dbType, "TZ") || strings.Contains(dbType, "TIME ZONE"):
+		return t.UTC().Format("2006-01-02 15:04:05.999999Z")
+	}
+	return t.Format("2006-01-02 15:04:05.999999")
+}
+
 // StreamRows consumes one SQL row at a time. The caller owns rows and writer;
 // CSV preserves existing Go formatting, while XLSX uses Excelize's spillable
 // streaming writer instead of accumulating worksheet cells in memory.
@@ -119,6 +141,14 @@ func StreamRows(ctx context.Context, rows *sql.Rows, format string, output io.Wr
 	columns, err := rows.Columns()
 	if err != nil {
 		return err
+	}
+	columnTypes, err := rows.ColumnTypes()
+	if err != nil {
+		return err
+	}
+	dbTypes := make([]string, len(columnTypes))
+	for i, c := range columnTypes {
+		dbTypes[i] = strings.ToUpper(c.DatabaseTypeName())
 	}
 	var sink *rowSink
 	switch format {
@@ -149,6 +179,9 @@ func StreamRows(ctx context.Context, rows *sql.Rows, format string, output io.Wr
 		}
 		for i, value := range values {
 			values[i] = exportCell(value, format)
+			if format == ".csv" {
+				values[i] = csvTime(values[i], dbTypes[i])
+			}
 		}
 		if err := sink.write(index, values); err != nil {
 			return err

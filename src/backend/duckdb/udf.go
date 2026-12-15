@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sync"
+	"time"
 
 	"refinery/src/backend/domain"
 	"refinery/src/backend/transform"
@@ -25,9 +26,11 @@ import (
 // the JSON-encoded {op, params}. NULL values are passed through (Go treats
 // nil as ""), so SpecialNullHandling is on.
 const (
-	cellTextUDF   = "refinery_cell_text"
-	cellDoubleUDF = "refinery_cell_double"
-	cellBoolUDF   = "refinery_cell_bool"
+	cellTextUDF      = "refinery_cell_text"
+	cellDoubleUDF    = "refinery_cell_double"
+	cellBoolUDF      = "refinery_cell_bool"
+	cellDateUDF      = "refinery_cell_date"
+	cellTimestampUDF = "refinery_cell_timestamp"
 )
 
 // cellSpec is the UDF's spec argument.
@@ -36,24 +39,37 @@ type cellSpec struct {
 	Params map[string]any     `json:"params,omitempty"`
 }
 
-// cellResultUDF returns the UDF whose result type fits op's Go results.
-func cellResultUDF(op domain.TransformOp) string {
-	switch op {
+// cellResultUDF returns the UDF whose result type fits the spec's Go results.
+func cellResultUDF(spec domain.TransformSpec) string {
+	switch spec.Op {
 	case domain.OpParseNumber, domain.OpParseCurrency:
 		return cellDoubleUDF
 	case domain.OpParseBoolean:
 		return cellBoolUDF
+	case domain.OpParseDate:
+		if format, _ := spec.Params["outputFormat"].(string); format != "" {
+			return cellTextUDF
+		}
+		if timestamp, _ := transform.DateOutputTimestamp(spec.Params); timestamp {
+			return cellTimestampUDF
+		}
+		return cellDateUDF
 	}
 	return cellTextUDF
 }
 
 // cellUDFSQL calls the cell UDF for spec on a raw (uncast) column.
 func cellUDFSQL(spec domain.TransformSpec, column string) (string, error) {
+	if spec.Op == domain.OpParseDate {
+		if _, err := transform.DateOutputTimestamp(spec.Params); err != nil {
+			return "", err
+		}
+	}
 	encoded, err := json.Marshal(cellSpec{Op: spec.Op, Params: spec.Params})
 	if err != nil {
 		return "", ErrUnsupportedTransform
 	}
-	return cellResultUDF(spec.Op) + "(" + quoteLiteral(string(encoded)) + ", " + quoteIdent(column) + ")", nil
+	return cellResultUDF(spec) + "(" + quoteLiteral(string(encoded)) + ", " + quoteIdent(column) + ")", nil
 }
 
 type cellUDF struct {
@@ -105,6 +121,10 @@ func (u *cellUDF) execute(values []driver.Value) (any, error) {
 		}
 	case duckdbdriver.TYPE_BOOLEAN:
 		if _, ok := result.(bool); ok {
+			return result, nil
+		}
+	case duckdbdriver.TYPE_DATE, duckdbdriver.TYPE_TIMESTAMP:
+		if _, ok := result.(time.Time); ok {
 			return result, nil
 		}
 	}
@@ -162,9 +182,11 @@ func registerUDFs(db *sql.DB) error {
 	}
 	defer conn.Close()
 	udfs := map[string]duckdbdriver.ScalarFunc{
-		cellTextUDF:   &cellUDF{result: duckdbdriver.TYPE_VARCHAR},
-		cellDoubleUDF: &cellUDF{result: duckdbdriver.TYPE_DOUBLE},
-		cellBoolUDF:   &cellUDF{result: duckdbdriver.TYPE_BOOLEAN},
+		cellTextUDF:      &cellUDF{result: duckdbdriver.TYPE_VARCHAR},
+		cellDoubleUDF:    &cellUDF{result: duckdbdriver.TYPE_DOUBLE},
+		cellBoolUDF:      &cellUDF{result: duckdbdriver.TYPE_BOOLEAN},
+		cellDateUDF:      &cellUDF{result: duckdbdriver.TYPE_DATE},
+		cellTimestampUDF: &cellUDF{result: duckdbdriver.TYPE_TIMESTAMP},
 		sortClassUDF: sortKeyUDF(duckdbdriver.TYPE_INTEGER, func(class int, _ float64, _ string) any {
 			return int32(class)
 		}),

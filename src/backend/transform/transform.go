@@ -142,6 +142,9 @@ func Cell(op domain.TransformOp, raw interface{}, params map[string]interface{})
 	if KeepsValue(op, raw) {
 		return raw, nil
 	}
+	if t, ok := raw.(time.Time); ok && op == domain.OpParseDate {
+		return parseDateValue(t, params)
+	}
 	return applyOp(op, fmt.Sprint(raw), params)
 }
 
@@ -355,10 +358,23 @@ var unambiguousDateLayouts = []string{
 // day/month order is chosen, so a column mixing ISO dates with 01/20/2025
 // parses in one step. Anything else becomes empty, so a day/month guess never
 // reaches the output; emptied values are counted by every run.
+//
+// The result is typed: a date (the calendar date as written, time of day
+// dropped) by default, or with params.outputType "timestamp" a timestamp
+// converted to UTC when the text carries an offset. params.outputFormat
+// instead returns text in that strftime format.
 func parseDate(value string, params map[string]interface{}) (interface{}, error) {
-	out, err := DateLayout(stringParam(params, "outputFormat", "%Y-%m-%d"), false)
+	var out string
+	if format := stringParam(params, "outputFormat", ""); format != "" {
+		layout, err := DateLayout(format, false)
+		if err != nil {
+			return nil, fmt.Errorf("outputFormat: %w", err)
+		}
+		out = layout
+	}
+	asTimestamp, err := DateOutputTimestamp(params)
 	if err != nil {
-		return nil, fmt.Errorf("outputFormat: %w", err)
+		return nil, err
 	}
 	layouts := unambiguousDateLayouts
 	if format := stringParam(params, "format", ""); format != "" {
@@ -374,10 +390,48 @@ func parseDate(value string, params map[string]interface{}) (interface{}, error)
 	}
 	for _, layout := range layouts {
 		if t, err := time.Parse(layout, trimmed); err == nil {
-			return t.Format(out), nil
+			return dateResult(t, out, asTimestamp), nil
 		}
 	}
 	return nil, nil
+}
+
+// dateResult is parse_date's output for a parsed time: text in the out
+// layout when set, else a UTC timestamp or a date.
+func dateResult(t time.Time, out string, asTimestamp bool) any {
+	switch {
+	case out != "":
+		return t.Format(out)
+	case asTimestamp:
+		return t.UTC()
+	}
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
+}
+
+// parseDateValue is parse_date for a value that is already a date or
+// timestamp (a column the import typed): it is converted, not re-read as text.
+func parseDateValue(t time.Time, params map[string]any) (any, error) {
+	if _, err := parseDate("", params); err != nil {
+		return nil, err // report invalid parameters
+	}
+	out := ""
+	if format := stringParam(params, "outputFormat", ""); format != "" {
+		out, _ = DateLayout(format, false)
+	}
+	asTimestamp, _ := DateOutputTimestamp(params)
+	return dateResult(t, out, asTimestamp), nil
+}
+
+// DateOutputTimestamp reads parse_date's params.outputType: "date" (the
+// default) or "timestamp". It is ignored when params.outputFormat is set.
+func DateOutputTimestamp(params map[string]any) (bool, error) {
+	switch stringParam(params, "outputType", "date") {
+	case "date":
+		return false, nil
+	case "timestamp":
+		return stringParam(params, "outputFormat", "") == "", nil
+	}
+	return false, fmt.Errorf("parse_date: outputType must be \"date\" or \"timestamp\"")
 }
 
 func stringParam(params map[string]interface{}, key, fallback string) string {

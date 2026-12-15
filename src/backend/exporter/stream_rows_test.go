@@ -121,3 +121,15 @@ func TestStreamRowsRejectsUnknownFormatAndCancellation(t *testing.T) {
 		t.Fatal("cancelled stream succeeded")
 	}
 }
+
+// CSV writes dates and times as ISO text, not Go's time.Time format.
+func TestStreamRowsFormatsDatesAsISO(t *testing.T) {
+	got, err := streamQuery(t, `SELECT DATE '2024-01-31' AS d, TIMESTAMP '2024-01-31 14:30:00' AS ts,
+		TIMESTAMP '2024-01-31 14:30:00.25' AS frac, TIME '08:15:00' AS clock, CAST(NULL AS DATE) AS empty`, ".csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "d,ts,frac,clock,empty\n2024-01-31,2024-01-31 14:30:00,2024-01-31 14:30:00.25,08:15:00,"; strings.TrimSpace(got) != want {
+		t.Fatalf("csv = %q, want %q", got, want)
+	}
+}

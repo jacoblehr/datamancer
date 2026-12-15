@@ -3,6 +3,7 @@ package transform
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"refinery/src/backend/domain"
 )
@@ -107,12 +108,33 @@ func TestParseDateNeverGuessesDayMonthOrder(t *testing.T) {
 		{"13/04/2025", "%m/%d/%Y", nil},
 	} {
 		got, err := Cell(domain.OpParseDate, c.value, map[string]any{"format": c.format})
+		if day, ok := got.(time.Time); ok {
+			got = day.Format("2006-01-02") // a typed date
+		}
 		if err != nil || got != c.want {
 			t.Errorf("%q with %q: %v (%v), want %v", c.value, c.format, got, err, c.want)
 		}
 	}
 	if got, _ := Cell(domain.OpParseDate, "2025-04-03", map[string]any{"outputFormat": "%d %b %Y"}); got != "03 Apr 2025" {
 		t.Errorf("outputFormat: %v", got)
+	}
+	// outputType timestamp keeps the time and converts offsets to UTC; the
+	// default date keeps the calendar date as written.
+	for value, want := range map[string]string{
+		"2025-04-03T10:00:00+02:00": "2025-04-03 08:00:00",
+		"2025-04-03 23:30:00":       "2025-04-03 23:30:00",
+	} {
+		got, err := Cell(domain.OpParseDate, value, map[string]any{"outputType": "timestamp"})
+		stamp, ok := got.(time.Time)
+		if err != nil || !ok || stamp.Location() != time.UTC || stamp.Format("2006-01-02 15:04:05") != want {
+			t.Errorf("timestamp %q: %v %v", value, got, err)
+		}
+	}
+	if got, _ := Cell(domain.OpParseDate, "2025-04-03T23:30:00-05:00", nil); got.(time.Time).Format("2006-01-02") != "2025-04-03" {
+		t.Errorf("date keeps the written calendar date: %v", got)
+	}
+	if _, err := Cell(domain.OpParseDate, "2025-04-03", map[string]any{"outputType": "datetime"}); err == nil {
+		t.Error("unknown outputType accepted")
 	}
 	for _, bad := range []string{"02/01/2006", "%d/%m/%Y at 5", "%Q", "%Y%"} {
 		if _, err := Cell(domain.OpParseDate, "2025-04-03", map[string]any{"format": bad}); err == nil {
@@ -148,5 +170,20 @@ func TestParseDecimalIsExact(t *testing.T) {
 		if _, err := Cell(domain.OpParseNumber, "1", map[string]any{"scale": bad}); err == nil {
 			t.Errorf("scale %v accepted", bad)
 		}
+	}
+}
+
+// parse_date converts a value that is already a date or timestamp (a column
+// the import typed) instead of re-reading its Go text, which never parses.
+func TestParseDateConvertsTypedValues(t *testing.T) {
+	stamp := time.Date(2024, 1, 31, 8, 0, 0, 0, time.UTC)
+	if got, err := Cell(domain.OpParseDate, stamp, nil); err != nil || got != time.Date(2024, 1, 31, 0, 0, 0, 0, time.UTC) {
+		t.Errorf("date: %v %v", got, err)
+	}
+	if got, err := Cell(domain.OpParseDate, stamp, map[string]any{"outputType": "timestamp"}); err != nil || got != stamp {
+		t.Errorf("timestamp: %v %v", got, err)
+	}
+	if got, err := Cell(domain.OpParseDate, stamp, map[string]any{"outputFormat": "%d/%m/%Y"}); err != nil || got != "31/01/2024" {
+		t.Errorf("outputFormat: %v %v", got, err)
 	}
 }
