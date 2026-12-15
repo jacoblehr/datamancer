@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { AlertTriangle, CheckCircle2, Filter, Loader2, Sparkles } from 'lucide-react'
 import type { ColumnDiff, DiffResult, TransformOp } from '../../types'
+import { visibleWhitespace } from './whitespace'
 
 export function TransformPreview({ preview, previewLoading, error, op, columns, outputColumn, canPreview }: {
   preview: DiffResult | null
@@ -108,6 +109,14 @@ export function TransformPreview({ preview, previewLoading, error, op, columns, 
   )
 }
 
+/** A diff cell: null in italics; whitespace a trim or replace changed is drawn. */
+function DiffValue({ value }: { value: string }) {
+  if (!value) return <em className="text-gray-500">null</em>
+  return <>{visibleWhitespace(value).map((part, i) => part.whitespace
+    ? <span key={i} className="rounded-sm bg-warning/15 text-warning" title={part.whitespace} aria-label={part.whitespace}>{part.text}</span>
+    : <span key={i}>{part.text}</span>)}</>
+}
+
 function DiffTable({ diff, srcCol, outCol, showChangedOnly }: { diff: DiffResult; srcCol: string; outCol: string; showChangedOnly: boolean }) {
   const beforeRows = diff.before.rows ?? []
   const afterRows = diff.after.rows ?? []
@@ -145,9 +154,9 @@ function DiffTable({ diff, srcCol, outCol, showChangedOnly }: { diff: DiffResult
           )}
           {shownPairs.map((pair) => (
             <tr key={pair.idx} className={`border-b border-surface-border/25 last:border-b-0 ${pair.changed ? 'bg-warning/5' : ''}`}>
-              <td className="px-3 py-2 text-gray-400">{pair.before || <em className="text-gray-500">null</em>}</td>
+              <td className="px-3 py-2 text-gray-400"><DiffValue value={pair.before} /></td>
               <td className={`px-3 py-2 ${pair.changed ? 'text-success' : 'text-gray-300'}`}>
-                {pair.after || <em className="text-gray-500">null</em>}
+                <DiffValue value={pair.after} />
               </td>
             </tr>
           ))}
