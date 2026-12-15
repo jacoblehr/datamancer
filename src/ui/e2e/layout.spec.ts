@@ -48,3 +48,23 @@ test('charts follow the light theme', async ({ page, backend }) => {
   const darkFills = await page.locator('svg [fill="#1a1d27"], svg [stroke="#1e2130"]').count()
   expect(darkFills).toBe(0)
 })
+
+for (const dense of [true, false]) {
+  test(`cell text is vertically centred in ${dense ? 'compact' : 'roomy'} rows`, async ({ page, backend }) => {
+    void backend
+    await page.addInitScript((d) => localStorage.setItem('grid-dense', String(d)), dense)
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Open sample' }).first().click()
+    await expect(page.getByText(/^Rows 1-39 of 39/)).toBeVisible()
+    const offsets = await page.evaluate(() => {
+      const centre = (r: DOMRect) => (r.top + r.bottom) / 2
+      const textCentre = (el: Element) => { const range = document.createRange(); range.selectNodeContents(el); return centre(range.getBoundingClientRect()) }
+      const row = document.querySelector('[data-cell-id="2::customer"]')!.closest('tr')!
+      const rowCentre = centre(row.getBoundingClientRect())
+      const cellText = row.querySelector('[data-cell-id="2::customer"] span')!
+      const rowNumber = row.querySelector('td .grid-row-label span:last-child')!
+      return [textCentre(cellText) - rowCentre, textCentre(rowNumber) - rowCentre]
+    })
+    for (const offset of offsets) expect(Math.abs(offset)).toBeLessThanOrEqual(1)
+  })
+}

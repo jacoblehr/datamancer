@@ -109,12 +109,11 @@
 }
 
 @layer components {
+  /* Rows have a fixed height (h-7, or 22px compact) and centre their
+     content, so text sits mid-row in both densities. */
   .grid-dense .grid-data-cell,
   .grid-dense .grid-row-label {
-    @apply min-h-0 py-0;
-  }
-  .grid-dense .grid-data-cell {
-    @apply leading-5;
+    @apply h-[22px];
   }
 
   .btn {

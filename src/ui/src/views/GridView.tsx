@@ -112,7 +112,8 @@ export function GridView({ datasetId, onExport, exportHeading, compact = false, 
   const rowVirtualizer = useVirtualizer({
     count: pageRows.length,
     getScrollElement: () => tableContainerRef.current,
-    estimateSize: () => dense ? 22 : 28,
+    // Cell height plus the row's 1px bottom border (cells have no padding).
+    estimateSize: () => dense ? 23 : 29,
     scrollPaddingStart: 52,
     overscan: 5,
   })

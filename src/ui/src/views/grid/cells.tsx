@@ -48,13 +48,13 @@ export const VirtualRow = memo(function VirtualRow({ row, evenIndex, isRowSelect
       isRowSelected ? 'bg-brand/[0.07]' : evenIndex ? '' : 'bg-surface-raised/25'
     }`}>
       <td
-        className="sticky left-0 z-10 bg-surface-raised/95 border-r border-surface-border/20 align-top"
+        className="sticky left-0 z-10 bg-surface-raised/95 border-r border-surface-border/20 p-0 align-middle"
         style={{ width: ROW_HEADER_WIDTH, minWidth: ROW_HEADER_WIDTH }}
       >
         <SelectableRowHeaderCell rowIndex={row.index} selected={isRowSelected} onToggle={onToggleRow} />
       </td>
       {pinnedColumn !== null && (
-        <td className="sticky z-[5] border-r border-surface-border bg-surface-raised align-top"
+        <td className="sticky z-[5] border-r border-surface-border bg-surface-raised p-0 align-middle"
           style={{ left: ROW_HEADER_WIDTH, width: widthOf(pinnedColumn), minWidth: widthOf(pinnedColumn) }}>
           {renderCell(pinnedColumn)}
         </td>
@@ -63,7 +63,7 @@ export const VirtualRow = memo(function VirtualRow({ row, evenIndex, isRowSelect
         <td aria-hidden style={{ width: colPaddingLeft, minWidth: colPaddingLeft, padding: 0, border: 'none' }} />
       )}
       {visibleColumns.map((column) => (
-        <td key={column} className={`border-r border-surface-border/20 align-top ${column === activeColumnName ? 'col-active-td' : ''}`}
+        <td key={column} className={`border-r border-surface-border/20 p-0 align-middle ${column === activeColumnName ? 'col-active-td' : ''}`}
           style={{ width: widthOf(column), minWidth: widthOf(column) }}>
           {renderCell(column)}
         </td>
@@ -144,13 +144,13 @@ function GridCell({ value, cellId, columnId, copied, selected, onSelect, onCopy 
     // handled by the table container in GridView.
     // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
     <div
-      className={`grid-data-cell group relative min-h-7 cursor-default px-2 py-1.5 transition-colors ${selected ? 'bg-brand/10 ring-1 ring-inset ring-brand/70' : 'hover:bg-brand/5'}`}
+      className={`grid-data-cell group relative flex h-7 cursor-default items-center px-2 transition-colors ${selected ? 'bg-brand/10 ring-1 ring-inset ring-brand/70' : 'hover:bg-brand/5'}`}
       onClick={onSelect}
       title={displayValue || undefined}
       aria-label={`Cell ${columnId}: ${displayValue || 'null'}`}
       data-cell-id={cellId}
     >
-      <span className="block truncate pr-5 font-mono text-xs text-gray-300">
+      <span className="block min-w-0 flex-1 truncate pr-5 font-mono text-xs leading-4 text-gray-300">
         {value == null ? <span className="italic text-gray-500">null</span> : displayValue}
       </span>
       <span className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-0.5">
@@ -175,7 +175,7 @@ interface SelectableRowHeaderCellProps {
 
 function SelectableRowHeaderCell({ rowIndex, selected, onToggle }: SelectableRowHeaderCellProps) {
   return (
-    <div className={`grid-row-label flex min-h-7 items-center gap-1 px-1.5 py-1.5 ${selected ? 'text-brand' : 'text-gray-500'}`}>
+    <div className={`grid-row-label flex h-7 items-center gap-1 px-1.5 ${selected ? 'text-brand' : 'text-gray-500'}`}>
       {/* Row selection appears on hover (or once selected), so the numbers lead. */}
       <button
         type="button"
@@ -185,7 +185,7 @@ function SelectableRowHeaderCell({ rowIndex, selected, onToggle }: SelectableRow
       >
         {selected ? <CheckSquare size={12} aria-hidden /> : <Square size={12} aria-hidden />}
       </button>
-      <span className="min-w-0 flex-1 select-none text-right text-2xs tabular-nums">{rowIndex + 1}</span>
+      <span className="min-w-0 flex-1 select-none text-right text-2xs leading-4 tabular-nums">{rowIndex + 1}</span>
     </div>
   )
 }
