@@ -109,13 +109,13 @@ func Steps() []Step {
 		{
 			Op: domain.OpParseNumber, Category: "parsing", Summary: "Parse plain decimal text into numbers, removing thousands separators.",
 			Target: TargetColumn, OutputColumn: true,
-			Params: []Param{{Name: "scale", Type: "integer", Description: "Decimal places (0-18) for an exact DECIMAL result; values with more decimal places become empty instead of being rounded. Omit for a floating-point (DOUBLE) result."}},
+			Params:  []Param{{Name: "scale", Type: "integer", Description: "Decimal places (0-18) for an exact DECIMAL result; values with more decimal places become empty instead of being rounded. Omit for a floating-point (DOUBLE) result."}},
 			Example: example("parse_number", "amount-number", map[string]any{"column": "amount"}),
 		},
 		{
 			Op: domain.OpParseCurrency, Category: "parsing", Summary: "Parse currency text such as $1,234.50 into an exact decimal amount.",
 			Target: TargetColumn, OutputColumn: true,
-			Params: []Param{{Name: "scale", Type: "integer", Description: "Decimal places (0-18). Default 2. Values with more decimal places become empty instead of being rounded."}},
+			Params:  []Param{{Name: "scale", Type: "integer", Description: "Decimal places (0-18). Default 2. Values with more decimal places become empty instead of being rounded."}},
 			Example: example("parse_currency", "price-number", map[string]any{"column": "price"}),
 			Notes:   []string{"The result is a DECIMAL, so sums and comparisons are exact (no floating-point rounding)."},
 		},

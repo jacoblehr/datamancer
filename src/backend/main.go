@@ -250,20 +250,21 @@ func runCommand(args []string) int {
 	dataDir := flags.String("data-dir", "", "data directory (default ~/.refinery-cli)")
 	failOnDrift := flags.Bool("fail-on-drift", false, "reject input drift before export and exit 3")
 	reportPath := flags.String("report", "", "also write an HTML run report (written for failed runs too)")
+	lineagePath := flags.String("lineage", "", "also write an OpenLineage run event (JSON; written for failed runs too)")
 	asJSON := flags.Bool("json", false, "print a JSON run summary on stdout (exit codes are unchanged)")
 	dry := flags.Bool("dry-run", false, "run on a scratch copy and print JSON with the first --limit result rows; nothing is written or remembered")
 	limit := flags.Int("limit", 10, "with --dry-run: rows of the result to return (1-100)")
 	parseErr := flags.Parse(args)
 	if parseErr == nil && *dry {
 		if *recipePath == "" || len(inputs) == 0 || *limit < 1 || *limit > 100 || flags.NArg() != 0 ||
-			*output != "" || *targetFile != "" || *dataDir != "" || *failOnDrift || *reportPath != "" {
+			*output != "" || *targetFile != "" || *dataDir != "" || *failOnDrift || *reportPath != "" || *lineagePath != "" {
 			fmt.Fprintln(os.Stderr, "usage: refinery-backend run --dry-run --recipe FILE --input FILE [--input NAME=FILE ...] [--limit N]")
 			return exitUsage
 		}
 		return dryRun(*recipePath, inputs, *limit)
 	}
 	if parseErr != nil || *recipePath == "" || len(inputs) == 0 || (*output == "") == (*targetFile == "") || flags.NArg() != 0 {
-		fmt.Fprintln(os.Stderr, "usage: refinery-backend run --recipe FILE --input FILE [--input NAME=FILE ...] (--out FILE | --target-file JSON | --dry-run) [--data-dir DIR] [--fail-on-drift] [--report FILE] [--json]")
+		fmt.Fprintln(os.Stderr, "usage: refinery-backend run --recipe FILE --input FILE [--input NAME=FILE ...] (--out FILE | --target-file JSON | --dry-run) [--data-dir DIR] [--fail-on-drift] [--report FILE] [--lineage FILE] [--json]")
 		return exitUsage
 	}
 	var target *domain.DatasetSource
@@ -301,6 +302,9 @@ func runCommand(args []string) int {
 	if result != nil && result.Run != nil {
 		if *reportPath != "" {
 			writeRunReport(srv, result, err, server.ExpandOutputTemplate(*reportPath, inputs[""], time.Now()))
+		}
+		if *lineagePath != "" {
+			writeLineage(ctx, srv, result, inputs, target, err, server.ExpandOutputTemplate(*lineagePath, inputs[""], time.Now()))
 		}
 		printDrift(result.Run.Drift)
 	}
@@ -346,6 +350,18 @@ func writeRunReport(srv *server.Server, result *server.HeadlessResult, runErr er
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "refinery: report:", err)
+	}
+}
+
+// writeLineage writes the run's OpenLineage event; like the report, a
+// failure is printed but does not change the run's exit code.
+func writeLineage(ctx context.Context, srv *server.Server, result *server.HeadlessResult, inputs inputFlags, target *domain.DatasetSource, runErr error, path string) {
+	event, err := srv.LineageEvent(ctx, result, inputs, target, runErr)
+	if err == nil {
+		err = os.WriteFile(path, append(event, '\n'), 0o644)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "refinery: lineage:", err)
 	}
 }
 
