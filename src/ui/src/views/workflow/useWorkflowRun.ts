@@ -4,11 +4,9 @@ import { useProjectStore } from '../../store/projectStore'
 import { useWorkflowStore } from '../../store/workflowStore'
 import { workflowApi } from '../../api/workflow'
 import { errorMessage } from '../../lib/errors'
-import { useToast } from '../../components/ToastProvider'
 import type { InputBinding, Run } from '../../types'
 import { checkRunInputs, remapBinding } from './runInputs'
 import { pollUntilDone, startRun } from './runExecution'
-import { emptiedValues, formatDuration } from './RunBar'
 
 interface Options {
   workflowId: string
@@ -37,7 +35,6 @@ export function useWorkflowRun({ workflowId, primaryId, referenceMap, referenceP
   const loadWorkflow = useWorkflowStore((s) => s.loadWorkflow)
   const datasets = useDatasetStore((s) => s.datasets)
   const projectDatasets = useProjectStore((s) => s.projectDatasets)
-  const toast = useToast()
 
   const [running, setRunning] = useState(false)
   const [run, setRun] = useState<Run | null>(null)
@@ -92,10 +89,8 @@ export function useWorkflowRun({ workflowId, primaryId, referenceMap, referenceP
         mark('run')
         const primaryName = (datasets[primaryId] ?? projectDatasets.find((d) => d.id === primaryId))?.name ?? ''
         if (completed.previousRunId && /2025-02/.test(primaryName)) mark('february')
-        const emptied = emptiedValues(completed)
-        const summary = `Run complete: ${completed.metrics.rowsOut.toLocaleString()} rows out in ${formatDuration(completed.metrics.duration)}`
-        if (emptied > 0 || (completed.drift?.length ?? 0) > 0) toast.info(`${summary}. Review the warnings below.`)
-        else toast.success(summary)
+        // No toast: the run bar (a status region) already announces the
+        // result and its warnings, and a toast would only cover the data.
         void loadWorkflow(workflowId) // the first run captures the input contract
       } else {
         setRunError(completed.error || `Run ${completed.status}`)

@@ -26,13 +26,8 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 1440, height: 900
     await expect(label).toBeVisible()
     expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
 
-    // Toasts sit above the run bar instead of covering it.
-    const runBar = page.getByText('Succeeded', { exact: true }).last()
-    const toast = page.getByRole('status').filter({ hasText: 'Run complete' }).first()
-    if (await toast.isVisible()) {
-      const [bar, note] = [(await runBar.boundingBox())!, (await toast.boundingBox())!]
-      expect(note.y + note.height).toBeLessThanOrEqual(bar.y)
-    }
+    // The run bar reports the run; no toast repeats it over the data.
+    await expect(page.locator('[role="status"]').filter({ hasText: 'Run complete' })).toHaveCount(0)
     // The toolbar's view tabs do not overlap the step count or the actions.
     const tabs = (await page.getByRole('tablist', { name: 'Data views' }).boundingBox())!
     const exportButton = (await page.getByTitle('Export the data shown').boundingBox())!

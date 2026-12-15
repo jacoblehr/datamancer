@@ -18,8 +18,6 @@ test('README screenshots', async ({ page, backend }) => {
   await expect(page.getByText(/^Rows 1-39 of 39/)).toBeVisible()
   await page.getByRole('button', { name: 'Run', exact: true }).click()
   await expect(page.getByText(/39 rows in → 30 out/)).toBeVisible()
-  // Let the run toast expire so it doesn't cover the screenshot.
-  await expect(page.getByRole('status').filter({ hasText: 'Run complete' })).toHaveCount(0, { timeout: 15_000 })
   await page.screenshot({ path: docs('workflow.png') })
 
   await page.getByRole('button', { name: 'Automate' }).click()
