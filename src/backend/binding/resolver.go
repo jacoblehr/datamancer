@@ -113,7 +113,13 @@ func evaluate(contract domain.InputContract, actual *domain.Dataset, b domain.In
 	return b
 }
 
+// compatibleTypes reports whether a column of the actual type can be bound
+// to the expected one. A string contract column accepts any type: import
+// inference only types a column when its values convert back to the same
+// text, so binding casts it to text (duckdb.BindingSQL) and the contract's
+// type wins over the guess.
 func compatibleTypes(expected, actual domain.ColumnType) bool {
 	return expected == "" || expected == domain.ColumnTypeUnknown || expected == actual ||
+		expected == domain.ColumnTypeString ||
 		(expected == domain.ColumnTypeFloat && actual == domain.ColumnTypeInteger)
 }

@@ -2,7 +2,9 @@ package duckdb
 
 import (
 	"context"
+	"fmt"
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -161,5 +163,38 @@ func TestSnapshotKeeps128BitIntegersExact(t *testing.T) {
 	}
 	if types != "BIGINT,VARCHAR,UBIGINT" {
 		t.Fatalf("snapshot types = %s", types)
+	}
+}
+
+// ImportCSV infers types from every row, like streamed imports: a value past
+// DuckDB's sniffing sample keeps its column text instead of failing the import,
+// leading zeros and wide identifiers stay text and decimals are exact.
+func TestImportCSVInfersTypesFromAllRows(t *testing.T) {
+	s := openTestStore(t)
+	ctx := t.Context()
+	var b strings.Builder
+	b.WriteString("id,zip,ref,amount\n")
+	for i := 1; i < 30000; i++ {
+		fmt.Fprintf(&b, "%d,%05d,1234567890123456789%d,%d.25\n", i, i, i%10, i)
+	}
+	b.WriteString("N/A,99999,12345678901234567890,1.5\n")
+	path := writeTempCSV(t, b.String())
+	if err := s.ImportCSV(ctx, path, "late"); err != nil {
+		t.Fatal(err)
+	}
+	var types string
+	if err := s.DB().QueryRowContext(ctx, `SELECT string_agg(column_type, ',') FROM (DESCRIBE late)`).Scan(&types); err != nil {
+		t.Fatal(err)
+	}
+	if types != "VARCHAR,VARCHAR,VARCHAR,DECIMAL(7,2)" {
+		t.Fatalf("types = %s", types)
+	}
+	var rows int64
+	var last string
+	if err := s.DB().QueryRowContext(ctx, `SELECT count(*), max(ref) FROM late`).Scan(&rows, &last); err != nil {
+		t.Fatal(err)
+	}
+	if rows != 30000 || last != "12345678901234567899" {
+		t.Fatalf("rows %d, max ref %s", rows, last)
 	}
 }

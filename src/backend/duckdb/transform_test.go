@@ -169,3 +169,33 @@ func TestBindingSQLRenamesSimultaneously(t *testing.T) {
 		t.Fatalf("bound row: %s %s %s %v %s", a, b, extra, count, typ)
 	}
 }
+
+// A contract column declared as string overrides an inferred type: the bound
+// column is the value's text, so an account number typed BIGINT by the import
+// binds to a string contract instead of blocking the run.
+func TestBindingSQLCastsToDeclaredString(t *testing.T) {
+	s := openTestStore(t)
+	ctx := t.Context()
+	if err := s.ExecSQL(ctx, `CREATE TABLE input AS SELECT 12345 AS account, CAST('10.50' AS DECIMAL(4,2)) AS amount, DATE '2024-01-31' AS day`); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "bind.parquet")
+	if err := s.SnapshotParquet(ctx, "input", path); err != nil {
+		t.Fatal(err)
+	}
+	columns := []domain.Column{{Name: "account", Type: domain.ColumnTypeInteger}, {Name: "amount", Type: domain.ColumnTypeFloat}, {Name: "day", Type: domain.ColumnTypeDate}}
+	contract := domain.InputContract{ID: "main", Schema: []domain.ColumnContract{
+		{Name: "account_no", Type: domain.ColumnTypeString}, {Name: "amount", Type: domain.ColumnTypeString}, {Name: "day"}}}
+	resolved := domain.InputBinding{ColumnMappings: []domain.ColumnMapping{
+		{ExpectedName: "account_no", ActualName: "account"}, {ExpectedName: "amount", ActualName: "amount"}, {ExpectedName: "day", ActualName: "day"}}}
+	if err := s.CreateViewAs(ctx, "bound_text", BindingSQL(path, columns, contract, resolved)); err != nil {
+		t.Fatal(err)
+	}
+	var account, amount, types string
+	if err := s.DB().QueryRowContext(ctx, `SELECT account_no, amount, typeof(account_no) || ',' || typeof(amount) || ',' || typeof(day) FROM bound_text`).Scan(&account, &amount, &types); err != nil {
+		t.Fatal(err)
+	}
+	if account != "12345" || amount != "10.50" || types != "VARCHAR,VARCHAR,DATE" {
+		t.Fatalf("bound: %s %s %s", account, amount, types)
+	}
+}

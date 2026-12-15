@@ -121,12 +121,19 @@ func (s *Store) DB() *sql.DB { return s.db }
 
 // ── Import ───────────────────────────────────────────────────────────────────
 
-// ImportCSV registers a CSV file as a DuckDB view. Nothing is read until the
-// view is queried (an import streams it once into a Parquet snapshot).
+// ImportCSV registers a CSV file as a DuckDB view with typed columns.
+// DuckDB detects the dialect (delimiter, quoting) and reads every value as
+// text; column types are then inferred from all values with the same rules
+// as streamed imports (TypedProjection), not from a sample, so a late "N/A"
+// keeps its column text instead of failing the import. This scans the file
+// once; the import's snapshot scans it again.
 func (s *Store) ImportCSV(ctx context.Context, csvPath, tableName string) error {
-	q := fmt.Sprintf(`CREATE OR REPLACE VIEW %s AS SELECT * FROM read_csv_auto(%s, header=true)`,
-		quoteIdent(tableName), quoteLiteral(csvPath))
-	_, err := s.db.ExecContext(ctx, q)
+	raw := fmt.Sprintf("read_csv(%s, header=true, all_varchar=true)", quoteLiteral(csvPath))
+	projection, err := s.typedProjection(ctx, raw)
+	if err != nil {
+		return fmt.Errorf("duckdb: import csv: %w", err)
+	}
+	_, err = s.db.ExecContext(ctx, "CREATE OR REPLACE VIEW "+quoteIdent(tableName)+" AS "+projection)
 	if err != nil {
 		return fmt.Errorf("duckdb: import csv: %w", err)
 	}
@@ -295,8 +302,9 @@ func (s *Store) DescribeTable(ctx context.Context, tableName string) ([]domain.C
 			return nil, err
 		}
 		cols = append(cols, domain.Column{
-			Name: colName,
-			Type: mapDuckDBType(colType),
+			Name:   colName,
+			Type:   mapDuckDBType(colType),
+			DBType: colType,
 		})
 	}
 	return cols, rows.Err()

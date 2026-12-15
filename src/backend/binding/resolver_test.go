@@ -42,3 +42,22 @@ func TestReviewRejectsMappingsThatOverwriteColumns(t *testing.T) {
 		t.Fatalf("mapping overwrites unmapped original a: %+v", approved)
 	}
 }
+
+// A string contract column binds to any inferred type (binding casts it to
+// text); other declared types still have to match.
+func TestStringContractAcceptsAnyInferredType(t *testing.T) {
+	contract := domain.InputContract{ID: "main", Schema: []domain.ColumnContract{
+		{Name: "account", Type: domain.ColumnTypeString, Required: true},
+		{Name: "count", Type: domain.ColumnTypeInteger, Required: true},
+	}}
+	actual := &domain.Dataset{ID: "input", Columns: []domain.Column{
+		{Name: "account", Type: domain.ColumnTypeInteger}, {Name: "count", Type: domain.ColumnTypeInteger},
+	}}
+	if got := Match(contract, actual); got.Status != domain.BindingStatusReady {
+		t.Fatalf("string contract over an integer column: %+v", got)
+	}
+	actual.Columns[1].Type = domain.ColumnTypeString
+	if got := Match(contract, actual); got.Status != domain.BindingStatusBlocked {
+		t.Fatalf("integer contract over a text column must block: %+v", got)
+	}
+}

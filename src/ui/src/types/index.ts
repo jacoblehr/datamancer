@@ -14,6 +14,8 @@ export type ColumnType =
 export interface Column {
   name: string
   type: ColumnType
+  /** Stored engine type, e.g. DECIMAL(10,2) or TIMESTAMP, when known. */
+  dbType?: string
   nullCount: number
   uniqueCount: number
   sampleValues?: string[]

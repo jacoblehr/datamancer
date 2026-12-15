@@ -22,7 +22,13 @@ func SnapshotSource(path string) string { return "read_parquet(" + quoteLiteral(
 
 // BindingSQL projects a previously validated one-to-one mapping. The server
 // remains responsible for validating approval IDs, types and rename collisions.
+// A column the contract declares as string is cast to text when the import
+// inferred another type, so the contract overrides inference.
 func BindingSQL(path string, columns []domain.Column, contract domain.InputContract, resolved domain.InputBinding) string {
+	declared := map[string]domain.ColumnType{}
+	for _, column := range contract.Schema {
+		declared[column.Name] = column.Type
+	}
 	renames := map[string]string{}
 	var missing []string
 	for _, mapping := range resolved.ColumnMappings {
@@ -38,7 +44,11 @@ func BindingSQL(path string, columns []domain.Column, contract domain.InputContr
 		if target, ok := renames[name]; ok {
 			name = target
 		}
-		expressions = append(expressions, quoteIdent(column.Name)+" AS "+quoteIdent(name))
+		value := quoteIdent(column.Name)
+		if declared[name] == domain.ColumnTypeString && column.Type != domain.ColumnTypeString && column.Type != domain.ColumnTypeUnknown {
+			value = "CAST(" + value + " AS VARCHAR)"
+		}
+		expressions = append(expressions, value+" AS "+quoteIdent(name))
 	}
 	for _, name := range missing {
 		typ := "VARCHAR"
@@ -53,6 +63,8 @@ func BindingSQL(path string, columns []domain.Column, contract domain.InputContr
 				typ = "DOUBLE"
 			case domain.ColumnTypeBoolean:
 				typ = "BOOLEAN"
+			case domain.ColumnTypeDate:
+				typ = "DATE"
 			}
 		}
 		expressions = append(expressions, "CAST(NULL AS "+typ+") AS "+quoteIdent(name))

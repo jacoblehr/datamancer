@@ -99,70 +99,134 @@ func StageText(v any) (string, bool) {
 	}
 }
 
-// Staged-type inference, applied to every non-null value of a column:
-// BIGINT if all are integers without leading zeros that fit; DOUBLE if all
-// are finite NumberPattern values without leading zeros; BOOLEAN if all are
-// true/false (any case); DATE if all are valid YYYY-MM-DD dates; else VARCHAR.
-// Leading zeros stay text so identifiers like "00123" keep them.
+// Staged-type inference reads every non-null value of a column (not a
+// sample) and picks the first type that holds all of them exactly:
+//
+//   - BIGINT: integers without leading zeros that fit 64 bits.
+//   - DECIMAL(p,s): plain decimals (-12.50) with at least one fractional
+//     value, p ≤ 38. Exact, so money keeps its cents and its text.
+//   - DOUBLE: other finite numbers (1e5, .5, +3) without leading zeros.
+//   - BOOLEAN: true/false in any case.
+//   - DATE: valid YYYY-MM-DD dates.
+//   - TIMESTAMP: valid YYYY-MM-DD HH:MM[:SS[.ffffff]] (T or space). A column
+//     where every value carries a UTC offset (Z, +02, -05:30) is converted to
+//     UTC; a column mixing offset and plain times stays text.
+//   - VARCHAR otherwise.
+//
+// Values that would lose information stay text: leading zeros ("00123"),
+// integers too wide for BIGINT (long identifiers) and decimals wider than 38
+// digits.
 const (
-	stagedInteger = `^[+-]?(0|[1-9][0-9]*)$`
-	leadingZero   = `^[+-]?0[0-9]`
-	stagedDate    = `^[0-9]{4}-[0-9]{2}-[0-9]{2}$`
+	stagedInteger  = `^[+-]?(0|[1-9][0-9]*)$`
+	stagedDigits   = `^[+-]?[0-9]+$`
+	stagedDecimal  = `^-?(0|[1-9][0-9]*)(\.[0-9]+)?$`
+	leadingZero    = `^[+-]?0[0-9]`
+	stagedDate     = `^[0-9]{4}-[0-9]{2}-[0-9]{2}$`
+	stagedTime     = `^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]{1,6})?)?`
+	stagedZone     = `(Z|[+-][0-9]{2}(:?[0-9]{2})?)$`
+	maxDecimalSize = 38
 )
 
-// TypedProjection selects a staged table's columns cast to inferred types.
+// inferenceChecks are the per-column aggregates TypedProjection evaluates, in
+// the order their results are scanned.
+func inferenceChecks(v string) []string {
+	present := " FILTER (WHERE " + v + " IS NOT NULL)"
+	all := func(condition string) string {
+		return "coalesce(bool_and(" + condition + ")" + present + ", false)"
+	}
+	match := func(pattern string) string { return "regexp_full_match(" + v + ", " + quoteLiteral(pattern) + ")" }
+	wideInteger := "(" + match(stagedDigits) + " AND TRY_CAST(" + v + " AS BIGINT) IS NULL)"
+	unsigned := "ltrim(" + v + ", '-')"
+	return []string{
+		all(match(stagedInteger) + " AND TRY_CAST(" + v + " AS BIGINT) IS NOT NULL"),
+		all(match(stagedDecimal)) + " AND coalesce(bool_or(contains(" + v + ", '.'))" + present + ", false)",
+		"coalesce(max(length(split_part(" + unsigned + ", '.', 1)))" + present + ", 0)",
+		"coalesce(max(length(split_part(" + v + ", '.', 2)))" + present + ", 0)",
+		all(match(transform.NumberPattern) + " AND NOT regexp_matches(" + v + ", " + quoteLiteral(leadingZero) + ") AND NOT " + wideInteger +
+			" AND isfinite(TRY_CAST(" + v + " AS DOUBLE))"),
+		all("lower(" + v + ") IN ('true', 'false')"),
+		all(match(stagedDate) + " AND TRY_CAST(" + v + " AS DATE) IS NOT NULL"),
+		all(match(stagedTime+"$") + " AND TRY_CAST(" + v + " AS TIMESTAMP) IS NOT NULL"),
+		all(match(stagedTime+stagedZone) + " AND TRY_CAST(" + v + " AS TIMESTAMP) IS NOT NULL"),
+	}
+}
+
+// inferStagedType returns the DuckDB type for one column from its
+// inferenceChecks results (see the rules above).
+func inferStagedType(integer, decimal bool, intDigits, scale int64, double, boolean, date, timestamp, zoned bool) string {
+	switch {
+	case integer:
+		return "BIGINT"
+	case decimal && intDigits+scale <= maxDecimalSize:
+		return fmt.Sprintf("DECIMAL(%d,%d)", max(intDigits+scale, 1), scale)
+	case decimal:
+		// Plain decimals too wide for DECIMAL would round as DOUBLE.
+		return "VARCHAR"
+	case double:
+		return "DOUBLE"
+	case boolean:
+		return "BOOLEAN"
+	case date:
+		return "DATE"
+	case timestamp, zoned:
+		return "TIMESTAMP"
+	}
+	return "VARCHAR"
+}
+
+// TypedProjection selects a staged table's (or view's) VARCHAR columns cast
+// to inferred types. It scans the whole relation once.
 func (s *Store) TypedProjection(ctx context.Context, table string) (string, error) {
-	columns, err := s.describeRaw(ctx, table)
+	return s.typedProjection(ctx, quoteIdent(table))
+}
+
+// typedProjection is TypedProjection over any relation (a quoted name or a
+// table function call).
+func (s *Store) typedProjection(ctx context.Context, relation string) (string, error) {
+	columns, err := s.describeRaw(ctx, relation)
 	if err != nil {
 		return "", err
 	}
 	if len(columns) == 0 {
-		return "SELECT * FROM " + quoteIdent(table), nil
+		return "SELECT * FROM " + relation, nil
 	}
-	checks := make([]string, 0, len(columns)*4)
+	const perColumn = 9
+	checks := make([]string, 0, len(columns)*perColumn)
 	for _, c := range columns {
-		v := quoteIdent(c)
-		present := " FILTER (WHERE " + v + " IS NOT NULL)"
-		checks = append(checks,
-			"coalesce(bool_and(regexp_full_match("+v+", "+quoteLiteral(stagedInteger)+") AND TRY_CAST("+v+" AS BIGINT) IS NOT NULL)"+present+", false)",
-			"coalesce(bool_and(regexp_full_match("+v+", "+quoteLiteral(transform.NumberPattern)+") AND NOT regexp_matches("+v+", "+quoteLiteral(leadingZero)+") AND isfinite(TRY_CAST("+v+" AS DOUBLE)))"+present+", false)",
-			"coalesce(bool_and(lower("+v+") IN ('true', 'false'))"+present+", false)",
-			"coalesce(bool_and(regexp_full_match("+v+", "+quoteLiteral(stagedDate)+") AND TRY_CAST("+v+" AS DATE) IS NOT NULL)"+present+", false)",
-		)
+		checks = append(checks, inferenceChecks(quoteIdent(c))...)
 	}
-	results := make([]bool, len(checks))
-	pointers := make([]any, len(checks))
+	type result struct {
+		integer, decimal, double, boolean, date, timestamp, zoned bool
+		intDigits, scale                                          int64
+	}
+	results := make([]result, len(columns))
+	pointers := make([]any, 0, len(checks))
 	for i := range results {
-		pointers[i] = &results[i]
+		r := &results[i]
+		pointers = append(pointers, &r.integer, &r.decimal, &r.intDigits, &r.scale, &r.double, &r.boolean, &r.date, &r.timestamp, &r.zoned)
 	}
-	if err := s.db.QueryRowContext(ctx, "SELECT "+strings.Join(checks, ", ")+" FROM "+quoteIdent(table)).Scan(pointers...); err != nil {
+	if err := s.db.QueryRowContext(ctx, "SELECT "+strings.Join(checks, ", ")+" FROM "+relation).Scan(pointers...); err != nil {
 		return "", fmt.Errorf("duckdb: infer staged types: %w", err)
 	}
 	selected := make([]string, len(columns))
 	for i, c := range columns {
 		v := quoteIdent(c)
-		typ := "VARCHAR"
-		switch {
-		case results[i*4]:
-			typ = "BIGINT"
-		case results[i*4+1]:
-			typ = "DOUBLE"
-		case results[i*4+2]:
-			typ = "BOOLEAN"
-		case results[i*4+3]:
-			typ = "DATE"
-		}
-		if typ == "BOOLEAN" {
+		r := results[i]
+		typ := inferStagedType(r.integer, r.decimal, r.intDigits, r.scale, r.double, r.boolean, r.date, r.timestamp, r.zoned)
+		switch typ {
+		case "VARCHAR":
+			selected[i] = v
+		case "BOOLEAN":
 			selected[i] = "lower(" + v + ") = 'true' AS " + v
-		} else {
+		default:
 			selected[i] = "CAST(" + v + " AS " + typ + ") AS " + v
 		}
 	}
-	return "SELECT " + strings.Join(selected, ", ") + " FROM " + quoteIdent(table), nil
+	return "SELECT " + strings.Join(selected, ", ") + " FROM " + relation, nil
 }
 
-func (s *Store) describeRaw(ctx context.Context, table string) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT column_name FROM (DESCRIBE "+quoteIdent(table)+")")
+func (s *Store) describeRaw(ctx context.Context, relation string) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT column_name FROM (DESCRIBE SELECT * FROM "+relation+")")
 	if err != nil {
 		return nil, err
 	}

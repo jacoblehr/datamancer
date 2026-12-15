@@ -23,7 +23,15 @@ func (s *Server) InspectFile(ctx context.Context, path string, includeSamples bo
 	if err != nil {
 		return nil, fmt.Errorf("profile %s: %w", path, err)
 	}
-	return InspectProfile(abs, profile, includeSamples), nil
+	result := InspectProfile(abs, profile, includeSamples)
+	stored := map[string]string{}
+	for _, c := range ds.Columns {
+		stored[c.Name] = c.DBType
+	}
+	for i := range result.Columns {
+		result.Columns[i].StoredType = stored[result.Columns[i].Name]
+	}
+	return result, nil
 }
 
 // InspectProfile summarises a profile. Unless includeSamples is set, the

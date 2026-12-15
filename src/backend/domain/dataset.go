@@ -41,11 +41,14 @@ func (d *Dataset) Page(offset, limit int) []Row {
 
 // Column describes a column's structure and basic statistics.
 type Column struct {
-	Name         string     `json:"name"`
-	Type         ColumnType `json:"type"`
-	NullCount    int64      `json:"nullCount"`
-	UniqueCount  int64      `json:"uniqueCount"`
-	SampleValues []string   `json:"sampleValues,omitempty"`
+	Name string     `json:"name"`
+	Type ColumnType `json:"type"`
+	// DBType is the stored (DuckDB) type, e.g. DECIMAL(10,2) or TIMESTAMP,
+	// when known. Type is the coarser semantic type.
+	DBType       string   `json:"dbType,omitempty"`
+	NullCount    int64    `json:"nullCount"`
+	UniqueCount  int64    `json:"uniqueCount"`
+	SampleValues []string `json:"sampleValues,omitempty"`
 }
 
 // NullRate returns the proportion of null values (0–1).

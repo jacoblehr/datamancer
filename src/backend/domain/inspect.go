@@ -4,8 +4,11 @@ package domain
 // values (top values, min and max, sample values) are filled only when the
 // caller asks for samples.
 type InspectColumn struct {
-	Name        string             `json:"name"`
-	Type        ColumnType         `json:"type"`
+	Name string     `json:"name"`
+	Type ColumnType `json:"type"`
+	// StoredType is the column's type in the imported snapshot (what steps
+	// and exports see); Type is the profile's reading of the values' text.
+	StoredType  string             `json:"storedType,omitempty"`
 	NullRate    float64            `json:"nullRate"`
 	UniqueRate  float64            `json:"uniqueRate"`
 	Patterns    []DetectedPattern  `json:"patterns,omitempty"`
