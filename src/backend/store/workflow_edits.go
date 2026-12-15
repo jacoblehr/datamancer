@@ -56,6 +56,9 @@ func (s *Store) mutateWorkflow(ctx context.Context, id string, versioned bool, e
 	if err != nil {
 		return nil, err
 	}
+	if err := applyRecipeFile(wf); err != nil {
+		return nil, err // edits apply to the file as it is now; fix it first
+	}
 	version, createdAt := wf.Version, wf.CreatedAt
 	changed, err := edit(wf)
 	if err != nil {
@@ -69,6 +72,11 @@ func (s *Store) mutateWorkflow(ctx context.Context, id string, versioned bool, e
 		wf.Version++
 	}
 	wf.UpdatedAt = time.Now()
+	if versioned {
+		if err := writeRecipeFile(wf); err != nil {
+			return nil, err
+		}
+	}
 	data, err := json.Marshal(wf)
 	if err != nil {
 		return nil, err

@@ -84,6 +84,8 @@ Each data directory has one SQLite metadata database and a collection of immutab
 
 `src/backend/store/store.go` persists projects, workflows, runs, execution events, profiles, datasets, automations, and automation jobs. SQLite is opened with a single connection, WAL mode, and a versioned schema (versions 5 and 6 drop the retired report-template and workflow-version tables). Existing data directories are migrated on open, and cursor queries can seek by start time without sorting the workflow’s history.
 
+A project is a folder chosen when it is created (default `~/Refinery/<name>`, or `REFINERY_PROJECTS_DIR`). Its `workflows/` folder holds one `*.recipe.yaml` per workflow and `datasets/` the user's data files. `src/backend/store/recipe_files.go` treats the recipe file as the workflow's definition: saves write it atomically, reads apply it over the database record, and an unreadable file stops the workflow from opening or running. The database keeps runtime state beside it (ID, project, revision, remembered inputs, captured fingerprints and column roles). Snapshots and run records stay in the data directory.
+
 Dataset metadata stores a snapshot reference; row data is not kept in the in-memory server cache. `src/backend/duckdb/snapshot.go` reads Parquet pages and bounded results through DuckDB. The server caches metadata only and validates that a referenced snapshot can be opened before restoring it into active use.
 
 The data-directory writer lock prevents the desktop backend, automation worker, headless runner, and restore operation from mutating the same directory concurrently. Startup recovery marks unfinished runs as interrupted. Garbage collection removes unreferenced snapshots and temporary work after the relevant metadata and file references are no longer needed.
@@ -129,7 +131,7 @@ Transform execution is DuckDB-backed. Imports become snapshots, previews read bo
 
 ### Shipped
 
-The repository currently contains the desktop shell, Go sidecar, snapshot-backed DuckDB execution, SQLite metadata store, workflow contracts and binding, recipe import/export, deterministic runs, run history and events, watched-folder automation, backup/restore, HTML run reports, headless commands, and sample projects. Linux `.deb` packaging is configured, and the CI/build configuration also produces macOS ARM64 and Windows x64 bundle candidates.
+The repository currently contains the desktop shell, Go sidecar, snapshot-backed DuckDB execution, SQLite metadata store, workflow contracts and binding, recipe files in project folders, deterministic runs, run history and events, watched-folder automation, backup/restore, HTML run reports, headless commands, and sample projects. Linux `.deb` packaging is configured, and the CI/build configuration also produces macOS ARM64 and Windows x64 bundle candidates.
 
 See the [project README](../../README.md) for supported commands and examples, and the [roadmap](../ROADMAP.md) for feature-level delivery status.
 

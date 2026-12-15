@@ -22,6 +22,7 @@ import { useDatasetStore } from '../store/datasetStore'
 import type { Dataset, DatasetSource, Workflow as WorkflowType } from '../types'
 import type { Tab } from '../store/tabStore'
 import { errorMessage } from '../lib/errors'
+import { datasetsDir } from '../lib/projectFolders'
 
 interface Props {
   projectId: string
@@ -95,6 +96,7 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
   async function handleImportDataset() {
     const selected = await openDialog({
       multiple: false,
+      defaultPath: datasetsDir(activeProject),
       filters: [{ name: 'Data files', extensions: ['csv', 'xlsx', 'json', 'parquet'] }],
     })
     if (!selected || typeof selected !== 'string') return

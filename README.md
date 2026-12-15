@@ -34,12 +34,24 @@ lesson for every step.
 | **Check and explain** | Checks for duplicate keys, fill rate, row counts and emptied values stop a run before publishing. **Suggest a fix** explains a failed run from its record and proposes a step. |
 | **Runs** | Live progress, run comparison, replay from captured snapshots, and a self-contained HTML run report. Every run keeps the recipe it ran; track recipe changes in git. |
 | **Export** | CSV, XLSX, Parquet, or a SQLite table. Existing output files are never overwritten by automation. |
-| **Automate** | Watch an inbox folder and run each new, settled file. For schedules, run the exported recipe from cron, Task Scheduler or CI. |
+| **Automate** | Watch an inbox folder and run each new, settled file. For schedules, run the workflow's recipe file from cron, Task Scheduler or CI. |
 
 **Steps:** trim, case, find/replace, fill blanks, map values; parse dates, numbers, currency, booleans and JSON;
 extract and validate; filter, deduplicate, sort, slice, select, rename, cast; join and union; group and pivot; keyed
 [corrections](docs/KEYED-CORRECTIONS.md); typed [SQL expressions](docs/guides/expressions.md) and a sandboxed SQL step;
 and quality checks.
+
+## Projects are folders
+
+A project is a folder you choose (or one Refinery makes under `~/Refinery`). It holds two folders:
+
+- `workflows/`: one recipe file (`*.recipe.yaml`) per workflow. The file is the workflow: changes in the app are saved
+  to it, and changes made to it in an editor or pulled from git are what runs. Track the folder in git for history.
+- `datasets/`: the project's data files. Import dialogs open here.
+
+Choosing a folder that already has recipes in `workflows/`, such as a git clone, opens them as the project's workflows.
+Removing a project from Refinery deletes its run history but leaves the folder alone. Refinery's own copies of imported
+data (Parquet snapshots) and its run records stay in its data directory (`~/.refinery`).
 
 ## Automate recurring runs
 
@@ -52,10 +64,11 @@ The desktop watches while it is open. To watch without a window, close the app a
 against the same data directory (`REFINERY_DATA_DIR`, default `~/.refinery`). One process may write to a data
 directory at a time.
 
-To run on a schedule, export the recipe (**Recipe → Export**) and call it from your scheduler:
+To run on a schedule, call the workflow's recipe file from your scheduler (**Recipe** shows the full command):
 
 ```bash
-refinery-backend run --recipe monthly.recipe.yaml --input incoming.csv --out clean.csv --fail-on-drift
+refinery-backend run --recipe ~/Refinery/Orders/workflows/monthly.recipe.yaml \
+  --input ~/Refinery/Orders/datasets/incoming.csv --out clean.csv --fail-on-drift
 ```
 
 See [headless runs](docs/guides/headless.md) for inputs, exit codes, regression cases, resource limits, backups, and

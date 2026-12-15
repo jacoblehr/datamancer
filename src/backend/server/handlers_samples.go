@@ -4,13 +4,10 @@ import (
 	"fmt"
 	"net/http"
 	"path/filepath"
-	"time"
 
 	"refinery/src/backend/domain"
 	"refinery/src/backend/recipe"
 	"refinery/src/backend/samples"
-
-	"github.com/google/uuid"
 )
 
 // SampleProject is what installing a sample pack created.
@@ -27,9 +24,10 @@ func (s *Server) handleListSamples(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, samples.All)
 }
 
-// handleInstallSample creates a project from an embedded sample pack: its
-// data files are extracted under <data>/samples/<pack> and imported, and its
-// recipes become workflows with their starting inputs already selected.
+// handleInstallSample creates a project from an embedded sample pack in a new
+// folder under ~/Refinery: its data files go into the project's datasets
+// folder and are imported, and its recipes become workflows (recipe files)
+// with their starting inputs already selected.
 func (s *Server) handleInstallSample(w http.ResponseWriter, r *http.Request) {
 	pack, ok := samples.Lookup(r.PathValue("id"))
 	if !ok {
@@ -48,11 +46,11 @@ func (s *Server) handleInstallSample(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) installSample(r *http.Request, pack samples.Pack) (*SampleProject, error) {
-	project := &domain.Project{ID: uuid.New().String(), Name: pack.ProjectName, Sample: pack.ID, CreatedAt: time.Now()}
-	if err := s.store.SaveProject(project); err != nil {
-		return nil, err
+	project := &domain.Project{Name: pack.ProjectName, Sample: pack.ID}
+	if _, err := s.createProject(project); err != nil {
+		return &SampleProject{Project: project}, err
 	}
-	result := &SampleProject{Project: project, Dir: filepath.Join(s.store.Dir(), "samples", pack.ID)}
+	result := &SampleProject{Project: project, Dir: project.DatasetsDir()}
 	if err := pack.Extract(result.Dir); err != nil {
 		return result, err
 	}
@@ -79,7 +77,6 @@ func (s *Server) installSample(r *http.Request, pack samples.Pack) (*SampleProje
 		if err != nil {
 			return result, fmt.Errorf("sample recipe %s: %w", rec.File, err)
 		}
-		wf.ID = uuid.New().String()
 		wf.ProjectID = project.ID
 		wf.Version = 1
 		wf.SelectedInputs = map[string]string{}

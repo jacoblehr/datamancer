@@ -175,6 +175,10 @@ export interface Workflow {
   steps: WorkflowStep[]
   /** Datasets last selected for each input (primary under SELECTED_PRIMARY_INPUT). */
   selectedInputs?: Record<string, string>
+  /** The workflow's recipe file in <project>/workflows; the file is the workflow. */
+  recipePath?: string
+  /** Why the recipe file could not be read, when listed. */
+  recipeError?: string
   createdAt: string
   updatedAt: string
 }
@@ -184,6 +188,7 @@ export interface Workflow {
 export interface Project {
   id: string
   name: string
+  /** The project folder; it holds workflows/ (recipe files) and datasets/ (data files). */
   directory: string
   /** Sample pack ID when the project was installed from a sample. */
   sample?: string

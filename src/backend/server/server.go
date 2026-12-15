@@ -74,6 +74,7 @@ func New(st *store.Store, hub *events.Hub, sched *scheduler.Scheduler) (*Server,
 		duckDB:   dk,
 	}
 	s.recoverOrphanedRuns()
+	s.ensureProjectRoots()
 	s.registerSchedulerEvents()
 	s.registerRoutes()
 	return s, nil

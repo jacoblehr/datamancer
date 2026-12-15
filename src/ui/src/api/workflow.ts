@@ -146,9 +146,4 @@ export const workflowApi = {
   retryAutomationJob(workflowId: string, jobId: string, approval?: InboxApproval): Promise<AutomationJob> {
     return api('POST', `/workflows/${workflowId}/automation/jobs/${jobId}/retry`, approval)
   },
-
-  /** Export a workflow as a YAML recipe (.yaml or .yml). */
-  exportWorkflow(id: string, outputPath: string): Promise<{ outputPath: string }> {
-    return api('POST', `/workflows/${id}/export`, { outputPath })
-  },
 }

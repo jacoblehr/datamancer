@@ -36,7 +36,8 @@ function backendBinary(): string {
 
 function startBackend(): Promise<{ backend: Backend; child: ChildProcessWithoutNullStreams }> {
   const dataDir = mkdtempSync(join(tmpdir(), 'refinery-e2e-data-'))
-  const child = spawn(backendBinary(), [], { env: { ...process.env, REFINERY_DATA_DIR: dataDir } })
+  // Projects go under the temporary data directory, never the real ~/Refinery.
+  const child = spawn(backendBinary(), [], { env: { ...process.env, REFINERY_DATA_DIR: dataDir, REFINERY_PROJECTS_DIR: join(dataDir, 'projects') } })
   return new Promise((resolvePromise, reject) => {
     let out = ''
     let token = ''

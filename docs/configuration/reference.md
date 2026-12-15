@@ -13,6 +13,7 @@ Refinery is configured through command-line flags and environment variables. The
 | `REFINERY_DUCKDB_MEMORY` | Optional | Host-derived | DuckDB memory budget. Accepts a positive byte size such as `512MB` or `4GiB`. |
 | `REFINERY_DUCKDB_THREADS` | Optional | Half the available CPUs, clamped to 2–8 | DuckDB thread budget. Must be a positive integer. |
 | `REFINERY_DUCKDB_SPILL` | Optional | Host-derived | Maximum DuckDB temporary spill size. Accepts a positive byte size such as `2GB`. |
+| `REFINERY_PROJECTS_DIR` | Optional | `~/Refinery` | Where new projects get their folder when none is chosen, and where samples are installed. Each project folder holds `workflows/` and `datasets/`. |
 
 The DuckDB defaults are calculated from the host: one quarter of physical memory, half the CPUs, and half the free space under the spill directory. The implementation clamps memory to 256 MiB–8 GiB, threads to 2–8, and spill space to 1–64 GiB. These are cooperative limits, not operating-system limits. Invalid overrides are reported and ignored by the host-budget loader.
 

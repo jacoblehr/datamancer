@@ -30,7 +30,6 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /workflows", s.handleListWorkflows)
 	s.mux.HandleFunc("POST /workflows", s.handleCreateWorkflow)
 	s.mux.HandleFunc("POST /workflows/import", s.handleImportWorkflow)
-	s.mux.HandleFunc("POST /workflows/{id}/export", s.handleExportWorkflow)
 	s.mux.HandleFunc("GET /workflows/{id}", s.handleGetWorkflow)
 	s.mux.HandleFunc("PUT /workflows/{id}", s.handleUpdateWorkflow)
 	s.mux.HandleFunc("GET /maintenance/disk", s.handleDiskUsage)
@@ -51,9 +50,6 @@ func (s *Server) registerRoutes() {
 	// Workflow runs
 	s.mux.HandleFunc("GET /workflows/{id}/runs", s.handleListRuns)
 
-	// Recipe (YAML import/export)
-	s.mux.HandleFunc("GET /workflows/{id}/recipe", s.handleGetRecipe)
-	s.mux.HandleFunc("POST /workflows/{id}/recipe", s.handleImportRecipe)
 	s.mux.HandleFunc("GET /workflows/{id}/automation", s.handleGetAutomation)
 	s.mux.HandleFunc("PUT /workflows/{id}/automation", s.handleSaveAutomation)
 	s.mux.HandleFunc("DELETE /workflows/{id}/automation", s.handleDeleteAutomation)

@@ -10,11 +10,12 @@ export const projectApi = {
     return api('GET', `/projects/${id}`)
   },
 
+  /** A project rooted at directory (named after it), or a new folder named name under ~/Refinery. */
   create(name: string, directory?: string): Promise<Project> {
     return api('POST', '/projects', { name, directory: directory ?? '' })
   },
 
-  update(id: string, patch: Partial<Pick<Project, 'name' | 'directory'>>): Promise<Project> {
+  update(id: string, patch: Partial<Pick<Project, 'name'>>): Promise<Project> {
     return api('PUT', `/projects/${id}`, patch)
   },
 

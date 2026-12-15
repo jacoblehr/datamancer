@@ -15,7 +15,6 @@ import (
 func TestLookupErrorsSeparateMissingFromFailure(t *testing.T) {
 	paths := []string{
 		"/workflows/missing",
-		"/workflows/missing/recipe",
 		"/workflows/missing/automation",
 		"/runs/missing",
 		"/projects/missing",

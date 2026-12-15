@@ -23,7 +23,6 @@ These reduce what users and maintainers have to understand. Each needs a design 
 | Candidate | Why |
 |---|---|
 | One **Suggestions** list per dataset or failed run | Suggest steps (workflow), per-issue fixes (Profile), value groups (map values) and Suggest a fix (failed run) all propose steps from the same scan. Cleanup presets are gone; whether the remaining contextual entry points should become one list depends on what users reach for. |
-| **The recipe file is the workflow** | Decided: the YAML recipe becomes the saved form of a workflow, kept as a file (version history is git's job; in-app versions are already removed). The CLI keeps its own data directory. Open question: where the file lives by default. |
 | Fewer steps | Retire catalogued steps that a one-line SQL expression already covers (the cookbook has 18), keeping only the steps users actually pick. |
 
 ## Not doing
@@ -33,7 +32,8 @@ the built-in AI assistant and model providers (external agents can use `steps`, 
 MySQL and PostgreSQL import and export, cron schedules inside the app (use the OS scheduler with
 `refinery-backend run`), saved report templates and snapshot reports (the HTML run report remains), and the separate
 Charts tab (charts are part of Profile). The CLI's `validate`, `preview`, `generate` and `schema` commands became
-`test`, `run --dry-run`, `inspect --draft` and `steps --schema`.
+`test`, `run --dry-run`, `inspect --draft` and `steps --schema`. In-app recipe versions and recipe export are gone:
+a project is a folder, each workflow is a recipe file in its `workflows/` folder, and git keeps the history.
 
 Closed rather than parked: plugins and an extension runtime, query dashboards and saved metrics, JSON Lines import,
 chained recipes, append or merge exports, regression and simulation steps, a hosted service, and source write-back.

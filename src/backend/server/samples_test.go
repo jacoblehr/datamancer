@@ -169,8 +169,7 @@ func TestReconciliationGalleryRecipeParity(t *testing.T) {
 	}
 	desktopOut, cliOut := filepath.Join(dir, "desktop.csv"), filepath.Join(dir, "cli.csv")
 	lifecycleRequest(t, desktop, http.MethodPost, "/export", map[string]any{"datasetId": run.Artifacts[0].Meta["datasetId"], "outputPath": desktopOut}, nil)
-	recipePath := filepath.Join(dir, "reconciliation.recipe.yaml")
-	lifecycleRequest(t, desktop, http.MethodPost, "/workflows/"+wf.ID+"/export", map[string]string{"outputPath": recipePath}, nil)
+	recipePath := wf.RecipePath // the sample's workflow is its recipe file
 	fixtures := filepath.Join("..", "..", "..", "examples", "sample-reconciliation")
 	if _, err := headless.RunHeadlessInputs(t.Context(), read(recipePath), map[string]string{
 		"": filepath.Join(fixtures, "statement-2025-01.csv"), "ledger": filepath.Join(fixtures, "ledger.csv"),

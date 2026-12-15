@@ -362,10 +362,10 @@ function ProjectCard({
     <li className="group relative">
       {confirmingDelete ? (
         <div className="panel p-4 border-danger/40 bg-danger/5">
-          <p className="text-xs font-semibold text-danger mb-2">Delete "{project.name}"?</p>
-          <p className="text-2xs text-gray-500 mb-3">This project and all its workflows will be permanently removed.</p>
+          <p className="text-xs font-semibold text-danger mb-2">Remove "{project.name}" from Refinery?</p>
+          <p className="text-2xs text-gray-500 mb-3">Its run history is deleted. The project folder, with its recipe and data files, stays on disk.</p>
           <div className="flex gap-2">
-            <button className="btn-danger text-xs px-2.5 py-1" onClick={onConfirmDelete}>Delete</button>
+            <button className="btn-danger text-xs px-2.5 py-1" onClick={onConfirmDelete}>Remove</button>
             <button className="btn-ghost text-xs px-2.5 py-1 border border-surface-border" onClick={onCancelDelete}>Cancel</button>
           </div>
         </div>

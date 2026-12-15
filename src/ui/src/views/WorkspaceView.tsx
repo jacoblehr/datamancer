@@ -35,6 +35,7 @@ import type { Dataset, DatasetSource, ProjectOverview, Workflow as WorkflowType,
 import { RunHealth } from '../components/RunHealth'
 import type { Tab } from '../store/tabStore'
 import { errorMessage } from '../lib/errors'
+import { datasetsDir } from '../lib/projectFolders'
 
 interface Props {
   projectId: string
@@ -182,6 +183,7 @@ export function WorkspaceView({ projectId, initialTab, onBack, onOpenSample }: P
   async function handleImportDataset() {
     const selected = await openDialog({
       multiple: false,
+      defaultPath: datasetsDir(activeProject),
       filters: [{ name: 'Data files', extensions: ['csv', 'tsv', 'xlsx', 'json', 'parquet'] }],
     })
     if (!selected || typeof selected !== 'string') return

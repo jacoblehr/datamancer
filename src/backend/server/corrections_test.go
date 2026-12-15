@@ -115,9 +115,7 @@ func TestCorrectionQuickAddRunAndReplay(t *testing.T) {
 		t.Fatalf("bad run: %+v", rejected)
 	}
 
-	recipePath := filepath.Join(dir, "exported.recipe.yaml")
-	lifecycleRequest(t, desktop, http.MethodPost, base+"/export", map[string]string{"outputPath": recipePath}, nil)
-	yaml := read(recipePath)
+	yaml := workflowRecipe(t, desktop, strings.TrimPrefix(base, "/workflows/"))
 	if strings.Contains(yaml, first.ID) || strings.Contains(yaml, second.ID) || strings.Contains(yaml, first.SnapshotPath) {
 		t.Fatalf("export is not portable: %s", yaml)
 	}

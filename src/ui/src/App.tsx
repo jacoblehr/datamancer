@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { open as openDialog } from '@tauri-apps/plugin-dialog'
 import { HomeView } from './views/HomeView'
 import { WorkspaceView } from './views/WorkspaceView'
 import { useProjectStore } from './store/projectStore'
@@ -26,8 +27,15 @@ export default function App() {
     setScreen('workspace')
   }
 
+  /**
+   * A project is a folder: choose (or create) one, and Refinery adds its
+   * workflows/ and datasets/ folders. Recipes already in workflows/ open as
+   * the project's workflows.
+   */
   async function handleNewProject() {
-    const project = await createProject('New Project')
+    const directory = await openDialog({ directory: true, multiple: false, title: 'Choose the project folder' })
+    if (typeof directory !== 'string') return
+    const project = await createProject('', directory)
     setInitialTab(null)
     openProject(project.id)
   }

@@ -17,7 +17,7 @@ interface ProjectState {
   createProject: (name: string, directory?: string) => Promise<Project>
   /** Install a built-in sample pack as a new project. */
   installSample: (id: string) => Promise<SampleProject>
-  updateProject: (id: string, patch: Partial<Pick<Project, 'name' | 'directory'>>) => Promise<void>
+  updateProject: (id: string, patch: Partial<Pick<Project, 'name'>>) => Promise<void>
   deleteProject: (id: string) => Promise<void>
 
   loadProjectWorkflows: (projectId: string, signal?: AbortSignal) => Promise<Workflow[] | undefined>

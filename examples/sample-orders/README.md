@@ -74,7 +74,7 @@ left panel guides you through the loop, ticking off each step as you do it:
    The renamed columns map through the contract's aliases.
 5. **Review what changed:** **Runs** lists the drift and what each step did. **Contract** shows the aliases and
    per-column drift settings.
-6. **Schedule it:** **Recipe** exports the YAML and builds the headless command from section 1.
+6. **Schedule it:** the workflow is already a recipe file in the project's `workflows/` folder; **Recipe** shows its path and builds the headless command from section 1.
 
 Then try `orders-2025-03-missing-sku.csv`: the column review names the file and the missing `sku`. No run starts.
 Click **Choose another input** to return to the primary selector without changing the reference file.

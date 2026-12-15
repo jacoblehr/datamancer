@@ -2,9 +2,7 @@ package server
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -15,7 +13,6 @@ import (
 	"refinery/src/backend/binding"
 	"refinery/src/backend/domain"
 	"refinery/src/backend/recipe"
-	"refinery/src/backend/store"
 
 	"github.com/google/uuid"
 )
@@ -113,35 +110,6 @@ func parseRecipe(text string) (*domain.Workflow, error) {
 		}
 	}
 	return wf, nil
-}
-
-func (s *Server) handleExportWorkflow(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		OutputPath string `json:"outputPath"`
-	}
-	if err := readBody(w, r, &req); err != nil || req.OutputPath == "" {
-		writeError(w, http.StatusBadRequest, "outputPath is required")
-		return
-	}
-	wf, err := s.store.GetWorkflow(r.PathValue("id"))
-	if err != nil {
-		s.writeLookupError(w, err)
-		return
-	}
-	if !yamlRecipePath(req.OutputPath) {
-		writeError(w, http.StatusBadRequest, "choose a YAML recipe filename ending in .yaml or .yml")
-		return
-	}
-	text, err := recipe.Marshal(wf)
-	if err != nil {
-		s.internalError(w, err)
-		return
-	}
-	if err := os.WriteFile(req.OutputPath, []byte(text), 0o644); err != nil {
-		s.internalError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]string{"outputPath": req.OutputPath})
 }
 
 func (s *Server) handleGetWorkflow(w http.ResponseWriter, r *http.Request) {
@@ -373,59 +341,4 @@ func (s *Server) handleReorderStep(w http.ResponseWriter, r *http.Request) {
 	if wf != nil {
 		writeJSON(w, http.StatusOK, wf)
 	}
-}
-
-// ── Recipe ────────────────────────────────────────────────────────────────────
-
-func (s *Server) handleGetRecipe(w http.ResponseWriter, r *http.Request) {
-	wf, err := s.store.GetWorkflow(r.PathValue("id"))
-	if err != nil {
-		s.writeLookupError(w, err)
-		return
-	}
-	yaml, err := recipe.Marshal(wf)
-	if err != nil {
-		s.internalError(w, err)
-		return
-	}
-	w.Header().Set("Content-Type", "application/yaml")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte(yaml))
-}
-
-// applyWorkflowRecipe replaces recipe fields without changing project ownership or UI state.
-func applyWorkflowRecipe(current, recipe *domain.Workflow) {
-	current.Name = recipe.Name
-	current.Steps = recipe.Steps
-	current.InputContracts = recipe.InputContracts
-}
-
-func (s *Server) handleImportRecipe(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1 MiB limit
-	body, err := io.ReadAll(r.Body)
-	defer r.Body.Close()
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "failed to read body")
-		return
-	}
-	wf, err := recipe.Unmarshal(string(body))
-	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	updated, err := s.store.EditWorkflow(r.Context(), r.PathValue("id"), func(current *domain.Workflow) (bool, error) {
-		applyWorkflowRecipe(current, wf)
-		return true, nil
-	})
-	if errors.Is(err, store.ErrWorkflowNotFound) {
-		// Importing without an existing target still creates a new workflow.
-		wf.ID, wf.Version = uuid.NewString(), 1
-		err = s.store.SaveWorkflow(wf)
-		updated = wf
-	}
-	if err != nil {
-		s.internalError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, updated)
 }

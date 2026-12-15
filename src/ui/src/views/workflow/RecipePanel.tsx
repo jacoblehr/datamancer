@@ -1,11 +1,8 @@
 import { useState } from 'react'
-import { save as saveDialog } from '@tauri-apps/plugin-dialog'
-import { Check, Copy, FileDown, Terminal } from 'lucide-react'
-import { workflowApi } from '../../api/workflow'
+import { Check, Copy, Terminal } from 'lucide-react'
 import { useToast } from '../../components/ToastProvider'
 import { EXIT_CODES, headlessCommand } from './headlessCommand'
 import type { Dataset, Workflow } from '../../types'
-import { errorMessage } from '../../lib/errors'
 
 interface Props {
   workflow: Workflow
@@ -14,49 +11,22 @@ interface Props {
   onCopied?: () => void
 }
 
-const recipeKey = (id: string) => `recipe-path:${id}`
-
-function fileName(path: string) {
-  return path.split(/[\\/]/).pop() ?? path
-}
-
 function slug(name: string) {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'workflow'
 }
 
 /**
- * The workflow as a portable YAML recipe, and the exact command that runs it
- * unattended (cron, CI) with the same engine and column matching.
+ * The workflow's recipe file and the exact command that runs it unattended
+ * (cron, CI) with the same engine and column matching. The file is the
+ * workflow: edits in the app are written to it, and edits to it show here.
  */
 export function RecipePanel({ workflow, primary, references, onCopied }: Props) {
   const toast = useToast()
-  const [recipePath, setRecipePath] = useState(() => {
-    try { return localStorage.getItem(recipeKey(workflow.id)) ?? '' } catch { return '' }
-  })
+  const recipePath = workflow.recipePath
   const [outPath, setOutPath] = useState('result-{input}.csv')
   const [failOnDrift, setFailOnDrift] = useState(true)
   const [withReport, setWithReport] = useState(true)
   const [copied, setCopied] = useState(false)
-
-  async function exportRecipe() {
-    const path = await saveDialog({
-      defaultPath: recipePath || `${slug(workflow.name)}.recipe.yaml`,
-      filters: [{ name: 'Workflow recipe', extensions: ['yaml', 'yml'] }],
-    })
-    if (!path) return
-    if (!/\.ya?ml$/i.test(path)) {
-      toast.error('Choose a recipe filename ending in .yaml or .yml.')
-      return
-    }
-    try {
-      await workflowApi.exportWorkflow(workflow.id, path)
-      setRecipePath(path)
-      try { localStorage.setItem(recipeKey(workflow.id), path) } catch { /* ignore */ }
-      toast.success(`Recipe saved to ${fileName(path)}`)
-    } catch (err) {
-      toast.error(errorMessage(err))
-    }
-  }
 
   const sourcePath = (d: Dataset | undefined, fallback: string) => d?.source?.filePath || fallback
   const command = headlessCommand({
@@ -83,14 +53,17 @@ export function RecipePanel({ workflow, primary, references, onCopied }: Props) 
     <div className="space-y-4 p-3 text-xs">
       <section className="space-y-2" aria-labelledby="recipe-file">
         <h3 id="recipe-file" className="text-xs font-semibold uppercase tracking-wider text-gray-400">Recipe file</h3>
-        <p className="text-gray-400">
-          A readable YAML file with this workflow's steps and input contract. Commit it to version control, or import it
-          into another project.
-        </p>
-        <button type="button" className="btn-ghost w-full border border-surface-border text-xs" onClick={exportRecipe}>
-          <FileDown size={13} aria-hidden /> {recipePath ? 'Save recipe again…' : 'Export recipe…'}
-        </button>
-        {recipePath && <p className="truncate font-mono text-gray-400" title={recipePath}>{recipePath}</p>}
+        {recipePath ? (
+          <>
+            <p className="break-all font-mono text-gray-300">{recipePath}</p>
+            <p className="text-gray-400">
+              This file is the workflow. Changes in the app are saved to it, and changes made to it (in an editor, or
+              from git) are what runs. Track it in version control to keep its history.
+            </p>
+          </>
+        ) : (
+          <p className="text-gray-400">This workflow is not in a project folder, so it has no recipe file.</p>
+        )}
       </section>
 
       <section className="space-y-2" aria-labelledby="run-headless">
@@ -98,7 +71,6 @@ export function RecipePanel({ workflow, primary, references, onCopied }: Props) 
           <Terminal size={12} aria-hidden /> Run headless
         </h3>
         <p className="text-gray-400">Run from a terminal, scheduler, or CI using the same engine and column matching as the app. Substitute the input file paths for your run.</p>
-        {!recipePath && <p className="text-warning">Export the recipe first; the command refers to it.</p>}
         <label className="block space-y-1">
           <span className="text-gray-300">Output file</span>
           <input className="field-input-mono" value={outPath} onChange={(e) => setOutPath(e.target.value)} />

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -287,8 +288,20 @@ func commitSchema(tx *sql.Tx) error {
 
 // ── Workflows ─────────────────────────────────────────────────────────────────
 
-// SaveWorkflow inserts or updates a workflow.
+// SaveWorkflow inserts or updates a workflow. A project workflow's
+// definition is written to its recipe file first.
 func (s *Store) SaveWorkflow(wf *domain.Workflow) error {
+	if err := s.assignRecipePath(wf); err != nil {
+		return err
+	}
+	if err := writeRecipeFile(wf); err != nil {
+		return err
+	}
+	return s.saveWorkflowRow(wf)
+}
+
+// saveWorkflowRow writes the workflow's record without touching its file.
+func (s *Store) saveWorkflowRow(wf *domain.Workflow) error {
 	if wf.ID == "" {
 		wf.ID = uuid.New().String()
 	}
@@ -297,18 +310,14 @@ func (s *Store) SaveWorkflow(wf *domain.Workflow) error {
 		wf.CreatedAt = now
 	}
 	wf.UpdatedAt = now
+	wf.RecipeError = ""
 
 	data, err := json.Marshal(wf)
 	if err != nil {
 		return err
 	}
-	tx, err := s.db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
 	projectID := sql.NullString{String: wf.ProjectID, Valid: wf.ProjectID != ""}
-	_, err = tx.Exec(`
+	_, err = s.db.Exec(`
 		INSERT INTO workflows (id, project_id, name, version, data, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
@@ -320,49 +329,38 @@ func (s *Store) SaveWorkflow(wf *domain.Workflow) error {
 		wf.ID, projectID, wf.Name, wf.Version, string(data),
 		sortable(wf.CreatedAt), sortable(wf.UpdatedAt),
 	)
-	if err != nil {
-		return err
-	}
-	return tx.Commit()
+	return err
 }
 
-// GetWorkflow returns a workflow by ID.
+// GetWorkflow returns a workflow by ID, read from its recipe file when it
+// has one. An unreadable recipe file is an error: nothing runs a stale copy.
 func (s *Store) GetWorkflow(id string) (*domain.Workflow, error) {
-	return scanWorkflow(s.db.QueryRow(`SELECT data FROM workflows WHERE id = ?`, id), id)
+	wf, err := scanWorkflow(s.db.QueryRow(`SELECT data FROM workflows WHERE id = ?`, id), id)
+	if err != nil {
+		return nil, err
+	}
+	return wf, applyRecipeFile(wf)
 }
 
 // ListWorkflows returns all workflows ordered by updated_at descending.
 func (s *Store) ListWorkflows() ([]*domain.Workflow, error) {
-	rows, err := s.db.Query(`SELECT data FROM workflows ORDER BY updated_at DESC`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var result []*domain.Workflow = make([]*domain.Workflow, 0)
-	for rows.Next() {
-		var data string
-		if err := rows.Scan(&data); err != nil {
-			return nil, err
-		}
-		var wf domain.Workflow
-		if err := json.Unmarshal([]byte(data), &wf); err != nil {
-			return nil, err
-		}
-		result = append(result, &wf)
-	}
-	return result, rows.Err()
+	return s.listWorkflows(`SELECT data FROM workflows ORDER BY updated_at DESC`)
 }
 
 // ListWorkflowsByProject returns all workflows for a given project, newest first.
 func (s *Store) ListWorkflowsByProject(projectID string) ([]*domain.Workflow, error) {
-	rows, err := s.db.Query(
-		`SELECT data FROM workflows WHERE project_id = ? ORDER BY updated_at DESC`, projectID)
+	return s.listWorkflows(`SELECT data FROM workflows WHERE project_id = ? ORDER BY updated_at DESC`, projectID)
+}
+
+// listWorkflows reads the records, then their files. A file that cannot be
+// read leaves the last saved copy, marked with RecipeError, so the workflow
+// still appears and can be fixed.
+func (s *Store) listWorkflows(query string, args ...any) ([]*domain.Workflow, error) {
+	rows, err := s.db.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-
 	result := make([]*domain.Workflow, 0)
 	for rows.Next() {
 		var data string
@@ -375,11 +373,30 @@ func (s *Store) ListWorkflowsByProject(projectID string) ([]*domain.Workflow, er
 		}
 		result = append(result, &wf)
 	}
-	return result, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for _, wf := range result {
+		if err := applyRecipeFile(wf); err != nil {
+			wf.RecipeError = err.Error()
+		}
+	}
+	return result, nil
 }
 
-// DeleteWorkflow removes a workflow with its runs and their execution events.
+// DeleteWorkflow removes a workflow with its runs and their execution events,
+// and deletes its recipe file.
 func (s *Store) DeleteWorkflow(id string) error {
+	return s.deleteWorkflow(id, true)
+}
+
+func (s *Store) deleteWorkflow(id string, removeFile bool) error {
+	var path string
+	if removeFile {
+		if wf, err := scanWorkflow(s.db.QueryRow(`SELECT data FROM workflows WHERE id = ?`, id), id); err == nil {
+			path = wf.RecipePath
+		}
+	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
@@ -401,7 +418,15 @@ func (s *Store) DeleteWorkflow(id string) error {
 	if _, err := tx.Exec(`DELETE FROM workflows WHERE id = ?`, id); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if path != "" {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
+	return nil
 }
 
 // ── Runs ──────────────────────────────────────────────────────────────────────
@@ -782,14 +807,15 @@ func (s *Store) scanProject(row *sql.Row) (*domain.Project, error) {
 	return &p, json.Unmarshal([]byte(raw), &p)
 }
 
+// DeleteProject forgets a project and its workflows' records. The project
+// folder, with its recipe and data files, is left as it is.
 func (s *Store) DeleteProject(id string) error {
-	// Cascade: delete all workflows (and their children) that belong to this project.
 	wfs, err := s.ListWorkflowsByProject(id)
 	if err != nil {
 		return err
 	}
 	for _, wf := range wfs {
-		if err := s.DeleteWorkflow(wf.ID); err != nil {
+		if err := s.deleteWorkflow(wf.ID, false); err != nil {
 			return err
 		}
 	}

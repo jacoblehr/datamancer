@@ -18,8 +18,16 @@ type Workflow struct {
 	// each input (primary under SelectedPrimaryInput, references by input ID).
 	// It is UI state, not part of the recipe, and does not change Version.
 	SelectedInputs map[string]string `json:"selectedInputs,omitempty"`
-	CreatedAt      time.Time         `json:"createdAt"`
-	UpdatedAt      time.Time         `json:"updatedAt"`
+	// RecipePath is the workflow's recipe file, <project root>/workflows/*.recipe.yaml.
+	// The file holds the definition (name, inputs, steps); this record keeps
+	// runtime state and a copy of what was last written. Empty for workflows
+	// outside a project, such as a headless run's scratch workflow.
+	RecipePath string `json:"recipePath,omitempty"`
+	// RecipeError reports a recipe file that could not be read when workflows
+	// are listed; the workflow then shows its last saved copy.
+	RecipeError string    `json:"recipeError,omitempty"`
+	CreatedAt   time.Time `json:"createdAt"`
+	UpdatedAt   time.Time `json:"updatedAt"`
 }
 
 // OrderedSteps returns a shallow copy sorted by position, keeping saved array

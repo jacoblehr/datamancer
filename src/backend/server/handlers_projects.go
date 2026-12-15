@@ -1,13 +1,12 @@
 package server
 
 import (
+	"errors"
 	"net/http"
 	"slices"
-	"time"
+	"strings"
 
 	"refinery/src/backend/domain"
-
-	"github.com/google/uuid"
 )
 
 // ── Projects ──────────────────────────────────────────────────────────────────
@@ -21,20 +20,31 @@ func (s *Server) handleListProjects(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, projects)
 }
 
+// handleCreateProject makes a project from a folder: the chosen directory,
+// or a new folder named after the project under ~/Refinery. Recipe files
+// already in its workflows folder become its workflows.
 func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {
-	var p domain.Project
-	if err := readBody(w, r, &p); err != nil {
+	var req struct {
+		Name      string `json:"name"`
+		Directory string `json:"directory"`
+	}
+	if err := readBody(w, r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
-	if p.Name == "" {
-		writeError(w, http.StatusBadRequest, "name is required")
+	if strings.TrimSpace(req.Name) == "" && req.Directory == "" {
+		writeError(w, http.StatusBadRequest, "choose a folder or a name")
 		return
 	}
-	p.ID = uuid.New().String()
-	p.CreatedAt = time.Now()
-	p.UpdatedAt = p.CreatedAt
-	if err := s.store.SaveProject(&p); err != nil {
+	p := domain.Project{Name: strings.TrimSpace(req.Name), Directory: req.Directory}
+	if _, err := s.createProject(&p); err != nil {
+		if errors.Is(err, errProjectRoot) {
+			writeError(w, http.StatusUnprocessableEntity, err.Error())
+			return
+		}
+		if p.ID != "" {
+			_ = s.store.DeleteProject(p.ID)
+		}
 		s.internalError(w, err)
 		return
 	}
@@ -57,9 +67,9 @@ func (s *Server) handleUpdateProject(w http.ResponseWriter, r *http.Request) {
 		s.writeLookupError(w, err)
 		return
 	}
+	// The folder is fixed when the project is created; only the name changes.
 	var patch struct {
-		Name      string `json:"name"`
-		Directory string `json:"directory"`
+		Name string `json:"name"`
 	}
 	if err := readBody(w, r, &patch); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid body")
@@ -67,9 +77,6 @@ func (s *Server) handleUpdateProject(w http.ResponseWriter, r *http.Request) {
 	}
 	if patch.Name != "" {
 		existing.Name = patch.Name
-	}
-	if patch.Directory != "" {
-		existing.Directory = patch.Directory
 	}
 	if err := s.store.SaveProject(existing); err != nil {
 		s.internalError(w, err)

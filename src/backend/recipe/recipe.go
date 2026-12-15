@@ -76,11 +76,18 @@ type StepSpec struct {
 	Config  map[string]interface{} `yaml:",inline"`
 }
 
-// Marshal encodes a workflow as a YAML recipe string.
+// Marshal encodes a workflow as a YAML recipe string, refusing invalid
+// correction steps.
 func Marshal(wf *domain.Workflow) (string, error) {
 	if err := domain.ValidateCorrections(wf); err != nil {
 		return "", err
 	}
+	return Encode(wf)
+}
+
+// Encode writes a workflow as a recipe without validating it, for saving a
+// workflow that is still being edited.
+func Encode(wf *domain.Workflow) (string, error) {
 	r := Recipe{
 		Version: schemaVersion,
 		Name:    wf.Name,
@@ -116,10 +123,23 @@ func Marshal(wf *domain.Workflow) (string, error) {
 	return string(buf), nil
 }
 
-// Unmarshal decodes a YAML recipe string into a Workflow.
-// The workflow's ID, Version, CreatedAt, and UpdatedAt are left as zero values —
-// callers should populate them from the metadata store.
+// Unmarshal decodes a YAML recipe string into a Workflow, refusing invalid
+// correction steps. The workflow's ID, Version, CreatedAt, and UpdatedAt are
+// left as zero values — callers should populate them from the metadata store.
 func Unmarshal(yamlStr string) (*domain.Workflow, error) {
+	wf, err := Decode(yamlStr)
+	if err != nil {
+		return nil, err
+	}
+	if err := domain.ValidateCorrections(wf); err != nil {
+		return nil, err
+	}
+	return wf, nil
+}
+
+// Decode reads a recipe without validating its steps, for loading a workflow
+// that is still being edited.
+func Decode(yamlStr string) (*domain.Workflow, error) {
 	var r Recipe
 	if err := yaml.Unmarshal([]byte(yamlStr), &r); err != nil {
 		return nil, fmt.Errorf("recipe: unmarshal: %w", err)
@@ -162,9 +182,6 @@ func Unmarshal(yamlStr string) (*domain.Workflow, error) {
 		})
 	}
 
-	if err := domain.ValidateCorrections(wf); err != nil {
-		return nil, err
-	}
 	return wf, nil
 }
 

@@ -54,9 +54,12 @@ steps:
 	if workflow.ID == "" || workflow.ProjectID != project.ID || workflow.Version != 1 {
 		t.Fatalf("recipe is not a new workflow in the target project: %+v", workflow)
 	}
-	exported := filepath.Join(dir, "exported.recipe.yml")
-	lifecycleRequest(t, desktop, http.MethodPost, "/workflows/"+workflow.ID+"/export", map[string]string{"outputPath": exported}, nil)
-	yaml := string(read(exported))
+	// The imported recipe is now a file in the project's workflows folder;
+	// the CLI runs that same file.
+	if filepath.Dir(workflow.RecipePath) != project.WorkflowsDir() {
+		t.Fatalf("imported recipe is not in the project folder: %q", workflow.RecipePath)
+	}
+	yaml := string(read(workflow.RecipePath))
 	var first domain.Run
 	for _, month := range []struct{ name, orders, prices, want string }{
 		{"jan", "sku,qty\nA,2\nB,1\n", "sku,unit_price\nA,10\nB,20\n", "sku,qty,unit_price\nA,2,10\nB,1,20\n"},
@@ -154,11 +157,4 @@ func TestWorkflowFilesRejectLegacyFormats(t *testing.T) {
 		t.Fatalf("unexpected workflows after rejected imports: %+v", workflows)
 	}
 
-	var wf domain.Workflow
-	lifecycleRequest(t, s, http.MethodPost, "/workflows", map[string]string{"name": "Orders"}, &wf)
-	output := filepath.Join(dir, "export.json")
-	postRejected("/workflows/"+wf.ID+"/export", map[string]string{"outputPath": output})
-	if _, err := os.Stat(output); !os.IsNotExist(err) {
-		t.Fatalf("rejected export wrote an output: %v", err)
-	}
 }
