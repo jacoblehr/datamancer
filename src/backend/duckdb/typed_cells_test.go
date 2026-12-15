@@ -71,3 +71,40 @@ func TestTypedCellTransformsAgreeWithGo(t *testing.T) {
 		}
 	}
 }
+
+// Text steps keep nulls null (only fill_null fills them), and steps that cannot
+// change an integer or boolean keep the column's type.
+func TestCellStepsKeepNullsAndTypes(t *testing.T) {
+	s := openTestStore(t)
+	ctx := t.Context()
+	if err := s.ExecSQL(ctx, `CREATE TABLE nulls AS SELECT * FROM (VALUES (' a ', 5::BIGINT, true), (NULL, NULL, NULL)) v(name, qty, flag)`); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "nulls.parquet")
+	if err := s.SnapshotParquet(ctx, "nulls", path); err != nil {
+		t.Fatal(err)
+	}
+	columns, err := s.DescribeTable(ctx, "nulls")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(spec domain.TransformSpec, column, want string) {
+		t.Helper()
+		query, err := TransformSQL(path, columns, spec, 2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got string
+		if err := s.DB().QueryRowContext(ctx, "SELECT typeof("+quoteIdent(column)+") || ':' || coalesce(CAST("+quoteIdent(column)+" AS VARCHAR), 'NULL') || '/' || coalesce(CAST(lead("+quoteIdent(column)+") OVER () AS VARCHAR), 'NULL') FROM ("+query+") LIMIT 1").Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("%s %s: got %s, want %s", spec.Op, column, got, want)
+		}
+	}
+	check(domain.TransformSpec{Column: "name", Op: domain.OpTrim}, "name", "VARCHAR:a/NULL")
+	check(domain.TransformSpec{Column: "name", Op: domain.OpReplace, Params: map[string]any{"from": "a", "to": "b"}}, "name", "VARCHAR: b /NULL")
+	check(domain.TransformSpec{Column: "name", Op: domain.OpFill, Params: map[string]any{"value": "?"}}, "name", "VARCHAR: a /?")
+	check(domain.TransformSpec{Column: "qty", Op: domain.OpTrim}, "qty", "BIGINT:5/NULL")
+	check(domain.TransformSpec{Column: "flag", Op: domain.OpLowerCase}, "flag", "BOOLEAN:true/NULL")
+}

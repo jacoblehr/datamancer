@@ -122,14 +122,54 @@ func hasColumn(columns []domain.Column, name string) bool {
 }
 
 // Cell applies a single-cell operation to a raw value, exactly as Apply does
-// for each targeted cell: nil becomes "", other values their fmt.Sprint text.
-// The DuckDB path calls it through a scalar UDF for operations it has no
-// native SQL for, so both paths share one implementation.
+// for each targeted cell. A null stays null, except for fill_null, which
+// treats null and "" alike as blank. Other values are processed as their
+// fmt.Sprint text, except that operations which cannot change an integer
+// (trim, case changes) or a boolean (trim, lowercase) return it unchanged, so
+// the column keeps its type. The DuckDB path calls Cell through a scalar UDF
+// for operations it has no native SQL for, so both paths share one
+// implementation.
 func Cell(op domain.TransformOp, raw interface{}, params map[string]interface{}) (interface{}, error) {
 	if raw == nil {
+		if op != domain.OpFill {
+			if _, err := applyOp(op, "", params); err != nil {
+				return nil, err // still report invalid parameters
+			}
+			return nil, nil
+		}
 		return applyOp(op, "", params)
 	}
+	if KeepsValue(op, raw) {
+		return raw, nil
+	}
 	return applyOp(op, fmt.Sprint(raw), params)
+}
+
+// KeepsValue reports whether op leaves raw unchanged by construction:
+// integers have no surrounding space or letters, and "true"/"false" are
+// already trimmed and lower case.
+func KeepsValue(op domain.TransformOp, raw any) bool {
+	switch raw.(type) {
+	case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
+		return IntegerTextNoOp(op)
+	case bool:
+		return BooleanTextNoOp(op)
+	}
+	return false
+}
+
+// IntegerTextNoOp reports whether op cannot change an integer's text.
+func IntegerTextNoOp(op domain.TransformOp) bool {
+	switch op {
+	case domain.OpTrim, domain.OpLowerCase, domain.OpUpperCase, domain.OpTitleCase:
+		return true
+	}
+	return false
+}
+
+// BooleanTextNoOp reports whether op cannot change a boolean's text.
+func BooleanTextNoOp(op domain.TransformOp) bool {
+	return op == domain.OpTrim || op == domain.OpLowerCase
 }
 
 func applyOp(op domain.TransformOp, value string, params map[string]interface{}) (interface{}, error) {

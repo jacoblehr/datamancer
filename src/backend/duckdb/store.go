@@ -416,7 +416,8 @@ func mapDuckDBType(duckType string) domain.ColumnType {
 	upper := strings.ToUpper(duckType)
 	switch {
 	case strings.HasPrefix(upper, "INT") || strings.HasPrefix(upper, "UINT") ||
-		upper == "BIGINT" || upper == "SMALLINT" || upper == "TINYINT" || upper == "HUGEINT":
+		upper == "BIGINT" || upper == "SMALLINT" || upper == "TINYINT" || upper == "HUGEINT" ||
+		upper == "UBIGINT" || upper == "USMALLINT" || upper == "UTINYINT" || upper == "UHUGEINT":
 		return domain.ColumnTypeInteger
 	case strings.HasPrefix(upper, "FLOAT") || strings.HasPrefix(upper, "DOUBLE") ||
 		strings.HasPrefix(upper, "DECIMAL") || strings.HasPrefix(upper, "NUMERIC"):

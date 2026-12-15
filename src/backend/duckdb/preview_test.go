@@ -57,8 +57,8 @@ func TestPreviewShowsRealResultAndFullCounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// nil → "" and " x " → "x": every row changes.
-	if trimmed.Summary.ChangedRows != 2000 || len(trimmed.Summary.ColumnDiffs) != 1 || trimmed.Summary.ColumnDiffs[0].NullsBefore != 500 || trimmed.Summary.ColumnDiffs[0].NullsAfter != 0 {
+	// " x " → "x" changes; a null stays null.
+	if trimmed.Summary.ChangedRows != 1500 || len(trimmed.Summary.ColumnDiffs) != 1 || trimmed.Summary.ColumnDiffs[0].NullsBefore != 500 || trimmed.Summary.ColumnDiffs[0].NullsAfter != 500 {
 		t.Fatalf("trim summary: %+v", trimmed.Summary)
 	}
 

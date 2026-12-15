@@ -81,7 +81,7 @@ func Steps() []Step {
 			Example: example("replace", "dash-to-space", map[string]any{"column": "phone", "params": map[string]any{"from": "-", "to": " "}}),
 		},
 		{
-			Op: domain.OpFill, Category: "cleaning", Summary: "Replace empty values with a fixed value.",
+			Op: domain.OpFill, Category: "cleaning", Summary: "Replace empty values (null or blank text) with a fixed value. Other cleaning steps leave empty cells empty.",
 			Target: TargetColumn, OutputColumn: true,
 			Params:  []Param{text("value", "Value to use where the cell is empty.", true)},
 			Example: example("fill_null", "fill-region", map[string]any{"column": "region", "params": map[string]any{"value": "unknown"}}),
@@ -89,7 +89,7 @@ func Steps() []Step {
 		{
 			Op: domain.OpMapEnum, Category: "cleaning", Summary: "Map listed values to canonical ones.",
 			Target: TargetColumn, OutputColumn: true,
-			Params:  []Param{{Name: "mapping", Type: "map", Required: true, Description: "Object of {existing value: replacement}. Unlisted values are kept."}},
+			Params:  []Param{{Name: "mapping", Type: "map", Required: true, Description: "Object of {existing value: replacement}. Unlisted values are kept; empty (null) cells stay empty, so use fill_null for them."}},
 			Example: example("map_enum", "country-codes", map[string]any{"column": "country", "params": map[string]any{"mapping": map[string]any{"USA": "US", "United States": "US"}}}),
 		},
 		{

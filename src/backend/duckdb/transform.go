@@ -297,6 +297,11 @@ func cellExpression(name string, column domain.Column, spec domain.TransformSpec
 			return parseDecimalSQL(text, scale), nil
 		}
 	}
+	if (column.Type == domain.ColumnTypeInteger && transform.IntegerTextNoOp(spec.Op)) ||
+		(column.Type == domain.ColumnTypeBoolean && transform.BooleanTextNoOp(spec.Op)) {
+		// transform.KeepsValue: the column keeps its values and type.
+		return quoteIdent(name), nil
+	}
 	native := spec.Op != domain.OpParseDate && spec.Op != domain.OpParseJSON
 	switch column.Type {
 	case domain.ColumnTypeString, domain.ColumnTypeUnknown, domain.ColumnTypeInteger, domain.ColumnTypeBoolean:
@@ -306,7 +311,11 @@ func cellExpression(name string, column domain.Column, spec domain.TransformSpec
 	if native {
 		expression, err := cellSQL("coalesce(CAST("+quoteIdent(name)+" AS VARCHAR), '')", spec)
 		if !errors.Is(err, ErrUnsupportedTransform) {
-			return expression, err
+			if err != nil || spec.Op == domain.OpFill {
+				return expression, err
+			}
+			// Like transform.Cell, a null stays null; only fill_null fills it.
+			return "CASE WHEN " + quoteIdent(name) + " IS NOT NULL THEN " + expression + " END", nil
 		}
 	}
 	return cellUDFSQL(spec, name)
