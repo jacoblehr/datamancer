@@ -4,11 +4,18 @@ import (
 	"net/http"
 
 	"refinery/src/backend/domain"
+	"refinery/src/backend/duckdb"
 )
 
 func checkFailure(step domain.WorkflowStep, datasetID string, spec domain.TransformSpec, summary string) *domain.RunCheckFailure {
 	check, _ := spec.Params["check"].(string)
 	failure := &domain.RunCheckFailure{StepID: step.ID, StepName: step.Name, SnapshotID: datasetID, Check: check, Summary: summary}
+	if spec.Op == domain.OpJoin {
+		// The join refused a reference that repeats a key.
+		failure.Check = "unique_reference"
+		failure.Columns = duckdb.JoinKeys(spec)
+		return failure
+	}
 	if check == "not_null" {
 		if col, ok := spec.Params["column"].(string); ok {
 			failure.Columns = []string{col}

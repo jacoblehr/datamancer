@@ -109,3 +109,14 @@ func TestOtherFailuresGetGuidanceNotInventedFixes(t *testing.T) {
 		t.Errorf("summary = %q", d.Summary)
 	}
 }
+
+func TestDiagnoseRepeatedReferenceKey(t *testing.T) {
+	run := &domain.Run{Status: domain.RunStatusFailed, CheckFailure: &domain.RunCheckFailure{
+		StepID: "j", Check: "unique_reference", Columns: []string{"sku"},
+		Summary: "check failed: join: prices.csv has 1 key value(s) on sku that appear on more than one row (2 rows)"}}
+	d := Diagnose(run, nil)
+	if d == nil || !strings.Contains(d.Summary, "repeats a key: prices.csv") || len(d.Suggestions) != 2 ||
+		!strings.Contains(d.Suggestions[1].Explanation, "matches: many") {
+		t.Fatalf("diagnosis: %+v", d)
+	}
+}

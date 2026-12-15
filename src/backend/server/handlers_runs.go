@@ -220,7 +220,7 @@ func (s *Server) runStep(ctx context.Context, run *domain.Run, planned workflow.
 		return next, nil
 	}
 	var failure *duckdb.CheckError
-	if ctx.Err() == nil && spec.Op == domain.OpAssert && errors.As(err, &failure) {
+	if ctx.Err() == nil && (spec.Op == domain.OpAssert || spec.Op == domain.OpJoin) && errors.As(err, &failure) {
 		run.CheckFailure = checkFailure(planned.Step, current.ID, spec, failure.Summary)
 		err = failure
 	}

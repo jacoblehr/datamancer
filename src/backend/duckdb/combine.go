@@ -92,6 +92,9 @@ func combineSQL(left, right *domain.Dataset, spec domain.TransformSpec) (string,
 		" ORDER BY l." + li + ", r." + ri + " NULLS FIRST", nil
 }
 
+// JoinKeys returns a join's params.on as a list of column names.
+func JoinKeys(spec domain.TransformSpec) []string { return joinKeys(spec) }
+
 // joinKeys returns params.on as a list of column names.
 func joinKeys(spec domain.TransformSpec) []string {
 	var keys []string
@@ -163,9 +166,11 @@ func (s *Store) checkJoinReference(ctx context.Context, right *domain.Dataset, s
 	if example != "" {
 		first = " (for example " + example + ")"
 	}
-	return fmt.Errorf("join: %s has %d key value(s) on %s that appear on more than one row (%d rows)%s; "+
+	// A data problem, not a recipe error: report it as a failed check so
+	// headless runs exit 3 like other rejected data.
+	return &CheckError{Summary: fmt.Sprintf("join: %s has %d key value(s) on %s that appear on more than one row (%d rows)%s; "+
 		"each would repeat matching input rows. Remove the duplicates first (dedup_rows on the reference), "+
-		"or set matches: many to keep every match", name, repeated, strings.Join(keys, ", "), rows, first)
+		"or set matches: many to keep every match", name, repeated, strings.Join(keys, ", "), rows, first)}
 }
 
 // RepeatedKeys counts the key values (all key columns non-null) that appear

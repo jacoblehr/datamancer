@@ -50,6 +50,8 @@ func Diagnose(run *domain.Run, wf *domain.Workflow) *Diagnosis {
 		d.notNull(run, failure, names)
 	case failure != nil && failure.Check == "row_count":
 		d.rowCount(run, failure, names)
+	case failure != nil && failure.Check == "unique_reference":
+		d.uniqueReference(failure)
 	case failure != nil:
 		d.Summary = failure.Summary
 	default:
@@ -113,6 +115,21 @@ func (d *Diagnosis) unique(run *domain.Run, f *domain.RunCheckFailure, names map
 		Title:       "Fix the source or relax the check",
 		Explanation: "If these duplicates are real errors, correct them in the source file. If repeated keys are allowed, remove or change the check.",
 	})
+}
+
+// uniqueReference explains a join that refused a reference repeating a key.
+func (d *Diagnosis) uniqueReference(f *domain.RunCheckFailure) {
+	keys := strings.Join(f.Columns, ", ")
+	d.Summary = "The join stopped because its reference input repeats a key: " + strings.TrimPrefix(f.Summary, "check failed: join: ")
+	d.Suggestions = append(d.Suggestions,
+		Suggestion{
+			Title:       "Make the reference unique on " + keys,
+			Explanation: "Correct the duplicate rows in the reference file, or deduplicate it on " + keys + " in the workflow that produces it. Each input row then matches at most one reference row.",
+		},
+		Suggestion{
+			Title:       "Keep every match",
+			Explanation: "If one input row should appear once per matching reference row, edit the join and choose to keep every match (matches: many). The result then has more rows than the input.",
+		})
 }
 
 func (d *Diagnosis) notNull(run *domain.Run, f *domain.RunCheckFailure, names map[string]string) {
