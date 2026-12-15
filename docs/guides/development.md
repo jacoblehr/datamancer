@@ -113,7 +113,7 @@ The Makefile provides the common cross-layer workflow:
 
 ```
 src/backend/          Go sidecar and CLI (refinery-backend)
-  main.go, testcmd.go, agent_cmds.go   desktop, run, test, automate, restore and the script commands
+  main.go, testcmd.go, agent_cmds.go   desktop, run, test, inspect, steps, automate, restore
   domain/             core types: Dataset, Workflow, Step, Run, Binding, Issue
   server/             HTTP API used by the desktop
   duckdb/             snapshot-backed engine: transforms, profiles, grid queries
@@ -146,7 +146,7 @@ go vet ./...
 go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
 ```
 
-The backend entry point is `src/backend/main.go`. It serves the desktop sidecar with no command and provides headless commands such as `run`, `test`, `validate`, `preview`, `inspect`, `generate`, `steps`, `schema`, `automate`, and `restore`.
+The backend entry point is `src/backend/main.go`. It serves the desktop sidecar with no command and provides headless commands such as `run` (with `--dry-run`), `test`, `inspect` (with `--draft`), `steps` (with `--schema`), `automate`, and `restore`.
 
 ## UI development
 

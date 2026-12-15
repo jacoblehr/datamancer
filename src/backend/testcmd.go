@@ -18,17 +18,23 @@ type recipeCase struct {
 	Expect string            `json:"expect"` // expected output file; omit when the run must export nothing
 }
 
-// testCommand runs a recipe against each case directory and compares exit
-// codes and output bytes, so a changed recipe fails before deployment. Each
-// case gets a fresh data directory: no contract or baseline carries over.
+// testCommand checks a recipe's structure and, with --cases, runs it against
+// each case directory and compares exit codes and output bytes, so a changed
+// recipe fails before deployment. Each case gets a fresh data directory: no
+// contract or baseline carries over.
 func testCommand(args []string) int {
 	flags := flag.NewFlagSet("test", flag.ContinueOnError)
 	recipePath := flags.String("recipe", "", "workflow recipe (YAML, workflow.v1)")
 	casesDir := flags.String("cases", "", "directory of case folders, each holding case.json")
 	asJSON := flags.Bool("json", false, "print a JSON report on stdout")
-	if err := flags.Parse(args); err != nil || *recipePath == "" || *casesDir == "" {
-		fmt.Fprintln(os.Stderr, "usage: refinery-backend test --recipe FILE --cases DIR [--json]")
+	if err := flags.Parse(args); err != nil || *recipePath == "" || flags.NArg() != 0 {
+		fmt.Fprintln(os.Stderr, "usage: refinery-backend test --recipe FILE [--cases DIR] [--json]")
 		return exitUsage
+	}
+	// Every test starts with the structural check; without cases it is the
+	// whole test, and it needs no data.
+	if code := validateRecipe(*recipePath, *asJSON, *casesDir != ""); code != exitOK || *casesDir == "" {
+		return code
 	}
 	entries, err := os.ReadDir(*casesDir)
 	if err != nil {

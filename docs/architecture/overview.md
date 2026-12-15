@@ -52,7 +52,7 @@ The WebSocket hook in `src/ui/src/hooks/useBackendEvents.ts` obtains the current
 
 ### Go backend
 
-`src/backend/main.go` is both the desktop sidecar entry point and the headless CLI entry point. With no command it opens the desktop service; other commands include `run`, `test`, `validate`, `preview`, `inspect`, `generate`, `steps`, `schema`, `automate`, and `restore`.
+`src/backend/main.go` is both the desktop sidecar entry point and the headless CLI entry point. With no command it opens the desktop service; other commands include `run` (with `--dry-run`), `test`, `inspect` (with `--draft`), `steps` (with `--schema`), `automate`, and `restore`.
 
 `src/backend/server/` contains the HTTP handlers and orchestration boundary. Routes cover imports, datasets, profiling, transforms, workflows, runs, recipes, automation, projects, reports, maintenance, and event streaming. The server coordinates the store, scheduler, event hub, DuckDB engine, imports, exports, and binding.
 

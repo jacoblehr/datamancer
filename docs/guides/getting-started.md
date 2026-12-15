@@ -78,8 +78,8 @@ Useful data-free CLI checks include:
 
 ```bash
 target/bin/refinery-backend steps --json
-target/bin/refinery-backend schema
-target/bin/refinery-backend validate --recipe examples/monthly-customers.recipe.yaml
+target/bin/refinery-backend steps --schema
+target/bin/refinery-backend test --recipe examples/monthly-customers.recipe.yaml
 ```
 
 These commands do not need an external database, hosted service, or model provider.

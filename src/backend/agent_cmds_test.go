@@ -58,7 +58,7 @@ func TestStepsAndSchemaCommandsEmitJSON(t *testing.T) {
 	if code != exitOK || json.Unmarshal([]byte(out), &steps) != nil || len(steps.Steps) < 20 || steps.Expressions == nil {
 		t.Fatalf("steps --json: code %d, %d steps, output %.200s", code, len(steps.Steps), out)
 	}
-	out, code = captureStdout(t, func() int { return schemaCommand(nil) })
+	out, code = captureStdout(t, func() int { return stepsCommand([]string{"--schema"}) })
 	var schema map[string]any
 	if code != exitOK || json.Unmarshal([]byte(out), &schema) != nil || schema["$schema"] == nil {
 		t.Fatalf("schema: code %d, output %.200s", code, out)
@@ -69,15 +69,15 @@ func TestValidateCommandExitCodesAndJSON(t *testing.T) {
 	dir := t.TempDir()
 	good := writeFixture(t, dir, "good.yaml", agentRecipe)
 	bad := writeFixture(t, dir, "bad.yaml", strings.Replace(agentRecipe, "op: trim", "op: trimm", 1))
-	out, code := captureStdout(t, func() int { return validateCommand([]string{"--recipe", good, "--json"}) })
+	out, code := captureStdout(t, func() int { return testCommand([]string{"--recipe", good, "--json"}) })
 	if code != exitOK || !strings.Contains(out, `"valid": true`) {
 		t.Fatalf("good recipe: code %d, %s", code, out)
 	}
-	out, code = captureStdout(t, func() int { return validateCommand([]string{"--recipe", bad, "--json"}) })
+	out, code = captureStdout(t, func() int { return testCommand([]string{"--recipe", bad, "--json"}) })
 	if code != exitFailed || !strings.Contains(out, `"step": 1`) || !strings.Contains(out, "unknown operation") {
 		t.Fatalf("bad recipe: code %d, %s", code, out)
 	}
-	if code := validateCommand(nil); code != exitUsage {
+	if code := testCommand(nil); code != exitUsage {
 		t.Fatalf("missing flags: code %d", code)
 	}
 }
@@ -105,7 +105,7 @@ func TestPreviewReturnsBoundedResultAndStepCounts(t *testing.T) {
 	recipe := writeFixture(t, dir, "r.yaml", agentRecipe)
 	input := writeFixture(t, dir, "in.csv", "name,email\n Ada ,ada@example.com\nBob,nope\nCy,cy@example.com\n")
 	out, code := captureStdout(t, func() int {
-		return previewCommand([]string{"--recipe", recipe, "--input", input, "--limit", "2"})
+		return runCommand([]string{"--dry-run", "--recipe", recipe, "--input", input, "--limit", "2"})
 	})
 	var result PreviewResult
 	if err := json.Unmarshal([]byte(out), &result); err != nil || code != exitOK {
@@ -130,7 +130,7 @@ func TestPreviewReportsInvalidRecipeAndFailedChecks(t *testing.T) {
 	dir := t.TempDir()
 	input := writeFixture(t, dir, "in.csv", "id\n1\n1\n")
 	invalid := writeFixture(t, dir, "invalid.yaml", "version: workflow.v1\nname: x\nsteps:\n  - {id: a, type: transform, op: nope}\n")
-	out, code := captureStdout(t, func() int { return previewCommand([]string{"--recipe", invalid, "--input", input}) })
+	out, code := captureStdout(t, func() int { return runCommand([]string{"--dry-run", "--recipe", invalid, "--input", input}) })
 	if code != exitFailed || !strings.Contains(out, "recipe is not valid") {
 		t.Fatalf("invalid recipe: code %d, %s", code, out)
 	}
@@ -144,7 +144,7 @@ steps:
     op: assert
     params: {check: unique, columns: [id]}
 `)
-	out, code = captureStdout(t, func() int { return previewCommand([]string{"--recipe", check, "--input", input}) })
+	out, code = captureStdout(t, func() int { return runCommand([]string{"--dry-run", "--recipe", check, "--input", input}) })
 	if code != exitDrift || !strings.Contains(out, `"ok": false`) {
 		t.Fatalf("failed check: code %d, %s", code, out)
 	}
@@ -168,18 +168,18 @@ func TestGenerateDraftsRecipeFromIssueScan(t *testing.T) {
 	dir := t.TempDir()
 	input := writeFixture(t, dir, "customers.csv", "name,email\n Ada ,ada@example.com\nBob,bob@example.com\n Cy ,cy@example.com\n Ada ,ada@example.com\n")
 	out := filepath.Join(dir, "draft.yaml")
-	if _, code := captureStdout(t, func() int { return generateCommand([]string{"--input", input, "--out", out}) }); code != exitOK {
+	if _, code := captureStdout(t, func() int { return inspectCommand([]string{"--input", input, "--draft", "--out", out}) }); code != exitOK {
 		t.Fatalf("generate: code %d", code)
 	}
 	draft, err := os.ReadFile(out)
 	if err != nil || !strings.Contains(string(draft), "op: trim") {
 		t.Fatalf("draft: %v\n%s", err, draft)
 	}
-	if _, code := captureStdout(t, func() int { return generateCommand([]string{"--input", input, "--out", out}) }); code == exitOK {
+	if _, code := captureStdout(t, func() int { return inspectCommand([]string{"--input", input, "--draft", "--out", out}) }); code == exitOK {
 		t.Error("generate overwrote an existing --out file")
 	}
 	// The draft runs and previews like any hand-written recipe.
-	preview, code := captureStdout(t, func() int { return previewCommand([]string{"--recipe", out, "--input", input}) })
+	preview, code := captureStdout(t, func() int { return runCommand([]string{"--dry-run", "--recipe", out, "--input", input}) })
 	if code != exitOK || !strings.Contains(preview, `"ok": true`) {
 		t.Fatalf("generated recipe does not preview: code %d, %s", code, preview)
 	}
@@ -200,13 +200,33 @@ func TestGeneratedDraftsPreviewOnTheShippedSamples(t *testing.T) {
 		"../../examples/monthly-customers.csv",
 	} {
 		out := filepath.Join(t.TempDir(), "draft.yaml")
-		if _, code := captureStdout(t, func() int { return generateCommand([]string{"--input", sample, "--out", out}) }); code != exitOK {
+		if _, code := captureStdout(t, func() int { return inspectCommand([]string{"--input", sample, "--draft", "--out", out}) }); code != exitOK {
 			t.Errorf("%s: generate exit %d", sample, code)
 			continue
 		}
-		preview, code := captureStdout(t, func() int { return previewCommand([]string{"--recipe", out, "--input", sample}) })
+		preview, code := captureStdout(t, func() int { return runCommand([]string{"--dry-run", "--recipe", out, "--input", sample}) })
 		if code != exitOK {
 			t.Errorf("%s: the draft does not run on its own file: %s", sample, preview)
+		}
+	}
+}
+
+// Folded commands refuse flag combinations that mixed two old commands.
+func TestFoldedCommandsRejectMixedFlags(t *testing.T) {
+	for _, args := range [][]string{
+		{"run", "--dry-run", "--recipe", "r.yaml", "--input", "in.csv", "--out", "out.csv"},
+		{"run", "--dry-run", "--recipe", "r.yaml", "--input", "in.csv", "--fail-on-drift"},
+		{"run", "--dry-run", "--recipe", "r.yaml", "--input", "in.csv", "--limit", "0"},
+		{"inspect", "--input", "in.csv", "--draft", "--samples"},
+		{"inspect", "--input", "in.csv", "--json"},
+		{"steps", "--json", "--schema"},
+		{"validate", "--recipe", "r.yaml"},
+		{"preview", "--recipe", "r.yaml", "--input", "in.csv"},
+		{"generate", "--input", "in.csv"},
+		{"schema"},
+	} {
+		if _, code := captureStdout(t, func() int { return dispatch(args) }); code != exitUsage {
+			t.Errorf("%v: exit %d, want %d", args, code, exitUsage)
 		}
 	}
 }

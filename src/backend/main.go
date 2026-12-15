@@ -3,9 +3,10 @@
 //	refinery-backend                 serve the desktop app: an authenticated HTTP
 //	                                 IPC server on a random loopback port; prints
 //	                                 TOKEN=<hex> and PORT=<n> for the Tauri shell
-//	refinery-backend run ...         run a recipe headlessly (see runCommand)
-//	refinery-backend validate|preview|inspect|generate|steps|schema
-//	                                 machine-readable helpers for scripts and assistants
+//	refinery-backend run ...         run a recipe headlessly (see runCommand);
+//	                                 --dry-run runs it on a scratch copy
+//	refinery-backend test ...        check a recipe, optionally against cases
+//	refinery-backend inspect|steps   machine-readable helpers for scripts and agents
 //	                                 (see agent_cmds.go)
 //	refinery-backend automate       watch configured inboxes without a window
 //	refinery-backend restore <file>  restore a backup into the data directory
@@ -61,16 +62,8 @@ func dispatch(args []string) int {
 		switch args[0] {
 		case "steps":
 			return stepsCommand(args[1:])
-		case "schema":
-			return schemaCommand(args[1:])
-		case "validate":
-			return validateCommand(args[1:])
 		case "inspect":
 			return inspectCommand(args[1:])
-		case "generate":
-			return generateCommand(args[1:])
-		case "preview":
-			return previewCommand(args[1:])
 		}
 	}
 	// Verification needs no data directory.
@@ -90,7 +83,7 @@ func dispatch(args []string) int {
 	case len(args) == 1 && args[0] == "automate":
 		return commandResult(runAutomationWorker(dataDir))
 	default:
-		fmt.Fprintln(os.Stderr, "usage: refinery-backend [run ... | test ... | validate ... | preview ... | inspect ... | generate ... | steps | schema | automate | restore [--verify] <archive>]")
+		fmt.Fprintln(os.Stderr, "usage: refinery-backend [run ... | test ... | inspect ... | steps ... | automate | restore [--verify] <archive>]")
 		return exitUsage
 	}
 }
@@ -258,8 +251,19 @@ func runCommand(args []string) int {
 	failOnDrift := flags.Bool("fail-on-drift", false, "reject input drift before export and exit 3")
 	reportPath := flags.String("report", "", "also write an HTML run report (written for failed runs too)")
 	asJSON := flags.Bool("json", false, "print a JSON run summary on stdout (exit codes are unchanged)")
-	if err := flags.Parse(args); err != nil || *recipePath == "" || len(inputs) == 0 || (*output == "") == (*targetFile == "") {
-		fmt.Fprintln(os.Stderr, "usage: refinery-backend run --recipe FILE --input FILE [--input NAME=FILE ...] (--out FILE | --target-file JSON) [--data-dir DIR] [--fail-on-drift] [--report FILE] [--json]")
+	dry := flags.Bool("dry-run", false, "run on a scratch copy and print JSON with the first --limit result rows; nothing is written or remembered")
+	limit := flags.Int("limit", 10, "with --dry-run: rows of the result to return (1-100)")
+	parseErr := flags.Parse(args)
+	if parseErr == nil && *dry {
+		if *recipePath == "" || len(inputs) == 0 || *limit < 1 || *limit > 100 || flags.NArg() != 0 ||
+			*output != "" || *targetFile != "" || *dataDir != "" || *failOnDrift || *reportPath != "" {
+			fmt.Fprintln(os.Stderr, "usage: refinery-backend run --dry-run --recipe FILE --input FILE [--input NAME=FILE ...] [--limit N]")
+			return exitUsage
+		}
+		return dryRun(*recipePath, inputs, *limit)
+	}
+	if parseErr != nil || *recipePath == "" || len(inputs) == 0 || (*output == "") == (*targetFile == "") || flags.NArg() != 0 {
+		fmt.Fprintln(os.Stderr, "usage: refinery-backend run --recipe FILE --input FILE [--input NAME=FILE ...] (--out FILE | --target-file JSON | --dry-run) [--data-dir DIR] [--fail-on-drift] [--report FILE] [--json]")
 		return exitUsage
 	}
 	var target *domain.DatasetSource

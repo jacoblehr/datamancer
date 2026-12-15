@@ -48,14 +48,14 @@ Machine-readable commands let scripts, CI jobs and coding agents write and check
 | Command | What it does |
 |---|---|
 | `refinery-backend steps [--json]` | Lists every step with its parameters, an example and the [expression language](expressions.md). |
-| `refinery-backend schema` | Prints a JSON Schema for `workflow.v1` recipes, generated from the same catalog. |
-| `refinery-backend validate --recipe FILE [--json]` | Checks a recipe without data and reports errors by step number, step ID and field. Exit `0` valid, `1` invalid. |
+| `refinery-backend steps --schema` | Prints a JSON Schema for `workflow.v1` recipes, generated from the same catalog. |
+| `refinery-backend test --recipe FILE [--json]` | Checks a recipe without data and reports errors by step number, step ID and field. Exit `0` valid, `1` invalid. Add `--cases DIR` to also run [regression cases](#recipe-regression-cases). |
 | `refinery-backend inspect --input FILE [--samples]` | Prints row count, inferred column types, null and unique rates, patterns, detected issues and suggested steps as JSON. **No cell values** unless you add `--samples`. |
-| `refinery-backend generate --input FILE [--out FILE] [--json]` | Drafts a recipe from an issue scan of the file: trim, lowercase, email validation, duplicate removal, plus a disabled date-parsing step where formats are mixed. Needs no model and reads no cell values. Problems it can't fix safely (mostly empty columns, mixed types, outliers) are listed for review. It never runs the recipe, so check the draft with `preview`. `--out` refuses to overwrite a file. The desktop app offers the same draft as **Draft from scan** next to *Cleanup presets*: preview each proposed step, then add the ones you want. |
-| `refinery-backend preview --recipe FILE --input FILE [--limit N]` | Runs the recipe on a scratch copy and prints JSON: rows in and out for every step, values emptied, drift, and the first `N` result rows (default 10, at most 100). Exit codes match `run`. |
+| `refinery-backend inspect --input FILE --draft [--out FILE] [--json]` | Drafts a recipe from an issue scan of the file: trim, lowercase, email validation, duplicate removal, plus a disabled date-parsing step where formats are mixed. Reads no cell values and never runs the recipe. Problems it can't fix safely (mostly empty columns, mixed types, outliers) are listed for review. `--out` refuses to overwrite a file. The desktop app offers the same draft as **Draft from scan**. |
+| `refinery-backend run --dry-run --recipe FILE --input FILE [--limit N]` | Runs the recipe on a scratch copy and prints JSON: rows in and out for every step, values emptied, drift, and the first `N` result rows (default 10, at most 100). Exit codes match `run`; nothing is written or remembered. |
 | `run … --json`, `test … --json` | Add a JSON summary on stdout. Exit codes and stderr messages are unchanged. |
 
-`preview` and `inspect` use a temporary data directory, so they never change a contract, baseline or step cache. `preview` returns result rows, so use it only with data you are willing to show the caller. The catalog is checked by tests against the engine's operation list and against every shipped example recipe.
+`run --dry-run` and `inspect` use a temporary data directory, so they never change a contract, baseline or step cache. `run --dry-run` returns result rows, so use it only with data you are willing to show the caller. The catalog is checked by tests against the engine's operation list and against every shipped example recipe.
 
 ## Recipe regression cases
 

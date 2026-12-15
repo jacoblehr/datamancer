@@ -59,7 +59,7 @@ refinery-backend run --recipe monthly.recipe.yaml --input incoming.csv --out cle
 ```
 
 See [headless runs](docs/guides/headless.md) for inputs, exit codes, regression cases, resource limits, backups, and
-the machine-readable commands (`steps`, `schema`, `validate`, `inspect`, `generate`, `preview`) that scripts and coding
+the machine-readable commands (`steps`, `test`, `inspect`, `run --dry-run`) that scripts and coding
 agents use to write and check recipes.
 
 ## Build from source

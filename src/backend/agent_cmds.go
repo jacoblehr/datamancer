@@ -1,15 +1,16 @@
 package main
 
-// Machine-readable commands for scripts and assistants. None of them needs the
-// desktop app, and none writes outside a scratch directory or stdout:
+// Machine-readable commands for scripts and agents. None of them needs the
+// desktop app, and none writes outside a scratch directory or stdout (except
+// inspect --draft --out, which creates a new file):
 //
-//	steps [--json]                     the step catalog and expression language
-//	schema                             JSON Schema for workflow.v1 recipes
-//	validate --recipe FILE [--json]    structural check, no data needed
-//	inspect --input FILE [--samples]   shape and quality of one file (JSON)
-//	generate --input FILE [--out F]    draft a recipe from an issue scan (no model)
-//	preview --recipe FILE --input ...  run on a scratch copy, return a bounded
-//	                                   result and per-step row counts (JSON)
+//	steps [--json | --schema]           the step catalog, or a JSON Schema for workflow.v1
+//	test --recipe FILE [--json]         structural check, no data needed (testcmd.go)
+//	inspect --input FILE [--samples]    shape and quality of one file (JSON)
+//	inspect --input FILE --draft        draft a recipe from an issue scan (no model)
+//	run --dry-run --recipe FILE --input ...
+//	                                    run on a scratch copy, return a bounded result
+//	                                    and per-step row counts (JSON)
 
 import (
 	"context"
@@ -41,9 +42,13 @@ func writeJSON(v any) error {
 func stepsCommand(args []string) int {
 	flags := flag.NewFlagSet("steps", flag.ContinueOnError)
 	asJSON := flags.Bool("json", false, "print JSON instead of a summary")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
-		fmt.Fprintln(os.Stderr, "usage: refinery-backend steps [--json]")
+	schema := flags.Bool("schema", false, "print a JSON Schema for workflow.v1 recipes")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || (*asJSON && *schema) {
+		fmt.Fprintln(os.Stderr, "usage: refinery-backend steps [--json | --schema]")
 		return exitUsage
+	}
+	if *schema {
+		return commandResult(writeJSON(catalog.Schema()))
 	}
 	if *asJSON {
 		return commandResult(writeJSON(map[string]any{
@@ -64,30 +69,19 @@ func stepsCommand(args []string) int {
 	return exitOK
 }
 
-func schemaCommand(args []string) int {
-	if len(args) != 0 {
-		fmt.Fprintln(os.Stderr, "usage: refinery-backend schema")
-		return exitUsage
-	}
-	return commandResult(writeJSON(catalog.Schema()))
-}
-
-// validateCommand exits 0 for a valid recipe and 1 for an invalid one.
-func validateCommand(args []string) int {
-	flags := flag.NewFlagSet("validate", flag.ContinueOnError)
-	recipePath := flags.String("recipe", "", "workflow recipe (YAML, workflow.v1)")
-	asJSON := flags.Bool("json", false, "print the report as JSON")
-	if err := flags.Parse(args); err != nil || *recipePath == "" {
-		fmt.Fprintln(os.Stderr, "usage: refinery-backend validate --recipe FILE [--json]")
-		return exitUsage
-	}
-	text, err := os.ReadFile(*recipePath)
+// validateRecipe checks a recipe without data: exit 0 when valid, 1 when not.
+// quiet prints nothing for a valid recipe (test --cases goes on to run it).
+func validateRecipe(recipePath string, asJSON, quiet bool) int {
+	text, err := os.ReadFile(recipePath)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "refinery:", err)
 		return exitFailed
 	}
 	report := catalog.Validate(string(text))
-	if *asJSON {
+	if quiet && report.Valid {
+		return exitOK
+	}
+	if asJSON {
 		if err := writeJSON(report); err != nil {
 			return commandResult(err)
 		}
@@ -99,7 +93,7 @@ func validateCommand(args []string) int {
 			fmt.Fprintln(os.Stderr, "warning: "+issue.String())
 		}
 		if report.Valid {
-			fmt.Fprintf(os.Stderr, "refinery: %s is valid (%d steps)\n", *recipePath, report.Steps)
+			fmt.Fprintf(os.Stderr, "refinery: %s is valid (%d steps)\n", recipePath, report.Steps)
 		}
 	}
 	if !report.Valid {
@@ -130,9 +124,16 @@ func inspectCommand(args []string) int {
 	flags := flag.NewFlagSet("inspect", flag.ContinueOnError)
 	input := flags.String("input", "", "input file (CSV, Parquet, XLSX or JSON)")
 	samples := flags.Bool("samples", false, "include value-revealing fields: top values, min/max and sample values")
-	if err := flags.Parse(args); err != nil || *input == "" || flags.NArg() != 0 {
-		fmt.Fprintln(os.Stderr, "usage: refinery-backend inspect --input FILE [--samples]")
+	draft := flags.Bool("draft", false, "print a draft recipe from the issue scan instead of the scan")
+	out := flags.String("out", "", "with --draft: write the recipe to this new file instead of stdout")
+	asJSON := flags.Bool("json", false, "with --draft: print recipe, steps, review items and validation as JSON")
+	if err := flags.Parse(args); err != nil || *input == "" || flags.NArg() != 0 ||
+		(*draft && *samples) || (!*draft && (*out != "" || *asJSON)) {
+		fmt.Fprintln(os.Stderr, "usage: refinery-backend inspect --input FILE [--samples | --draft [--out FILE] [--json]]")
 		return exitUsage
+	}
+	if *draft {
+		return draftRecipe(*input, *out, *asJSON)
 	}
 	return commandResult(withScratch(func(ctx context.Context, srv *server.Server) error {
 		result, err := srv.InspectFile(ctx, *input, *samples)
@@ -206,17 +207,10 @@ type PreviewResult struct {
 	Truncated bool       `json:"truncated"`
 }
 
-func previewCommand(args []string) int {
-	flags := flag.NewFlagSet("preview", flag.ContinueOnError)
-	recipePath := flags.String("recipe", "", "workflow recipe (YAML, workflow.v1)")
-	inputs := inputFlags{}
-	flags.Var(&inputs, "input", "input file; repeat as NAME=FILE for join/union inputs")
-	limit := flags.Int("limit", 10, "rows of the result to return (1-100)")
-	if err := flags.Parse(args); err != nil || *recipePath == "" || len(inputs) == 0 || *limit < 1 || *limit > 100 || flags.NArg() != 0 {
-		fmt.Fprintln(os.Stderr, "usage: refinery-backend preview --recipe FILE --input FILE [--input NAME=FILE ...] [--limit N]")
-		return exitUsage
-	}
-	text, err := os.ReadFile(*recipePath)
+// dryRun runs a recipe on a scratch copy (run --dry-run) and prints the run
+// summary with the first limit result rows. Nothing persists.
+func dryRun(recipePath string, inputs inputFlags, limit int) int {
+	text, err := os.ReadFile(recipePath)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "refinery:", err)
 		return exitFailed
@@ -239,7 +233,7 @@ func previewCommand(args []string) int {
 			code = out.ExitCode
 			return nil
 		}
-		columns, rows, truncated, readErr := readCSVHead(scratch, *limit)
+		columns, rows, truncated, readErr := readCSVHead(scratch, limit)
 		if readErr != nil {
 			return readErr
 		}
@@ -290,21 +284,13 @@ func readCSVHead(path string, limit int) ([]string, [][]string, bool, error) {
 	}
 }
 
-// generateCommand drafts a recipe from an issue scan of one file. It never
-// runs the recipe. The recipe goes to stdout (or --out, which must not exist);
-// the reasoning goes to stderr, or to stdout as JSON with --json.
-func generateCommand(args []string) int {
-	flags := flag.NewFlagSet("generate", flag.ContinueOnError)
-	input := flags.String("input", "", "input file (CSV, Parquet, XLSX or JSON)")
-	out := flags.String("out", "", "write the recipe to this new file instead of stdout")
-	asJSON := flags.Bool("json", false, "print recipe, steps, review items and validation as JSON")
-	if err := flags.Parse(args); err != nil || *input == "" || flags.NArg() != 0 {
-		fmt.Fprintln(os.Stderr, "usage: refinery-backend generate --input FILE [--out FILE] [--json]")
-		return exitUsage
-	}
+// draftRecipe drafts a recipe from an issue scan of one file (inspect
+// --draft). It never runs the recipe. The recipe goes to stdout (or out, which
+// must not exist); the reasoning goes to stderr, or to stdout as JSON.
+func draftRecipe(input, out string, asJSON bool) int {
 	var draft *generate.Draft
 	err := withScratch(func(ctx context.Context, srv *server.Server) error {
-		result, err := srv.InspectFile(ctx, *input, false)
+		result, err := srv.InspectFile(ctx, input, false)
 		if err != nil {
 			return err
 		}
@@ -314,8 +300,8 @@ func generateCommand(args []string) int {
 	if err != nil {
 		return commandResult(err)
 	}
-	if *out != "" {
-		file, err := os.OpenFile(*out, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if out != "" {
+		file, err := os.OpenFile(out, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 		if err != nil {
 			return commandResult(err)
 		}
@@ -328,12 +314,12 @@ func generateCommand(args []string) int {
 		}
 	}
 	switch {
-	case *asJSON:
+	case asJSON:
 		if err := writeJSON(draft); err != nil {
 			return commandResult(err)
 		}
 	default:
-		if *out == "" {
+		if out == "" {
 			fmt.Print(draft.Recipe)
 		}
 		for _, step := range draft.Steps {
@@ -345,7 +331,7 @@ func generateCommand(args []string) int {
 		for _, issue := range draft.Validation.Errors {
 			fmt.Fprintln(os.Stderr, "error:   "+issue.String())
 		}
-		fmt.Fprintln(os.Stderr, "refinery: draft only; check it with `preview` before running")
+		fmt.Fprintln(os.Stderr, "refinery: draft only; check it with `run --dry-run` before running")
 	}
 	if !draft.Validation.Valid {
 		return exitFailed
