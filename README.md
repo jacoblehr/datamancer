@@ -27,13 +27,13 @@ lesson for every step.
 
 | Area | Available today |
 |---|---|
-| **Import** | CSV, TSV, XLSX, JSON and Parquet files, and SQLite tables or queries. Each import becomes an immutable Parquet snapshot. |
+| **Import** | CSV, TSV, XLSX, JSON and Parquet files, and SQLite tables or queries. Each import becomes an immutable Parquet snapshot, with column types read from every row: amounts become exact decimals, and leading zeros and long IDs stay text. |
 | **Explore** | Paged grid with search, filters, sorting and pinning; turn a filter or sort into a step. **Profile** shows types, null and distinct rates, patterns, issues with suggested fixes, and distribution charts. |
 | **Build workflows** | Ordered steps you can preview, toggle and reorder. **Suggest steps** proposes steps, with columns chosen, from the issues found in the data. |
 | **Rerun safely** | Named inputs with contracts (types, required columns, aliases). A renamed column asks for a mapping instead of failing; drift against earlier runs is reported per column. |
-| **Check and explain** | Checks for duplicate keys, fill rate, row counts and emptied values stop a run before publishing. **Suggest a fix** explains a failed run from its record and proposes a step. |
+| **Check and explain** | Checks for duplicate keys, fill rate, row counts and emptied values stop a run before publishing, and a join refuses a reference that repeats a key instead of multiplying rows. **Suggest a fix** explains a failed run from its record and proposes a step. |
 | **Runs** | Live progress, run comparison, replay from captured snapshots, and a self-contained HTML run report. Every run keeps the recipe it ran; track recipe changes in git. |
-| **Export** | CSV, XLSX, Parquet, or a SQLite table. Existing output files are never overwritten by automation. |
+| **Export** | CSV, XLSX, Parquet, or a SQLite table (replace, append or upsert by key). Existing output files are never overwritten by automation. Headless runs can also write an OpenLineage event. |
 | **Automate** | Watch an inbox folder and run each new, settled file. For schedules, run the workflow's recipe file from cron, Task Scheduler or CI. |
 
 **Steps:** trim, case, find/replace, fill blanks, map values; parse dates, numbers, currency, booleans and JSON;

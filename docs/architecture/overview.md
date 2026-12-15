@@ -110,7 +110,7 @@ Transform execution is DuckDB-backed. Imports become snapshots, previews read bo
 
 1. A user drops a file or chooses an import in the React UI. The UI calls an API wrapper, which invokes the Tauri `invoke_backend` command.
 2. Tauri forwards the request over loopback with the current launch token. The Go server authenticates it and dispatches the import handler.
-3. The importer reads the source and DuckDB writes an immutable Parquet snapshot. SQLite receives dataset metadata and project associations; source files are not modified.
+3. The importer reads the source as text and DuckDB writes an immutable Parquet snapshot, typing each column from all of its values with one set of rules for every format (`duckdb.Store.TypedProjection`: exact decimals, and text wherever conversion would change a value). SQLite receives dataset metadata, including each column's stored type, and project associations; source files are not modified.
 4. The UI requests profiles, rows, charts, or a workflow preview. The server reads the snapshot through DuckDB and returns bounded pages, summaries, or preview metadata.
 5. Workflow edits are saved as metadata. When a preview or run is requested, contracts are resolved, the workflow is compiled, and enabled steps execute in order through DuckDB.
 6. A run records its inputs, mappings, recipe/provenance, per-step metrics, drift, checks, and status in SQLite. Execution events are persisted and broadcast through the event hub.

@@ -48,7 +48,7 @@ TX-C,400,400,matched
 TX-D,500,,missing_in_ledger
 ```
 
-The left join keeps every statement row. A uniqueness check after the join rejects duplicate statement IDs and also catches matching ledger duplicates that would multiply a statement row. The duplicate fixture exits `3` and leaves the previously accepted CSV unchanged. Remove the temporary directory after reviewing the outputs: `rm -r -- "$work"`.
+The left join keeps every statement row. The join itself refuses a ledger that repeats a transaction ID (it would multiply a statement row), and a uniqueness check after the join rejects duplicate statement IDs; both exit `3`. The duplicate fixture exits `3` and leaves the previously accepted CSV unchanged. Remove the temporary directory after reviewing the outputs: `rm -r -- "$work"`.
 
 ## Regression cases
 

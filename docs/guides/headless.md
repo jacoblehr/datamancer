@@ -12,14 +12,33 @@ It keeps its own data directory (`~/.refinery-cli`, or `--data-dir`) so contract
 If the recipe omits `inputs:` or leaves the primary input's columns unspecified, the first run captures its schema. Use a representative first file: later runs with the same recipe name, input key and data directory reuse that contract. Renaming a required column can then exit `2` rather than failing inside a step. Explicit recipe columns override the captured schema.
 
 For a SQLite destination, use `--target-file target.json` instead of `--out`. For example,
-`{"type":"sqlite","filePath":"clean.db","table":"customers"}` creates or replaces the `customers` table.
-`--report run-{yyyy-mm-dd}.html` writes a run report, including for rejected runs.
+`{"type":"sqlite","filePath":"clean.db","table":"customers"}` creates or replaces the `customers` table. Add
+`"mode":"append"` to add the rows to an existing table, or `"mode":"upsert","keys":["customer_id"]` to insert new
+keys and update existing ones. Both write in one transaction, create the table if it is missing, and refuse a table
+that lacks an exported column. An upsert keeps a unique index on the keys and is refused when the output repeats a
+key. Columns are declared with their stored types (`DATE`, `TIMESTAMP`, `DECIMAL(10,2)` …); dates are ISO text.
 
-Exit codes: `0` success, `1` failure, `2` needs a column mapping decision, `3` rejected by a data check or by
-`--fail-on-drift`, `64` invalid CLI arguments. Exit `3` leaves the destination and previous baseline untouched.
-Drift is advisory without `--fail-on-drift`. In **Contract**, set an emptied-values limit (`max_emptied` on a recipe
-column) to fail when the run reports more newly emptied values than allowed. This uses per-step net null increases,
-not a count of distinct rows affected.
+`--report run-{yyyy-mm-dd}.html` writes a run report and `--lineage run.json` an
+[OpenLineage](https://openlineage.io) run event (the recipe as the job; input files and the output with their schemas
+and the output row count; no cell values), both including for rejected runs.
+
+Exit codes: `0` success, `1` failure, `2` needs a column mapping decision, `3` rejected by a data check (an `assert`
+step, a join whose reference repeats a key, an emptied-values limit) or by `--fail-on-drift`, `64` invalid CLI
+arguments. Exit `3` leaves the destination and previous baseline untouched. Drift is advisory without
+`--fail-on-drift`. In **Contract**, set an emptied-values limit (`max_emptied` on a recipe column) to fail when the
+run reports more newly emptied values than allowed. Steps that keep every row in place (cleaning, parsing and
+validation steps, `cast`, and a `derived` expression that replaces a column) are counted row by row, so values a step
+fills cannot hide values it empties; other steps report their net increase in empty values.
+
+## Column types
+
+Every import reads its values as text and picks each column's type from all of its values, not a sample: `BIGINT`,
+exact `DECIMAL(p,s)` for plain decimals such as amounts, `DOUBLE` for other numbers, `BOOLEAN` (true/false), `DATE`,
+and `TIMESTAMP` (values with a UTC offset are converted to UTC). Anything that would change in conversion stays text:
+leading zeros (`00123`), integers too long for 64 bits (long identifiers), and decimals of more than 38 digits. XLSX
+cells are read as stored, not as formatted, so a number format never rounds a value. A UTF-8 file with invalid bytes is
+refused instead of altered; choose its encoding in the import options. A contract column declared `type: string`
+accepts whatever type was inferred and binds it as text. `inspect` reports each column's `storedType`.
 
 ## Resource limits
 
