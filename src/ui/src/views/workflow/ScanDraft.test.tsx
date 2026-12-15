@@ -41,7 +41,7 @@ describe('scan draft selection', () => {
 
   it('renders only the entry button until a draft is requested', () => {
     const html = renderToStaticMarkup(<ScanDraft datasetId="d1" existing={new Set()} onAdd={async () => {}} />)
-    expect(html).toContain('Draft from scan')
+    expect(html).toContain('Suggest steps')
     expect(html).not.toContain('Preview selected')
   })
 })

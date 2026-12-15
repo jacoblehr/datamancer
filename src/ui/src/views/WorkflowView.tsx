@@ -35,7 +35,6 @@ import { CentreMessage } from './workflow/CentreMessage'
 import { ResultButton } from './workflow/ResultButton'
 import { UnsavedChangesNotice } from './workflow/UnsavedChangesNotice'
 import { RunBar } from './workflow/RunBar'
-import { CleanupPresets } from './workflow/CleanupPresets'
 import { ScanDraft } from './workflow/ScanDraft'
 import { coveredKeys } from './workflow/scanDraft'
 import { CorrectionsEditor } from './workflow/CorrectionsEditor'
@@ -384,7 +383,6 @@ export function WorkflowView({ workflowId }: Props) {
         />
         {displayDatasetId && barDataset && mode === 'grid' && (
           <div className="flex gap-2 border-b border-surface-border px-3 py-1">
-            <CleanupPresets key={displayDatasetId} datasetId={displayDatasetId} columns={barDataset.columns} onAdd={insertStepsAtCursor} />
             <ScanDraft key={`scan-${displayDatasetId}`} datasetId={displayDatasetId} existing={existingStepKeys} onAdd={insertStepsAtCursor} />
           </div>
         )}

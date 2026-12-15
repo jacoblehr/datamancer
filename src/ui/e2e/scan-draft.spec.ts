@@ -1,16 +1,16 @@
 import { expect, test } from './fixtures'
 
-// Draft from scan: the dialog proposes steps from the issue scan, previews
+// Suggest steps: the dialog proposes steps from the issue scan, previews
 // them, and adds the chosen ones to the workflow as normal steps.
-test('draft from scan: propose, preview, add', async ({ page, backend }) => {
+test('suggest steps: propose, preview, add', async ({ page, backend }) => {
   void backend
   await page.goto('/')
   await page.getByRole('button', { name: 'Open sample' }).first().click()
   await expect(page.getByText(/^Rows 1-39 of 39/)).toBeVisible()
 
-  await page.getByRole('button', { name: 'Draft from scan' }).click()
+  await page.getByRole('button', { name: 'Suggest steps' }).click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByText('Draft from scan').first()).toBeVisible()
+  await expect(dialog.getByText('Suggest steps').first()).toBeVisible()
   await page.screenshot({ path: 'test-results/scan-draft-1-dialog.png' })
 
   // The sample already trims, validates and dedups; the draft recognises that

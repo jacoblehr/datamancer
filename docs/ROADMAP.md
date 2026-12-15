@@ -22,7 +22,7 @@ These reduce what users and maintainers have to understand. Each needs a design 
 
 | Candidate | Why |
 |---|---|
-| One **Suggestions** list per dataset or failed run | Profile fixes, cleanup presets, Draft from scan, value groups and Suggest a fix all propose steps from the same scan; one ranked list with one accept path would replace five entry points. |
+| One **Suggestions** list per dataset or failed run | Suggest steps (workflow), per-issue fixes (Profile), value groups (map values) and Suggest a fix (failed run) all propose steps from the same scan. Cleanup presets are gone; whether the remaining contextual entry points should become one list depends on what users reach for. |
 | **The recipe file is the workflow** | The desktop keeps workflows in SQLite and exports YAML; the CLI uses YAML and its own data directory (`~/.refinery-cli`). Making the YAML file the saved form would remove import/export, a second data directory, and much of the versioning UI (git or plain file history could take its place). |
 | Fewer steps | Retire catalogued steps that a one-line SQL expression already covers (the cookbook has 18), keeping only the steps users actually pick. |
 

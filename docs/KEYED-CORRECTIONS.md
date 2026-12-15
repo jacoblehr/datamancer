@@ -9,8 +9,6 @@ Use keyed corrections to replace **one text field** in a workflow. The original 
 3. Choose **Preview corrections**. The count is for the full snapshot and excludes replacements identical to the original value. The grid pages through the result. If validation fails, the editor shows why and offers no corrected grid or step to add.
 4. Choose **Add configured step**. The workflow appends a ready-to-run step and remembers its reference dataset. To rerun on a later correction file, replace that named input in the workflow's Inputs panel. Replaying a prior run uses the original recorded snapshots instead.
 
-Cleanup presets are separate from keyed corrections. You can deselect any suggestion in a preset and preview and add just the step(s) you want.
-
 ## Data and recipe example
 
 `customers.csv`:

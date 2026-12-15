@@ -29,7 +29,7 @@ lesson for every step.
 |---|---|
 | **Import** | CSV, TSV, XLSX, JSON and Parquet files, and SQLite tables or queries. Each import becomes an immutable Parquet snapshot. |
 | **Explore** | Paged grid with search, filters, sorting and pinning; turn a filter or sort into a step. **Profile** shows types, null and distinct rates, patterns, issues with suggested fixes, and distribution charts. |
-| **Build workflows** | Ordered steps you can preview, toggle and reorder. Start from cleanup presets or **Draft from scan**, which proposes steps from detected issues. |
+| **Build workflows** | Ordered steps you can preview, toggle and reorder. **Suggest steps** proposes steps, with columns chosen, from the issues found in the data. |
 | **Rerun safely** | Named inputs with contracts (types, required columns, aliases). A renamed column asks for a mapping instead of failing; drift against earlier runs is reported per column. |
 | **Check and explain** | Checks for duplicate keys, fill rate, row counts and emptied values stop a run before publishing. **Suggest a fix** explains a failed run from its record and proposes a step. |
 | **Runs and versions** | Live progress, run comparison, replay from captured snapshots, and a self-contained HTML run report. Recipe versions can be compared and restored. |

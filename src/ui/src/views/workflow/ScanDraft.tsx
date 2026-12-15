@@ -7,8 +7,9 @@ import { errorMessage } from '../../lib/errors'
 import { chosenSteps, defaultSelection, isExisting, previewSpec, type StepDraft } from './scanDraft'
 
 /**
- * Drafts cleanup steps from the dataset's issue scan. Nothing is added until the
- * user previews and accepts; steps the scan cannot judge safe start unticked.
+ * Suggest steps: drafts cleanup steps from the dataset's issue scan, with
+ * the columns already chosen. Nothing is added until the user previews and
+ * accepts; steps the scan cannot judge safe start unticked.
  */
 export function ScanDraft({ datasetId, existing, onAdd }: { datasetId: string; existing: Set<string>; onAdd: (steps: StepDraft[]) => Promise<void> }) {
   const [draft, setDraft] = useState<RecipeDraft | null>(null)
@@ -64,9 +65,9 @@ export function ScanDraft({ datasetId, existing, onAdd }: { datasetId: string; e
   }
 
   return <>
-    <button type="button" className="btn-ghost text-xs" disabled={busy} onClick={() => void open()}>Draft from scan</button>
+    <button type="button" className="btn-ghost text-xs" disabled={busy} onClick={() => void open()}>Suggest steps</button>
     {error && !draft && <span role="alert" className="text-xs text-danger">{error}</span>}
-    {draft && <Dialog open onClose={() => { if (!busy) close() }} title="Draft from scan"
+    {draft && <Dialog open onClose={() => { if (!busy) close() }} title="Suggest steps"
       description="Steps proposed from the issues found in this snapshot. No cell values leave the app. Preview, then add the ones you want.">
       <div className="mt-3 space-y-2 text-xs">
         {steps.length === 0 && <p>The scan found nothing to fix.</p>}
