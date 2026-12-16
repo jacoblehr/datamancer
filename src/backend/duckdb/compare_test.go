@@ -2,10 +2,11 @@ package duckdb
 
 import (
 	"database/sql"
-
-	"datamancer/src/backend/domain"
+	"fmt"
 	"strings"
 	"testing"
+
+	"datamancer/src/backend/domain"
 )
 
 func TestCompareSQLQuotesIdentifiersAndKeepsDirection(t *testing.T) {
@@ -102,6 +103,33 @@ func TestCompareDuplicateGroupsAreSingleFindings(t *testing.T) {
 	}
 	if seen != 2 {
 		t.Fatalf("duplicate findings = %d, want one per side", seen)
+	}
+}
+
+func TestCompareRelativeToleranceBoundary(t *testing.T) {
+	s := openTestStore(t)
+	expected := snapshotOf(t, s, "relative_expected", `SELECT * FROM (VALUES (1, 100.0)) v(id, amount)`)
+	for _, tc := range []struct {
+		name   string
+		actual float64
+		want   string
+	}{{"boundary", 110, "tolerated"}, {"outside", 111.2, "different"}} {
+		actual := snapshotOf(t, s, "relative_actual_"+tc.name, fmt.Sprintf(`SELECT * FROM (VALUES (1, %g)) v(id, amount)`, tc.actual))
+		query, err := s.CompareRelation(expected, actual, domain.TransformSpec{Op: domain.OpCompare, Params: map[string]any{"keys": []any{map[string]any{"expected": "id", "actual": "id"}}, "fields": []any{map[string]any{"expected": "amount", "actual": "amount", "relative": 0.1}}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		view := "relative_result_" + tc.name
+		if err := s.CreateViewAs(t.Context(), view, query); err != nil {
+			t.Fatal(err)
+		}
+		var got string
+		if err := s.DB().QueryRowContext(t.Context(), "SELECT field_result FROM "+quoteIdent(view)).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != tc.want {
+			t.Fatalf("%s result = %q, want %q", tc.name, got, tc.want)
+		}
 	}
 }
 
