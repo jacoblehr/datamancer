@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/google/uuid"
@@ -36,7 +37,7 @@ func (s *Store) TransformRelation(ctx context.Context, input *domain.Dataset, sp
 	switch spec.Op {
 	case domain.OpSQL:
 		query, _ := spec.Params["query"].(string)
-		return s.sqlStepRelation(ctx, input.SnapshotPath, query)
+		return s.sqlStepRelation(ctx, input.SnapshotPath, input.Columns, query)
 	case domain.OpJoin, domain.OpUnion:
 		id, _ := spec.Params["dataset"].(string)
 		if id == "" {
@@ -86,10 +87,13 @@ func CheckSQLStep(query string) (string, error) {
 	if strings.Contains(q, ";") {
 		return "", fmt.Errorf("sql step: query must be a single statement")
 	}
+	if regexp.MustCompile(`(?i)(^|[^a-z0-9_])` + regexp.QuoteMeta(SourceOrdinalColumn) + `([^a-z0-9_]|$)`).MatchString(q) {
+		return "", fmt.Errorf("sql step: %s is reserved and cannot be referenced", SourceOrdinalColumn)
+	}
 	return q, nil
 }
 
-func (s *Store) sqlStepRelation(ctx context.Context, inputPath, query string) (string, func(), error) {
+func (s *Store) sqlStepRelation(ctx context.Context, inputPath string, inputColumns []domain.Column, query string) (string, func(), error) {
 	q, err := CheckSQLStep(query)
 	if err != nil {
 		return "", nil, err
@@ -108,7 +112,7 @@ func (s *Store) sqlStepRelation(ctx context.Context, inputPath, query string) (s
 		}
 		_ = os.RemoveAll(dir)
 	}
-	if err := runSandbox(ctx, s.budget, file, filepath.Join(dir, "spill"), inputPath, q); err != nil {
+	if err := runSandbox(ctx, s.budget, file, filepath.Join(dir, "spill"), inputPath, inputColumns, q); err != nil {
 		cleanup()
 		return "", nil, err
 	}
@@ -120,7 +124,7 @@ func (s *Store) sqlStepRelation(ctx context.Context, inputPath, query string) (s
 	return "SELECT * FROM " + quoteIdent(alias) + ".result", cleanup, nil
 }
 
-func runSandbox(ctx context.Context, budget Budget, file, spill, inputPath, query string) error {
+func runSandbox(ctx context.Context, budget Budget, file, spill, inputPath string, inputColumns []domain.Column, query string) error {
 	db, err := sql.Open("duckdb", file)
 	if err != nil {
 		return err
@@ -130,7 +134,7 @@ func runSandbox(ctx context.Context, budget Budget, file, spill, inputPath, quer
 	setup := append(budget.settings(spill),
 		"SET autoinstall_known_extensions = false",
 		"SET autoload_known_extensions = false",
-		"CREATE TABLE input AS SELECT * FROM "+SnapshotSource(inputPath),
+		"CREATE TABLE input AS "+publicProjection(SnapshotSource(inputPath), inputColumns),
 		"SET enable_external_access = false",
 		"SET lock_configuration = true",
 	)

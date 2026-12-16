@@ -114,6 +114,12 @@ func (s *Server) applyDatasetTransform(ctx context.Context, input *domain.Datase
 	if producedBy != "" {
 		meta = map[string]string{producedByMeta: producedBy}
 	}
+	if input.Meta != nil && input.Meta["sourceOrdinal"] == "true" && breaksSourceLineage(spec.Op) {
+		if meta == nil {
+			meta = map[string]string{}
+		}
+		meta["lineageBrokenBy"] = string(spec.Op)
+	}
 	if spec.Op == domain.OpApplyCorrections {
 		return s.applyCorrections(ctx, &source, spec, key, meta)
 	}
@@ -126,6 +132,15 @@ func (s *Server) applyDatasetTransform(ctx context.Context, input *domain.Datase
 	}
 	defer cleanup()
 	return s.sqlDataset(ctx, &source, query, key, meta)
+}
+
+func breaksSourceLineage(op domain.TransformOp) bool {
+	switch op {
+	case domain.OpSQL, domain.OpJoin, domain.OpUnion, domain.OpAggregate:
+		return true
+	default:
+		return false
+	}
 }
 
 // datasetResolver looks up datasets referenced by join/union steps.
