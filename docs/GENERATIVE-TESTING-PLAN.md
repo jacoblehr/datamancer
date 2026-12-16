@@ -12,13 +12,13 @@ make test-fuzz         # extended properties and three Go fuzz targets
 make test-mutation     # Go binding and SQL expressions, plus UI grid model and filters
 ```
 
-Logs and JSON reports are written to `.testing-results/` and overwritten on the next run. Go fuzzing writes any failing corpus entry to the target package's `testdata/fuzz/`; keep and review it before committing a regression. `REFINERY_TEST_SEED` changes the Go binding and UI property seeds. `REFINERY_PROPERTY_RUNS` controls the UI case count (200 normally; 3,000 in `test-fuzz`). `REFINERY_FUZZ_TIME` accepts either a duration or an execution count such as `200000x`. Go's fuzz engine chooses its own inputs independently of the property seed.
+Logs and JSON reports are written to `.testing-results/` and overwritten on the next run. Go fuzzing writes any failing corpus entry to the target package's `testdata/fuzz/`; keep and review it before committing a regression. `DATAMANCER_TEST_SEED` changes the Go binding and UI property seeds. `DATAMANCER_PROPERTY_RUNS` controls the UI case count (200 normally; 3,000 in `test-fuzz`). `DATAMANCER_FUZZ_TIME` accepts either a duration or an execution count such as `200000x`. Go's fuzz engine chooses its own inputs independently of the property seed.
 
 ```sh
 # Replay a Go fuzz failure copied from a run's artifacts:
 go test ./src/backend/duckdb -run '^FuzzCheckSQLExpression/<corpus-id>$'
 # Replay the minimized UI counterexample using the seed and path in the log:
-REFINERY_TEST_SEED=131 REFINERY_PROPERTY_PATH='<path>' \
+DATAMANCER_TEST_SEED=131 DATAMANCER_PROPERTY_PATH='<path>' \
   npm test --workspace=src/ui -- src/views/grid/model.property.test.ts
 ```
 
@@ -63,7 +63,7 @@ Three rounds on Linux (Go 1.25.0, Node 24.24.0) ran 1,000 UI property cases and 
 There were no uncovered, invalid, timed-out, or errored mutants in these rounds. The mutations that let a missing required column pass or introduced a last-page off-by-one were both killed. A separate run with the generated tests removed (keeping the new null-rate regression) produced identical mutation outcomes in both targets. The generated tests found the boundary bug below, but did not improve this pilot's mutation scores. An earlier wall-clock fuzz run returned a harness deadline without a counterexample; the execution-count runs above completed normally.
 
 - **Found and fixed:** A change from 102 nulls out of 340 rows to 184 out of 460 (30% to 40%) incorrectly triggered null-rate drift. Exact fraction comparison now keeps a 10-point change below the strict warning threshold. Generated cases and an explicit regression cover the boundary.
-- **Confirmed, fixed:** A literal `__REFINERY_NULL__` value in a grid filter shares the blank option's key and label. The grid's null marker survived mutation; a direct reproduction confirmed the collision. Fixed in Phase 20: filter keys escape marker-like values, the backend filter takes an explicit `blank` flag with literal `values`, and saved steps keep each meaning. Tests cover the UI key mapping, the saved step and the DuckDB query.
+- **Confirmed, fixed:** A literal `__DATAMANCER_NULL__` value in a grid filter shares the blank option's key and label. The grid's null marker survived mutation; a direct reproduction confirmed the collision. Fixed in Phase 20: filter keys escape marker-like values, the backend filter takes an explicit `blank` flag with literal `values`, and saved steps keep each meaning. Tests cover the UI key mapping, the saved step and the DuckDB query.
 - **Test gaps to review:** Binding survivors include accepting a negative emptied-values limit or rejecting a zero one, and changing how an exact 50% row-count change is classified. Two grid survivors drop zero-only branches that give the same answer for supported nonnegative pagination inputs; do not add tests merely to kill them.
 
 ## Expansion round (grid filters, transform parity, expression mutation)

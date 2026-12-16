@@ -23,7 +23,7 @@ func FileVersionKey(info os.FileInfo) string {
 	return fmt.Sprintf("%d:%d", info.ModTime().UnixNano(), info.Size())
 }
 
-// DefaultPattern matches the file types Refinery imports.
+// DefaultPattern matches the file types Datamancer imports.
 const DefaultPattern = "*.{csv,tsv,xlsx,xls,json,parquet}"
 
 // MatchPattern reports whether name matches a glob pattern. Besides

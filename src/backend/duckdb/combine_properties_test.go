@@ -9,13 +9,13 @@ import (
 	"strings"
 	"testing"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 // Join, union and aggregate run only in SQL (the Go engine passes them
 // through), so there is no Go twin to compare against. These properties check
 // the SQL against small reference models written from the documented
-// semantics in combineSQL and aggregateSQL. Replay with REFINERY_TEST_SEED.
+// semantics in combineSQL and aggregateSQL. Replay with DATAMANCER_TEST_SEED.
 
 type cell = *int
 
@@ -68,8 +68,8 @@ func normalize(t *testing.T, rows any) any {
 }
 
 func TestGeneratedJoinUnionAggregateMatchReferenceModels(t *testing.T) {
-	seed := uint64(envInt("REFINERY_TEST_SEED", 131))
-	runs := envInt("REFINERY_PROPERTY_RUNS", 25)
+	seed := uint64(envInt("DATAMANCER_TEST_SEED", 131))
+	runs := envInt("DATAMANCER_PROPERTY_RUNS", 25)
 	s := openTestStore(t)
 	ctx := t.Context()
 	for run := range runs {

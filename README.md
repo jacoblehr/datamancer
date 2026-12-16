@@ -1,8 +1,8 @@
-# Refinery
+# Datamancer
 
 > *Clean messy data once. Replay it forever.*
 
-Refinery is a local-first desktop app and command-line runner for people who clean the same exports every week or month.
+Datamancer is a local-first desktop app and command-line runner for people who clean the same exports every week or month.
 Save the cleanup steps once, rerun them on the next file, see what changed, and leave the source data untouched.
 Operations and finance teams review and rerun workflows in the desktop app; analysts and data engineers version the same
 YAML recipe and run it from a terminal or CI.
@@ -14,7 +14,7 @@ bundles still need installed-app checks. There are no signed releases or automat
 
 ## Try it
 
-Open **Refinery → Open sample** for the guided [monthly orders workflow](examples/sample-orders/README.md): a 12-step
+Open **Datamancer → Open sample** for the guided [monthly orders workflow](examples/sample-orders/README.md): a 12-step
 cleanup, a price list to join, and next month's export. Run it, switch to **Result**, then use **Runs** to compare it
 with the next month's run. The home screen also offers [contact cleanup](examples/sample-contacts/README.md),
 [stock reorder](examples/sample-inventory/README.md), [bank reconciliation](examples/sample-reconciliation/README.md)
@@ -43,15 +43,15 @@ and quality checks.
 
 ## Projects are folders
 
-A project is a folder you choose (or one Refinery makes under `~/Refinery`). It holds two folders:
+A project is a folder you choose (or one Datamancer makes under `~/Datamancer`). It holds two folders:
 
 - `workflows/`: one recipe file (`*.recipe.yaml`) per workflow. The file is the workflow: changes in the app are saved
   to it, and changes made to it in an editor or pulled from git are what runs. Track the folder in git for history.
 - `datasets/`: the project's data files. Import dialogs open here.
 
 Choosing a folder that already has recipes in `workflows/`, such as a git clone, opens them as the project's workflows.
-Removing a project from Refinery deletes its run history but leaves the folder alone. Refinery's own copies of imported
-data (Parquet snapshots) and its run records stay in its data directory (`~/.refinery`).
+Removing a project from Datamancer deletes its run history but leaves the folder alone. Datamancer's own copies of imported
+data (Parquet snapshots) and its run records stay in its data directory (`~/.datamancer`).
 
 ## Automate recurring runs
 
@@ -60,15 +60,15 @@ Files already in the folder are skipped. A file runs once it has not changed for
 rename into the inbox for a reliable hand-off. Output can go to a separate directory with `{input}` or a date in the
 name, and an existing file is never replaced. **Inbox jobs** lets you retry an attempt or approve a column mapping.
 
-The desktop watches while it is open. To watch without a window, close the app and run `refinery-backend automate`
-against the same data directory (`REFINERY_DATA_DIR`, default `~/.refinery`). One process may write to a data
+The desktop watches while it is open. To watch without a window, close the app and run `datamancer-backend automate`
+against the same data directory (`DATAMANCER_DATA_DIR`, default `~/.datamancer`). One process may write to a data
 directory at a time.
 
 To run on a schedule, call the workflow's recipe file from your scheduler (**Recipe** shows the full command):
 
 ```bash
-refinery-backend run --recipe ~/Refinery/Orders/workflows/monthly.recipe.yaml \
-  --input ~/Refinery/Orders/datasets/incoming.csv --out clean.csv --fail-on-drift
+datamancer-backend run --recipe ~/Datamancer/Orders/workflows/monthly.recipe.yaml \
+  --input ~/Datamancer/Orders/datasets/incoming.csv --out clean.csv --fail-on-drift
 ```
 
 See [headless runs](docs/guides/headless.md) for inputs, exit codes, regression cases, resource limits, backups, and
@@ -96,6 +96,6 @@ fit together.
 
 ## Licence
 
-Refinery is free software under the [GNU Affero General Public License, version 3 only](LICENSE) (`AGPL-3.0-only`).
-Copyright (c) 2026 Jake Lehr. The "Refinery" name is not licensed for use on modified versions. Third-party components
+Datamancer is free software under the [GNU Affero General Public License, version 3 only](LICENSE) (`AGPL-3.0-only`).
+Copyright (c) 2026 Jake Lehr. The "Datamancer" name is not licensed for use on modified versions. Third-party components
 keep their own licences; see [licensing notes](docs/LICENSING.md).

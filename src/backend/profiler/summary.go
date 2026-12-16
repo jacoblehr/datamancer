@@ -10,8 +10,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"refinery/src/backend/domain"
-	"refinery/src/backend/transform"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/transform"
 )
 
 // Profiling has two layers:

@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 func TestConcurrentWorkflowEditsAreAllKept(t *testing.T) {

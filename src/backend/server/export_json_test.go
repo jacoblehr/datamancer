@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 // A DuckDB JSON column (here from a SQL step). Exports must carry its JSON text,

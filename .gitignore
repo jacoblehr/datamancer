@@ -1,13 +1,13 @@
 # Rust / Tauri
 target/
 **/*.rs.bk
-# Cargo.lock is committed: Refinery is an application, so builds pin their dependencies.
+# Cargo.lock is committed: Datamancer is an application, so builds pin their dependencies.
 
 # Go
 src/backend/vendor/
 *.test
-refinery-backend
-refinery-backend.exe
+datamancer-backend
+datamancer-backend.exe
 
 # Node / frontend
 node_modules/
@@ -33,8 +33,8 @@ Thumbs.db
 *.swp
 *.swo
 
-# Refinery app data (dev overrides)
-.refinery/
+# Datamancer app data (dev overrides)
+.datamancer/
 
 # Environment
 .env

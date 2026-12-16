@@ -44,9 +44,9 @@ steps:
 ```
 
 ```bash
-refinery-backend run --recipe correct-label.recipe.yaml \
+datamancer-backend run --recipe correct-label.recipe.yaml \
   --input customers.csv --input corrections=reviewed.csv \
-  --out corrected.csv --data-dir ./refinery-data
+  --out corrected.csv --data-dir ./datamancer-data
 ```
 
 `corrected.csv`:

@@ -251,7 +251,7 @@ There are exactly 18 instances of `writeError(w, http.StatusInternalServerError,
 - Modify: `src/backend/server/handlers.go` — `handleRun` and `executeRun`
 
 **Context for implementer:**
-`handleRun` is around line 830 of `handlers.go`. It currently does `go s.executeRun(run, wf)` at line 862. `executeRun` starts at approximately line 867. The scheduler is at `s.sched` (type `*scheduler.Scheduler`). Import path for the scheduler package is `refinery/src/backend/scheduler`. `scheduler.WithIDs` takes `(runID, workflowID, nodeID string)`. The scheduler's `Submit` handles panic recovery and context cancellation internally.
+`handleRun` is around line 830 of `handlers.go`. It currently does `go s.executeRun(run, wf)` at line 862. `executeRun` starts at approximately line 867. The scheduler is at `s.sched` (type `*scheduler.Scheduler`). Import path for the scheduler package is `datamancer/src/backend/scheduler`. `scheduler.WithIDs` takes `(runID, workflowID, nodeID string)`. The scheduler's `Submit` handles panic recovery and context cancellation internally.
 
 - [ ] **Step 5.1:** Change `executeRun` signature from:
   ```go
@@ -288,7 +288,7 @@ There are exactly 18 instances of `writeError(w, http.StatusInternalServerError,
   }
   writeJSON(w, http.StatusAccepted, run)
   ```
-  Ensure `context` and `refinery/src/backend/scheduler` are imported.
+  Ensure `context` and `datamancer/src/backend/scheduler` are imported.
 
 - [ ] **Step 5.3:** Run `go build ./src/backend/...` — must compile clean.
 
@@ -372,6 +372,6 @@ There are exactly 18 instances of `writeError(w, http.StatusInternalServerError,
 
 - [ ] Run `go test ./src/backend/... -v` — all tests pass, including new ones.
 - [ ] Run `grep -c 'writeError.*StatusInternalServerError.*err.Error' src/backend/server/handlers.go` — output must be `0`.
-- [ ] Run `GOARCH=amd64 GOOS=linux go build -o src-tauri/binaries/refinery-backend-x86_64-unknown-linux-gnu ./src/backend/` — production binary builds clean.
+- [ ] Run `GOARCH=amd64 GOOS=linux go build -o src-tauri/binaries/datamancer-backend-x86_64-unknown-linux-gnu ./src/backend/` — production binary builds clean.
 - [ ] Run `node_modules/typescript/bin/tsc --noEmit -p src/ui/tsconfig.json` — TypeScript clean (no regressions).
 - [ ] Commit: `chore: rebuild backend sidecar binary` (if binary is tracked)

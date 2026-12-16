@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 // ── Projects ──────────────────────────────────────────────────────────────────
@@ -21,7 +21,7 @@ func (s *Server) handleListProjects(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleCreateProject makes a project from a folder: the chosen directory,
-// or a new folder named after the project under ~/Refinery. Recipe files
+// or a new folder named after the project under ~/Datamancer. Recipe files
 // already in its workflows folder become its workflows.
 func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {
 	var req struct {

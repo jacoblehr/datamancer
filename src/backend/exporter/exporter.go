@@ -5,20 +5,20 @@ package exporter
 import (
 	"context"
 	"database/sql"
+	"datamancer/src/backend/sqlident"
 	"encoding/json"
 	"fmt"
 	"math/big"
-	"refinery/src/backend/sqlident"
 	"regexp"
 	"strings"
 	"time"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 
 	duckdbdriver "github.com/marcboeker/go-duckdb"
 
+	"datamancer/src/backend/dbvalue"
 	_ "modernc.org/sqlite"
-	"refinery/src/backend/dbvalue"
 )
 
 // ExportSQL writes rows streamed from a snapshot query to target.Table in
@@ -192,7 +192,7 @@ func upsertClause(ctx context.Context, tx *sql.Tx, table string, keys []string, 
 	if before, after, found := strings.Cut(table, "."); found {
 		schema, name = sqlident.Quote(before)+".", after
 	}
-	index := schema + sqlident.Quote("refinery_upsert_"+name)
+	index := schema + sqlident.Quote("datamancer_upsert_"+name)
 	if _, err := tx.ExecContext(ctx, "CREATE UNIQUE INDEX IF NOT EXISTS "+index+" ON "+sqlident.Quote(name)+" ("+strings.Join(quotedKeys, ", ")+")"); err != nil {
 		return "", fmt.Errorf("existing rows repeat a key on %s, so it cannot be used to upsert: %w", strings.Join(keys, ", "), err)
 	}

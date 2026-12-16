@@ -1,7 +1,7 @@
 <!-- generated-by: gsd-doc-writer -->
 # Frontend component and view map
 
-The Refinery frontend is a React 19 application in [`src/ui`](../../src/ui), rendered inside the Tauri desktop shell. It is organized around a home screen, project workspaces, workflow workbenches, and standalone dataset exploration. Zustand stores hold client state, while typed API modules call the Go backend through Tauri IPC.
+The Datamancer frontend is a React 19 application in [`src/ui`](../../src/ui), rendered inside the Tauri desktop shell. It is organized around a home screen, project workspaces, workflow workbenches, and standalone dataset exploration. Zustand stores hold client state, while typed API modules call the Go backend through Tauri IPC.
 
 ## Entry and application shell
 

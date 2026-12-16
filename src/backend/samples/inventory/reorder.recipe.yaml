@@ -1,10 +1,10 @@
 # Sample workflow: find stock below its reorder point and group it by supplier.
 # See examples/sample-inventory/README.md for the walkthrough.
 #
-#   refinery-backend run --recipe examples/sample-inventory/reorder.recipe.yaml \
+#   datamancer-backend run --recipe examples/sample-inventory/reorder.recipe.yaml \
 #     --input examples/sample-inventory/stock-2025-05.csv \
 #     --input suppliers=examples/sample-inventory/suppliers.csv \
-#     --out reorder-2025-05.csv --data-dir /tmp/refinery-inventory
+#     --out reorder-2025-05.csv --data-dir /tmp/datamancer-inventory
 version: workflow.v1
 name: Reorder report (sample)
 inputs:

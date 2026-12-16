@@ -28,20 +28,20 @@ func TestDefaultBudgetStaysInBounds(t *testing.T) {
 
 func TestBudgetFromEnvOverridesAndRejects(t *testing.T) {
 	base := Budget{MemoryBytes: minMemory, Threads: 2, SpillBytes: minSpill}
-	env := map[string]string{"REFINERY_DUCKDB_MEMORY": "1GB", "REFINERY_DUCKDB_THREADS": "3", "REFINERY_DUCKDB_SPILL": "10GB"}
+	env := map[string]string{"DATAMANCER_DUCKDB_MEMORY": "1GB", "DATAMANCER_DUCKDB_THREADS": "3", "DATAMANCER_DUCKDB_SPILL": "10GB"}
 	b, err := BudgetFromEnv(base, func(k string) string { return env[k] })
 	if err != nil || b != (Budget{MemoryBytes: gib, Threads: 3, SpillBytes: 10 * gib}) {
 		t.Fatalf("overrides: %s, %v", b, err)
 	}
-	env = map[string]string{"REFINERY_DUCKDB_THREADS": "zero"}
+	env = map[string]string{"DATAMANCER_DUCKDB_THREADS": "zero"}
 	if b, err := BudgetFromEnv(base, func(k string) string { return env[k] }); err == nil || b != base {
 		t.Fatalf("invalid override applied: %s, %v", b, err)
 	}
 }
 
 func TestStoreAppliesBudget(t *testing.T) {
-	t.Setenv("REFINERY_DUCKDB_MEMORY", "300MB")
-	t.Setenv("REFINERY_DUCKDB_THREADS", "3")
+	t.Setenv("DATAMANCER_DUCKDB_MEMORY", "300MB")
+	t.Setenv("DATAMANCER_DUCKDB_THREADS", "3")
 	s := openTestStore(t)
 	var threads int64
 	var memory string

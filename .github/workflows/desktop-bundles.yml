@@ -117,7 +117,7 @@ jobs:
           set -euo pipefail
           work=$(mktemp -d)
           trap 'rm -rf "$work"' EXIT
-          sidecar=target/release/refinery-backend
+          sidecar=target/release/datamancer-backend
           if [[ "$RUNNER_OS" == Windows ]]; then sidecar+=.exe; fi
           "$sidecar" run --recipe examples/monthly-customers.recipe.yaml \
             --input examples/monthly-customers-next.csv --out "$work/clean.csv" --data-dir "$work/state" \
@@ -143,6 +143,6 @@ jobs:
       - if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: refinery-${{ matrix.platform }}-candidate
+          name: datamancer-${{ matrix.platform }}-candidate
           path: candidate/
           if-no-files-found: error

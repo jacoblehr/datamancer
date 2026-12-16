@@ -1,10 +1,10 @@
 # Sample workflow: clean a monthly orders export and enrich it with a price list.
 # See examples/sample-orders/README.md for the full walkthrough.
 #
-#   refinery-backend run --recipe examples/sample-orders/monthly-orders.recipe.yaml \
+#   datamancer-backend run --recipe examples/sample-orders/monthly-orders.recipe.yaml \
 #     --input examples/sample-orders/orders-2025-01.csv \
 #     --input prices=examples/sample-orders/price-list.csv \
-#     --out orders-clean-2025-01.csv --data-dir /tmp/refinery-demo
+#     --out orders-clean-2025-01.csv --data-dir /tmp/datamancer-demo
 version: workflow.v1
 name: Monthly orders (sample)
 inputs:

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"refinery/src/backend/domain"
-	"refinery/src/backend/transform"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/transform"
 )
 
 // textOpValues stress word splitting, Unicode spaces and case, separators,

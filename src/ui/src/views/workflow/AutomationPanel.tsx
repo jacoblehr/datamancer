@@ -179,7 +179,7 @@ export function AutomationPanel({ workflow, onRan }: Props) {
       <p className="text-gray-300">Run this workflow on new files that arrive in a folder, with the same column matching and drift checks as a manual run.</p>
       <details className="text-gray-400">
         <summary className="cursor-pointer select-none hover:text-gray-200">Keep watching when the app is closed</summary>
-        <p className="mt-1">Close the app and start the <code className="font-mono">refinery-backend automate</code> worker with the same data directory.</p>
+        <p className="mt-1">Close the app and start the <code className="font-mono">datamancer-backend automate</code> worker with the same data directory.</p>
       </details>
 
       {automation && (
@@ -214,7 +214,7 @@ export function AutomationPanel({ workflow, onRan }: Props) {
       <section className="space-y-2" aria-labelledby="automation-output">
         <h3 id="automation-output" className="section-label">Output</h3>
         <div className="flex gap-1.5">
-          <input className="field-input-mono min-w-0 flex-1" value={draft.outputPath} placeholder="Keep in Refinery only"
+          <input className="field-input-mono min-w-0 flex-1" value={draft.outputPath} placeholder="Keep in Datamancer only"
             aria-label="Output file" onChange={(e) => update({ outputPath: e.target.value })} />
           <button type="button" className="btn-ghost flex-none border border-surface-border px-2 text-xs" onClick={() => void chooseOutput()} aria-label="Choose output file">
             Choose…

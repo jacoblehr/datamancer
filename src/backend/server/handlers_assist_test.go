@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"refinery/src/backend/catalog"
-	"refinery/src/backend/diagnose"
-	"refinery/src/backend/domain"
-	"refinery/src/backend/generate"
+	"datamancer/src/backend/catalog"
+	"datamancer/src/backend/diagnose"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/generate"
 )
 
 func TestGenerateRecipeEndpointDraftsFromScanWithoutCellValues(t *testing.T) {

@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 // summaryFixture mixes numbers, dates, booleans, emails, URLs, whitespace,
@@ -21,14 +21,14 @@ func summaryFixture() *domain.Dataset {
 }
 
 // TestSummarizeGolden pins Summarize's full output. Regenerate deliberately
-// with REFINERY_UPDATE_GOLDEN=1 after an intended change.
+// with DATAMANCER_UPDATE_GOLDEN=1 after an intended change.
 func TestSummarizeGolden(t *testing.T) {
 	got, err := json.MarshalIndent(Summarize(summaryFixture()), "", " ")
 	if err != nil {
 		t.Fatal(err)
 	}
 	const path = "testdata/summarize.golden.json"
-	if os.Getenv("REFINERY_UPDATE_GOLDEN") != "" {
+	if os.Getenv("DATAMANCER_UPDATE_GOLDEN") != "" {
 		if err := os.MkdirAll("testdata", 0o755); err != nil {
 			t.Fatal(err)
 		}

@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 func TestCSVSnapshotIgnoresLaterSourceChanges(t *testing.T) {
 	dir := t.TempDir()
-	s, _ := lifecycleServer(t, filepath.Join(dir, "refinery.db"))
+	s, _ := lifecycleServer(t, filepath.Join(dir, "datamancer.db"))
 	ds := importLifecycleCSV(t, s, dir)
 	if err := os.WriteFile(ds.Source.FilePath, []byte("name,email\nReplacement,other@example.com\n"), 0600); err != nil {
 		t.Fatal(err)
@@ -31,7 +31,7 @@ func TestCSVSnapshotIgnoresLaterSourceChanges(t *testing.T) {
 
 func TestMissingSnapshotFailsInsteadOfReturningEmptyData(t *testing.T) {
 	dir := t.TempDir()
-	dbPath := filepath.Join(dir, "refinery.db")
+	dbPath := filepath.Join(dir, "datamancer.db")
 	s, closeServer := lifecycleServer(t, dbPath)
 	ds := importLifecycleCSV(t, s, dir)
 	closeServer()
@@ -54,7 +54,7 @@ func TestMissingSnapshotFailsInsteadOfReturningEmptyData(t *testing.T) {
 
 func TestCommitDoesNotPublishWhenPersistenceFails(t *testing.T) {
 	dir := t.TempDir()
-	s, _ := lifecycleServer(t, filepath.Join(dir, "refinery.db"))
+	s, _ := lifecycleServer(t, filepath.Join(dir, "datamancer.db"))
 	ds := importLifecycleCSV(t, s, dir)
 	if err := s.store.Close(); err != nil {
 		t.Fatal(err)
@@ -67,7 +67,7 @@ func TestCommitDoesNotPublishWhenPersistenceFails(t *testing.T) {
 
 func TestEmptyTransformSurvivesRestart(t *testing.T) {
 	dir := t.TempDir()
-	dbPath := filepath.Join(dir, "refinery.db")
+	dbPath := filepath.Join(dir, "datamancer.db")
 	s, closeServer := lifecycleServer(t, dbPath)
 	ds := importLifecycleCSV(t, s, dir)
 	var empty domain.Dataset
@@ -88,7 +88,7 @@ func TestEmptyTransformSurvivesRestart(t *testing.T) {
 
 func TestRunUsesCompleteTransformSpec(t *testing.T) {
 	dir := t.TempDir()
-	s, _ := lifecycleServer(t, filepath.Join(dir, "refinery.db"))
+	s, _ := lifecycleServer(t, filepath.Join(dir, "datamancer.db"))
 	ds := importLifecycleCSV(t, s, dir)
 	wf := &domain.Workflow{ID: "wf-spec", ProjectID: ds.ProjectID, Steps: []domain.WorkflowStep{
 		{ID: "trim", Type: domain.StepTypeTransform, Enabled: true,
@@ -119,7 +119,7 @@ func TestRunUsesCompleteTransformSpec(t *testing.T) {
 
 func TestIdentityRunDoesNotOverwriteInput(t *testing.T) {
 	dir := t.TempDir()
-	s, _ := lifecycleServer(t, filepath.Join(dir, "refinery.db"))
+	s, _ := lifecycleServer(t, filepath.Join(dir, "datamancer.db"))
 	ds := importLifecycleCSV(t, s, dir)
 	wf := &domain.Workflow{ID: "identity", ProjectID: "other-project"}
 	if err := s.store.SaveWorkflow(wf); err != nil {
@@ -140,7 +140,7 @@ func TestIdentityRunDoesNotOverwriteInput(t *testing.T) {
 }
 
 func TestRunRejectsAmbiguousMultipleInputs(t *testing.T) {
-	s, _ := lifecycleServer(t, filepath.Join(t.TempDir(), "refinery.db"))
+	s, _ := lifecycleServer(t, filepath.Join(t.TempDir(), "datamancer.db"))
 	run := &domain.Run{ID: "multi-input", InputFiles: map[string]string{"a": "missing-a.csv", "b": "missing-b.csv"}}
 	if err := s.executeRun(context.Background(), run, &domain.Workflow{}); err == nil || run.Status != domain.RunStatusFailed {
 		t.Fatalf("multi-input run should fail explicitly: %+v, %v", run, err)
@@ -149,7 +149,7 @@ func TestRunRejectsAmbiguousMultipleInputs(t *testing.T) {
 
 func TestScheduledRunPublishesDurableOutput(t *testing.T) {
 	dir := t.TempDir()
-	s, _ := lifecycleServer(t, filepath.Join(dir, "refinery.db"))
+	s, _ := lifecycleServer(t, filepath.Join(dir, "datamancer.db"))
 	ds := importLifecycleCSV(t, s, dir)
 	wf := &domain.Workflow{ID: "scheduled", ProjectID: ds.ProjectID, Name: "Scheduled cleanup", Steps: []domain.WorkflowStep{{
 		ID: "trim", Type: domain.StepTypeTransform, Enabled: true,

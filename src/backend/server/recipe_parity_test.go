@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"refinery/src/backend/backup"
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/backup"
+	"datamancer/src/backend/domain"
 )
 
 func TestDesktopRecipeExportMatchesHeadlessAcrossMonths(t *testing.T) {

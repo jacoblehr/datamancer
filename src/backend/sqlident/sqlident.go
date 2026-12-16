@@ -1,4 +1,4 @@
-// Package sqlident quotes identifiers for the SQLite databases Refinery
+// Package sqlident quotes identifiers for the SQLite databases Datamancer
 // imports from and exports to.
 package sqlident
 

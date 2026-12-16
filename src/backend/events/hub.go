@@ -54,7 +54,7 @@ type client struct {
 // Protocol is the WebSocket subprotocol the event stream negotiates. Clients
 // offer it alongside their authentication subprotocol; browsers require the
 // server to select one of the offered protocols.
-const Protocol = "refinery.events"
+const Protocol = "datamancer.events"
 
 // New creates a new Hub ready to accept connections.
 func New() *Hub {

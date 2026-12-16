@@ -1,4 +1,4 @@
-# Refinery roadmap
+# Datamancer roadmap
 
 > **Archived.** This is the roadmap as it stood before the 2026-12 simplification. See [the current roadmap](../ROADMAP.md).
 
@@ -41,8 +41,8 @@ features are hidden by default.
 
 - [x] Per-launch token: the Go backend generates 32 random bytes at startup and prints
       `TOKEN=` before `PORT=` on stdout, a pipe only Tauri reads. The Rust proxy sends
-      `Authorization: Bearer`. The WebSocket offers the subprotocols `refinery.events` and
-      `refinery.token.<token>`, and the server echoes only `refinery.events`.
+      `Authorization: Bearer`. The WebSocket offers the subprotocols `datamancer.events` and
+      `datamancer.token.<token>`, and the server echoes only `datamancer.events`.
 - [x] CORS support removed: the webview reaches HTTP only through the Rust proxy. The
       `Host` header must be `127.0.0.1:<port>` or `localhost:<port>`, which blocks DNS
       rebinding. WebSocket origins are limited to the exact Tauri origins and the Vite dev
@@ -128,8 +128,8 @@ audit and reproduce any earlier run.
       dataset, run or undo entry uses.
 - [x] Show disk usage in the app and warn as free space runs low.
 - [x] Portable data directory: snapshot paths are stored relative to it. To move it: close the
-      app, move the directory, set `REFINERY_DATA_DIR` (no in-app move command).
-- [x] Backup/restore (in-app backup; `refinery-backend restore <archive>` into an empty directory) of the whole data directory, accounting for SQLite WAL files.
+      app, move the directory, set `DATAMANCER_DATA_DIR` (no in-app move command).
+- [x] Backup/restore (in-app backup; `datamancer-backend restore <archive>` into an empty directory) of the whole data directory, accounting for SQLite WAL files.
 - [x] Within one backend, cleanup, backup and deletion do not overlap with snapshot publication
       or with each other. If storage is busy, retry after the active import, run or maintenance job finishes.
 - [x] Clean up leftover DuckDB spill directories (now under `<data>/tmp`) at startup, which an abrupt termination can
@@ -141,7 +141,7 @@ the data directory works.
 ## Phase 6 — Headless runner and packaging
 
 - [x] Recipe file format (YAML, `workflow.v1`) as the single source of truth for steps + input contract (columns, types, required, aliases).
-- [x] Command-line runner: `refinery-backend run --recipe recipe.yaml --input march.csv --out clean.csv`. Exit 2 means mapping needs review; exit 3 means a data check or strict drift rejection.
+- [x] Command-line runner: `datamancer-backend run --recipe recipe.yaml --input march.csv --out clean.csv`. Exit 2 means mapping needs review; exit 3 means a data check or strict drift rejection.
       It uses the same engine and column-matching rules, and exits with a non-zero code when
       a match needs approval. With `--fail-on-drift`, detected drift on any input rejects the
       run before exporting; the attempt remains in history without advancing the drift baseline.
@@ -170,7 +170,7 @@ this phase makes the recurring loop visible and learnable.
 - [x] **Workflows remember their inputs** (UX-4). `PUT /workflows/{id}/inputs` stores `selectedInputs` (UI state,
       not the recipe; the version is unchanged). Falls back to the latest successful run's inputs.
 - [x] **YAML recipes in the UI** (UX-3, UX-25). Import recipe (into the current project) and the Recipe panel's
-      export; the **Run headless** command builder shows the exact `refinery-backend run …` command, a
+      export; the **Run headless** command builder shows the exact `datamancer-backend run …` command, a
       `--fail-on-drift` toggle and the exit codes.
 - [x] **Workflow screen re-layout** (UX-8, UX-9, UX-10, UX-12, UX-23). Workspace header and tabs in one 40px row
       with a collapsible project sidebar. One 44px workflow toolbar with Run at the far right. Contract, Runs and
@@ -178,7 +178,7 @@ this phase makes the recurring loop visible and learnable.
       workflow view was split into `views/workflow/*` modules.
 - [x] **Trust surfacing** (UX-14, UX-15, UX-17):
   - Runs record per-step metrics (rows in/out, values that became empty). The run bar, the Runs panel, the step
-    list chips and the CLI (`refinery: step "…": 6 value(s) became empty in amount`) report them.
+    list chips and the CLI (`datamancer: step "…": 6 value(s) became empty in amount`) report them.
   - Drift compares trimmed values. Contract columns take a drift policy (`stats` = no value tracking for free
     text, `ignore`), in the contract editor and as `columns[].drift` in recipes.
   - Operation labels state their effect ("Validate email (blank invalid)", "Parse currency (blank if unreadable)").
@@ -236,7 +236,7 @@ browser against the real backend.
       "Report" in the app, `--report FILE` on the CLI (also for failed runs).
 - [x] **F-3 Watched folder / inbox:** each workflow can queue runs for new matching files. Drift and review failures
       appear in recent activity and in-app notifications, with background desktop notifications where permitted.
-      `refinery-backend automate` runs the same inboxes without a window; stop the app first.
+      `datamancer-backend automate` runs the same inboxes without a window; stop the app first.
 - [x] **F-4 Schedules:** Automate supports presets and five-field cron expressions in local time. The Recipe panel
       generates the headless command for OS scheduling or CI.
 - [x] **F-7 Recipe versioning:** metadata schema v2 records each workflow's current recipe on upgrade, then versions
@@ -328,7 +328,7 @@ browser against the real backend.
 
 **Reopen when:** A shipped adapter or report demonstrates a real need for separately versioned, out-of-tree delivery. First prove desktop/CLI parity for that capability and document an enforceable permission and resource boundary for each supported OS. A built-in adapter alone is not an argument for plugins. No promoted phase depends on this work.
 
-**Goal:** extend Refinery through a small, versioned interface without weakening local-first defaults or making recipes harder to reproduce.
+**Goal:** extend Datamancer through a small, versioned interface without weakening local-first defaults or making recipes harder to reproduce.
 
 - [ ] Pilot one opt-in extension for a proven import/export adapter or report capability. Publish a manifest and interface that declare the plugin ID, version, supported capabilities, input/output schemas, and required host API version.
 - [ ] Run executable plugins outside the app process with enforced time and resource limits. Deny filesystem and network access by default, grant only explicit permissions, and keep credentials out of recipes. Leave the existing SQL sandbox unchanged.
@@ -388,7 +388,7 @@ Phases 17–18 are delivered foundations, not next-up feature candidates. Phase 
 
 ## Phase 20 — Grid filter blank/literal fix
 
-**Status: Done.** The mutation pilot found that a literal `__REFINERY_NULL__` cell value shared the blank option's key, so selecting one selected the other.
+**Status: Done.** The mutation pilot found that a literal `__DATAMANCER_NULL__` cell value shared the blank option's key, so selecting one selected the other.
 
 - [x] UI filter keys escape any value that could be mistaken for the blank marker (`valueKey`/`keyValue`), so the value-to-key mapping is one-to-one.
 - [x] The grid query sends literal `values` plus an explicit `blank` flag. `GridNullKey` is removed from the backend.
@@ -398,7 +398,7 @@ Phases 17–18 are delivered foundations, not next-up feature candidates. Phase 
 
 ## Phase 21 — Recipe regression cases
 
-**Status: Done (first slice).** `refinery-backend test --recipe FILE --cases DIR` runs each case folder (`case.json` with inputs, expected exit code and expected CSV) in a fresh data directory and prints a row diff on failure. No new recipe schema. The reconciliation sample ships three cases (January, February, duplicate IDs).
+**Status: Done (first slice).** `datamancer-backend test --recipe FILE --cases DIR` runs each case folder (`case.json` with inputs, expected exit code and expected CSV) in a fresh data directory and prints a row diff on failure. No new recipe schema. The reconciliation sample ships three cases (January, February, duplicate IDs).
 
 - [x] A deliberately changed recipe fails with a useful diff (`TestRecipeTestCommandCatchesChangedRecipe`).
 - [ ] Revisit only on demand: expected check-failure messages, Parquet/XLSX expected outputs, order-insensitive comparison, and a desktop surface.
@@ -407,7 +407,7 @@ Phases 17–18 are delivered foundations, not next-up feature candidates. Phase 
 
 **Status: Steps 1–3 built; Step 0 only a first run and Step 4 not started.** Step 0 was meant to gate the assistant; it was run once, with no agreed threshold, and the assistant was then built at the user's direction. Treat model quality as unproven. This phase is not a plugin entry point and does not reopen Phase 16. It does not displace Phase 10, which still gates public releases.
 
-An optional assistant that proposes workflow steps from a dataset's schema and profile. Refinery does not bundle a model or run a hosted service: the user supplies their own provider and key, or a local endpoint. The assistant only **proposes** steps; the existing validate, preview, drift and run paths do all the real work, and nothing is applied without an explicit accept.
+An optional assistant that proposes workflow steps from a dataset's schema and profile. Datamancer does not bundle a model or run a hosted service: the user supplies their own provider and key, or a local endpoint. The assistant only **proposes** steps; the existing validate, preview, drift and run paths do all the real work, and nothing is applied without an explicit accept.
 
 **Principles**
 - The assistant produces steps in the existing recipe/transform format. It is never a second engine.
@@ -424,8 +424,8 @@ An optional assistant that proposes workflow steps from a dataset's schema and p
   - The baseline run found a real bug: the draft declared column types from the profile's inference, which disagree with the importer's types, so 3 of 4 drafts were blocked at binding on their own file. Fixed (the contract lists column names only), with `TestGeneratedDraftsPreviewOnTheShippedSamples` as the guard.
 
 ### Step 1 — Agent-facing tool package (backend, no AI)
-- [x] A step catalog (`src/backend/catalog`): operations, parameters and examples, exposed as `refinery-backend steps --json`. Tests fail if the catalog and the engine's operation list disagree, if an example does not validate, or if a shipped example recipe fails validation.
-- [x] A JSON Schema for `workflow.v1` recipes generated from the catalog (`refinery-backend schema`).
+- [x] A step catalog (`src/backend/catalog`): operations, parameters and examples, exposed as `datamancer-backend steps --json`. Tests fail if the catalog and the engine's operation list disagree, if an example does not validate, or if a shipped example recipe fails validation.
+- [x] A JSON Schema for `workflow.v1` recipes generated from the catalog (`datamancer-backend schema`).
 - [x] The catalog documents SQL expressions using the engine's allow-list (see Phase 23).
 - [x] `inspect`: row count, types, null and unique rates, patterns, issues and suggested steps. No cell values unless `--samples` (`TestInspectOmitsCellValuesUnlessAsked`).
 - [x] `validate --recipe` with structured step-level errors (step number, ID, field), including unknown fields, missing parameters, enum values, undeclared inputs and expression errors.
@@ -443,8 +443,8 @@ An optional assistant that proposes workflow steps from a dataset's schema and p
 
 ### Step 3 — Assistant panel (refine only)
 - [ ] "Suggest steps" on a dataset or column, plus "Explain this recipe" and "Suggest a fix" for a failed step or drift report. No open-ended chat in the first release.
-- [x] **Generate a recipe from an issue scan, no model (done).** `refinery-backend generate --input FILE` (`src/backend/generate`) turns the profiler's issues and suggested fixes into a validated `workflow.v1` draft: steps ordered trim, case, validate, parse, then dedup; steps whose safety the scan cannot judge (mixed date formats) are written disabled; mostly-empty columns, mixed types and outliers get no step and appear under review. It works with no provider configured and is the baseline for the model-assisted version. Exposed to the desktop app through `POST /datasets/{id}/generate-recipe`, `POST /recipes/validate` and `GET /catalog`, and in the workflow screen as **Draft from scan** (`ScanDraft.tsx`): every step is previewed before it is added, and steps the scan cannot judge safe start unticked.
-- [ ] **Model-assisted recipe generation.** Starts from the issue-scan draft instead of a blank page, so the model's job is to refine it against the user's goal. From a file (or a dataset) and an optional one-line goal (or a dataset) and an optional one-line goal ("clean this for import into the CRM"), the assistant drafts a complete `workflow.v1` recipe: input contract, steps and checks. The CLI gains `refinery-backend generate --input FILE --goal TEXT`, which prints the draft and its validation report and never runs it. The draft must pass `validate`, then `preview` on the user's own file, before it is offered. It is saved as a new workflow or recipe version only on explicit accept, and a first run still goes through the normal contract capture and drift checks. A draft that cannot be made valid after one retry is reported as failed, not repaired silently. Add generated cases for `test --cases` only if the user opts in.
+- [x] **Generate a recipe from an issue scan, no model (done).** `datamancer-backend generate --input FILE` (`src/backend/generate`) turns the profiler's issues and suggested fixes into a validated `workflow.v1` draft: steps ordered trim, case, validate, parse, then dedup; steps whose safety the scan cannot judge (mixed date formats) are written disabled; mostly-empty columns, mixed types and outliers get no step and appear under review. It works with no provider configured and is the baseline for the model-assisted version. Exposed to the desktop app through `POST /datasets/{id}/generate-recipe`, `POST /recipes/validate` and `GET /catalog`, and in the workflow screen as **Draft from scan** (`ScanDraft.tsx`): every step is previewed before it is added, and steps the scan cannot judge safe start unticked.
+- [ ] **Model-assisted recipe generation.** Starts from the issue-scan draft instead of a blank page, so the model's job is to refine it against the user's goal. From a file (or a dataset) and an optional one-line goal (or a dataset) and an optional one-line goal ("clean this for import into the CRM"), the assistant drafts a complete `workflow.v1` recipe: input contract, steps and checks. The CLI gains `datamancer-backend generate --input FILE --goal TEXT`, which prints the draft and its validation report and never runs it. The draft must pass `validate`, then `preview` on the user's own file, before it is offered. It is saved as a new workflow or recipe version only on explicit accept, and a first run still goes through the normal contract capture and drift checks. A draft that cannot be made valid after one retry is reported as failed, not repaired silently. Add generated cases for `test --cases` only if the user opts in.
 - [ ] A "What will be sent" view before the first request per workflow, listing the exact payload. Sample-row sharing is a separate toggle that is off by default.
 - [ ] The model calls the Step 1 tools (catalog, inspect, validate, preview). Proposals that fail validation are retried once with the error, then shown as failed rather than silently dropped.
 - [ ] Proposals appear as a pending diff over the step list. The user accepts or rejects each step; accepted steps create a normal recipe version and can be restored from **Recipe → Versions**.
@@ -456,7 +456,7 @@ Built so far for Step 3: **Refine with AI** inside Draft from scan (`AssistPanel
 - [ ] A small fixed task set reusing the `test --cases` format, runnable against any configured provider, so prompt and model changes can be compared. Not part of the default CI run, which must not need a key or network.
 - [ ] Compare with scan-only drafts on expected output and reviewer effort. Pin the task and quality threshold in advance. Include a case where a valid, executable filter must retain a row with an unreadable count; losing the row fails even when preview succeeds. See the [simulated authoring walkthrough](WORKFLOW-WALKTHROUGHS.md#round-4--recipe-authors-preview-a-useful-draft-and-spot-a-plausible-bad-one).
 
-**Out of scope:** reusing subscription login tokens inside Refinery; a hosted or proxied Refinery AI service; autonomous apply or run; sending row data by default; assistant-written plugins (Phase 16 stays parked); an MCP server (cheap to add over Step 1 later, only on demand).
+**Out of scope:** reusing subscription login tokens inside Datamancer; a hosted or proxied Datamancer AI service; autonomous apply or run; sending row data by default; assistant-written plugins (Phase 16 stays parked); an MCP server (cheap to add over Step 1 later, only on demand).
 
 **Done when (addition):** with no provider, `generate` drafts a valid recipe from the scan; with a configured provider, a user can refine it into a draft recipe for a sample file from the app or CLI, see it validated and previewed, and accept it as a workflow; no draft is saved or run without that accept.
 
@@ -469,7 +469,7 @@ Built so far for Step 3: **Refine with AI** inside Draft from scan (`AssistPanel
 ### Delivered
 
 - **23.0 Foundation.** DuckDB parses scalar expressions and the tree checker accepts only known syntax and functions. The registry refactor is deferred until a new operation demonstrates the need.
-- **23.1 Typed expressions.** `derived` and `filter_rows` support arithmetic, boolean logic, `CASE`, `IN`, and selected string, number and date functions. Recipe validation checks syntax and supported constructs; preview and execution also bind against actual column types. Existing shipped samples were checked for unchanged outputs, exit codes and messages. The checker has unit, fuzz and mutation coverage. `TestSQLExpressionCost` exercises six end-to-end cases and accepts `REFINERY_BENCH_ROWS` for larger runs.
+- **23.1 Typed expressions.** `derived` and `filter_rows` support arithmetic, boolean logic, `CASE`, `IN`, and selected string, number and date functions. Recipe validation checks syntax and supported constructs; preview and execution also bind against actual column types. Existing shipped samples were checked for unchanged outputs, exit codes and messages. The checker has unit, fuzz and mutation coverage. `TestSQLExpressionCost` exercises six end-to-end cases and accepts `DATAMANCER_BENCH_ROWS` for larger runs.
 
 New operations still require a real workflow that cannot express the task clearly in two existing steps. Any addition must be deterministic and fit the sandbox. It needs a catalog example, result and invariant tests, and UI and documentation coverage as applicable.
 
@@ -523,7 +523,7 @@ This code and UX review was run against `42bba3c` plus the uncommitted Phase 10 
 | A3 | P0 | **MySQL table export is not atomic.** `replaceSQLTable` runs `DROP` and `CREATE` inside a transaction, but MySQL DDL commits implicitly. A failed insert can therefore leave the target dropped or partly written. Inserts are also sent one row at a time. | Load into a temporary table, then rename it into place (`RENAME TABLE` on MySQL; one transaction on Postgres and SQLite). Batch the inserts. Done when a failure injected mid-insert leaves the previous table intact on all three engines. **Done: MySQL loads a staging table and swaps it in with an atomic `RENAME TABLE`; inserts are batched. `make test-db` (Docker Compose) checks MySQL 8.4 and Postgres 17, and CI runs it.** |
 | A4 | P0 | **Step edits fail silently.** In `WorkflowView`, remove, reorder, rename and insert-after don't handle promise errors, so a failure shows no message. Insert-after makes two non-atomic calls (add, then reorder), which creates two recipe versions and can leave the step at the end. Remove bypasses the unsaved-edits `guard`. | Route all step mutations through one helper that shows failures as toasts. Accept a `position` when adding a step. Offer *Undo* after a remove, using recipe versions. Done when a forced backend error shows a toast and insert-after creates one version. **Done: step mutations report failures as toasts; Remove offers Undo through recipe versions; `insertAt` makes insert-after one version.** |
 | A5 | P1 | **Grid search, filter and sort cover only the loaded page.** They apply to at most one page (100 rows by default). On a large dataset, "no matches" or a sorted top row is misleading, which undermines principle 4. | Run grid search, filter and sort in DuckDB over the whole snapshot through a paged query endpoint. Keep the current behaviour as a fallback, labelled with counts ("3 matches in loaded rows · search all N"). Done when search on a 1M-row snapshot reports a dataset-wide count. **Done: `POST /datasets/{id}/query` searches, filters and sorts the whole snapshot. A test checks that it keeps the same rows as "Make this a step". At 20M rows: numeric filter or sort under 1 s, free-text search about 2 s, later pages immediate.** |
-| A6 | P1 | **Large-data limits are untested.** The main engine is fixed at `memory_limit=256MB`, `threads=2` and `max_temp_directory_size=1GB`. The repository has no benchmarks, and the README states no supported size. A multi-GB sort or join can fail when it runs out of spill space. | Derive limits from available RAM and disk, and allow overrides in config. Add a benchmark fixture for 1–5 GB of CSV, with import, sort, join and export timings. Publish the supported size range. This absorbs the "Explain slow or storage-heavy runs" idea below. Done when the benchmark runs in CI or on a release machine and the README states the limits. **Done: the budget comes from host RAM, CPUs and disk, with `REFINERY_DUCKDB_*` overrides, and is logged at startup. `make bench-large`: a 1.3 GB CSV runs in about 35 s, where the old limits ran out of memory. Limits are documented in the README.** |
+| A6 | P1 | **Large-data limits are untested.** The main engine is fixed at `memory_limit=256MB`, `threads=2` and `max_temp_directory_size=1GB`. The repository has no benchmarks, and the README states no supported size. A multi-GB sort or join can fail when it runs out of spill space. | Derive limits from available RAM and disk, and allow overrides in config. Add a benchmark fixture for 1–5 GB of CSV, with import, sort, join and export timings. Publish the supported size range. This absorbs the "Explain slow or storage-heavy runs" idea below. Done when the benchmark runs in CI or on a release machine and the README states the limits. **Done: the budget comes from host RAM, CPUs and disk, with `DATAMANCER_DUCKDB_*` overrides, and is logged at startup. `make bench-large`: a 1.3 GB CSV runs in about 35 s, where the old limits ran out of memory. Limits are documented in the README.** |
 | A7 | P1 | **Charts bypass the theme and design tokens.** `ChartView` and `ColumnInspector` hard-code about 50 dark-palette hex colours, so tooltips stay dark in the light theme. Chart axes use 8–10 px ticks and `#6b7280` fills, and `StepStack` has an 8 px badge. These break the Phase 7 rules (11 px minimum, AA contrast), and `designTokens.test.ts` checks only class names. | Read chart colours from CSS variables through a small `useChartTheme` hook. Extend the token test to cover inline styles and Recharts props. Done when both themes pass a contrast check and no `text-[8px]` remains. **Done: `useChartTheme` reads chart colours from theme tokens; the 8 px badge is gone; the token test now covers font sizes and hex colours.** |
 | A8 | P1 | **There are keyboard gaps and no accessibility lint.** The home drop zone, the main entry point, is a clickable `div` with no role, tab stop or Enter handler, and the copy never says "or click to browse". Five other clickable `div`/`span`/`td` elements have no role. `npm run lint` runs only `tsc`, so the existing `eslint-disable react-hooks/...` comments refer to a linter that doesn't run. | Add ESLint with `react-hooks` and `jsx-a11y` to CI. Make the drop zone a labelled button. Done when lint is clean and every primary action works by keyboard. **Done: ESLint (`react-hooks`, `jsx-a11y`) runs in `npm run lint` with no findings; the drop zone is a keyboard-operable button.** |
 | A9 | P1 | **Restore can leave a half-written directory.** A failed restore leaves a partly populated data directory, and a retry then fails because the directory isn't empty. Archives are never checked against the snapshots the database references, and the `backup` package has no unit tests. | Restore into a temporary sibling directory and rename it into place on success. Add `restore --verify`. Add tests for truncated, corrupt and mismatched archives. Done when an interrupted restore leaves the destination empty and can be retried. **Done: restore stages, verifies, then moves into place; `restore --verify` added; `backup` has unit tests.** |
@@ -545,7 +545,7 @@ Reviewed the uncommitted round-one changes, then traced the workbench, import/ru
 | A18 | P1 | **Narrow editor preview and missing accessible names.** With Automate open at 1280×800 the fixed editor width left the preview mostly clipped; parameter captions were not associated with controls. Profile search/sort state and automation time/chooser names also needed work. | Stack editor and preview at narrow container widths, associate form labels and expose toggle states. Done when browser keyboard tests can preview/save, find a profile column and select a schedule in both themes, and the preview stays reachable with an inspector open. | **Done** — Playwright keyboard and layout checks. |
 | A19 | P1 | **Grid controls gave misleading results.** The final partial page could repeat rows; reopening a restricted popup could clear its value filter on Apply; rare page values displayed `1` regardless of their actual count. A failed fetch could also show an empty result message. | Align the last-page offset, preserve unchanged selections, distinguish page counts from whole-snapshot counts, and separate error from empty states. Done when tests cover those cases and Escape returns to the filter trigger. | **Done** — Vitest and Playwright. |
 | A20 | P2 | **Limits and export edge cases.** `ParseByteSize` could overflow before clamping, and DuckDB received decimal MB even though the budget was in binary units. MySQL staging names could cut a multibyte character. | Check multiplication, use byte units, and truncate staging names by character. Done when Go checks the effective memory setting and the Docker MySQL test replaces a table with a long multibyte name. | **Done** — Go and Docker tests. |
-| A21 | P2 | **Restore validation was not crash-atomic publication.** A kill between moving `datasets/` and `refinery.db` could leave a destination that refused a retry. | A publishing marker blocks backend startup and allows a retry to roll back under the writer lock. The database is moved after the snapshots; an interruption after commit does not roll back completed data. `--verify` is unchanged. | **Done** — covered by simulated process interruption, not a power-loss test. |
+| A21 | P2 | **Restore validation was not crash-atomic publication.** A kill between moving `datasets/` and `datamancer.db` could leave a destination that refused a retry. | A publishing marker blocks backend startup and allows a retry to roll back under the writer lock. The database is moved after the snapshots; an interruption after commit does not roll back completed data. `--verify` is unchanged. | **Done** — covered by simulated process interruption, not a power-loss test. |
 | A22 | P2 | **Desktop and scale coverage remains Linux-first.** Chromium exercises the release policy, not the installed platform WebViews. The memory probe uses host RAM, not a container or process limit; the benchmark covers one recipe and machine. | Run Phase 10 packaged smoke tests and the benchmark on release machines; set explicit budgets in constrained deployments. Done when the native run, restore, theme and automation flows and resource measurements are recorded. | **Deferred** — Linux benchmark measured a 1.29 GB/20M-row run in 34.1 s; first grid page 0.86–2.17 s. |
 
 Also checked: startup reconciliation under the single-writer lease; transactional `insertAt`; MySQL staging and PostgreSQL rollback; structured Rust proxy responses and release/dev CSP separation. Deliberately left `planGridQuery`'s broader structure intact. The grid value list is a shortlist, not a distinct-values scan; follow-up parity cases include a string equal to the blank sentinel, typed text representations and numeric edge cases. Native keyboard/assistive-technology coverage and crash cleanup for interrupted MySQL staging writes remain follow-ups.

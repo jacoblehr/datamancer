@@ -19,11 +19,11 @@ import (
 	"strings"
 	"sync"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 
 	duckdbdriver "github.com/marcboeker/go-duckdb"
 
-	"refinery/src/backend/dbvalue"
+	"datamancer/src/backend/dbvalue"
 )
 
 // Store wraps a DuckDB connection pool for tabular operations.
@@ -81,7 +81,7 @@ func OpenIn(path, tempRoot string) (*Store, error) {
 			return nil, err
 		}
 	}
-	tempDir, err := os.MkdirTemp(tempRoot, "refinery-duckdb-")
+	tempDir, err := os.MkdirTemp(tempRoot, "datamancer-duckdb-")
 	if err != nil {
 		db.Close()
 		return nil, err

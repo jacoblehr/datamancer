@@ -1,4 +1,4 @@
-# Refinery revival
+# Datamancer revival
 
 ## Target
 
@@ -25,12 +25,12 @@ Implemented and covered by backend integration tests:
 
 ### Storage and compatibility
 
-Default data directory: `~/.refinery`, overridable with `REFINERY_DATA_DIR`.
+Default data directory: `~/.datamancer`, overridable with `DATAMANCER_DATA_DIR`.
 
-- `refinery.db`: metadata, workflows, runs, profiles, and materialized dataset rows.
+- `datamancer.db`: metadata, workflows, runs, profiles, and materialized dataset rows.
 - `datasets/<hashed-id>.parquet`: captured CSV/Parquet inputs, canonical bound inputs, and disk-backed transform results, read lazily by DuckDB.
 
-Back up from the app (sidebar → Back up…), which writes a consistent archive of the database and every snapshot; restore with `refinery-backend restore <archive>` into an empty data directory while the app is closed. Snapshot paths are stored relative to the data directory, so it can be moved (close the app, move it, point `REFINERY_DATA_DIR` at it). Garbage collection at startup removes superseded run intermediates and orphaned files; DuckDB spill directories live under `<data>/tmp` and are swept at startup. The metadata schema is versioned (`PRAGMA user_version`); older versions are upgraded by additive migrations, while newer or pre-versioning databases are refused at startup, so move an incompatible data directory aside to start fresh. Datasets are restored only from their snapshot or stored rows, never re-read from the original source file.
+Back up from the app (sidebar → Back up…), which writes a consistent archive of the database and every snapshot; restore with `datamancer-backend restore <archive>` into an empty data directory while the app is closed. Snapshot paths are stored relative to the data directory, so it can be moved (close the app, move it, point `DATAMANCER_DATA_DIR` at it). Garbage collection at startup removes superseded run intermediates and orphaned files; DuckDB spill directories live under `<data>/tmp` and are swept at startup. The metadata schema is versioned (`PRAGMA user_version`); older versions are upgraded by additive migrations, while newer or pre-versioning databases are refused at startup, so move an incompatible data directory aside to start fresh. Datasets are restored only from their snapshot or stored rows, never re-read from the original source file.
 
 Private snapshot directories/files use restrictive permissions on systems that support them. Row loading fails on missing snapshots instead of falling back to possibly changed source files.
 

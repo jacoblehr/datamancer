@@ -26,18 +26,18 @@ let binary: string | null = null
 /** Builds the backend once per Playwright worker. */
 function backendBinary(): string {
   if (binary) return binary
-  const dir = mkdtempSync(join(tmpdir(), 'refinery-e2e-bin-'))
+  const dir = mkdtempSync(join(tmpdir(), 'datamancer-e2e-bin-'))
   process.once('exit', () => rmSync(dir, { recursive: true, force: true }))
-  const out = join(dir, process.platform === 'win32' ? 'refinery-backend.exe' : 'refinery-backend')
+  const out = join(dir, process.platform === 'win32' ? 'datamancer-backend.exe' : 'datamancer-backend')
   execFileSync('go', ['build', '-o', out, './src/backend'], { cwd: repoRoot, stdio: 'inherit' })
   binary = out
   return out
 }
 
 function startBackend(): Promise<{ backend: Backend; child: ChildProcessWithoutNullStreams }> {
-  const dataDir = mkdtempSync(join(tmpdir(), 'refinery-e2e-data-'))
-  // Projects go under the temporary data directory, never the real ~/Refinery.
-  const child = spawn(backendBinary(), [], { env: { ...process.env, REFINERY_DATA_DIR: dataDir, REFINERY_PROJECTS_DIR: join(dataDir, 'projects') } })
+  const dataDir = mkdtempSync(join(tmpdir(), 'datamancer-e2e-data-'))
+  // Projects go under the temporary data directory, never the real ~/Datamancer.
+  const child = spawn(backendBinary(), [], { env: { ...process.env, DATAMANCER_DATA_DIR: dataDir, DATAMANCER_PROJECTS_DIR: join(dataDir, 'projects') } })
   return new Promise((resolvePromise, reject) => {
     let out = ''
     let token = ''
@@ -58,7 +58,7 @@ function startBackend(): Promise<{ backend: Backend; child: ChildProcessWithoutN
 
 /** Installs the Tauri bridge stand-in before any app script runs. */
 async function installTauriShim(page: Page, backend: Backend) {
-  await page.exposeFunction('__refineryBackend', async (method: string, path: string, body: unknown) => {
+  await page.exposeFunction('__datamancerBackend', async (method: string, path: string, body: unknown) => {
     if (process.env.E2E_TRACE) console.log('->', method, path)
     const res = await fetch(`http://127.0.0.1:${backend.port}${path}`, {
       method,
@@ -91,7 +91,7 @@ async function installTauriShim(page: Page, backend: Backend) {
       },
       async invoke(cmd: string, args: Record<string, unknown> = {}) {
         if (cmd === 'invoke_backend') {
-          const call = w.__refineryBackend as (m: unknown, p: unknown, b: unknown) => Promise<{ ok: boolean; value: unknown }>
+          const call = w.__datamancerBackend as (m: unknown, p: unknown, b: unknown) => Promise<{ ok: boolean; value: unknown }>
           const result = await call(args.method, args.path, args.body)
           if (!result.ok) throw result.value
           return result.value

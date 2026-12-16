@@ -18,11 +18,11 @@ import (
 	"sync"
 	"time"
 
-	"refinery/src/backend/domain"
-	"refinery/src/backend/duckdb"
-	"refinery/src/backend/events"
-	"refinery/src/backend/scheduler"
-	"refinery/src/backend/store"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/duckdb"
+	"datamancer/src/backend/events"
+	"datamancer/src/backend/scheduler"
+	"datamancer/src/backend/store"
 
 	"github.com/google/uuid"
 )
@@ -81,7 +81,7 @@ func New(st *store.Store, hub *events.Hub, sched *scheduler.Scheduler) (*Server,
 }
 
 // interruptedRunMessage marks runs a previous backend left unfinished.
-const interruptedRunMessage = "interrupted: Refinery stopped before this run finished; no output was recorded for it"
+const interruptedRunMessage = "interrupted: Datamancer stopped before this run finished; no output was recorded for it"
 
 // recoverOrphanedRuns fails runs still recorded as pending or running. Each
 // data directory has a single writer, so at startup no job can own them.

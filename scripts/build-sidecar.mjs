@@ -21,7 +21,7 @@ if (!goArch || !goOS) throw new Error(`Unsupported native sidecar target: ${targ
 // binaries. Normal npm/Makefile commands always use Tauri's binaries directory.
 const dir = process.argv[2] ? resolve(process.argv[2]) : join(root, 'src-tauri', 'binaries')
 mkdirSync(dir, { recursive: true })
-const binary = join(dir, `refinery-backend-${target}${goOS === 'windows' ? '.exe' : ''}`)
+const binary = join(dir, `datamancer-backend-${target}${goOS === 'windows' ? '.exe' : ''}`)
 console.log(`Building Go sidecar: ${binary}`)
 execFileSync('go', ['build', '-o', binary, './src/backend'], {
   cwd: root,

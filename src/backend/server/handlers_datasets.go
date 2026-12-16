@@ -7,9 +7,9 @@ import (
 	"net/http"
 	"strconv"
 
-	"refinery/src/backend/domain"
-	"refinery/src/backend/duckdb"
-	"refinery/src/backend/store"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/duckdb"
+	"datamancer/src/backend/store"
 )
 
 // ── Datasets ──────────────────────────────────────────────────────────────────

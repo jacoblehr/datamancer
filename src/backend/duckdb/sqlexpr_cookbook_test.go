@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 // Every cookbook entry must be accepted by the allow-list and produce its

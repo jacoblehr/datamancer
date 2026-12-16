@@ -1,4 +1,4 @@
-# Step lab: runnable Refinery examples
+# Step lab: runnable Datamancer examples
 
 Six short recipes isolate capabilities that can be hard to spot in a longer workflow. All inputs are synthetic. Start with a lesson here, or use the coverage map to find a larger sample. Every catalogued step appears in at least one shipped recipe; this is not meant to enumerate every SQL function or parameter combination.
 
@@ -17,19 +17,19 @@ Six short recipes isolate capabilities that can be hard to spot in a longer work
 
 On desktop, open a project and use the command palette's **Import workflow recipe** action. Import the required CSV as the primary input and select any named reference in **Inputs**. Click individual steps to examine intermediate results, or click **Run** to see the final output. These lessons are importable examples, not additional gallery cards.
 
-From the repository root, with `refinery-backend` on `PATH`:
+From the repository root, with `datamancer-backend` on `PATH`:
 
 ```bash
 lab=examples/step-lab
 work=$(mktemp -d)
 
 # Run one lesson and keep its output.
-refinery-backend run --recipe "$lab/expressions.recipe.yaml" \
+datamancer-backend run --recipe "$lab/expressions.recipe.yaml" \
   --input "$lab/invoices.csv" --out "$work/expressions.csv" --data-dir "$work/data"
 
 # Or run all lesson cases in scratch data directories.
 for lesson in text types corrections pivot expressions rank; do
-  refinery-backend test --recipe "$lab/$lesson.recipe.yaml" --cases "$lab/cases/$lesson" || break
+  datamancer-backend test --recipe "$lab/$lesson.recipe.yaml" --cases "$lab/cases/$lesson" || break
 done
 ```
 
@@ -60,4 +60,4 @@ The pivot's failure fixture contains tickets for only one team. Don't rely on it
 - **Dates:** parse with `try_strptime` and an explicit format; use `CAST`, `strftime`, and `date_diff` to derive a month and elapsed days. The examples rely on input dates, not today's date.
 - **Missing values and filtering:** compare the excluded draft with the retained `needs_review` rows. A syntactically valid predicate that evaluates to NULL is not true; don't rely on it to retain an incomplete record.
 
-For more small, tested expressions, use **Insert an example** in the workflow editor or `refinery-backend steps --json` and see [SQL expressions](../../docs/guides/expressions.md). Use the dedicated step where it reads clearly; use a SQL step when the operation genuinely needs to work across rows.
+For more small, tested expressions, use **Insert an example** in the workflow editor or `datamancer-backend steps --json` and see [SQL expressions](../../docs/guides/expressions.md). Use the dedicated step where it reads clearly; use a SQL step when the operation genuinely needs to work across rows.

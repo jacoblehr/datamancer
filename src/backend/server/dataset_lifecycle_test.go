@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"refinery/src/backend/domain"
-	"refinery/src/backend/events"
-	"refinery/src/backend/scheduler"
-	"refinery/src/backend/store"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/events"
+	"datamancer/src/backend/scheduler"
+	"datamancer/src/backend/store"
 )
 
 func lifecycleServer(t *testing.T, dbPath string) (*Server, func()) {
@@ -119,7 +119,7 @@ func lifecycleRows(t *testing.T, s *Server, id string) rowsResponse {
 
 func TestCSVImportProfilePreviewCommitExport(t *testing.T) {
 	dir := t.TempDir()
-	s, closeServer := lifecycleServer(t, filepath.Join(dir, "refinery.db"))
+	s, closeServer := lifecycleServer(t, filepath.Join(dir, "datamancer.db"))
 	defer closeServer()
 	ds := importLifecycleCSV(t, s, dir)
 	if got := lifecycleRows(t, s, ds.ID); got.Total != 3 || len(got.Rows) != 3 {
@@ -182,7 +182,7 @@ func TestCSVImportProfilePreviewCommitExport(t *testing.T) {
 
 func TestDatasetsSurviveRestartWithoutOriginalFile(t *testing.T) {
 	dir := t.TempDir()
-	dbPath := filepath.Join(dir, "refinery.db")
+	dbPath := filepath.Join(dir, "datamancer.db")
 	s, closeServer := lifecycleServer(t, dbPath)
 	ds := importLifecycleCSV(t, s, dir)
 	var committed domain.Dataset
@@ -211,7 +211,7 @@ func TestDatasetsSurviveRestartWithoutOriginalFile(t *testing.T) {
 
 func TestRunOutputSurvivesCacheEvictionAndRestart(t *testing.T) {
 	dir := t.TempDir()
-	dbPath := filepath.Join(dir, "refinery.db")
+	dbPath := filepath.Join(dir, "datamancer.db")
 	s, closeServer := lifecycleServer(t, dbPath)
 	ds := importLifecycleCSV(t, s, dir)
 	wf := &domain.Workflow{ID: "wf-1", ProjectID: "project-1", Name: "Clean customers", Steps: []domain.WorkflowStep{{
@@ -252,7 +252,7 @@ func TestRunOutputSurvivesCacheEvictionAndRestart(t *testing.T) {
 // views used along the way must not accumulate in the shared engine.
 func TestImportAndRestoreLeaveNoEngineViews(t *testing.T) {
 	dir := t.TempDir()
-	dbPath := filepath.Join(dir, "refinery.db")
+	dbPath := filepath.Join(dir, "datamancer.db")
 	s, closeServer := lifecycleServer(t, dbPath)
 	ds := importLifecycleCSV(t, s, dir)
 	assertNoUserViews(t, s)

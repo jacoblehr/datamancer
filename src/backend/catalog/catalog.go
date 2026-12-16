@@ -11,8 +11,8 @@ package catalog
 import (
 	"maps"
 
-	"refinery/src/backend/domain"
-	"refinery/src/backend/duckdb"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/duckdb"
 )
 
 // Param describes one entry of a step's params map.
@@ -170,7 +170,7 @@ func Steps() []Step {
 			Op: domain.OpDerived, Category: "derived", Summary: "Compute a new column from an expression over other columns.",
 			Target: TargetDerived,
 			Params: []Param{
-				text("expression", "A SQL expression over the input's columns, e.g. round(price * quantity, 2) or CASE WHEN qty > 10 THEN 'bulk' ELSE 'small' END. See `refinery-backend steps --json` expressions.", true),
+				text("expression", "A SQL expression over the input's columns, e.g. round(price * quantity, 2) or CASE WHEN qty > 10 THEN 'bulk' ELSE 'small' END. See `datamancer-backend steps --json` expressions.", true),
 			},
 			Example: example("derived", "line-total", map[string]any{
 				"outputColumn": "total", "params": map[string]any{"expression": "round(price * quantity, 2)"}}),
@@ -188,7 +188,7 @@ func Steps() []Step {
 			Op: domain.OpFilterRows, Category: "rows", Summary: "Keep or remove rows where an expression is true.",
 			Target: TargetNone,
 			Params: []Param{
-				text("expression", "A SQL condition evaluated per row, e.g. status IN ('paid', 'shipped') AND amount > 0. See the expressions section of `refinery-backend steps --json`.", true),
+				text("expression", "A SQL condition evaluated per row, e.g. status IN ('paid', 'shipped') AND amount > 0. See the expressions section of `datamancer-backend steps --json`.", true),
 				{Name: "mode", Type: "string", Enum: []string{"keep", "remove"}, Description: "Keep (default) or remove matching rows. An empty (NULL) result counts as not true: keep drops those rows and remove keeps them."},
 			},
 			Example: example("filter_rows", "active-only", map[string]any{"params": map[string]any{"expression": "status = 'active'"}}),

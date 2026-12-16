@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 // InputStats summarizes a snapshot for run-to-run drift checks: row count,

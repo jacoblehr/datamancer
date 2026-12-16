@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"refinery/src/backend/events"
-	"refinery/src/backend/scheduler"
+	"datamancer/src/backend/events"
+	"datamancer/src/backend/scheduler"
 )
 
 // Lookups answer 404 only when the record is missing. A storage failure is a

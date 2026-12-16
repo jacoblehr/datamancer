@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 func TestDatasetsStoreMetadataOnly(t *testing.T) {
@@ -48,7 +48,7 @@ func TestDatasetSnapshotPathsCannotEscapeDirectory(t *testing.T) {
 
 // App-created projects have no directory; any number of them must coexist.
 func TestProjectsWithoutDirectoryCoexist(t *testing.T) {
-	st, err := Open(filepath.Join(t.TempDir(), "refinery.db"))
+	st, err := Open(filepath.Join(t.TempDir(), "datamancer.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

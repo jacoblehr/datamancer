@@ -14,10 +14,10 @@ export function shellQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`
 }
 
-/** The refinery-backend command that runs a recipe without the desktop app. */
+/** The datamancer-backend command that runs a recipe without the desktop app. */
 export function headlessCommand({ recipePath, primaryPath, references, outPath, failOnDrift, reportPath }: HeadlessCommandOptions): string {
   const lines = [
-    `refinery-backend run --recipe ${shellQuote(recipePath)}`,
+    `datamancer-backend run --recipe ${shellQuote(recipePath)}`,
     `--input ${shellQuote(primaryPath)}`,
     ...references.map(([name, path]) => `--input ${shellQuote(`${name}=${path}`)}`),
     `--out ${shellQuote(outPath)}${failOnDrift ? ' --fail-on-drift' : ''}`,

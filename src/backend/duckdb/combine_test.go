@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 func snapshotOf(t *testing.T, s *Store, name, query string) *domain.Dataset {

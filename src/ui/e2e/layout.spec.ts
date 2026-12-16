@@ -38,7 +38,7 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 1440, height: 900
 
 test('charts follow the light theme', async ({ page, backend }) => {
   void backend
-  await page.addInitScript(() => localStorage.setItem('refinery-theme', 'light'))
+  await page.addInitScript(() => localStorage.setItem('datamancer-theme', 'light'))
   await openSampleAndRun(page)
   await page.getByRole('tab', { name: 'Profile' }).click()
   await expect(page.locator('svg.recharts-surface').first()).toBeAttached()

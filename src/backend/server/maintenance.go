@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"refinery/src/backend/backup"
-	"refinery/src/backend/domain"
-	"refinery/src/backend/sysinfo"
+	"datamancer/src/backend/backup"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/sysinfo"
 )
 
 // Dataset provenance used by garbage collection.

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"refinery/src/backend/domain"
-	"refinery/src/backend/recipe"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/recipe"
 )
 
 // A project is a folder: workflows/ holds one recipe file per workflow and
@@ -131,7 +131,7 @@ func TestExistingProjectsGetAFolderOnStart(t *testing.T) {
 	closeServer()
 	s, _ = lifecycleServer(t, db)
 	p, err := s.store.GetProject(old.ID)
-	if err != nil || p.Directory != filepath.Join(os.Getenv("REFINERY_PROJECTS_DIR"), "Old project") {
+	if err != nil || p.Directory != filepath.Join(os.Getenv("DATAMANCER_PROJECTS_DIR"), "Old project") {
 		t.Fatalf("project folder: %+v %v", p, err)
 	}
 	if _, err := os.Stat(filepath.Join(p.Directory, "workflows", "legacy.recipe.yaml")); err != nil {
@@ -194,7 +194,7 @@ func workflowRecipe(t *testing.T, s *Server, id string) string {
 
 func TestDefaultProjectFolderNames(t *testing.T) {
 	base := t.TempDir()
-	t.Setenv("REFINERY_PROJECTS_DIR", base)
+	t.Setenv("DATAMANCER_PROJECTS_DIR", base)
 	for name, want := range map[string]string{
 		"Sample: monthly orders": "Sample monthly orders",
 		"a/b\\c":                 "a b c",

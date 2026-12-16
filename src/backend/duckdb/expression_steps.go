@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 // filterSQL keeps (or removes) rows for which the SQL condition is true. An

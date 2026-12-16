@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"refinery/src/backend/domain"
-	"refinery/src/backend/exporter"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/exporter"
 )
 
 func (s *Server) exportDataset(ctx context.Context, id string, target domain.DatasetSource) error {
@@ -68,7 +68,7 @@ func (s *Server) exportSnapshot(ctx context.Context, id string, target domain.Da
 	case format == ".xlsx" && meta.RowCount > 1_048_575:
 		return fmt.Errorf("XLSX worksheet row limit exceeded; export CSV or Parquet instead")
 	}
-	file, err := os.CreateTemp(filepath.Dir(target.FilePath), ".refinery-export-*")
+	file, err := os.CreateTemp(filepath.Dir(target.FilePath), ".datamancer-export-*")
 	if err != nil {
 		return err
 	}

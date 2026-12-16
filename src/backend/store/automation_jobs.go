@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 func (s *Store) SaveAutomationJob(job *domain.AutomationJob) error {

@@ -2,11 +2,11 @@ import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { lastPageOffset, PAGE_SIZE_OPTIONS, pageRange } from './model'
 
-const seed = Number(process.env.REFINERY_TEST_SEED ?? 131)
-const numRuns = Number(process.env.REFINERY_PROPERTY_RUNS ?? 200)
-const path = process.env.REFINERY_PROPERTY_PATH
+const seed = Number(process.env.DATAMANCER_TEST_SEED ?? 131)
+const numRuns = Number(process.env.DATAMANCER_PROPERTY_RUNS ?? 200)
+const path = process.env.DATAMANCER_PROPERTY_PATH
 if (!Number.isSafeInteger(seed) || seed < 0 || seed > 0xffffffff || !Number.isSafeInteger(numRuns) || numRuns < 1) {
-  throw new Error('REFINERY_TEST_SEED must be an unsigned 32-bit integer and REFINERY_PROPERTY_RUNS a positive integer')
+  throw new Error('DATAMANCER_TEST_SEED must be an unsigned 32-bit integer and DATAMANCER_PROPERTY_RUNS a positive integer')
 }
 
 describe('grid pagination properties', () => {

@@ -1,6 +1,6 @@
 {
-  "identifier": "app.refinery.workbench",
-  "description": "Default capabilities for Refinery",
+  "identifier": "app.datamancer.workbench",
+  "description": "Default capabilities for Datamancer",
   "windows": ["main"],
   "permissions": [
     "core:default",

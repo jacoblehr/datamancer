@@ -27,10 +27,10 @@ import (
 	"syscall"
 	"time"
 
-	"refinery/src/backend/catalog"
-	"refinery/src/backend/domain"
-	"refinery/src/backend/generate"
-	"refinery/src/backend/server"
+	"datamancer/src/backend/catalog"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/generate"
+	"datamancer/src/backend/server"
 )
 
 func writeJSON(v any) error {
@@ -44,7 +44,7 @@ func stepsCommand(args []string) int {
 	asJSON := flags.Bool("json", false, "print JSON instead of a summary")
 	schema := flags.Bool("schema", false, "print a JSON Schema for workflow.v1 recipes")
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || (*asJSON && *schema) {
-		fmt.Fprintln(os.Stderr, "usage: refinery-backend steps [--json | --schema]")
+		fmt.Fprintln(os.Stderr, "usage: datamancer-backend steps [--json | --schema]")
 		return exitUsage
 	}
 	if *schema {
@@ -74,7 +74,7 @@ func stepsCommand(args []string) int {
 func validateRecipe(recipePath string, asJSON, quiet bool) int {
 	text, err := os.ReadFile(recipePath)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "refinery:", err)
+		fmt.Fprintln(os.Stderr, "datamancer:", err)
 		return exitFailed
 	}
 	report := catalog.Validate(string(text))
@@ -93,7 +93,7 @@ func validateRecipe(recipePath string, asJSON, quiet bool) int {
 			fmt.Fprintln(os.Stderr, "warning: "+issue.String())
 		}
 		if report.Valid {
-			fmt.Fprintf(os.Stderr, "refinery: %s is valid (%d steps)\n", recipePath, report.Steps)
+			fmt.Fprintf(os.Stderr, "datamancer: %s is valid (%d steps)\n", recipePath, report.Steps)
 		}
 	}
 	if !report.Valid {
@@ -103,9 +103,9 @@ func validateRecipe(recipePath string, asJSON, quiet bool) int {
 }
 
 // withScratch runs fn against a server over a throwaway data directory, so
-// inspecting or previewing never touches ~/.refinery or ~/.refinery-cli.
+// inspecting or previewing never touches ~/.datamancer or ~/.datamancer-cli.
 func withScratch(fn func(ctx context.Context, srv *server.Server) error) error {
-	scratch, err := os.MkdirTemp("", "refinery-agent-")
+	scratch, err := os.MkdirTemp("", "datamancer-agent-")
 	if err != nil {
 		return err
 	}
@@ -129,7 +129,7 @@ func inspectCommand(args []string) int {
 	asJSON := flags.Bool("json", false, "with --draft: print recipe, steps, review items and validation as JSON")
 	if err := flags.Parse(args); err != nil || *input == "" || flags.NArg() != 0 ||
 		(*draft && *samples) || (!*draft && (*out != "" || *asJSON)) {
-		fmt.Fprintln(os.Stderr, "usage: refinery-backend inspect --input FILE [--samples | --draft [--out FILE] [--json]]")
+		fmt.Fprintln(os.Stderr, "usage: datamancer-backend inspect --input FILE [--samples | --draft [--out FILE] [--json]]")
 		return exitUsage
 	}
 	if *draft {
@@ -212,7 +212,7 @@ type PreviewResult struct {
 func dryRun(recipePath string, inputs inputFlags, limit int) int {
 	text, err := os.ReadFile(recipePath)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "refinery:", err)
+		fmt.Fprintln(os.Stderr, "datamancer:", err)
 		return exitFailed
 	}
 	if report := catalog.Validate(string(text)); !report.Valid {
@@ -223,7 +223,7 @@ func dryRun(recipePath string, inputs inputFlags, limit int) int {
 	var out PreviewResult
 	code := exitOK
 	err = withScratch(func(ctx context.Context, srv *server.Server) error {
-		scratch := filepath.Join(os.TempDir(), fmt.Sprintf("refinery-preview-%d.csv", time.Now().UnixNano()))
+		scratch := filepath.Join(os.TempDir(), fmt.Sprintf("datamancer-preview-%d.csv", time.Now().UnixNano()))
 		defer os.Remove(scratch)
 		result, runErr := srv.RunHeadlessInputs(ctx, string(text), inputs, scratch, server.HeadlessOptions{})
 		out.RunSummary = summarizeRun(result, runErr)
@@ -331,7 +331,7 @@ func draftRecipe(input, out string, asJSON bool) int {
 		for _, issue := range draft.Validation.Errors {
 			fmt.Fprintln(os.Stderr, "error:   "+issue.String())
 		}
-		fmt.Fprintln(os.Stderr, "refinery: draft only; check it with `run --dry-run` before running")
+		fmt.Fprintln(os.Stderr, "datamancer: draft only; check it with `run --dry-run` before running")
 	}
 	if !draft.Validation.Valid {
 		return exitFailed

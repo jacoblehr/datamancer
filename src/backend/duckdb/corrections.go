@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 // Matches the Unicode White_Space set (including tabs and non-breaking spaces).
@@ -77,7 +77,7 @@ func (s *Store) validateCorrectionRows(ctx context.Context, main, ref string, c 
 }
 
 func correctionResultSQL(main, ref *domain.Dataset, c domain.CorrectionSpec) string {
-	pos := quoteIdent(internalName(main.Columns, "__refinery_position"))
+	pos := quoteIdent(internalName(main.Columns, "__datamancer_position"))
 	key, value := quoteIdent(c.Key), quoteIdent(c.Value)
 	columns := make([]string, 0, len(main.Columns))
 	for _, column := range main.Columns {

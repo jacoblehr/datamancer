@@ -31,7 +31,7 @@ package recipe
 import (
 	"fmt"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 
 	"gopkg.in/yaml.v3"
 )

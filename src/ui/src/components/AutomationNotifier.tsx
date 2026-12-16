@@ -38,7 +38,7 @@ export function AutomationNotifier() {
     else if (payload.event.status === 'needs_review' || payload.event.status === 'drift') toast.warning(message)
     else toast.error(message)
     if (!ok && document.hidden && typeof Notification !== 'undefined') {
-      const show = () => new Notification('Refinery', { body: message })
+      const show = () => new Notification('Datamancer', { body: message })
       if (Notification.permission === 'granted') show()
       else if (Notification.permission !== 'denied') void Notification.requestPermission().then((p) => { if (p === 'granted') show() })
     }

@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"refinery/src/backend/domain"
-	"refinery/src/backend/duckdb"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/duckdb"
 )
 
 // largeDataRecipe exercises the blocking operators that spill: a full sort,
@@ -42,19 +42,19 @@ steps:
 // TestLargeDataEnvelope runs a headless recipe over a generated CSV and logs
 // the size and timings. It is opt-in, for a release machine:
 //
-//	REFINERY_BENCH_ROWS=50000000 go test ./src/backend/server -run LargeDataEnvelope -v -timeout 2h
+//	DATAMANCER_BENCH_ROWS=50000000 go test ./src/backend/server -run LargeDataEnvelope -v -timeout 2h
 //
 // (`make bench-large` runs it with 20M rows, about 1.4 GB of CSV.)
 func TestLargeDataEnvelope(t *testing.T) {
-	rows, _ := strconv.Atoi(os.Getenv("REFINERY_BENCH_ROWS"))
+	rows, _ := strconv.Atoi(os.Getenv("DATAMANCER_BENCH_ROWS"))
 	if rows <= 0 {
-		t.Skip("set REFINERY_BENCH_ROWS to run the large-data benchmark")
+		t.Skip("set DATAMANCER_BENCH_ROWS to run the large-data benchmark")
 	}
 	dir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(dir, "data"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	s, _ := lifecycleServer(t, filepath.Join(dir, "data", "refinery.db"))
+	s, _ := lifecycleServer(t, filepath.Join(dir, "data", "datamancer.db"))
 	t.Logf("engine budget: %s", s.duckDB.Budget())
 
 	input := filepath.Join(dir, "input.csv")

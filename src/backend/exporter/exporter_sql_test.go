@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 // fakeRows yields n integer rows, then optionally fails.

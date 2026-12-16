@@ -10,7 +10,7 @@ export const projectApi = {
     return api('GET', `/projects/${id}`)
   },
 
-  /** A project rooted at directory (named after it), or a new folder named name under ~/Refinery. */
+  /** A project rooted at directory (named after it), or a new folder named name under ~/Datamancer. */
   create(name: string, directory?: string): Promise<Project> {
     return api('POST', '/projects', { name, directory: directory ?? '' })
   },

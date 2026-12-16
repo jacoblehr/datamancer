@@ -13,9 +13,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"refinery/src/backend/domain"
-	"refinery/src/backend/duckdb"
-	"refinery/src/backend/workflow"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/duckdb"
+	"datamancer/src/backend/workflow"
 )
 
 // HeadlessOptions controls how the runner handles input drift.

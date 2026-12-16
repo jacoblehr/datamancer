@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 func gridFixture(t *testing.T) (*Store, string, []domain.Column) {
@@ -150,12 +150,12 @@ func TestGridQueryDistinguishesSpacedSelections(t *testing.T) {
 func TestGridQueryKeepsUserColumnsNamedLikeRowIndices(t *testing.T) {
 	s := openTestStore(t)
 	path := filepath.Join(t.TempDir(), "grid.parquet")
-	if err := s.ExecSQL(t.Context(), `COPY (SELECT 'a' AS "__REFINERY_ROW", 7 AS "FILE_ROW_NUMBER") TO `+quoteLiteral(path)+` (FORMAT PARQUET)`); err != nil {
+	if err := s.ExecSQL(t.Context(), `COPY (SELECT 'a' AS "__DATAMANCER_ROW", 7 AS "FILE_ROW_NUMBER") TO `+quoteLiteral(path)+` (FORMAT PARQUET)`); err != nil {
 		t.Fatal(err)
 	}
-	cols := []domain.Column{{Name: "__REFINERY_ROW"}, {Name: "FILE_ROW_NUMBER", Type: domain.ColumnTypeInteger}}
+	cols := []domain.Column{{Name: "__DATAMANCER_ROW"}, {Name: "FILE_ROW_NUMBER", Type: domain.ColumnTypeInteger}}
 	page, err := s.QueryGridPage(t.Context(), path, cols, GridQuery{Search: "a", Limit: 1}, 0)
-	if err != nil || page.Total != 1 || page.RowIndexes[0] != 0 || page.Rows[0]["__REFINERY_ROW"] != "a" || len(page.Rows[0]) != 2 {
+	if err != nil || page.Total != 1 || page.RowIndexes[0] != 0 || page.Rows[0]["__DATAMANCER_ROW"] != "a" || len(page.Rows[0]) != 2 {
 		t.Fatalf("user columns or row index lost: %+v (%v)", page, err)
 	}
 }
@@ -191,7 +191,7 @@ func TestGridQueryCachesMatchesAcrossPages(t *testing.T) {
 func TestGridValueListTreatsMarkerTextLiterally(t *testing.T) {
 	s := openTestStore(t)
 	path := filepath.Join(t.TempDir(), "marker.parquet")
-	q := `COPY (SELECT * FROM (VALUES (0, '__REFINERY_NULL__'), (1, ''), (2, 'x')) t(id, v)) TO ` + quoteLiteral(path) + ` (FORMAT PARQUET)`
+	q := `COPY (SELECT * FROM (VALUES (0, '__DATAMANCER_NULL__'), (1, ''), (2, 'x')) t(id, v)) TO ` + quoteLiteral(path) + ` (FORMAT PARQUET)`
 	if err := s.ExecSQL(context.Background(), q); err != nil {
 		t.Fatal(err)
 	}
@@ -201,9 +201,9 @@ func TestGridValueListTreatsMarkerTextLiterally(t *testing.T) {
 		filter GridFilter
 		want   []int64
 	}{
-		{"literal only", GridFilter{Column: "v", HasValues: true, Values: []string{"__REFINERY_NULL__"}}, []int64{0}},
+		{"literal only", GridFilter{Column: "v", HasValues: true, Values: []string{"__DATAMANCER_NULL__"}}, []int64{0}},
 		{"blank only", GridFilter{Column: "v", HasValues: true, Blank: true}, []int64{1}},
-		{"both", GridFilter{Column: "v", HasValues: true, Values: []string{"__REFINERY_NULL__"}, Blank: true}, []int64{0, 1}},
+		{"both", GridFilter{Column: "v", HasValues: true, Values: []string{"__DATAMANCER_NULL__"}, Blank: true}, []int64{0, 1}},
 	} {
 		page, err := s.QueryGridPage(context.Background(), path, cols, GridQuery{Filters: []GridFilter{tc.filter}, Limit: 10}, 0)
 		if err != nil {

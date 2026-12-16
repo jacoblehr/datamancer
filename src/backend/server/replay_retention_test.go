@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"refinery/src/backend/backup"
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/backup"
+	"datamancer/src/backend/domain"
 )
 
 func TestReplayUsesOriginalRecipeAndSnapshotsAfterRestore(t *testing.T) {

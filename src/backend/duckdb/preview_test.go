@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 func previewFixture(t *testing.T) (*Store, *domain.Dataset) {

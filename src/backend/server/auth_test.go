@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"refinery/src/backend/events"
+	"datamancer/src/backend/events"
 
 	"github.com/gorilla/websocket"
 )

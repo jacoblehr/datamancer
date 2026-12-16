@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 func TestRunOverviewCountsWithoutDecodingOlderRuns(t *testing.T) {

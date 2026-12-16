@@ -1,7 +1,7 @@
 <!-- generated-by: gsd-doc-writer -->
 # Getting started
 
-Refinery is a local-first desktop workbench and command-line runner for repeatable tabular-data cleanup. It is built from this repository; no hosted Refinery service or AI provider is required.
+Datamancer is a local-first desktop workbench and command-line runner for repeatable tabular-data cleanup. It is built from this repository; no hosted Datamancer service or AI provider is required.
 
 ## Prerequisites
 
@@ -31,8 +31,8 @@ On macOS, install Xcode Command Line Tools. On Windows, install the Visual Studi
 Clone the repository, enter it, and install JavaScript and Go dependencies:
 
 ```bash
-git clone https://github.com/jacoblehr/refinery.git
-cd refinery
+git clone https://github.com/jacoblehr/datamancer.git
+cd datamancer
 npm install
 go mod download
 ```
@@ -63,23 +63,23 @@ Build the backend executable directly, then run the checked-in monthly-customer 
 
 ```bash
 mkdir -p target/bin
-go build -o target/bin/refinery-backend ./src/backend
+go build -o target/bin/datamancer-backend ./src/backend
 
-target/bin/refinery-backend run \
+target/bin/datamancer-backend run \
   --recipe examples/monthly-customers.recipe.yaml \
   --input examples/monthly-customers-next.csv \
   --out target/clean-customers.csv \
-  --data-dir target/refinery-cli
+  --data-dir target/datamancer-cli
 ```
 
-The recipe uses `workflow.v1`, accepts the input's `customer_name` alias for the required `name` column, trims names, and validates email values. The output is written to `target/clean-customers.csv`; the source files are unchanged. The separate `--data-dir` keeps this example's contract and cache out of the default `~/.refinery-cli` directory.
+The recipe uses `workflow.v1`, accepts the input's `customer_name` alias for the required `name` column, trims names, and validates email values. The output is written to `target/clean-customers.csv`; the source files are unchanged. The separate `--data-dir` keeps this example's contract and cache out of the default `~/.datamancer-cli` directory.
 
 Useful data-free CLI checks include:
 
 ```bash
-target/bin/refinery-backend steps --json
-target/bin/refinery-backend steps --schema
-target/bin/refinery-backend test --recipe examples/monthly-customers.recipe.yaml
+target/bin/datamancer-backend steps --json
+target/bin/datamancer-backend steps --schema
+target/bin/datamancer-backend test --recipe examples/monthly-customers.recipe.yaml
 ```
 
 These commands do not need an external database, hosted service, or model provider.
@@ -88,7 +88,7 @@ These commands do not need an external database, hosted service, or model provid
 
 - **`npm run dev` cannot find Rust or Tauri dependencies:** install stable Rust with `rustup` and the host-specific Tauri WebView packages listed under [Prerequisites](#desktop-development), then rerun `npm install` if dependency installation was interrupted.
 - **The Go build fails in DuckDB or CGO:** use a native compiler and ensure CGO is enabled. Windows builds specifically require MSYS2 UCRT64 GCC on `PATH` and `CGO_ENABLED=1`.
-- **The desktop or CLI reports that the data directory is already in use:** Refinery permits one writer per data directory. Stop the desktop, automation worker, or other CLI process, or pass a different `--data-dir` to the headless command.
+- **The desktop or CLI reports that the data directory is already in use:** Datamancer permits one writer per data directory. Stop the desktop, automation worker, or other CLI process, or pass a different `--data-dir` to the headless command.
 
 ## Next steps
 

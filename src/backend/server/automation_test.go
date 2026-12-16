@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 // A watched folder runs new files through the workflow once each, writes the

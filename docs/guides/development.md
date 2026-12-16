@@ -1,7 +1,7 @@
 <!-- generated-by: gsd-doc-writer -->
 # Development guide
 
-Refinery is a Go backend and CLI wrapped in a React UI and Tauri desktop shell. Backend code lives under `src/backend`, frontend code under `src/ui`, and native desktop integration under `src-tauri`.
+Datamancer is a Go backend and CLI wrapped in a React UI and Tauri desktop shell. Backend code lives under `src/backend`, frontend code under `src/ui`, and native desktop integration under `src-tauri`.
 
 For contributor status, reporting bugs, and the current contribution policy, see [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
@@ -58,18 +58,18 @@ Build the CLI/backend executable without Tauri:
 
 ```bash
 mkdir -p target/bin
-go build -o target/bin/refinery-backend ./src/backend
-target/bin/refinery-backend steps --json
+go build -o target/bin/datamancer-backend ./src/backend
+target/bin/datamancer-backend steps --json
 ```
 
 Use a checked-in recipe for a complete local run:
 
 ```bash
-target/bin/refinery-backend run \
+target/bin/datamancer-backend run \
   --recipe examples/monthly-customers.recipe.yaml \
   --input examples/monthly-customers-next.csv \
   --out target/clean-customers.csv \
-  --data-dir target/refinery-cli
+  --data-dir target/datamancer-cli
 ```
 
 Use a separate `--data-dir` for local experiments so development state does not conflict with a running desktop process.
@@ -105,14 +105,14 @@ The Makefile provides the common cross-layer workflow:
 | `make go-build` | Builds the native Go sidecar through `scripts/build-sidecar.mjs`. |
 | `make test` | Runs Go tests and UI tests. |
 | `make lint` | Runs UI linting, `go vet`, and staticcheck. |
-| `make bench-large` | Runs the opt-in large-data benchmark; `REFINERY_BENCH_ROWS` controls generated rows. |
+| `make bench-large` | Runs the opt-in large-data benchmark; `DATAMANCER_BENCH_ROWS` controls generated rows. |
 | `make notices` | Regenerates third-party license notices. |
 | `make vuln` | Runs Go vulnerability checks and the production npm audit. |
 
 ## Project layout
 
 ```
-src/backend/          Go sidecar and CLI (refinery-backend)
+src/backend/          Go sidecar and CLI (datamancer-backend)
   main.go, testcmd.go, agent_cmds.go   desktop, run, test, inspect, steps, automate, restore
   domain/             core types: Dataset, Workflow, Step, Run, Binding, Issue
   server/             HTTP API used by the desktop

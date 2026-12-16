@@ -15,7 +15,7 @@ func TestLineageEventDescribesRun(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dir, "data"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	s, _ := lifecycleServer(t, filepath.Join(dir, "data", "refinery.db"))
+	s, _ := lifecycleServer(t, filepath.Join(dir, "data", "datamancer.db"))
 	input := filepath.Join(dir, "m1.csv")
 	if err := os.WriteFile(input, []byte("name,email,amount\n Ada ,a@x.io,1.50\n"), 0600); err != nil {
 		t.Fatal(err)

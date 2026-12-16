@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strconv"
 
+	"datamancer/src/backend/domain"
 	"github.com/google/uuid"
-	"refinery/src/backend/domain"
 )
 
 const correctionChangesMeta = "correctionRowsChanged"

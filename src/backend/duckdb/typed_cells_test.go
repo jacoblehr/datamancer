@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"refinery/src/backend/domain"
-	"refinery/src/backend/transform"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/transform"
 )
 
 // Cell operations on integer and boolean columns use the SQL path; Go applies

@@ -13,18 +13,18 @@ mkdir -p target/examples
 python3 examples/sample-orders/generate-large.py target/examples/orders-1000000.csv
 ```
 
-`target/` is ignored by Git. Allow additional disk space for Refinery's snapshots, intermediate results, and exports; the CSV size is not the total disk usage.
+`target/` is ignored by Git. Allow additional disk space for Datamancer's snapshots, intermediate results, and exports; the CSV size is not the total disk usage.
 
 In the desktop app, open the **Monthly orders** sample, then import the generated CSV as its **primary** input. Leave the `prices` reference set to `price-list.csv`. Check both under **Next run uses**, then run the workflow. For a controlled test, use a fresh sample project rather than changing the inputs of an existing project you rely on.
 
 ## Run from the terminal
 
-With `refinery-backend` on `PATH`, run from the repository root:
+With `datamancer-backend` on `PATH`, run from the repository root:
 
 ```bash
 sample=examples/sample-orders
 work=$(mktemp -d)
-refinery-backend run --recipe "$sample/monthly-orders.recipe.yaml" \
+datamancer-backend run --recipe "$sample/monthly-orders.recipe.yaml" \
   --input target/examples/orders-1000000.csv --input "prices=$sample/price-list.csv" \
   --out "$work/clean.csv" --data-dir "$work/data"
 ```

@@ -8,8 +8,8 @@ import (
 	"regexp"
 	"strings"
 
-	"refinery/src/backend/domain"
-	"refinery/src/backend/recipe"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/recipe"
 )
 
 // A project workflow is a recipe file, <root>/workflows/<name>.recipe.yaml.

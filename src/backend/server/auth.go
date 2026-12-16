@@ -17,14 +17,14 @@ import (
 // stdout, a pipe only the parent process reads. Every request must present
 // it: the Rust proxy sends `Authorization: Bearer <token>`. Browsers cannot set
 // headers on WebSocket handshakes, so the event stream offers it as the
-// subprotocol `refinery.token.<token>` alongside events.Protocol.
+// subprotocol `datamancer.token.<token>` alongside events.Protocol.
 //
 // Without this, any local process, or any web page via DNS rebinding or
 // simple cross-site requests, could drive the backend on its loopback port.
 
 const (
 	authTokenBytes         = 32
-	tokenSubprotocolPrefix = "refinery.token."
+	tokenSubprotocolPrefix = "datamancer.token."
 )
 
 func newAuthToken() (string, error) {

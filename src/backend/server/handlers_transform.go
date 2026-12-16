@@ -3,9 +3,9 @@ package server
 import (
 	"net/http"
 
-	"refinery/src/backend/binding"
-	"refinery/src/backend/domain"
-	"refinery/src/backend/workflow"
+	"datamancer/src/backend/binding"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/workflow"
 )
 
 // ── Transform ─────────────────────────────────────────────────────────────────

@@ -12,7 +12,7 @@ import (
 	"github.com/xuri/excelize/v2"
 	_ "modernc.org/sqlite"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 // XLSX, JSON and SQL imports stream into DuckDB snapshots, so files above the

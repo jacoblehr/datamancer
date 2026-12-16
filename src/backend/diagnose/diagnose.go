@@ -9,7 +9,7 @@ import (
 	"sort"
 	"strings"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 // StepProposal is a step the user may add, in the form the workflow editor saves.

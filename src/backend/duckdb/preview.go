@@ -7,7 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 // PreviewResult is a transform preview: the first rows of the input and of the
@@ -121,7 +121,7 @@ func (s *Store) previewRows(ctx context.Context, source string, columns []domain
 // non-empty value. Column diffs cover changed and added columns.
 func (s *Store) alignedChanges(ctx context.Context, input *domain.Dataset, view string, after []domain.Column) (int64, []domain.ColumnDiff, error) {
 	all := append(append([]domain.Column{}, input.Columns...), after...)
-	index := quoteIdent(internalName(all, "__refinery_row"))
+	index := quoteIdent(internalName(all, "__datamancer_row"))
 	beforeTypes := map[string]domain.ColumnType{}
 	for _, c := range input.Columns {
 		beforeTypes[c.Name] = c.Type

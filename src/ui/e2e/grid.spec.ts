@@ -67,11 +67,11 @@ test('the pager distinguishes pending and failed requests from rows already on s
   })
   await page.evaluate(() => {
     const bridge = window as unknown as {
-      __refineryBackend: (method: string, path: string, body: unknown) => Promise<unknown>
+      __datamancerBackend: (method: string, path: string, body: unknown) => Promise<unknown>
       allowGridPage: (path: string) => Promise<boolean>
     }
-    const invoke = bridge.__refineryBackend
-    bridge.__refineryBackend = async (method, path, body) => {
+    const invoke = bridge.__datamancerBackend
+    bridge.__datamancerBackend = async (method, path, body) => {
       // Profiling is optional and must not interfere with reading rows.
       if (method === 'POST' && path.startsWith('/profile/')) {
         return { ok: false, value: { status: 503, message: 'Test: profile unavailable' } }
@@ -133,11 +133,11 @@ test('changing a query on page two requests page one once and still debounces se
   await page.exposeFunction('recordGridRequest', (request: (typeof requests)[number]) => { requests.push(request) })
   await page.evaluate(() => {
     const bridge = window as unknown as {
-      __refineryBackend: (method: string, path: string, body: unknown) => Promise<unknown>
+      __datamancerBackend: (method: string, path: string, body: unknown) => Promise<unknown>
       recordGridRequest: (request: { offset: number; search?: string }) => Promise<void>
     }
-    const invoke = bridge.__refineryBackend
-    bridge.__refineryBackend = async (method, path, body) => {
+    const invoke = bridge.__datamancerBackend
+    bridge.__datamancerBackend = async (method, path, body) => {
       if (path.includes('/rows?offset=')) {
         const url = new URL(path, window.location.origin)
         await bridge.recordGridRequest({ offset: Number(url.searchParams.get('offset')) })

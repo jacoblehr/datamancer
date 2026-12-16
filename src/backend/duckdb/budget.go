@@ -9,13 +9,13 @@ import (
 	"strconv"
 	"strings"
 
-	"refinery/src/backend/sysinfo"
+	"datamancer/src/backend/sysinfo"
 )
 
 // Budget is the cooperative resource limit applied to every DuckDB
 // connection the backend opens: the shared engine and each SQL step sandbox.
 // It is derived from the host (see DefaultBudget) and can be overridden with
-// REFINERY_DUCKDB_MEMORY, REFINERY_DUCKDB_THREADS and REFINERY_DUCKDB_SPILL.
+// DATAMANCER_DUCKDB_MEMORY, DATAMANCER_DUCKDB_THREADS and DATAMANCER_DUCKDB_SPILL.
 type Budget struct {
 	MemoryBytes int64
 	Threads     int
@@ -50,27 +50,27 @@ func DefaultBudget(spillDir string) Budget {
 	return b
 }
 
-// BudgetFromEnv applies the REFINERY_DUCKDB_* overrides to base.
+// BudgetFromEnv applies the DATAMANCER_DUCKDB_* overrides to base.
 func BudgetFromEnv(base Budget, getenv func(string) string) (Budget, error) {
 	b := base
-	if v := strings.TrimSpace(getenv("REFINERY_DUCKDB_MEMORY")); v != "" {
+	if v := strings.TrimSpace(getenv("DATAMANCER_DUCKDB_MEMORY")); v != "" {
 		n, err := ParseByteSize(v)
 		if err != nil {
-			return base, fmt.Errorf("REFINERY_DUCKDB_MEMORY: %w", err)
+			return base, fmt.Errorf("DATAMANCER_DUCKDB_MEMORY: %w", err)
 		}
 		b.MemoryBytes = n
 	}
-	if v := strings.TrimSpace(getenv("REFINERY_DUCKDB_THREADS")); v != "" {
+	if v := strings.TrimSpace(getenv("DATAMANCER_DUCKDB_THREADS")); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 1 {
-			return base, fmt.Errorf("REFINERY_DUCKDB_THREADS: want a positive integer, got %q", v)
+			return base, fmt.Errorf("DATAMANCER_DUCKDB_THREADS: want a positive integer, got %q", v)
 		}
 		b.Threads = n
 	}
-	if v := strings.TrimSpace(getenv("REFINERY_DUCKDB_SPILL")); v != "" {
+	if v := strings.TrimSpace(getenv("DATAMANCER_DUCKDB_SPILL")); v != "" {
 		n, err := ParseByteSize(v)
 		if err != nil {
-			return base, fmt.Errorf("REFINERY_DUCKDB_SPILL: %w", err)
+			return base, fmt.Errorf("DATAMANCER_DUCKDB_SPILL: %w", err)
 		}
 		b.SpillBytes = n
 	}

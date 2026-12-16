@@ -9,17 +9,17 @@ import (
 	"testing"
 	"time"
 
-	"refinery/src/backend/domain"
-	"refinery/src/backend/events"
-	"refinery/src/backend/scheduler"
-	"refinery/src/backend/store"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/events"
+	"datamancer/src/backend/scheduler"
+	"datamancer/src/backend/store"
 
 	"github.com/gorilla/websocket"
 )
 
 func openTestStore(t *testing.T) *store.Store {
 	t.Helper()
-	st, err := store.Open(filepath.Join(t.TempDir(), "refinery.db"))
+	st, err := store.Open(filepath.Join(t.TempDir(), "datamancer.db"))
 	if err != nil {
 		t.Fatalf("open store: %v", err)
 	}
@@ -189,7 +189,7 @@ func TestImportWorkflowMissingFile(t *testing.T) {
 
 	// Non-existent file path → 400.
 	req2 := httptest.NewRequest(http.MethodPost, "/workflows/import",
-		bytes.NewBufferString(`{"filePath":"/tmp/refinery-nonexistent-workflow-99999.yaml"}`))
+		bytes.NewBufferString(`{"filePath":"/tmp/datamancer-nonexistent-workflow-99999.yaml"}`))
 	rec2 := httptest.NewRecorder()
 	s.mux.ServeHTTP(rec2, req2)
 	if rec2.Code != http.StatusBadRequest {

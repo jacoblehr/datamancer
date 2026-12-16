@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 func TestRunBaseline(t *testing.T) {

@@ -7,7 +7,7 @@ import (
 
 // Project is a folder. Its root holds workflows/, one recipe file per
 // workflow, and datasets/, where the user keeps the project's data files.
-// Refinery's own snapshots and run records stay in its data directory.
+// Datamancer's own snapshots and run records stay in its data directory.
 type Project struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`

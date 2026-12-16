@@ -32,10 +32,10 @@ test-mutation:
 	bash scripts/test-discovery.sh mutation
 
 # Headless run over a generated ~1.3 GB CSV (20M rows); logs the engine budget
-# and timings. Override the size with REFINERY_BENCH_ROWS.
+# and timings. Override the size with DATAMANCER_BENCH_ROWS.
 bench-large:
 	mkdir -p target/bench
-	TMPDIR=$(CURDIR)/target/bench REFINERY_BENCH_ROWS=$${REFINERY_BENCH_ROWS:-20000000} \
+	TMPDIR=$(CURDIR)/target/bench DATAMANCER_BENCH_ROWS=$${DATAMANCER_BENCH_ROWS:-20000000} \
 		go test -count=1 -timeout 2h ./src/backend/server -run LargeDataEnvelope -v
 
 # ── Lint ─────────────────────────────────────────────────────────────────────

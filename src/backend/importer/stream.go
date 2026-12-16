@@ -18,7 +18,7 @@ import (
 
 	"github.com/xuri/excelize/v2"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 // RowStream yields a source's rows one at a time so imports never hold a

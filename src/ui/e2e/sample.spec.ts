@@ -44,7 +44,7 @@ test('sample walkthrough: open, run, rerun on next month, headless command', asy
 
   // Copy a working headless command from the Recipe panel.
   await page.getByRole('button', { name: 'Recipe', exact: true }).click()
-  await expect(page.getByText(/refinery-backend run/).first()).toBeVisible()
+  await expect(page.getByText(/datamancer-backend run/).first()).toBeVisible()
   await page.screenshot({ path: 'test-results/walkthrough-5-recipe.png' })
 
   // March cannot start. Recovery takes the user to the correct input without changing either selection.

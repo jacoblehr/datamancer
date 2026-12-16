@@ -5,7 +5,7 @@ import (
 
 	"fmt"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 // profileDataset profiles every row of the dataset's snapshot in DuckDB,

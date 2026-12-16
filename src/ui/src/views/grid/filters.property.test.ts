@@ -5,9 +5,9 @@ import { NULL_KEY } from './model'
 import { gridToSteps } from './toSteps'
 import { keyValue, valueKey, valueLabel } from './utils'
 
-const seed = Number(process.env.REFINERY_TEST_SEED ?? 131)
-const numRuns = Number(process.env.REFINERY_PROPERTY_RUNS ?? 200)
-const path = process.env.REFINERY_PROPERTY_PATH
+const seed = Number(process.env.DATAMANCER_TEST_SEED ?? 131)
+const numRuns = Number(process.env.DATAMANCER_PROPERTY_RUNS ?? 200)
+const path = process.env.DATAMANCER_PROPERTY_PATH
 
 // Text that includes the marker, escape characters and quotes, so collisions
 // and SQL quoting are exercised often.

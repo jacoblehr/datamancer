@@ -1,6 +1,6 @@
-# Refinery — Workspace Instructions
+# Datamancer — Workspace Instructions
 
-Refinery is a **local-first data workbench** for messy, recurring data workflows.
+Datamancer is a **local-first data workbench** for messy, recurring data workflows.
 Users import raw data (CSV/XLSX/JSON), clean and transform it step-by-step, compose those steps into a reusable **Workflow**, and re-run it on new data.
 
 ## Architecture

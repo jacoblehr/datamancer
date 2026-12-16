@@ -10,7 +10,7 @@ describe('headlessCommand', () => {
       outPath: 'clean.csv',
       failOnDrift: true,
     })).toBe([
-      'refinery-backend run --recipe monthly-orders.recipe.yaml',
+      'datamancer-backend run --recipe monthly-orders.recipe.yaml',
       "--input '/data/orders 2025-02.csv'",
       '--input prices=/data/price-list.csv',
       'clean.csv --fail-on-drift',

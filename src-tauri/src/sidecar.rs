@@ -59,7 +59,7 @@ type Events = tauri::async_runtime::Receiver<CommandEvent>;
 fn spawn(app: &AppHandle) -> Result<(BackendConnection, Events, CommandChild), String> {
     let (mut rx, child) = app
         .shell()
-        .sidecar("refinery-backend")
+        .sidecar("datamancer-backend")
         .map_err(|e| format!("sidecar not found: {e}"))?
         .spawn()
         .map_err(|e| format!("sidecar spawn failed: {e}"))?;
@@ -101,7 +101,7 @@ fn supervise(app: AppHandle, mut rx: Events, child: CommandChild) {
             if restarts.len() as u32 >= MAX_RESTARTS {
                 let _ = app.emit(
                     "backend://failed",
-                    format!("the backend stopped {MAX_RESTARTS} times in a row ({exit}); restart Refinery"),
+                    format!("the backend stopped {MAX_RESTARTS} times in a row ({exit}); restart Datamancer"),
                 );
                 return;
             }

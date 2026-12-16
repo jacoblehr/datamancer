@@ -162,7 +162,7 @@ if err == nil {
 For Go, assert errors immediately and use `errors.Is` for sentinel errors as in `src/backend/store/store_test.go`. For TypeScript, test normalization and retry semantics through `toApiError` in `src/ui/src/api/__tests__/apiError.test.ts`.
 
 **Property and Fuzz Testing:**
-- Use deterministic, configurable seeds and case counts in UI fast-check tests; `src/ui/src/views/grid/model.property.test.ts` reads `REFINERY_TEST_SEED`, `REFINERY_PROPERTY_RUNS`, and replay `REFINERY_PROPERTY_PATH`.
+- Use deterministic, configurable seeds and case counts in UI fast-check tests; `src/ui/src/views/grid/model.property.test.ts` reads `DATAMANCER_TEST_SEED`, `DATAMANCER_PROPERTY_RUNS`, and replay `DATAMANCER_PROPERTY_PATH`.
 - Keep the property oracle independent from the implementation, as the page-slicing oracle demonstrates in `src/ui/src/views/grid/model.property.test.ts`.
 - Use native Go fuzzing and preserve minimized synthetic corpus entries; operational guidance is documented in `docs/GENERATIVE-TESTING-PLAN.md`.
 

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 // Installing the orders sample gives a project whose workflow runs on its

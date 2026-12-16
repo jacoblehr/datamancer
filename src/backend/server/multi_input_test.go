@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 // A workflow joins its monthly orders with a monthly price list: both are run

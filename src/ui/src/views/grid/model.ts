@@ -45,7 +45,7 @@ export function columnWidth(name: string, values: readonly unknown[]): number {
   return Math.round(Math.min(MAX_COLUMN_WIDTH, Math.max(MIN_COLUMN_WIDTH, width)))
 }
 
-export const NULL_KEY = '__REFINERY_NULL__'
+export const NULL_KEY = '__DATAMANCER_NULL__'
 
 export const VALUE_LIST_LIMIT = 250
 

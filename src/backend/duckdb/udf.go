@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"refinery/src/backend/domain"
-	"refinery/src/backend/transform"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/transform"
 
 	duckdbdriver "github.com/marcboeker/go-duckdb"
 )
@@ -22,15 +22,15 @@ import (
 // normalized with coerceValue, so results equal the Go path by construction,
 // while DuckDB still streams the data and writes the snapshot.
 //
-// Signature: refinery_cell_<result>(spec VARCHAR, value ANY), where spec is
+// Signature: datamancer_cell_<result>(spec VARCHAR, value ANY), where spec is
 // the JSON-encoded {op, params}. NULL values are passed through (Go treats
 // nil as ""), so SpecialNullHandling is on.
 const (
-	cellTextUDF      = "refinery_cell_text"
-	cellDoubleUDF    = "refinery_cell_double"
-	cellBoolUDF      = "refinery_cell_bool"
-	cellDateUDF      = "refinery_cell_date"
-	cellTimestampUDF = "refinery_cell_timestamp"
+	cellTextUDF      = "datamancer_cell_text"
+	cellDoubleUDF    = "datamancer_cell_double"
+	cellBoolUDF      = "datamancer_cell_bool"
+	cellDateUDF      = "datamancer_cell_date"
+	cellTimestampUDF = "datamancer_cell_timestamp"
 )
 
 // cellSpec is the UDF's spec argument.
@@ -95,13 +95,13 @@ func (u *cellUDF) Executor() duckdbdriver.ScalarFuncExecutor {
 func (u *cellUDF) execute(values []driver.Value) (any, error) {
 	raw, ok := values[0].(string)
 	if !ok {
-		return nil, fmt.Errorf("refinery cell UDF: spec must be text")
+		return nil, fmt.Errorf("datamancer cell UDF: spec must be text")
 	}
 	cached, ok := u.specs.Load(raw)
 	if !ok {
 		var spec cellSpec
 		if err := json.Unmarshal([]byte(raw), &spec); err != nil {
-			return nil, fmt.Errorf("refinery cell UDF: %w", err)
+			return nil, fmt.Errorf("datamancer cell UDF: %w", err)
 		}
 		cached, _ = u.specs.LoadOrStore(raw, spec)
 	}
@@ -128,20 +128,20 @@ func (u *cellUDF) execute(values []driver.Value) (any, error) {
 			return result, nil
 		}
 	}
-	return nil, fmt.Errorf("refinery cell UDF: %s returned %T", spec.Op, result)
+	return nil, fmt.Errorf("datamancer cell UDF: %s returned %T", spec.Op, result)
 }
 
 // Sort-key UDFs return transform.SortKey's parts for any value type, so
 // columns without a native SQL sort key (dates, JSON) sort exactly as in Go.
 const (
-	sortClassUDF  = "refinery_sort_class"
-	sortNumberUDF = "refinery_sort_number"
-	sortTextUDF   = "refinery_sort_text"
+	sortClassUDF  = "datamancer_sort_class"
+	sortNumberUDF = "datamancer_sort_number"
+	sortTextUDF   = "datamancer_sort_text"
 )
 
 // textUDF returns a value's Go text (fmt.Sprint after coerceValue; NULL for
 // nil), for typed columns whose DuckDB VARCHAR cast prints differently.
-const textUDF = "refinery_text"
+const textUDF = "datamancer_text"
 
 // rowUDF is a scalar UDF with a fixed signature backed by a Go function.
 // NULLs are passed to fn (SpecialNullHandling), since Go treats nil itself.

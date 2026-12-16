@@ -16,19 +16,19 @@ In the app: **Home → More samples → Reorder report**.
 From a terminal:
 
 ```bash
-refinery-backend run --recipe examples/sample-inventory/reorder.recipe.yaml \
+datamancer-backend run --recipe examples/sample-inventory/reorder.recipe.yaml \
   --input examples/sample-inventory/stock-2025-05.csv \
   --input suppliers=examples/sample-inventory/suppliers.csv \
-  --out reorder-2025-05.csv --data-dir /tmp/refinery-inventory
-# refinery: step "Read counts as numbers (blank if unreadable)": 1 value(s) became empty in on_hand
-# refinery: 24 rows in → 9 rows out → reorder-2025-05.csv
+  --out reorder-2025-05.csv --data-dir /tmp/datamancer-inventory
+# datamancer: step "Read counts as numbers (blank if unreadable)": 1 value(s) became empty in on_hand
+# datamancer: 24 rows in → 9 rows out → reorder-2025-05.csv
 
-refinery-backend run --recipe examples/sample-inventory/reorder.recipe.yaml \
+datamancer-backend run --recipe examples/sample-inventory/reorder.recipe.yaml \
   --input examples/sample-inventory/stock-2025-06.csv \
   --input suppliers=examples/sample-inventory/suppliers.csv \
-  --out reorder-2025-06.csv --data-dir /tmp/refinery-inventory
-# refinery: drift: supplier_id: 1 new value(s): SUP-9
-# refinery: … check failed: supplier_name is 90.0% filled in, below the required 100%
+  --out reorder-2025-06.csv --data-dir /tmp/datamancer-inventory
+# datamancer: drift: supplier_id: 1 new value(s): SUP-9
+# datamancer: … check failed: supplier_name is 90.0% filled in, below the required 100%
 # exit code 3; reorder-2025-06.csv is not written
 ```
 

@@ -8,10 +8,10 @@ import (
 	"sort"
 	"strings"
 
-	"refinery/src/backend/binding"
-	"refinery/src/backend/domain"
-	"refinery/src/backend/duckdb"
-	"refinery/src/backend/workflow"
+	"datamancer/src/backend/binding"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/duckdb"
+	"datamancer/src/backend/workflow"
 )
 
 // primaryInputKey returns the declared primary ID, or an unused default.

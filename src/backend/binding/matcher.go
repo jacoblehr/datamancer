@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 // Match proposes mappings. Exact names and declared aliases may run without

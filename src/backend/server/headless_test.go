@@ -23,7 +23,7 @@ func TestRunHeadlessAppliesRecipeAndKeepsHistory(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dir, "data"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	s, _ := lifecycleServer(t, filepath.Join(dir, "data", "refinery.db"))
+	s, _ := lifecycleServer(t, filepath.Join(dir, "data", "datamancer.db"))
 	write := func(name, body string) string {
 		path := filepath.Join(dir, name)
 		if err := os.WriteFile(path, []byte(body), 0600); err != nil {
@@ -73,7 +73,7 @@ func TestRunHeadlessAppliesRecipeAndKeepsHistory(t *testing.T) {
 
 func TestRunHeadlessNamesImportAndUnnamedStepFailures(t *testing.T) {
 	dir := t.TempDir()
-	s, _ := lifecycleServer(t, filepath.Join(dir, "refinery.db"))
+	s, _ := lifecycleServer(t, filepath.Join(dir, "datamancer.db"))
 	input := filepath.Join(dir, "input.csv")
 	out := filepath.Join(dir, "out.csv")
 	if _, err := s.RunHeadless(t.Context(), headlessRecipe, input, out); err == nil || !strings.HasPrefix(err.Error(), "import "+input+": ") {
@@ -92,7 +92,7 @@ func TestRunHeadlessNamesImportAndUnnamedStepFailures(t *testing.T) {
 // nothing is written and the run is recorded as failed.
 func TestRunHeadlessEnforcesEmptiedLimit(t *testing.T) {
 	dir := t.TempDir()
-	s, _ := lifecycleServer(t, filepath.Join(dir, "refinery.db"))
+	s, _ := lifecycleServer(t, filepath.Join(dir, "datamancer.db"))
 	input := filepath.Join(dir, "in.csv")
 	if err := os.WriteFile(input, []byte("name,email\nAda,a@x.io\nBob,not-an-email\nCy,also bad\n"), 0600); err != nil {
 		t.Fatal(err)

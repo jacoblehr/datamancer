@@ -10,23 +10,23 @@ import (
 )
 
 // TestSQLExpressionCost smoke-tests the timing recipes on a small input by
-// default. Set REFINERY_BENCH_ROWS for an end-to-end measurement:
+// default. Set DATAMANCER_BENCH_ROWS for an end-to-end measurement:
 //
-//	REFINERY_BENCH_ROWS=20000000 go test ./src/backend/server -run '^TestSQLExpressionCost$' -count=1 -v -timeout 1h
+//	DATAMANCER_BENCH_ROWS=20000000 go test ./src/backend/server -run '^TestSQLExpressionCost$' -count=1 -v -timeout 1h
 //
 // Times include CSV import and output. The derived trim replaces email in
 // place, so its timing can be compared with the dedicated trim operation.
 func TestSQLExpressionCost(t *testing.T) {
 	rows := 8
-	if raw := os.Getenv("REFINERY_BENCH_ROWS"); raw != "" {
+	if raw := os.Getenv("DATAMANCER_BENCH_ROWS"); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil || n <= 0 {
-			t.Fatalf("REFINERY_BENCH_ROWS must be a positive integer; got %q", raw)
+			t.Fatalf("DATAMANCER_BENCH_ROWS must be a positive integer; got %q", raw)
 		}
 		rows = n
 	}
 	dir := t.TempDir()
-	s, _ := lifecycleServer(t, filepath.Join(dir, "refinery.db"))
+	s, _ := lifecycleServer(t, filepath.Join(dir, "datamancer.db"))
 	input := filepath.Join(dir, "input.csv")
 	generate := fmt.Sprintf(`COPY (SELECT i AS id,
 	    'User' || (i %% 5000011) || '@Example.COM' AS email,

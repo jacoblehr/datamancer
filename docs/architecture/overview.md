@@ -1,7 +1,7 @@
 <!-- generated-by: gsd-doc-writer -->
 # Architecture overview
 
-Refinery is a local-first desktop workbench for importing, inspecting, transforming, and rerunning tabular-data workflows. The shipped system uses a React UI inside a Tauri shell, a Go sidecar for application and data-processing logic, DuckDB for snapshot-backed tabular execution, and SQLite for workflow and run metadata. The main output is an immutable dataset snapshot or an exported file/database result; workflows can also be serialized as `workflow.v1` YAML for headless execution.
+Datamancer is a local-first desktop workbench for importing, inspecting, transforming, and rerunning tabular-data workflows. The shipped system uses a React UI inside a Tauri shell, a Go sidecar for application and data-processing logic, DuckDB for snapshot-backed tabular execution, and SQLite for workflow and run metadata. The main output is an immutable dataset snapshot or an exported file/database result; workflows can also be serialized as `workflow.v1` YAML for headless execution.
 
 ## System overview
 
@@ -29,7 +29,7 @@ The Go backend is the authoritative application boundary. Rust provides the desk
 
 `src-tauri/src/lib.rs` initializes Tauri, registers the shell and dialog plugins, starts the sidecar, and exposes the commands `invoke_backend` and `get_backend_connection`.
 
-`src-tauri/src/sidecar.rs` launches the `refinery-backend` binary, reads its `TOKEN=` and `PORT=` startup handshake, stores the current connection, and supervises unexpected exits. The shell retries a failed backend with backoff and reports exit, restart, and failure events to the UI.
+`src-tauri/src/sidecar.rs` launches the `datamancer-backend` binary, reads its `TOKEN=` and `PORT=` startup handshake, stores the current connection, and supervises unexpected exits. The shell retries a failed backend with backoff and reports exit, restart, and failure events to the UI.
 
 `src-tauri/src/commands.rs` is the HTTP bridge. It validates that paths are relative API paths, attaches the per-launch bearer token, forwards supported HTTP methods to `127.0.0.1`, and converts backend errors into a stable `{status, message}` shape for the frontend.
 
@@ -76,7 +76,7 @@ Each data directory has one SQLite metadata database and a collection of immutab
 
 ```text
 <data directory>/
-  refinery.db
+  datamancer.db
   datasets/<hashed-dataset-id>.parquet
   tmp/                         # DuckDB spill and temporary work area
   ...                          # backup and restore working files as applicable
@@ -84,7 +84,7 @@ Each data directory has one SQLite metadata database and a collection of immutab
 
 `src/backend/store/store.go` persists projects, workflows, runs, execution events, profiles, datasets, automations, and automation jobs. SQLite is opened with a single connection, WAL mode, and a versioned schema (versions 5 and 6 drop the retired report-template and workflow-version tables). Existing data directories are migrated on open, and cursor queries can seek by start time without sorting the workflow’s history.
 
-A project is a folder chosen when it is created (default `~/Refinery/<name>`, or `REFINERY_PROJECTS_DIR`). Its `workflows/` folder holds one `*.recipe.yaml` per workflow and `datasets/` the user's data files. `src/backend/store/recipe_files.go` treats the recipe file as the workflow's definition: saves write it atomically, reads apply it over the database record, and an unreadable file stops the workflow from opening or running. The database keeps runtime state beside it (ID, project, revision, remembered inputs, captured fingerprints and column roles). Snapshots and run records stay in the data directory.
+A project is a folder chosen when it is created (default `~/Datamancer/<name>`, or `DATAMANCER_PROJECTS_DIR`). Its `workflows/` folder holds one `*.recipe.yaml` per workflow and `datasets/` the user's data files. `src/backend/store/recipe_files.go` treats the recipe file as the workflow's definition: saves write it atomically, reads apply it over the database record, and an unreadable file stops the workflow from opening or running. The database keeps runtime state beside it (ID, project, revision, remembered inputs, captured fingerprints and column roles). Snapshots and run records stay in the data directory.
 
 Dataset metadata stores a snapshot reference; row data is not kept in the in-memory server cache. `src/backend/duckdb/snapshot.go` reads Parquet pages and bounded results through DuckDB. The server caches metadata only and validates that a referenced snapshot can be opened before restoring it into active use.
 

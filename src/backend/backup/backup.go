@@ -1,4 +1,4 @@
-// Package backup archives and restores a Refinery data directory.
+// Package backup archives and restores a Datamancer data directory.
 //
 // An archive (.tar.gz) holds a consistent copy of the metadata database
 // (SQLite VACUUM INTO, which includes WAL contents) and every dataset
@@ -18,18 +18,18 @@ import (
 	"path/filepath"
 	"strings"
 
-	"refinery/src/backend/datalock"
+	"datamancer/src/backend/datalock"
 
 	_ "modernc.org/sqlite" // archive verification
 )
 
 // DatabaseName is the metadata database's name inside an archive.
-const DatabaseName = "refinery.db"
+const DatabaseName = "datamancer.db"
 
 // Create writes a backup of a live data directory to dest. db is an open
 // connection to the metadata database at dbPath.
 func Create(ctx context.Context, db *sql.DB, dataDir, dest string) error {
-	tmpDir, err := os.MkdirTemp(filepath.Dir(dest), ".refinery-backup-*")
+	tmpDir, err := os.MkdirTemp(filepath.Dir(dest), ".datamancer-backup-*")
 	if err != nil {
 		return err
 	}
@@ -103,7 +103,7 @@ func Create(ctx context.Context, db *sql.DB, dataDir, dest string) error {
 	return os.Rename(partial, dest)
 }
 
-const restoreStagingName = ".refinery-restore"
+const restoreStagingName = ".datamancer-restore"
 const restorePublishMarker = ".publishing"
 
 // Restore extracts an archive into an empty dataDir under its writer lock.
@@ -181,7 +181,7 @@ func CheckRestorePending(dataDir string) error {
 			return err
 		}
 	}
-	return fmt.Errorf("restore interrupted in %q; retry the restore before opening Refinery", dataDir)
+	return fmt.Errorf("restore interrupted in %q; retry the restore before opening Datamancer", dataDir)
 }
 
 func restorePending(dataDir string) (bool, error) {
@@ -228,7 +228,7 @@ func resetRestoreDestination(dataDir string) error {
 // metadata database passes SQLite's integrity check, and every snapshot the
 // database references is present.
 func Verify(archivePath string) error {
-	staging, err := os.MkdirTemp("", "refinery-verify-*")
+	staging, err := os.MkdirTemp("", "datamancer-verify-*")
 	if err != nil {
 		return err
 	}

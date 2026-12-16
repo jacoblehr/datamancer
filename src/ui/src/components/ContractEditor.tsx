@@ -68,7 +68,7 @@ export function ContractEditor({ contract, label, onSave }: Props) {
     <div className="flex flex-col gap-2 text-xs">
       <p className="text-gray-400">
         Expected columns for the <span className="text-gray-200">{label ?? (contract.name || contract.id)}</span> input.
-        Use aliases for alternate column names Refinery should match automatically.
+        Use aliases for alternate column names Datamancer should match automatically.
       </p>
       <ul className="space-y-2">
         {rows.map((row, i) => (

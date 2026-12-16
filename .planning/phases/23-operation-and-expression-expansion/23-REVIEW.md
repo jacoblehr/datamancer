@@ -78,7 +78,7 @@ Reviewed the Phase 23 diff, including the SQL expression allow-list, catalog/val
 
 **File:** `src/backend/server/expression_cost_test.go:41-45`
 
-**Issue:** The benchmark is explicitly enabled with `REFINERY_BENCH_ROWS`, but all derived/filter recipes in its cases omit `lang: sql` and several still use removed classic syntax (`if`, `split`, `parse_number`, `==`). The new runtime rejects the first such step with `this step has no lang: sql`, so the benchmark cannot measure any of its advertised cases. Verified with `REFINERY_BENCH_ROWS=1 go test ./src/backend/server -run '^TestExpressionFallbackCost$' -count=1`, which fails at the second case.
+**Issue:** The benchmark is explicitly enabled with `DATAMANCER_BENCH_ROWS`, but all derived/filter recipes in its cases omit `lang: sql` and several still use removed classic syntax (`if`, `split`, `parse_number`, `==`). The new runtime rejects the first such step with `this step has no lang: sql`, so the benchmark cannot measure any of its advertised cases. Verified with `DATAMANCER_BENCH_ROWS=1 go test ./src/backend/server -run '^TestExpressionFallbackCost$' -count=1`, which fails at the second case.
 
 **Fix:** Update the benchmark recipes to valid Phase 23 SQL and include `lang: sql` in every expression step; replace removed fallback cases with supported SQL/UDF operations, or remove/rename the benchmark if fallback measurement is no longer applicable. Add a small enabled smoke test so this opt-in path cannot drift again.
 

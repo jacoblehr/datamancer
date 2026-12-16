@@ -1,5 +1,5 @@
 # Typed SQL expressions: arithmetic, comparisons, and/or, CASE and dates.
-#   refinery-backend run --recipe examples/line-totals.recipe.yaml \
+#   datamancer-backend run --recipe examples/line-totals.recipe.yaml \
 #     --input examples/line-totals.csv --out line-totals.out.csv
 # derived and filter_rows expressions are SQL.
 version: workflow.v1

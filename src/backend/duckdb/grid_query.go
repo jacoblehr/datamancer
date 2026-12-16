@@ -8,11 +8,11 @@ import (
 	"strconv"
 	"strings"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 // gridRowColumn carries each row's position in the snapshot through a query.
-const gridRowColumn = "__refinery_row"
+const gridRowColumn = "__datamancer_row"
 
 // GridFilter keeps rows of one column, matching the grid's filter popup: a
 // value list (compared as text, literally; Blank also selects blank cells) and/or a

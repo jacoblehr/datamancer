@@ -1,6 +1,6 @@
-# Refinery roadmap
+# Datamancer roadmap
 
-Refinery exists so a person can review a cleanup once and repeat it safely on later files. Everything on this page is
+Datamancer exists so a person can review a cleanup once and repeat it safely on later files. Everything on this page is
 judged against that, and against one question: has a real user needed it?
 
 Earlier phases, audits and their evidence are kept in [archive/ROADMAP-2026.md](archive/ROADMAP-2026.md).
@@ -11,7 +11,7 @@ Earlier phases, audits and their evidence are kept in [archive/ROADMAP-2026.md](
    Windows x64 machines: install, open a sample, run, export, relaunch. Ship unsigned beta builds to a small group
    before signing, notarization and an update channel, which remain gates for a public release.
 2. **Watch five to ten people use it** on their own recurring exports. Record where the second run confuses them
-   (choosing inputs, mapping a renamed column, understanding drift and checks) and what they try to do that Refinery
+   (choosing inputs, mapping a renamed column, understanding drift and checks) and what they try to do that Datamancer
    cannot.
 
 No new features are scheduled until that evidence exists.
@@ -30,7 +30,7 @@ These reduce what users and maintainers have to understand. Each needs a design 
 Removed in the 2026-12 simplification, and not coming back without a named user who needs them:
 the built-in AI assistant and model providers (external agents can use `steps`, `test`, `inspect` and `run --dry-run`),
 MySQL and PostgreSQL import and export, cron schedules inside the app (use the OS scheduler with
-`refinery-backend run`), saved report templates and snapshot reports (the HTML run report remains), and the separate
+`datamancer-backend run`), saved report templates and snapshot reports (the HTML run report remains), and the separate
 Charts tab (charts are part of Profile). The CLI's `validate`, `preview`, `generate` and `schema` commands became
 `test`, `run --dry-run`, `inspect --draft` and `steps --schema`. In-app recipe versions and recipe export are gone:
 a project is a folder, each workflow is a recipe file in its `workflows/` folder, and git keeps the history.

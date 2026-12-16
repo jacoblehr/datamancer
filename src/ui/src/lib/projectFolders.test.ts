@@ -6,7 +6,7 @@ const project = (directory: string) => ({ id: 'p', name: 'P', directory, created
 
 describe('datasetsDir', () => {
   it('is the datasets folder inside the project root', () => {
-    expect(datasetsDir(project('/home/a/Refinery/Orders'))).toBe('/home/a/Refinery/Orders/datasets')
+    expect(datasetsDir(project('/home/a/Datamancer/Orders'))).toBe('/home/a/Datamancer/Orders/datasets')
     expect(datasetsDir(project('/home/a/Orders/'))).toBe('/home/a/Orders/datasets')
     expect(datasetsDir(project('C:\\Users\\a\\Orders'))).toBe('C:\\Users\\a\\Orders\\datasets')
   })

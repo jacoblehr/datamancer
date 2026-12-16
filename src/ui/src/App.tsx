@@ -28,7 +28,7 @@ export default function App() {
   }
 
   /**
-   * A project is a folder: choose (or create) one, and Refinery adds its
+   * A project is a folder: choose (or create) one, and Datamancer adds its
    * workflows/ and datasets/ folders. Recipes already in workflows/ open as
    * the project's workflows.
    */

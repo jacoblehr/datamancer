@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 func f(v float64) *float64 { return &v }

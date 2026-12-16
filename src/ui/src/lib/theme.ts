@@ -1,6 +1,6 @@
 export type ThemePreference = 'dark' | 'light' | 'system'
 
-const KEY = 'refinery-theme'
+const KEY = 'datamancer-theme'
 
 export function getThemePreference(): ThemePreference {
   try {

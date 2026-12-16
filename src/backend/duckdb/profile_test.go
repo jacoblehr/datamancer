@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"refinery/src/backend/domain"
-	"refinery/src/backend/profiler"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/profiler"
 )
 
 // TestSnapshotProfileAgreesWithGo checks that SQL summaries over a snapshot

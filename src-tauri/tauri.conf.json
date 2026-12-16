@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Refinery",
+  "productName": "Datamancer",
   "version": "0.1.0",
-  "identifier": "app.refinery.workbench",
+  "identifier": "app.datamancer.workbench",
   "build": {
     "beforeDevCommand": "npm run dev --workspace=src/ui",
     "devUrl": "http://localhost:5173",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Refinery",
+        "title": "Datamancer",
         "width": 1400,
         "height": 900,
         "minWidth": 960,
@@ -41,19 +41,19 @@
       "icons/icon.ico"
     ],
     "externalBin": [
-      "binaries/refinery-backend"
+      "binaries/datamancer-backend"
     ],
     "category": "Utility",
     "shortDescription": "Local workbench for recurring CSV/XLSX cleanup",
-    "longDescription": "Refinery imports spreadsheets and data exports, cleans them with repeatable steps, checks each new month's file against the expected columns, and exports the result.",
+    "longDescription": "Datamancer imports spreadsheets and data exports, cleans them with repeatable steps, checks each new month's file against the expected columns, and exports the result.",
     "license": "AGPL-3.0-only",
     "publisher": "Jake Lehr",
     "linux": {
       "deb": {
         "section": "utils",
         "files": {
-          "/usr/share/doc/refinery/copyright": "../LICENSE",
-          "/usr/share/doc/refinery/THIRD-PARTY-NOTICES.md": "../THIRD-PARTY-NOTICES.md"
+          "/usr/share/doc/datamancer/copyright": "../LICENSE",
+          "/usr/share/doc/datamancer/THIRD-PARTY-NOTICES.md": "../THIRD-PARTY-NOTICES.md"
         }
       }
     }

@@ -1,9 +1,9 @@
 <!-- generated-by: gsd-doc-writer -->
-# @refinery/ui
+# @datamancer/ui
 
-The Refinery UI is the React frontend for the local-first data workbench, rendered in the Tauri desktop application.
+The Datamancer UI is the React frontend for the local-first data workbench, rendered in the Tauri desktop application.
 
-Part of the [Refinery](../../README.md) monorepo.
+Part of the [Datamancer](../../README.md) monorepo.
 
 ## Installation
 

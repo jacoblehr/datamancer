@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"slices"
 
-	"refinery/src/backend/domain"
-	"refinery/src/backend/report"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/report"
 )
 
 // RunReport renders a run as a self-contained HTML report. output names the

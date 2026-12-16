@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	"refinery/src/backend/domain"
-	"refinery/src/backend/transform"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/transform"
 )
 
 // ErrUnsupportedTransform is internal: an expression or operation has no
@@ -153,7 +153,7 @@ func transformSQL(path string, columns []domain.Column, spec domain.TransformSpe
 			keys[i] = quoteIdent(name)
 		}
 		// Keep original group order even when retaining each group's last row.
-		index, first, rank := internalName(columns, "__refinery_index"), internalName(columns, "__refinery_first"), internalName(columns, "__refinery_rank")
+		index, first, rank := internalName(columns, "__datamancer_index"), internalName(columns, "__datamancer_first"), internalName(columns, "__datamancer_rank")
 		direction := "ASC"
 		if spec.Params["keep"] == "last" {
 			direction = "DESC"
@@ -227,7 +227,7 @@ func sortSQL(source string, columns []domain.Column, byName map[string]domain.Co
 	if !ok {
 		return "", fmt.Errorf("sort_rows: column %q not found", name)
 	}
-	index := internalName(columns, "__refinery_index")
+	index := internalName(columns, "__datamancer_index")
 	v := quoteIdent(name)
 	var class, number, text string
 	switch column.Type {

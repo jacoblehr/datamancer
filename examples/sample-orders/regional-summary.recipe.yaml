@@ -1,8 +1,8 @@
 # Sample workflow: roll a cleaned orders file up by region and category with an aggregate step.
 # Feed it the output of monthly-orders.recipe.yaml:
 #
-#   refinery-backend run --recipe examples/sample-orders/regional-summary.recipe.yaml \
-#     --input orders-clean-2025-01.csv --out summary-2025-01.csv --data-dir /tmp/refinery-demo
+#   datamancer-backend run --recipe examples/sample-orders/regional-summary.recipe.yaml \
+#     --input orders-clean-2025-01.csv --out summary-2025-01.csv --data-dir /tmp/datamancer-demo
 version: workflow.v1
 name: Regional revenue summary (sample)
 inputs:

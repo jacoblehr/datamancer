@@ -28,11 +28,11 @@ it('starts the final page at a page boundary, without duplicating earlier rows',
 })
 
 it('lists a literal marker value separately from blanks', () => {
-  const options = filterOptions(['__REFINERY_NULL__', '', 'x'])
+  const options = filterOptions(['__DATAMANCER_NULL__', '', 'x'])
   const keys = options.map((o) => o.key)
   expect(new Set(keys).size).toBe(3)
   expect(options.filter((o) => o.label === '(Blanks)')).toHaveLength(1)
-  expect(options.some((o) => o.label === '__REFINERY_NULL__')).toBe(true)
+  expect(options.some((o) => o.label === '__DATAMANCER_NULL__')).toBe(true)
 })
 
 const profile = (nullRate: number, topValues: { value: string; count: number }[] = []): ColumnProfile => ({

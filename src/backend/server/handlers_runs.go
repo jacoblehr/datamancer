@@ -12,14 +12,14 @@ import (
 	"strings"
 	"time"
 
-	"refinery/src/backend/binding"
-	"refinery/src/backend/domain"
-	"refinery/src/backend/duckdb"
-	"refinery/src/backend/events"
-	"refinery/src/backend/scheduler"
-	"refinery/src/backend/store"
-	"refinery/src/backend/transform"
-	"refinery/src/backend/workflow"
+	"datamancer/src/backend/binding"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/duckdb"
+	"datamancer/src/backend/events"
+	"datamancer/src/backend/scheduler"
+	"datamancer/src/backend/store"
+	"datamancer/src/backend/transform"
+	"datamancer/src/backend/workflow"
 
 	"github.com/google/uuid"
 )

@@ -11,13 +11,13 @@ Compare synthetic bank statement rows with a ledger by **exact transaction ID**.
 
 ## CLI
 
-From the repository root, with `refinery-backend` on `PATH`:
+From the repository root, with `datamancer-backend` on `PATH`:
 
 ```bash
 sample=examples/sample-reconciliation
 work=$(mktemp -d)
 run_statement() {
-  refinery-backend run --recipe "$sample/reconciliation.recipe.yaml" \
+  datamancer-backend run --recipe "$sample/reconciliation.recipe.yaml" \
     --input "$sample/$1" --input "ledger=$sample/ledger.csv" \
     --out "$work/$2" --data-dir "$work/data"
 }
@@ -55,7 +55,7 @@ The left join keeps every statement row. The join itself refuses a ledger that r
 `cases/` holds three regression cases (January, February, duplicate IDs). Each folder has a `case.json` naming the inputs, the expected exit code and, when the run should export, an expected CSV. Run them after changing the recipe:
 
 ```bash
-refinery-backend test --recipe reconciliation.recipe.yaml --cases cases
+datamancer-backend test --recipe reconciliation.recipe.yaml --cases cases
 ```
 
 Each case runs in a fresh data directory. A mismatch prints the exit code or the rows only in the expected (`-`) or actual (`+`) output, and the command exits `1`.

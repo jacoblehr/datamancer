@@ -187,7 +187,7 @@ export function ImportDatasetDialog({ open, onClose, onImport, initialDraft, onD
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold text-gray-100" aria-hidden>Import from SQLite</p>
-            <p className="text-2xs text-gray-500">Import a table or query result as a Refinery dataset.</p>
+            <p className="text-2xs text-gray-500">Import a table or query result as a Datamancer dataset.</p>
           </div>
           <button type="button" className="icon-btn h-7 w-7 flex-none" onClick={onClose} aria-label="Close connector dialog">
             <X size={14} aria-hidden />

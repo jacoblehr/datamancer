@@ -4,12 +4,12 @@ package importer
 import (
 	"context"
 	"database/sql"
+	"datamancer/src/backend/sqlident"
 	"errors"
 	"fmt"
-	"refinery/src/backend/sqlident"
 	"strings"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 
 	_ "github.com/marcboeker/go-duckdb"
 	_ "modernc.org/sqlite"

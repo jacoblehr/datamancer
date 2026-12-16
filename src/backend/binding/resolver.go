@@ -3,7 +3,7 @@ package binding
 import (
 	"fmt"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 // Review treats only mapping names as user decisions. Client-supplied confidence,

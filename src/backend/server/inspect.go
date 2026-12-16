@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 // InspectFile imports path into the server's data directory and profiles every

@@ -5,13 +5,13 @@ cd "$(dirname "$0")/.."
 results="$PWD/.testing-results"
 mkdir -p "$results"
 
-echo "Commit: $(git rev-parse HEAD); seed: ${REFINERY_TEST_SEED:-131}"
+echo "Commit: $(git rev-parse HEAD); seed: ${DATAMANCER_TEST_SEED:-131}"
 go version
 node --version
 
 case "${1:-}" in
   fuzz)
-    budget=${REFINERY_FUZZ_TIME:-500000x}
+    budget=${DATAMANCER_FUZZ_TIME:-500000x}
     status=0
     go test -count=1 -v -run '^TestBindingProperties$' ./src/backend/binding \
       2>&1 | tee "$results/binding-property.log" || status=1
@@ -23,10 +23,10 @@ case "${1:-}" in
     run_fuzz binding FuzzBindingProperties || status=1
     # The SQL expression checker is a security boundary: fuzz that it never panics.
     run_fuzz duckdb FuzzCheckSQLExpression || status=1
-    REFINERY_PROPERTY_RUNS=${REFINERY_PROPERTY_RUNS:-300} \
+    DATAMANCER_PROPERTY_RUNS=${DATAMANCER_PROPERTY_RUNS:-300} \
       go test -count=1 -run '^(TestGeneratedTransformParity|TestGeneratedJoinUnionAggregateMatchReferenceModels)$' ./src/backend/duckdb \
       2>&1 | tee "$results/transform-parity.log" || status=1
-    REFINERY_PROPERTY_RUNS=${REFINERY_PROPERTY_RUNS:-3000} \
+    DATAMANCER_PROPERTY_RUNS=${DATAMANCER_PROPERTY_RUNS:-3000} \
       npm test --workspace=src/ui -- src/views/grid/model.property.test.ts src/views/grid/filters.property.test.ts \
       2>&1 | tee "$results/grid-property.log" || status=1
     exit "$status"

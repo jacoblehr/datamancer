@@ -4,9 +4,9 @@ import (
 	"net/http"
 	"strings"
 
-	"refinery/src/backend/catalog"
-	"refinery/src/backend/diagnose"
-	"refinery/src/backend/generate"
+	"datamancer/src/backend/catalog"
+	"datamancer/src/backend/diagnose"
+	"datamancer/src/backend/generate"
 )
 
 // handleGenerateRecipe drafts a recipe from the dataset's issue scan. It

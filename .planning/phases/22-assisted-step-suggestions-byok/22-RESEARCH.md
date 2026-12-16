@@ -293,10 +293,10 @@ This follows the existing unit-test seam; provider calls are deterministic and n
 ### Safe CLI tracer sequence
 
 ```text
-refinery-backend inspect --input synthetic.csv
-refinery-backend generate --input synthetic.csv --json
-refinery-backend validate --recipe draft.yaml --json
-refinery-backend preview --recipe draft.yaml --input synthetic.csv --limit 20
+datamancer-backend inspect --input synthetic.csv
+datamancer-backend generate --input synthetic.csv --json
+datamancer-backend validate --recipe draft.yaml --json
+datamancer-backend preview --recipe draft.yaml --input synthetic.csv --limit 20
 # only after human review: add the selected step through the normal UI/API path
 ```
 

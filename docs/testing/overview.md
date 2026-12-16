@@ -1,7 +1,7 @@
 <!-- generated-by: gsd-doc-writer -->
 # Testing overview
 
-Refinery uses Go tests for the backend, Vitest for the React UI, and Playwright for browser workflows. The normal test suite is offline and uses synthetic data, temporary directories, and local stand-ins; it does not require provider credentials or live model calls.
+Datamancer uses Go tests for the backend, Vitest for the React UI, and Playwright for browser workflows. The normal test suite is offline and uses synthetic data, temporary directories, and local stand-ins; it does not require provider credentials or live model calls.
 
 ## Test framework and setup
 
@@ -58,7 +58,7 @@ npm exec --workspace=src/ui -- playwright install --with-deps chromium  # CLI su
 npm run e2e --workspace=src/ui
 ```
 
-The Playwright configuration starts Vite on port 5173 and a production preview on port 4173. Each test fixture builds and starts a real Go backend with a temporary `REFINERY_DATA_DIR`, while a browser-safe Tauri bridge stand-in forwards requests to that backend. Native dialogs and OS events are not covered by this browser scope. Use `E2E_BACKEND_LOGS=1` for backend stderr and `E2E_TRACE=1` for request tracing.
+The Playwright configuration starts Vite on port 5173 and a production preview on port 4173. Each test fixture builds and starts a real Go backend with a temporary `DATAMANCER_DATA_DIR`, while a browser-safe Tauri bridge stand-in forwards requests to that backend. Native dialogs and OS events are not covered by this browser scope. Use `E2E_BACKEND_LOGS=1` for backend stderr and `E2E_TRACE=1` for request tracing.
 
 Run one browser file or test from `src/ui`:
 
@@ -74,7 +74,7 @@ npm run e2e --workspace=src/ui -- -g "sample walkthrough"
 | Deterministic properties | `make test-properties` | Runs binding, DuckDB parity/reference-model, and selected UI property tests. |
 | Extended properties and fuzzing | `make test-fuzz` | Runs binding properties, `FuzzBindingProperties`, `FuzzCheckSQLExpression`, DuckDB generated parity tests, and selected grid properties. |
 | Scoped mutation | `make test-mutation` | Runs Go Gremlins mutations for binding and the SQL-expression allow-list, plus Stryker for grid modules. |
-| Large-data envelope | `make bench-large` | Opt-in large synthetic-data test; set `REFINERY_BENCH_ROWS` to change the generated row count. |
+| Large-data envelope | `make bench-large` | Opt-in large synthetic-data test; set `DATAMANCER_BENCH_ROWS` to change the generated row count. |
 
 For fuzz and mutation commands, `scripts/test-discovery.sh` records the commit, tool versions, seed, and logs under `.testing-results/`. See [`GENERATIVE-TESTING-PLAN.md`](../GENERATIVE-TESTING-PLAN.md) for budgets and replay commands.
 
@@ -84,7 +84,7 @@ For fuzz and mutation commands, `scripts/test-discovery.sh` records the commit, 
 
 Place tests beside the package under test and name them `*_test.go`. Use `t.TempDir()` for filesystem and database isolation and `t.Cleanup()` for resources. Prefer real package boundaries and temporary stores over mocks for persistence, transforms, import/export, and server behavior. Use table-style subtests for related cases and `errors.Is` for sentinel errors.
 
-For fuzz or generated tests, keep the oracle independent from the implementation, use synthetic data, and preserve minimized corpus entries under the owning package's `testdata/fuzz/` directory. Property controls include `REFINERY_TEST_SEED`, `REFINERY_PROPERTY_RUNS`, and `REFINERY_FUZZ_TIME`.
+For fuzz or generated tests, keep the oracle independent from the implementation, use synthetic data, and preserve minimized corpus entries under the owning package's `testdata/fuzz/` directory. Property controls include `DATAMANCER_TEST_SEED`, `DATAMANCER_PROPERTY_RUNS`, and `DATAMANCER_FUZZ_TIME`.
 
 ### UI
 
@@ -104,7 +104,7 @@ Record enough information for another developer to reproduce a result:
 
 - Include the commit, Go and Node versions, test scope, seed, case budget, and replay command. The fuzz and mutation helper prints these automatically.
 - Keep logs and JSON reports in `.testing-results/`; keep minimized Go fuzz corpus entries in the relevant `testdata/fuzz/` directory.
-- For UI property failures, preserve `REFINERY_TEST_SEED` and `REFINERY_PROPERTY_PATH`. For Go fuzz failures, replay the generated corpus test with `go test` and its target name.
+- For UI property failures, preserve `DATAMANCER_TEST_SEED` and `DATAMANCER_PROPERTY_PATH`. For Go fuzz failures, replay the generated corpus test with `go test` and its target name.
 - Browser failures should retain the Playwright HTML report, trace, screenshot, and `test-results/` output. CI uploads `src/ui/playwright-report` and `src/ui/test-results` on failure.
 - Native package verification is a separate release check. Its evidence is the candidate checksum, the `BUILD-INFO.txt` file staged in the workflow's `candidate/` directory and uploaded with the candidate artifact, smoke log, synthetic export, and the install/relaunch matrix described in [`RELEASE-CHECKS.md`](../RELEASE-CHECKS.md).
 

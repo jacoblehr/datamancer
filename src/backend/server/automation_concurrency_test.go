@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"refinery/src/backend/domain"
-	"refinery/src/backend/scheduler"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/scheduler"
 )
 
 func TestBusyInboxDoesNotBlockLaterPolls(t *testing.T) {

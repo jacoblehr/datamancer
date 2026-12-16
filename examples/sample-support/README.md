@@ -19,15 +19,15 @@ The recipe appends rows by column name, requires non-empty and unique ticket IDs
 
 ## CLI and regression cases
 
-From the repository root, with `refinery-backend` on `PATH`:
+From the repository root, with `datamancer-backend` on `PATH`:
 
 ```bash
 sample=examples/sample-support
 work=$(mktemp -d)
-refinery-backend run --recipe "$sample/triage.recipe.yaml" \
+datamancer-backend run --recipe "$sample/triage.recipe.yaml" \
   --input "$sample/email-week-1.csv" --input "chat=$sample/chat-week-1.json" \
   --out "$work/triage.csv" --data-dir "$work/data"
-refinery-backend test --recipe "$sample/triage.recipe.yaml" --cases "$sample/cases"
+datamancer-backend test --recipe "$sample/triage.recipe.yaml" --cases "$sample/cases"
 ```
 
 The two weekly cases compare complete CSV output, including row order and blank reply times. The duplicate-ID case expects exit `3` and no output. The expected weekly files are in [week 1](cases/week-1/expected.csv) and [week 2](cases/week-2/expected.csv).
@@ -35,7 +35,7 @@ The two weekly cases compare complete CSV output, including row order and blank 
 To turn the detailed queue into counts for a team review, run the companion recipe on the exported CSV. This is a separate example, not a second workflow preinstalled in the gallery:
 
 ```bash
-refinery-backend run --recipe "$sample/response-summary.recipe.yaml" \
+datamancer-backend run --recipe "$sample/response-summary.recipe.yaml" \
   --input "$work/triage.csv" --out "$work/summary.csv" --data-dir "$work/data"
 ```
 

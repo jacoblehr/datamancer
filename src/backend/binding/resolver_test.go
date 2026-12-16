@@ -3,7 +3,7 @@ package binding
 import (
 	"testing"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 func TestReviewRejectsUnsafeOrForgedMappings(t *testing.T) {

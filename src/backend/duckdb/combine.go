@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 // combineSQL builds join and union queries between two snapshots.
@@ -22,10 +22,10 @@ import (
 // (UNION ALL BY NAME); a column missing on one side is null there.
 func combineSQL(left, right *domain.Dataset, spec domain.TransformSpec) (string, error) {
 	all := append(append([]domain.Column{}, left.Columns...), right.Columns...)
-	li, ri := quoteIdent(internalName(all, "__refinery_left")), quoteIdent(internalName(all, "__refinery_right"))
+	li, ri := quoteIdent(internalName(all, "__datamancer_left")), quoteIdent(internalName(all, "__datamancer_right"))
 	lsrc, rsrc := SnapshotSource(left.SnapshotPath), SnapshotSource(right.SnapshotPath)
 	if spec.Op == domain.OpUnion {
-		side := quoteIdent(internalName(all, "__refinery_side"))
+		side := quoteIdent(internalName(all, "__datamancer_side"))
 		return "SELECT * EXCLUDE (" + side + ", " + li + ") FROM (" +
 			"SELECT *, 0 AS " + side + ", row_number() OVER () AS " + li + " FROM " + lsrc +
 			" UNION ALL BY NAME " +

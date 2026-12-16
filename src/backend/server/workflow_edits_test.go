@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 func TestWorkflowEditPreservesChangesMadeWhileReadingRequest(t *testing.T) {

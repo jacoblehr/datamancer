@@ -10,12 +10,12 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"refinery/src/backend/binding"
-	"refinery/src/backend/domain"
-	"refinery/src/backend/duckdb"
-	"refinery/src/backend/recipe"
-	"refinery/src/backend/transform"
-	"refinery/src/backend/workflow"
+	"datamancer/src/backend/binding"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/duckdb"
+	"datamancer/src/backend/recipe"
+	"datamancer/src/backend/transform"
+	"datamancer/src/backend/workflow"
 )
 
 // Issue is one problem found in a recipe. Step is 1-based; 0 means the issue
@@ -149,7 +149,7 @@ func checkStep(report *Report, n int, step recipe.StepSpec, inputs map[string]bo
 	}
 	entry, ok := ByOp(domain.TransformOp(op))
 	if !ok {
-		fail("op", "unknown operation %q; run `refinery-backend steps` for the list", op)
+		fail("op", "unknown operation %q; run `datamancer-backend steps` for the list", op)
 		return
 	}
 	column, hasColumn := step.Config["column"]

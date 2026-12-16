@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"refinery/src/backend/automation"
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/automation"
+	"datamancer/src/backend/domain"
 )
 
 // EventAutomationRun is published after every automated attempt.

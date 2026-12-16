@@ -10,9 +10,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"refinery/src/backend/domain"
-	"refinery/src/backend/profiler"
-	"refinery/src/backend/transform"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/profiler"
+	"datamancer/src/backend/transform"
 )
 
 // ProfileSnapshot profiles every row of a snapshot exactly, computing the

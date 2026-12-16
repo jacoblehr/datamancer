@@ -22,9 +22,9 @@ Recipes:
 ## 1. Headless walkthrough (works today)
 
 ```bash
-go build -o /tmp/refinery-backend ./src/backend
+go build -o /tmp/datamancer-backend ./src/backend
 cd examples/sample-orders
-R="/tmp/refinery-backend run --data-dir /tmp/refinery-demo"
+R="/tmp/datamancer-backend run --data-dir /tmp/datamancer-demo"
 
 # January: first run, which records the drift baseline.          → exit 0, 39 rows in → 30 out
 $R --recipe monthly-orders.recipe.yaml --input orders-2025-01.csv \
@@ -53,7 +53,7 @@ Things to notice:
 
 - **Aliases.** February's `customer_email`/`quantity` never needed a mapping review. The contract lists them as aliases.
 - **Emptied values are reported.** Each run prints lines like
-  `refinery: step "Blank out invalid emails": 11 value(s) became empty in email`. Delete the `strip-currency-code`
+  `datamancer: step "Blank out invalid emails": 11 value(s) became empty in email`. Delete the `strip-currency-code`
   step and rerun January: the runner reports that `Parse amount as currency` emptied 8 amounts (the `"… USD"` rows).
 - **Drift is trimmed.** Values are compared after trimming whitespace, so padded customer names are not "new". February
   reports the real changes: the new `coupon_code` column and the region values `Central` and `west`. To stop tracking
@@ -61,7 +61,7 @@ Things to notice:
 
 ## 2. In-app walkthrough
 
-On the home screen, click **Open sample**. Refinery creates a *Sample: monthly orders* project, imports these
+On the home screen, click **Open sample**. Datamancer creates a *Sample: monthly orders* project, imports these
 files, and opens the *Monthly orders* workflow with January and the price list already selected. A checklist in the
 left panel guides you through the loop, ticking off each step as you do it:
 

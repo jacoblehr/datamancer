@@ -11,9 +11,9 @@ import (
 	"slices"
 	"time"
 
-	"refinery/src/backend/automation"
-	"refinery/src/backend/binding"
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/automation"
+	"datamancer/src/backend/binding"
+	"datamancer/src/backend/domain"
 
 	"github.com/google/uuid"
 )

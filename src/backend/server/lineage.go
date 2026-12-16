@@ -8,19 +8,19 @@ import (
 	"slices"
 	"time"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 // OpenLineage run events (https://openlineage.io) let a lineage service such
 // as Marquez or a data catalog record what a headless run read and wrote.
 const (
-	lineageProducer   = "https://github.com/jacoblehr/refinery"
+	lineageProducer   = "https://github.com/jacoblehr/datamancer"
 	lineageEventURL   = "https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent"
 	lineageSchemaURL  = "https://openlineage.io/spec/facets/1-1-1/SchemaDatasetFacet.json#/$defs/SchemaDatasetFacet"
 	lineageStatsURL   = "https://openlineage.io/spec/facets/1-0-2/OutputStatisticsOutputDatasetFacet.json#/$defs/OutputStatisticsOutputDatasetFacet"
 	lineageErrorURL   = "https://openlineage.io/spec/facets/1-0-1/ErrorMessageRunFacet.json#/$defs/ErrorMessageRunFacet"
 	lineageJobTypeURL = "https://openlineage.io/spec/facets/2-0-3/JobTypeJobFacet.json#/$defs/JobTypeJobFacet"
-	lineageNamespace  = "refinery"
+	lineageNamespace  = "datamancer"
 )
 
 type lineageEvent struct {
@@ -71,7 +71,7 @@ func (s *Server) LineageEvent(ctx context.Context, result *HeadlessResult, input
 		Run: lineageRun{RunID: run.ID},
 		Job: lineageJob{Namespace: lineageNamespace, Name: run.WorkflowID, Facets: map[string]any{
 			"jobType": map[string]any{"_producer": lineageProducer, "_schemaURL": lineageJobTypeURL,
-				"processingType": "BATCH", "integration": "REFINERY", "jobType": "RECIPE"},
+				"processingType": "BATCH", "integration": "DATAMANCER", "jobType": "RECIPE"},
 		}},
 		Inputs: []lineageDataset{}, Outputs: []lineageDataset{},
 	}

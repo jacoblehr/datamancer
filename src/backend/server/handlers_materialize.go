@@ -8,9 +8,9 @@ import (
 	"strconv"
 	"time"
 
-	"refinery/src/backend/binding"
-	"refinery/src/backend/domain"
-	"refinery/src/backend/workflow"
+	"datamancer/src/backend/binding"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/workflow"
 )
 
 // producedByPreview tags datasets materialized for interactive step previews.

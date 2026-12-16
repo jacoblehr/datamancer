@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"refinery/src/backend/datalock"
-	"refinery/src/backend/domain"
-	"refinery/src/backend/store"
+	"datamancer/src/backend/datalock"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/store"
 )
 
 // liveDataDir builds a data directory with one dataset snapshot and returns
@@ -250,7 +250,7 @@ func TestRestoreRejectsMissingSnapshotsAndCorruptDatabase(t *testing.T) {
 	}{
 		"missing snapshot": {map[string][]byte{DatabaseName: db}, "missing 1 dataset snapshot"},
 		"corrupt database": {map[string][]byte{DatabaseName: []byte("not a database")}, "database"},
-		"no database":      {map[string][]byte{"datasets/x.parquet": []byte("x")}, "has no refinery.db"},
+		"no database":      {map[string][]byte{"datasets/x.parquet": []byte("x")}, "has no datamancer.db"},
 		"unexpected entry": {map[string][]byte{"../escape": []byte("x")}, "unexpected archive entry"},
 	}
 	for name, tc := range cases {

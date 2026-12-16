@@ -9,7 +9,7 @@ import (
 	"reflect"
 	"testing"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 func readStream(t *testing.T, path string) ([]string, [][]any, error) {

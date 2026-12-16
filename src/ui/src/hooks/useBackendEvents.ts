@@ -45,8 +45,8 @@ function dispatch(event: BackendEvent) {
 const BASE_RECONNECT_DELAY_MS = 1_000
 const MAX_RECONNECT_DELAY_MS = 30_000
 // Must match events.Protocol and tokenSubprotocolPrefix in the Go backend.
-const EVENTS_PROTOCOL = 'refinery.events'
-const TOKEN_PROTOCOL_PREFIX = 'refinery.token.'
+const EVENTS_PROTOCOL = 'datamancer.events'
+const TOKEN_PROTOCOL_PREFIX = 'datamancer.token.'
 
 interface BackendConnection {
   port: number

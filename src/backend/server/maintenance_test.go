@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"refinery/src/backend/backup"
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/backup"
+	"datamancer/src/backend/domain"
 )
 
 func TestGarbageCollectionKeepsHistoryAndRecentCache(t *testing.T) {
@@ -206,7 +206,7 @@ func TestDataDirectoryIsPortable(t *testing.T) {
 // Spill directories go under <data>/tmp and stale ones are swept at startup.
 func TestStartupSweepsStaleSpillDirectories(t *testing.T) {
 	dir := t.TempDir()
-	stale := filepath.Join(dir, "tmp", "refinery-duckdb-crashed")
+	stale := filepath.Join(dir, "tmp", "datamancer-duckdb-crashed")
 	if err := os.MkdirAll(stale, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -228,7 +228,7 @@ func TestStartupSweepsStaleSpillDirectories(t *testing.T) {
 // non-empty targets and archives with unexpected entries.
 func TestBackupAndRestore(t *testing.T) {
 	dir := t.TempDir()
-	s, closeServer := lifecycleServer(t, filepath.Join(dir, "refinery.db"))
+	s, closeServer := lifecycleServer(t, filepath.Join(dir, "datamancer.db"))
 	ds := importLifecycleCSV(t, s, dir)
 	archive := filepath.Join(t.TempDir(), "backup.tar.gz")
 	lifecycleRequest(t, s, http.MethodPost, "/maintenance/backup", map[string]any{"path": archive}, nil)

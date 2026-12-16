@@ -7,7 +7,7 @@ repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 
-"$bin_dir/refinery-backend" run \
+"$bin_dir/datamancer-backend" run \
   --data-dir "$work/cli" \
   --recipe "$repo/examples/monthly-customers.recipe.yaml" \
   --input "$repo/examples/monthly-customers-next.csv" \
@@ -21,8 +21,8 @@ if ! timeout 45s env -u WAYLAND_DISPLAY GDK_BACKEND=x11 GTK_USE_PORTAL=0 GIO_USE
   XDG_CURRENT_DESKTOP=XFCE XDG_RUNTIME_DIR="$work/runtime" XDG_CONFIG_HOME="$work/config" \
   XDG_CACHE_HOME="$work/cache" XDG_DATA_HOME="$work/data" LIBGL_ALWAYS_SOFTWARE=1 \
   dbus-run-session -- xvfb-run -a -s '-screen 0 1600x1000x24' bash -eu -c '
-  export REFINERY_DATA_DIR="$2/app"
-  "$1/refinery" >"$2/app.log" 2>&1 &
+  export DATAMANCER_DATA_DIR="$2/app"
+  "$1/datamancer" >"$2/app.log" 2>&1 &
   app=$!
   cleanup() {
     kill "$app" 2>/dev/null || true
@@ -31,9 +31,9 @@ if ! timeout 45s env -u WAYLAND_DISPLAY GDK_BACKEND=x11 GTK_USE_PORTAL=0 GIO_USE
   trap cleanup EXIT
   for ((attempt = 0; attempt < 80; attempt++)); do
     kill -0 "$app" 2>/dev/null || exit 1
-    if [ -s "$REFINERY_DATA_DIR/refinery.db" ] &&
-      xwininfo -name Refinery 2>/dev/null | grep -q "Map State: IsViewable"; then
-      echo "Refinery opened a visible window and initialized the packaged sidecar."
+    if [ -s "$DATAMANCER_DATA_DIR/datamancer.db" ] &&
+      xwininfo -name Datamancer 2>/dev/null | grep -q "Map State: IsViewable"; then
+      echo "Datamancer opened a visible window and initialized the packaged sidecar."
       exit 0
     fi
     sleep 0.25

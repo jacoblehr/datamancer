@@ -1,6 +1,6 @@
 # Handoff: technical-debt follow-ups
 
-You are taking over from an agent that finished a technical-debt round on Refinery: a Go backend engine (`src/backend`), a React/Tauri UI (`src/ui`) and a Rust shell (`src-tauri`). That agent has stopped, and this brief is your full context. The record of what changed and why is in `docs/ROADMAP.md`, section "Technical debt round (2026-12)" (items D1–D11 plus "Remaining debt"). Read it first.
+You are taking over from an agent that finished a technical-debt round on Datamancer: a Go backend engine (`src/backend`), a React/Tauri UI (`src/ui`) and a Rust shell (`src-tauri`). That agent has stopped, and this brief is your full context. The record of what changed and why is in `docs/ROADMAP.md`, section "Technical debt round (2026-12)" (items D1–D11 plus "Remaining debt"). Read it first.
 
 ## Working tree state (read this first)
 
@@ -44,13 +44,13 @@ Notes:
 - Done when no production code matches check failures by text outside the duckdb package.
 
 ### 2. CLI contract capture for undeclared inputs (decide, then implement or document)
-Suppose a recipe has **no** `inputs:` block. Its first `refinery-backend run` succeeds. A second run whose file renames a column then exits 1 with `step "trim": column "name" not found` and drift warnings. It never exits 2 ("needs review"), which is what happens when the recipe declares the input's columns. Compare `RunHeadlessInputs` in `server/headless.go` (which keeps only declared contracts) with the comment there that "inputs without columns are normally captured from the first file".
+Suppose a recipe has **no** `inputs:` block. Its first `datamancer-backend run` succeeds. A second run whose file renames a column then exits 1 with `step "trim": column "name" not found` and drift warnings. It never exits 2 ("needs review"), which is what happens when the recipe declares the input's columns. Compare `RunHeadlessInputs` in `server/headless.go` (which keeps only declared contracts) with the comment there that "inputs without columns are normally captured from the first file".
 - First establish whether the comment or the behaviour is the intended contract. Check `README.md`, `docs/` and `git log -S`.
 - If capture is intended, make the first run capture the primary contract and add a `main_test.go` case for exit 2. If it is not intended, fix the comment and add a test that pins the current behaviour.
 - This touches a public contract (CLI exit codes). If the evidence is ambiguous, ask the user before changing behaviour.
 
 ### 3. Restore crash atomicity (roadmap A21, medium/large, backend)
-In `backup/backup.go`, restore stages files, verifies them, then moves `datasets/` and `refinery.db` into place. A kill between those two moves leaves a destination that refuses a retry.
+In `backup/backup.go`, restore stages files, verifies them, then moves `datasets/` and `datamancer.db` into place. A kill between those two moves leaves a destination that refuses a retry.
 - Design recovery that respects the single-writer lock in `datalock`. One option is a restore marker or journal in the destination, so that a retry finishes or rolls back the move.
 - Add a test that simulates interruption at each publish step.
 - Done when a killed restore can be retried without manual cleanup and never leaves a partial database in place.

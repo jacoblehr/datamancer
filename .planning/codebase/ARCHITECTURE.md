@@ -32,7 +32,7 @@ last_mapped_at: 2026-12-14
 └──────────────────────────┘  └───────────────────────────────┘
 ```
 
-Refinery is a local-first desktop data workflow application. The React UI runs inside a Tauri webview, while the Go backend runs as a supervised sidecar. The UI uses Tauri commands for authenticated HTTP proxying and for obtaining the backend event-stream connection. The Go backend owns workflow orchestration, metadata persistence, tabular processing, imports, exports, profiling, automation, and headless CLI behavior.
+Datamancer is a local-first desktop data workflow application. The React UI runs inside a Tauri webview, while the Go backend runs as a supervised sidecar. The UI uses Tauri commands for authenticated HTTP proxying and for obtaining the backend event-stream connection. The Go backend owns workflow orchestration, metadata persistence, tabular processing, imports, exports, profiling, automation, and headless CLI behavior.
 
 ## Component Responsibilities
 
@@ -158,7 +158,7 @@ Refinery is a local-first desktop data workflow application. The React UI runs i
 
 **Headless backend CLI:**
 - Location: `src/backend/main.go`
-- Triggers: `refinery-backend run`, `test`, `validate`, `preview`, `inspect`, `generate`, `steps`, `schema`, `automate`, or `restore`.
+- Triggers: `datamancer-backend run`, `test`, `validate`, `preview`, `inspect`, `generate`, `steps`, `schema`, `automate`, or `restore`.
 - Responsibilities: Provide script/assistant-compatible commands without the desktop shell.
 
 **Tauri application:**

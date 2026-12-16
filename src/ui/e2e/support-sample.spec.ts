@@ -19,11 +19,11 @@ test('support sample: combine email and chat, then rerun on both next-week files
   const nextChat = await chat.getByRole('option', { name: /^chat-week-2\.json/ }).getAttribute('value')
   const initialChat = await chat.inputValue()
   const savedInputs = await page.evaluateHandle(() => {
-    const shim = window as Window & { __refineryBackend?: (method: string, path: string, body: unknown) => Promise<unknown> }
-    const call = shim.__refineryBackend
+    const shim = window as Window & { __datamancerBackend?: (method: string, path: string, body: unknown) => Promise<unknown> }
+    const call = shim.__datamancerBackend
     if (!call) throw new Error('Missing backend test bridge')
     const writes: unknown[] = []
-    shim.__refineryBackend = (method, path, body) => {
+    shim.__datamancerBackend = (method, path, body) => {
       if (method === 'PUT' && /\/workflows\/[^/]+\/inputs$/.test(path)) writes.push(body)
       return call(method, path, body)
     }

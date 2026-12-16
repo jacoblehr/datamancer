@@ -1,4 +1,4 @@
-// Package datalock grants a single Refinery backend write access to a data directory.
+// Package datalock grants a single Datamancer backend write access to a data directory.
 package datalock
 
 import (
@@ -9,7 +9,7 @@ import (
 )
 
 // FileName is reserved for the writer lock and is not part of a backup.
-const FileName = ".refinery-writer.lock"
+const FileName = ".datamancer-writer.lock"
 
 var ErrInUse = errors.New("data directory is already in use")
 
@@ -28,7 +28,7 @@ func Acquire(dir string) (*os.File, error) {
 	if err := tryLock(file); err != nil {
 		_ = file.Close()
 		if errors.Is(err, ErrInUse) {
-			return nil, fmt.Errorf("%w: %q; close the other Refinery window or stop its backend command, then retry, or use a different data directory", ErrInUse, dir)
+			return nil, fmt.Errorf("%w: %q; close the other Datamancer window or stop its backend command, then retry, or use a different data directory", ErrInUse, dir)
 		}
 		return nil, fmt.Errorf("lock data directory %q: %w", dir, err)
 	}

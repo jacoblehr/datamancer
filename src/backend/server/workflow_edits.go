@@ -4,8 +4,8 @@ import (
 	"errors"
 	"net/http"
 
-	"refinery/src/backend/domain"
-	"refinery/src/backend/store"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/store"
 )
 
 // workflowProblem is a validation failure in a transactional recipe edit.

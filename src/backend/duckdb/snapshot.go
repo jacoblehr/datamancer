@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 func (s *Store) CreateViewAs(ctx context.Context, name, query string) error {

@@ -19,12 +19,12 @@ test('run history pages from the last run shown and polls only the active run', 
   await page.exposeFunction('recordRunRequest', (path: string) => { requests.push(path) })
   await page.evaluate((runs) => {
     const bridge = window as unknown as {
-      __refineryBackend: (method: string, path: string, body: unknown) => Promise<unknown>
+      __datamancerBackend: (method: string, path: string, body: unknown) => Promise<unknown>
       recordRunRequest: (path: string) => Promise<void>
     }
-    const invoke = bridge.__refineryBackend
+    const invoke = bridge.__datamancerBackend
     const activeRun = runs[0]
-    bridge.__refineryBackend = async (method, path, body) => {
+    bridge.__datamancerBackend = async (method, path, body) => {
       const { pathname, searchParams } = new URL(path, window.location.origin)
       if (method === 'GET' && /^\/workflows\/[^/]+\/runs$/.test(pathname) && !searchParams.has('status')) {
         await bridge.recordRunRequest(path)

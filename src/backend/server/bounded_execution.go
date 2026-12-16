@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/duckdb"
+	"datamancer/src/backend/store"
 	"github.com/google/uuid"
-	"refinery/src/backend/domain"
-	"refinery/src/backend/duckdb"
-	"refinery/src/backend/store"
 )
 
 // Budgets for work held in Go memory (the bounded Go transform path).

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 func TestPageByteBudgetIsCheckedInsideDuckDB(t *testing.T) {

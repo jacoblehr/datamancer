@@ -60,7 +60,7 @@ export function StorageStatus({ variant = 'settings' }: { variant?: 'settings' |
   }
 
   async function backUp() {
-    const path = await saveDialog({ defaultPath: 'refinery-backup.tar.gz', filters: [{ name: 'Backup', extensions: ['gz'] }] })
+    const path = await saveDialog({ defaultPath: 'datamancer-backup.tar.gz', filters: [{ name: 'Backup', extensions: ['gz'] }] })
     if (!path) return
     setBusy(true)
     try {

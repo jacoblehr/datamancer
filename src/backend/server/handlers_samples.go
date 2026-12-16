@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"path/filepath"
 
-	"refinery/src/backend/domain"
-	"refinery/src/backend/recipe"
-	"refinery/src/backend/samples"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/recipe"
+	"datamancer/src/backend/samples"
 )
 
 // SampleProject is what installing a sample pack created.
@@ -25,7 +25,7 @@ func (s *Server) handleListSamples(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleInstallSample creates a project from an embedded sample pack in a new
-// folder under ~/Refinery: its data files go into the project's datasets
+// folder under ~/Datamancer: its data files go into the project's datasets
 // folder and are imported, and its recipes become workflows (recipe files)
 // with their starting inputs already selected.
 func (s *Server) handleInstallSample(w http.ResponseWriter, r *http.Request) {

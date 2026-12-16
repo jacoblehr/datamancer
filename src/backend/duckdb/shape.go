@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 // Shape operations change the set of columns (select, rename, cast) or

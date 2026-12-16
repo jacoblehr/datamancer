@@ -1,6 +1,6 @@
 # Handoff: remaining fixes + audit/review round 2
 
-You are taking over from an agent that ran a code and UX audit of Refinery and fixed every item it found. That agent has stopped; this brief is the full context.
+You are taking over from an agent that ran a code and UX audit of Datamancer and fixed every item it found. That agent has stopped; this brief is the full context.
 
 ## State of the working tree (read first)
 
@@ -30,7 +30,7 @@ Notes:
 ## Part 1: remaining fixes (do these first)
 
 1. **Split the four oversized views by responsibility** (roadmap principle 5, audit follow-up A12): `src/ui/src/views/TransformView.tsx` (~1,370 lines), `ChartView.tsx` (~1,000), `GridView.tsx` (~1,000), `WorkflowView.tsx` (~970). They have little unit-test coverage; use the Playwright specs as the safety net and add focused unit tests for extracted pure logic. Suggested seams: TransformView by operation family (column ops, row ops, aggregate, SQL/derived, corrections) plus its spec/preview hook; GridView's filter/selection/keyboard state into hooks; WorkflowView's toolbar, step-mutation helpers and inspector routing; ChartView's per-chart components into `views/charts/`. Preserve behaviour and public props.
-2. **Empty step name on import failures.** When an import runs out of memory, the error reads `step "": dataset execution failed: …` (seen with `REFINERY_DUCKDB_MEMORY=256MB REFINERY_DUCKDB_SPILL=1GB` on a 20M-row CSV via `TestLargeDataEnvelope`). Make it name the import/input phase instead; add a test.
+2. **Empty step name on import failures.** When an import runs out of memory, the error reads `step "": dataset execution failed: …` (seen with `DATAMANCER_DUCKDB_MEMORY=256MB DATAMANCER_DUCKDB_SPILL=1GB` on a 20M-row CSV via `TestLargeDataEnvelope`). Make it name the import/input phase instead; add a test.
 3. **Retake `docs/screenshots/recipe-versions.png`**: it still shows the old toolbar. Extend `src/ui/e2e/screenshots.spec.ts` (edit a step to create a version, open Recipe → Versions, compare) and regenerate.
 4. **`src/backend/main.go` `main()` complexity** grew with `restore --verify`; extract the subcommand dispatch so each command is a small function. Behaviour and exit codes unchanged.
 5. Optional, low priority: `planGridQuery` (`src/backend/duckdb/grid_query.go`) is at the complexity threshold. Only simplify it if a clear seam appears.

@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"refinery/src/backend/domain"
-	"refinery/src/backend/server"
-	"refinery/src/backend/store"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/server"
+	"datamancer/src/backend/store"
 )
 
 func TestRunCommandFailOnDriftPreservesExportAndBaseline(t *testing.T) {
@@ -64,7 +64,7 @@ steps:
 		}
 	}
 
-	st, err := store.Open(filepath.Join(dataDir, "refinery.db"))
+	st, err := store.Open(filepath.Join(dataDir, "datamancer.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

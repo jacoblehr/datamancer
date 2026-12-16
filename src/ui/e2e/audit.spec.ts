@@ -19,7 +19,7 @@ for (const { width, height, theme } of [
   test(`keyboard workbench and filtering at ${width}×${height} (${theme})`, async ({ page, backend }) => {
     void backend
     await page.setViewportSize({ width, height })
-    await page.addInitScript((theme) => localStorage.setItem('refinery-theme', theme), theme)
+    await page.addInitScript((theme) => localStorage.setItem('datamancer-theme', theme), theme)
     await openOrders(page)
 
     const table = page.getByRole('region', { name: /^Data table/ })

@@ -16,5 +16,5 @@ pub fn run() {
             commands::get_backend_connection,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Refinery");
+        .expect("error while running Datamancer");
 }

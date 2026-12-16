@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 // Profile profiles rows held in memory.

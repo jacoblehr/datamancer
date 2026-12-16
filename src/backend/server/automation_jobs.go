@@ -1,6 +1,6 @@
 package server
 
-import "refinery/src/backend/domain"
+import "datamancer/src/backend/domain"
 
 // An approval is scoped to the attempt and captured input versions the user saw.
 type inboxApproval struct {

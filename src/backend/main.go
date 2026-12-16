@@ -1,16 +1,16 @@
-// Refinery backend.
+// Datamancer backend.
 //
-//	refinery-backend                 serve the desktop app: an authenticated HTTP
+//	datamancer-backend                 serve the desktop app: an authenticated HTTP
 //	                                 IPC server on a random loopback port; prints
 //	                                 TOKEN=<hex> and PORT=<n> for the Tauri shell
-//	refinery-backend run ...         run a recipe headlessly (see runCommand);
+//	datamancer-backend run ...         run a recipe headlessly (see runCommand);
 //	                                 --dry-run runs it on a scratch copy
-//	refinery-backend test ...        check a recipe, optionally against cases
-//	refinery-backend inspect|steps   machine-readable helpers for scripts and agents
+//	datamancer-backend test ...        check a recipe, optionally against cases
+//	datamancer-backend inspect|steps   machine-readable helpers for scripts and agents
 //	                                 (see agent_cmds.go)
-//	refinery-backend automate       watch configured inboxes without a window
-//	refinery-backend restore <file>  restore a backup into the data directory
-//	refinery-backend restore --verify <file>
+//	datamancer-backend automate       watch configured inboxes without a window
+//	datamancer-backend restore <file>  restore a backup into the data directory
+//	datamancer-backend restore --verify <file>
 //	                                 check a backup without restoring it
 package main
 
@@ -31,13 +31,13 @@ import (
 	"syscall"
 	"time"
 
-	"refinery/src/backend/backup"
-	"refinery/src/backend/datalock"
-	"refinery/src/backend/domain"
-	"refinery/src/backend/events"
-	"refinery/src/backend/scheduler"
-	"refinery/src/backend/server"
-	"refinery/src/backend/store"
+	"datamancer/src/backend/backup"
+	"datamancer/src/backend/datalock"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/events"
+	"datamancer/src/backend/scheduler"
+	"datamancer/src/backend/server"
+	"datamancer/src/backend/store"
 )
 
 // Exit codes of the run command.
@@ -83,14 +83,14 @@ func dispatch(args []string) int {
 	case len(args) == 1 && args[0] == "automate":
 		return commandResult(runAutomationWorker(dataDir))
 	default:
-		fmt.Fprintln(os.Stderr, "usage: refinery-backend [run ... | test ... | inspect ... | steps ... | automate | restore [--verify] <archive>]")
+		fmt.Fprintln(os.Stderr, "usage: datamancer-backend [run ... | test ... | inspect ... | steps ... | automate | restore [--verify] <archive>]")
 		return exitUsage
 	}
 }
 
 func commandResult(err error) int {
 	if err != nil {
-		log.Printf("refinery-backend: %v", err)
+		log.Printf("datamancer-backend: %v", err)
 		return exitFailed
 	}
 	return exitOK
@@ -100,7 +100,7 @@ func verifyArchive(archive string) error {
 	if err := backup.Verify(archive); err != nil {
 		return err
 	}
-	log.Printf("refinery-backend: %s is a complete, readable backup", archive)
+	log.Printf("datamancer-backend: %s is a complete, readable backup", archive)
 	return nil
 }
 
@@ -108,7 +108,7 @@ func restoreArchive(archive, dataDir string) error {
 	if err := backup.Restore(archive, dataDir); err != nil {
 		return err
 	}
-	log.Printf("refinery-backend: restored %s into %s", archive, dataDir)
+	log.Printf("datamancer-backend: restored %s into %s", archive, dataDir)
 	return nil
 }
 
@@ -118,7 +118,7 @@ func runDesktop(dataDir string) {
 	ctx = stopWithParent(ctx)
 	lock, err := datalock.Acquire(dataDir)
 	if err != nil {
-		log.Fatalf("refinery-backend: %v", err)
+		log.Fatalf("datamancer-backend: %v", err)
 	}
 	// Hold the lease until process exit rather than unlocking here:
 	// asynchronous jobs submitted by HTTP handlers can outlive the HTTP
@@ -126,7 +126,7 @@ func runDesktop(dataDir string) {
 	defer runtime.KeepAlive(lock)
 	srv, closeAll, err := openStore(dataDir)
 	if err != nil {
-		log.Fatalf("refinery-backend: %v", err)
+		log.Fatalf("datamancer-backend: %v", err)
 	}
 	defer closeAll()
 	gcDone := make(chan struct{})
@@ -134,9 +134,9 @@ func runDesktop(dataDir string) {
 		defer close(gcDone)
 		// Reclaim disk from superseded run intermediates and orphaned files.
 		if result, err := srv.CollectGarbage(ctx); err != nil {
-			log.Printf("refinery-backend: garbage collection: %v", err)
+			log.Printf("datamancer-backend: garbage collection: %v", err)
 		} else if result.DeletedDatasets+result.DeletedFiles > 0 {
-			log.Printf("refinery-backend: garbage collection freed %d bytes (%d datasets, %d files)",
+			log.Printf("datamancer-backend: garbage collection freed %d bytes (%d datasets, %d files)",
 				result.FreedBytes, result.DeletedDatasets, result.DeletedFiles)
 		}
 	}()
@@ -146,17 +146,17 @@ func runDesktop(dataDir string) {
 		defer close(automationDone)
 		srv.RunAutomations(ctx, 10*time.Second)
 	}()
-	log.Printf("refinery-backend: starting, data=%s", dataDir)
+	log.Printf("datamancer-backend: starting, data=%s", dataDir)
 	err = srv.Serve(ctx)
 	if err != nil && !errors.Is(err, http.ErrServerClosed) {
 		// Shutdown may have timed out with a handler still writing. Let the OS
 		// release the lock on process exit rather than unlock under that handler.
-		log.Fatalf("refinery-backend: serve: %v", err)
+		log.Fatalf("datamancer-backend: serve: %v", err)
 	}
 	stop()
 	<-automationDone
 	<-gcDone
-	log.Printf("refinery-backend: stopped")
+	log.Printf("datamancer-backend: stopped")
 }
 
 // runAutomationWorker runs the configured inboxes without the desktop shell.
@@ -169,7 +169,7 @@ func runAutomationWorker(dataDir string) error {
 		return err
 	}
 	defer closeAll()
-	log.Printf("refinery-backend: watching configured inboxes, data=%s", dataDir)
+	log.Printf("datamancer-backend: watching configured inboxes, data=%s", dataDir)
 	srv.RunAutomations(ctx, 10*time.Second)
 	return nil
 }
@@ -186,7 +186,7 @@ func stopWithParent(ctx context.Context) context.Context {
 	ctx, cancel := context.WithCancel(ctx)
 	go func() {
 		_, _ = io.Copy(io.Discard, os.Stdin)
-		log.Printf("refinery-backend: parent closed stdin; shutting down")
+		log.Printf("datamancer-backend: parent closed stdin; shutting down")
 		cancel()
 	}()
 	return ctx
@@ -231,13 +231,13 @@ func openStore(dataDir string) (*server.Server, func(), error) {
 
 // runCommand implements:
 //
-//	refinery-backend run --recipe r.yaml --input march.csv [--input prices=p.csv]
+//	datamancer-backend run --recipe r.yaml --input march.csv [--input prices=p.csv]
 //	                     --out clean.csv [--data-dir DIR] [--fail-on-drift] [--report run.html]
 //
 // --out may contain {yyyy}, {mm}, {dd}, {yyyy-mm}, {yyyy-mm-dd} (today) and
 // {input} (the primary input's file name without extension).
 //
-// It keeps its own data directory (default ~/.refinery-cli, never the desktop
+// It keeps its own data directory (default ~/.datamancer-cli, never the desktop
 // app's) so the contract captured by the first run, the drift baseline and
 // the step cache persist between scheduled runs.
 func runCommand(args []string) int {
@@ -247,7 +247,7 @@ func runCommand(args []string) int {
 	flags.Var(&inputs, "input", "input file (CSV, Parquet, XLSX or JSON); repeat as NAME=FILE for inputs used by join/union steps")
 	output := flags.String("out", "", "output file (.csv, .xlsx or .parquet)")
 	targetFile := flags.String("target-file", "", "JSON SQLite export target (instead of --out)")
-	dataDir := flags.String("data-dir", "", "data directory (default ~/.refinery-cli)")
+	dataDir := flags.String("data-dir", "", "data directory (default ~/.datamancer-cli)")
 	failOnDrift := flags.Bool("fail-on-drift", false, "reject input drift before export and exit 3")
 	reportPath := flags.String("report", "", "also write an HTML run report (written for failed runs too)")
 	lineagePath := flags.String("lineage", "", "also write an OpenLineage run event (JSON; written for failed runs too)")
@@ -258,13 +258,13 @@ func runCommand(args []string) int {
 	if parseErr == nil && *dry {
 		if *recipePath == "" || len(inputs) == 0 || *limit < 1 || *limit > 100 || flags.NArg() != 0 ||
 			*output != "" || *targetFile != "" || *dataDir != "" || *failOnDrift || *reportPath != "" || *lineagePath != "" {
-			fmt.Fprintln(os.Stderr, "usage: refinery-backend run --dry-run --recipe FILE --input FILE [--input NAME=FILE ...] [--limit N]")
+			fmt.Fprintln(os.Stderr, "usage: datamancer-backend run --dry-run --recipe FILE --input FILE [--input NAME=FILE ...] [--limit N]")
 			return exitUsage
 		}
 		return dryRun(*recipePath, inputs, *limit)
 	}
 	if parseErr != nil || *recipePath == "" || len(inputs) == 0 || (*output == "") == (*targetFile == "") || flags.NArg() != 0 {
-		fmt.Fprintln(os.Stderr, "usage: refinery-backend run --recipe FILE --input FILE [--input NAME=FILE ...] (--out FILE | --target-file JSON | --dry-run) [--data-dir DIR] [--fail-on-drift] [--report FILE] [--lineage FILE] [--json]")
+		fmt.Fprintln(os.Stderr, "usage: datamancer-backend run --recipe FILE --input FILE [--input NAME=FILE ...] (--out FILE | --target-file JSON | --dry-run) [--data-dir DIR] [--fail-on-drift] [--report FILE] [--lineage FILE] [--json]")
 		return exitUsage
 	}
 	var target *domain.DatasetSource
@@ -272,28 +272,28 @@ func runCommand(args []string) int {
 		var err error
 		target, err = readDatabaseTarget(*targetFile)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "refinery: target:", err)
+			fmt.Fprintln(os.Stderr, "datamancer: target:", err)
 			return exitUsage
 		}
 	}
 	if *dataDir == "" {
 		home, err := os.UserHomeDir()
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "refinery: cannot determine home directory:", err)
+			fmt.Fprintln(os.Stderr, "datamancer: cannot determine home directory:", err)
 			return exitFailed
 		}
-		*dataDir = filepath.Join(home, ".refinery-cli")
+		*dataDir = filepath.Join(home, ".datamancer-cli")
 	}
 	text, err := os.ReadFile(*recipePath)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "refinery:", err)
+		fmt.Fprintln(os.Stderr, "datamancer:", err)
 		return exitFailed
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	srv, closeAll, err := open(*dataDir)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "refinery:", err)
+		fmt.Fprintln(os.Stderr, "datamancer:", err)
 		return exitFailed
 	}
 	defer closeAll()
@@ -310,18 +310,18 @@ func runCommand(args []string) int {
 	}
 	if *asJSON {
 		if jsonErr := writeJSON(summarizeRun(result, err)); jsonErr != nil {
-			fmt.Fprintln(os.Stderr, "refinery:", jsonErr)
+			fmt.Fprintln(os.Stderr, "datamancer:", jsonErr)
 		}
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "refinery:", err)
+		fmt.Fprintln(os.Stderr, "datamancer:", err)
 		return runExitCode(err)
 	}
 	run := result.Run
 	for _, line := range server.StepWarnings(run) {
-		fmt.Fprintln(os.Stderr, "refinery: "+line)
+		fmt.Fprintln(os.Stderr, "datamancer: "+line)
 	}
-	fmt.Fprintf(os.Stderr, "refinery: %d rows in → %d rows out → %s\n", run.Metrics.RowsIn, run.Metrics.RowsOut, result.Output)
+	fmt.Fprintf(os.Stderr, "datamancer: %d rows in → %d rows out → %s\n", run.Metrics.RowsIn, run.Metrics.RowsOut, result.Output)
 	return exitOK
 }
 
@@ -349,7 +349,7 @@ func writeRunReport(srv *server.Server, result *server.HeadlessResult, runErr er
 		err = os.WriteFile(path, html, 0o644)
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "refinery: report:", err)
+		fmt.Fprintln(os.Stderr, "datamancer: report:", err)
 	}
 }
 
@@ -361,7 +361,7 @@ func writeLineage(ctx context.Context, srv *server.Server, result *server.Headle
 		err = os.WriteFile(path, append(event, '\n'), 0o644)
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "refinery: lineage:", err)
+		fmt.Fprintln(os.Stderr, "datamancer: lineage:", err)
 	}
 }
 
@@ -374,7 +374,7 @@ func printDrift(drift []domain.DriftWarning) {
 		if w.InputID != "" {
 			column = w.InputID + "." + column
 		}
-		fmt.Fprintf(os.Stderr, "refinery: drift: %s: %s\n", column, w.Message)
+		fmt.Fprintf(os.Stderr, "datamancer: drift: %s: %s\n", column, w.Message)
 	}
 }
 
@@ -423,14 +423,14 @@ func (f inputFlags) Set(value string) error {
 }
 
 // resolveDataDir returns the application data directory.
-// Precedence: REFINERY_DATA_DIR env var → ~/.refinery
+// Precedence: DATAMANCER_DATA_DIR env var → ~/.datamancer
 func resolveDataDir() (string, error) {
-	if d := os.Getenv("REFINERY_DATA_DIR"); d != "" {
+	if d := os.Getenv("DATAMANCER_DATA_DIR"); d != "" {
 		return d, nil
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", fmt.Errorf("cannot determine home directory: %w", err)
 	}
-	return filepath.Join(home, ".refinery"), nil
+	return filepath.Join(home, ".datamancer"), nil
 }

@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"testing"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 // The desktop's TransformOp union and the engine's operations are one

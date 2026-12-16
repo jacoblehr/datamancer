@@ -9,7 +9,7 @@ last_mapped_at: 2026-12-14
 ## Directory Layout
 
 ```text
-refinery/
+datamancer/
 ├── src/backend/             # Go backend, CLI, HTTP server, domain and data services
 │   ├── domain/              # Core persisted/application types
 │   ├── server/              # HTTP handlers, orchestration, events, runs, automation

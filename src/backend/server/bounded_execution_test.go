@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/store"
 	"github.com/xuri/excelize/v2"
-	"refinery/src/backend/domain"
-	"refinery/src/backend/store"
 )
 
 func TestSnapshotPublicationRollsBackRejectedMetadata(t *testing.T) {
@@ -232,7 +232,7 @@ func TestCancelledExportPreservesExistingFileAndCleansTemps(t *testing.T) {
 	if string(got) != "keep previous output" {
 		t.Fatal("cancelled export replaced existing output")
 	}
-	files, _ := filepath.Glob(filepath.Join(dir, ".refinery-export-*"))
+	files, _ := filepath.Glob(filepath.Join(dir, ".datamancer-export-*"))
 	if len(files) != 0 {
 		t.Fatalf("export temps left behind: %v", files)
 	}

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 var contractTypes = map[domain.ColumnType]bool{

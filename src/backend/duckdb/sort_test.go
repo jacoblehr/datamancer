@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"refinery/src/backend/domain"
-	"refinery/src/backend/transform"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/transform"
 )
 
 // TestSortAgreesWithGo checks SQL sort against transform.Apply over mixed,

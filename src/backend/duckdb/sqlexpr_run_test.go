@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 // exprFixture is a small typed table: ints, a float, text with empties, dates.

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"refinery/src/backend/domain"
-	"refinery/src/backend/duckdb"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/duckdb"
 )
 
 func replayWorkflow(t *testing.T, s *Server) *domain.Workflow {

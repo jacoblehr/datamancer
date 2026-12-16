@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 func runShape(t *testing.T, s *Store, input *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, error) {

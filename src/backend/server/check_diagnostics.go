@@ -3,8 +3,8 @@ package server
 import (
 	"net/http"
 
-	"refinery/src/backend/domain"
-	"refinery/src/backend/duckdb"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/duckdb"
 )
 
 func checkFailure(step domain.WorkflowStep, datasetID string, spec domain.TransformSpec, summary string) *domain.RunCheckFailure {

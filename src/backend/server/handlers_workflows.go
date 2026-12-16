@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"refinery/src/backend/binding"
-	"refinery/src/backend/domain"
-	"refinery/src/backend/recipe"
+	"datamancer/src/backend/binding"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/recipe"
 
 	"github.com/google/uuid"
 )

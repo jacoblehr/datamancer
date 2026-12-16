@@ -46,7 +46,7 @@ last_mapped_at: 2026-12-14
 
 **Path Aliases:**
 - No project-wide TypeScript path aliases were detected in `src/ui/tsconfig.json`; use relative imports such as `../../api/workflow` and `../workflowStore`.
-- Backend packages use the module path `refinery/src/backend/...`, as shown in `src/backend/transform/transform_test.go`.
+- Backend packages use the module path `datamancer/src/backend/...`, as shown in `src/backend/transform/transform_test.go`.
 
 ## Error Handling
 

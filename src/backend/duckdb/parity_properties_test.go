@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"refinery/src/backend/domain"
-	"refinery/src/backend/transform"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/transform"
 )
 
 func envInt(name string, fallback int) int {
@@ -23,11 +23,11 @@ func envInt(name string, fallback int) int {
 // TestGeneratedTransformParity generates random tables and column transforms
 // and requires the DuckDB SQL and the in-memory Go engine (the parity oracle)
 // to agree. It extends the hand-written table in
-// TestSnapshotTransformsAgreeWithGo. Set REFINERY_TEST_SEED to replay and
-// REFINERY_PROPERTY_RUNS to change the number of generated tables.
+// TestSnapshotTransformsAgreeWithGo. Set DATAMANCER_TEST_SEED to replay and
+// DATAMANCER_PROPERTY_RUNS to change the number of generated tables.
 func TestGeneratedTransformParity(t *testing.T) {
-	seed := uint64(envInt("REFINERY_TEST_SEED", 131))
-	runs := envInt("REFINERY_PROPERTY_RUNS", 25)
+	seed := uint64(envInt("DATAMANCER_TEST_SEED", 131))
+	runs := envInt("DATAMANCER_PROPERTY_RUNS", 25)
 	s := openTestStore(t)
 	ctx := t.Context()
 	pieces := []string{"a", "B", "o", "'", `"`, " ", "\t", "\u00a0", "ß", "İ", "Σ", "é", "e\u0301", "@", ".", "|", "1", "yes", "no", "true", "0", "x@y.com", "ÄB"}

@@ -6,7 +6,7 @@ import (
 	"slices"
 	"time"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 // RunBrief is the latest run of a workflow, for overviews.

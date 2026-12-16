@@ -94,7 +94,7 @@ export const useTabStore = create<TabState>()(
       closeAll: () => set({ tabs: [], activeTabId: null, dirty: {} }),
     }),
     {
-      name: 'refinery-tabs',
+      name: 'datamancer-tabs',
       version: 2,
       // Persist tab lists only — not actions or unsaved-edit flags.
       partialize: (state) => ({

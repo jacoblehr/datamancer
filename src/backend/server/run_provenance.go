@@ -10,9 +10,9 @@ import (
 	"slices"
 	"time"
 
-	"refinery/src/backend/domain"
-	"refinery/src/backend/recipe"
-	"refinery/src/backend/scheduler"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/recipe"
+	"datamancer/src/backend/scheduler"
 
 	"github.com/google/uuid"
 )

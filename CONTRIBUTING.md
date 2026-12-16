@@ -1,10 +1,10 @@
 # Contributing
 
-Thanks for your interest in Refinery.
+Thanks for your interest in Datamancer.
 
 ## Pull requests
 
-Refinery is licensed under AGPL-3.0-only and its copyright is held by one author, which keeps the option of offering it under other terms (for example a commercial licence). **External code contributions are not being accepted yet**: until a contributor licence agreement is in place, a contributed patch would arrive under the AGPL only and could not be relicensed.
+Datamancer is licensed under AGPL-3.0-only and its copyright is held by one author, which keeps the option of offering it under other terms (for example a commercial licence). **External code contributions are not being accepted yet**: until a contributor licence agreement is in place, a contributed patch would arrive under the AGPL only and could not be relicensed.
 
 What is welcome now, with no agreement needed:
 
@@ -20,4 +20,4 @@ What is welcome now, with no agreement needed:
 
 ## Forks
 
-The AGPL lets you fork, modify and redistribute. A modified version you distribute or offer over a network must carry the same licence and its source. Please do not present a modified version as the official "Refinery"; see the [trademark note](TRADEMARKS.md).
+The AGPL lets you fork, modify and redistribute. A modified version you distribute or offer over a network must carry the same licence and its source. Please do not present a modified version as the official "Datamancer"; see the [trademark note](TRADEMARKS.md).

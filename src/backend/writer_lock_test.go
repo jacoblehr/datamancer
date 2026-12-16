@@ -15,7 +15,7 @@ import (
 
 // Exercise main's real dispatch paths in separate OS processes without a second build.
 func TestWriterLockProcess(t *testing.T) {
-	if os.Getenv("REFINERY_TEST_WRITER_PROCESS") != "1" {
+	if os.Getenv("DATAMANCER_TEST_WRITER_PROCESS") != "1" {
 		return
 	}
 	for i, arg := range os.Args {
@@ -37,7 +37,7 @@ func writerCommand(t *testing.T, dir string, args ...string) *exec.Cmd {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	t.Cleanup(cancel)
 	cmd := exec.CommandContext(ctx, executable, append([]string{"-test.run=^TestWriterLockProcess$", "--"}, args...)...)
-	cmd.Env = append(os.Environ(), "REFINERY_TEST_WRITER_PROCESS=1", "REFINERY_DATA_DIR="+dir)
+	cmd.Env = append(os.Environ(), "DATAMANCER_TEST_WRITER_PROCESS=1", "DATAMANCER_DATA_DIR="+dir)
 	return cmd
 }
 

@@ -14,10 +14,10 @@ last_mapped_at: 2026-12-14
   - Auth: a key stored in the OS keychain or read from a user-named environment variable (`Settings.KeyEnv`); local loopback providers may omit a key
 - Anthropic API - optional recipe draft refinement
   - SDK/Client: Go `net/http` in `src/backend/assist/provider.go`, POST `/v1/messages`
-  - Auth: OS keychain service `refinery-assist` or a user-named environment variable; the variable name is stored, not the key
+  - Auth: OS keychain service `datamancer-assist` or a user-named environment variable; the variable name is stored, not the key
 - User-installed `claude` or `codex` CLI - optional subscription-backed recipe refinement
   - SDK/Client: `os/exec` provider in `src/backend/assist/provider.go`
-  - Auth: delegated to the user's logged-in CLI; Refinery does not store vendor login tokens
+  - Auth: delegated to the user's logged-in CLI; Datamancer does not store vendor login tokens
 
 **Local application IPC:**
 - Go backend HTTP server - Tauri shell and UI communication over a random loopback port
@@ -31,7 +31,7 @@ last_mapped_at: 2026-12-14
 
 **Databases:**
 - SQLite - workflow, project, dataset metadata, runs, events, settings, and automation state
-  - Connection: local file under the selected data directory, normally `~/.refinery/metadata.db`; CLI defaults to `~/.refinery-cli`
+  - Connection: local file under the selected data directory, normally `~/.datamancer/metadata.db`; CLI defaults to `~/.datamancer-cli`
   - Client: `modernc.org/sqlite` through `database/sql`, opened by `src/backend/store/store.go`
 - DuckDB - embedded analytical execution engine for imports, profiles, transforms, previews, grids, and exports
   - Connection: local embedded database plus private spill directory under the data directory
@@ -57,7 +57,7 @@ last_mapped_at: 2026-12-14
   - Implementation: `src/backend/server/auth.go` generates a cryptographically random token; `src/backend/server/server.go` exposes the loopback server; `src-tauri/src/sidecar.rs` reads `TOKEN=` and `PORT=` from the sidecar handshake and supplies the token to the shell/UI
   - Controls: exact loopback host allow-list, bearer authorization, WebSocket subprotocol token, constant-time comparison, and frontend CSP in `src-tauri/tauri.conf.json`
 - OS keychain for AI credentials
-  - Implementation: `github.com/zalando/go-keyring` in `src/backend/assist/keys.go`, service name `refinery-assist`, with macOS Keychain, Windows Credential Manager, or Secret Service backends
+  - Implementation: `github.com/zalando/go-keyring` in `src/backend/assist/keys.go`, service name `datamancer-assist`, with macOS Keychain, Windows Credential Manager, or Secret Service backends
 
 ## Monitoring & Observability
 
@@ -83,13 +83,13 @@ last_mapped_at: 2026-12-14
 ## Environment Configuration
 
 **Required env vars:**
-- None required for local-first desktop operation; `REFINERY_DATA_DIR` is optional
-- `REFINERY_DUCKDB_MEMORY`, `REFINERY_DUCKDB_THREADS`, and `REFINERY_DUCKDB_SPILL` are optional resource overrides
+- None required for local-first desktop operation; `DATAMANCER_DATA_DIR` is optional
+- `DATAMANCER_DUCKDB_MEMORY`, `DATAMANCER_DUCKDB_THREADS`, and `DATAMANCER_DUCKDB_SPILL` are optional resource overrides
 - AI providers may require a user-selected key environment variable such as `ANTHROPIC_API_KEY`; the exact name is configured by the user and no secret value is documented here
 - External SQL import/export requires a caller-supplied DSN in dataset configuration
 
 **Secrets location:**
-- AI keys are stored in the OS keychain under `refinery-assist`, or read at runtime from the user-named environment variable; they are excluded from settings, recipes, backups, and logs according to `src/backend/assist/keys.go` and `src/backend/assist/provider.go`
+- AI keys are stored in the OS keychain under `datamancer-assist`, or read at runtime from the user-named environment variable; they are excluded from settings, recipes, backups, and logs according to `src/backend/assist/keys.go` and `src/backend/assist/provider.go`
 - SQL credentials reside in caller-managed DSNs/files and are not embedded in repository configuration
 - No secret values were read
 

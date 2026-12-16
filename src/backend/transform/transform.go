@@ -15,7 +15,7 @@ import (
 	"time"
 	"unicode"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 
 	"github.com/google/uuid"
 )

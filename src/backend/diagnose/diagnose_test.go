@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 func failed(check string, columns []string, summary string, metrics ...domain.StepMetrics) *domain.Run {

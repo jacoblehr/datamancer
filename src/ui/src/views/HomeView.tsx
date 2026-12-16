@@ -180,7 +180,7 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
         <p className="text-base text-gray-200 font-semibold">
           {dragging ? 'Drop to create a project' : 'Drop a file here, or click to choose one'}
         </p>
-        <p className="text-xs text-gray-400 mt-1.5">Refinery creates a project and a workflow that uses this file as its input. Database tables can be imported from a project.</p>
+        <p className="text-xs text-gray-400 mt-1.5">Datamancer creates a project and a workflow that uses this file as its input. Database tables can be imported from a project.</p>
         <div className="mt-4 flex justify-center gap-2">
           {['CSV', 'TSV', 'XLSX', 'JSON', 'Parquet'].map((format) => (
             <span key={format} className="rounded-full border border-surface-border bg-surface px-2.5 py-1 text-xs font-medium text-gray-400">
@@ -312,7 +312,7 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
               <Sparkles size={12} aria-hidden />
               Local-first
             </div>
-            <h1 className="mt-3 text-4xl font-bold text-gray-100 tracking-tight">Refinery</h1>
+            <h1 className="mt-3 text-4xl font-bold text-gray-100 tracking-tight">Datamancer</h1>
             <p className="text-gray-400 mt-2 text-sm max-w-md">Explore, clean, and transform data from files or databases. Save your steps as a workflow to reuse on other datasets.</p>
           </div>
           <div className="flex flex-shrink-0 items-center gap-2">
@@ -352,8 +352,8 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
         </>
       )}
       <footer className="mt-auto w-full max-w-3xl pt-8 text-center text-2xs text-gray-400">
-        Refinery is free software under the GNU Affero General Public License, version 3. Source code and licence notices:{' '}
-        <span className="select-all">https://github.com/jacoblehr/refinery</span>
+        Datamancer is free software under the GNU Affero General Public License, version 3. Source code and licence notices:{' '}
+        <span className="select-all">https://github.com/jacoblehr/datamancer</span>
       </footer>
     </div>
   )
@@ -381,7 +381,7 @@ function ProjectCard({
     <li className="group relative">
       {confirmingDelete ? (
         <div className="panel p-4 border-danger/40 bg-danger/5">
-          <p className="text-xs font-semibold text-danger mb-2">Remove "{project.name}" from Refinery?</p>
+          <p className="text-xs font-semibold text-danger mb-2">Remove "{project.name}" from Datamancer?</p>
           <p className="text-2xs text-gray-500 mb-3">Its run history is deleted. The project folder, with its recipe and data files, stays on disk.</p>
           <div className="flex gap-2">
             <button className="btn-danger text-xs px-2.5 py-1" onClick={onConfirmDelete}>Remove</button>

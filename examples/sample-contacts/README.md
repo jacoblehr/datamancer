@@ -15,17 +15,17 @@ In the app: **Home → More samples → Contact list cleanup**.
 From a terminal:
 
 ```bash
-refinery-backend run --recipe examples/sample-contacts/contacts.recipe.yaml \
+datamancer-backend run --recipe examples/sample-contacts/contacts.recipe.yaml \
   --input examples/sample-contacts/contacts-2025-q1.csv \
-  --out contacts-clean.csv --data-dir /tmp/refinery-contacts
-# refinery: step "Blank out invalid emails": 2 value(s) became empty in email
-# refinery: 24 rows in → 21 rows out → contacts-clean.csv
+  --out contacts-clean.csv --data-dir /tmp/datamancer-contacts
+# datamancer: step "Blank out invalid emails": 2 value(s) became empty in email
+# datamancer: 24 rows in → 21 rows out → contacts-clean.csv
 
-refinery-backend run --recipe examples/sample-contacts/contacts.recipe.yaml \
+datamancer-backend run --recipe examples/sample-contacts/contacts.recipe.yaml \
   --input examples/sample-contacts/contacts-2025-q2.csv \
-  --out contacts-clean.csv --data-dir /tmp/refinery-contacts
-# refinery: drift: country: 3 new value(s): Germany, Japan, Switzerland
-# refinery: 20 rows in → 18 rows out → contacts-clean.csv
+  --out contacts-clean.csv --data-dir /tmp/datamancer-contacts
+# datamancer: drift: country: 3 new value(s): Germany, Japan, Switzerland
+# datamancer: 20 rows in → 18 rows out → contacts-clean.csv
 ```
 
 The renamed columns bind through the contract's aliases, so Q2 needs no

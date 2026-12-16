@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 
 	"github.com/google/uuid"
 	_ "modernc.org/sqlite"
@@ -116,7 +116,7 @@ func (s *Store) decodeDataset(data string) (*domain.Dataset, error) {
 const SchemaVersion = 6
 
 // ErrUnsupportedSchema means the data directory was written by a different
-// Refinery version.
+// Datamancer version.
 var ErrUnsupportedSchema = errors.New("unsupported metadata schema")
 
 var schema = []string{

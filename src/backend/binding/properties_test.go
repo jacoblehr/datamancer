@@ -8,19 +8,19 @@ import (
 	"strconv"
 	"testing"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 func TestBindingProperties(t *testing.T) {
 	seed := uint64(131)
-	if raw := os.Getenv("REFINERY_TEST_SEED"); raw != "" {
+	if raw := os.Getenv("DATAMANCER_TEST_SEED"); raw != "" {
 		var err error
 		seed, err = strconv.ParseUint(raw, 10, 32)
 		if err != nil {
-			t.Fatalf("REFINERY_TEST_SEED: %v", err)
+			t.Fatalf("DATAMANCER_TEST_SEED: %v", err)
 		}
 	}
-	t.Logf("replay with REFINERY_TEST_SEED=%d", seed)
+	t.Logf("replay with DATAMANCER_TEST_SEED=%d", seed)
 	rng := rand.New(rand.NewPCG(seed, 0))
 	for range 160 {
 		checkBindingProperties(t, rng.Uint64())

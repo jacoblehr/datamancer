@@ -38,7 +38,7 @@ TIMEOUT = 420
 def run(cmd, **kw):
     return subprocess.run(cmd, capture_output=True, text=True, cwd=ROOT, **kw)
 
-work = tempfile.mkdtemp(prefix="refinery-gen-eval-")
+work = tempfile.mkdtemp(prefix="datamancer-gen-eval-")
 rb = os.path.join(work, "rb")
 subprocess.run(["go", "build", "-o", rb, "./src/backend"], cwd=ROOT, check=True)
 ```
@@ -120,7 +120,7 @@ for _, e := range entries {
     ...
 }
 
-scratch, err := os.MkdirTemp("", "refinery-case-")
+scratch, err := os.MkdirTemp("", "datamancer-case-")
 ...
 args := []string{"--recipe", recipe, "--out", out,
     "--data-dir", filepath.Join(scratch, "data")}

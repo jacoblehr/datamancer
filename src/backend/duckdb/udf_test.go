@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 // Cell UDFs give typed columns and parse_date/parse_json exactly the Go
@@ -67,7 +67,7 @@ func TestCellUDFsAgreeWithGo(t *testing.T) {
 				t.Fatalf("compile: %v", err)
 			}
 			if (spec.Op == domain.OpParseDate || spec.Op == domain.OpParseJSON || spec.Column != "datestr" && spec.Column != "jsonstr") &&
-				!strings.Contains(query, "refinery_cell_") {
+				!strings.Contains(query, "datamancer_cell_") {
 				t.Fatalf("expected a cell UDF call: %s", query)
 			}
 			assertSQLMatchesGo(t, s, path, ds, spec)

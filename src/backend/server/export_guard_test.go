@@ -7,12 +7,12 @@ import (
 	"strings"
 	"testing"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 func TestExportRejectsUnsafeOrUnsupportedTargets(t *testing.T) {
 	dir := t.TempDir()
-	s, _ := lifecycleServer(t, filepath.Join(dir, "refinery.db"))
+	s, _ := lifecycleServer(t, filepath.Join(dir, "datamancer.db"))
 	ds := importLifecycleCSV(t, s, dir)
 	snapshots := filepath.Dir(ds.SnapshotPath)
 	if err := os.MkdirAll(filepath.Join(snapshots, "nested"), 0o700); err != nil {

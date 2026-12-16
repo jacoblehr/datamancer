@@ -10,7 +10,7 @@ import (
 	"testing"
 	"testing/iotest"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 func TestUTF8ReaderRejectsInvalidBytes(t *testing.T) {

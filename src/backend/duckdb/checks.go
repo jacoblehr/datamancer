@@ -9,7 +9,7 @@ import (
 
 	goduckdb "github.com/marcboeker/go-duckdb"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 const checkFailedPrefix = "check failed: "

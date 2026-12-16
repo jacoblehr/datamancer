@@ -3,8 +3,8 @@ package workflow
 import (
 	"testing"
 
-	"refinery/src/backend/domain"
-	"refinery/src/backend/transform"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/transform"
 )
 
 func TestCompileIsDeterministicAndPreservesAllSpecFields(t *testing.T) {

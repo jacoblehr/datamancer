@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"refinery/src/backend/automation"
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/automation"
+	"datamancer/src/backend/domain"
 )
 
 // AutomationStatus includes the pending count and recent inbox jobs.

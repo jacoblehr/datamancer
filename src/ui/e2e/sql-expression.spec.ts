@@ -35,11 +35,11 @@ test('a derived column with a typed SQL expression: choose, preview, save', asyn
   await page.exposeFunction('waitForReplacementPreview', () => pendingPreview)
   await page.evaluate(() => {
     const bridge = window as unknown as {
-      __refineryBackend: (method: string, path: string, body: unknown) => Promise<unknown>
+      __datamancerBackend: (method: string, path: string, body: unknown) => Promise<unknown>
       waitForReplacementPreview: () => Promise<void>
     }
-    const invoke = bridge.__refineryBackend
-    bridge.__refineryBackend = async (method, path, body) => {
+    const invoke = bridge.__datamancerBackend
+    bridge.__datamancerBackend = async (method, path, body) => {
       if (path === '/transform/preview') await bridge.waitForReplacementPreview()
       return invoke(method, path, body)
     }

@@ -12,9 +12,9 @@ import (
 	"strings"
 	"testing"
 
-	"refinery/src/backend/domain"
-	"refinery/src/backend/recipe"
-	"refinery/src/backend/transform"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/recipe"
+	"datamancer/src/backend/transform"
 )
 
 // engineOps reads the TransformOp constants from domain/step.go, so adding an

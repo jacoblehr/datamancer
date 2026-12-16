@@ -100,7 +100,7 @@ Ordered by dependency and value. Each item lists the findings it closes.
    (server-side, next to the contract), falling back to the last successful run's inputs. *~1 day.*
 4. **YAML everywhere** (UX-3, UX-25). Replace JSON import/export with "Export recipe…" and "Import recipe…", using the
    existing endpoints. Make import set `projectId`, which `handleImportRecipe` currently drops. Add a **"Run headless"**
-   dialog that shows the exact `refinery-backend run …` command for this workflow and its inputs, the exit-code table,
+   dialog that shows the exact `datamancer-backend run …` command for this workflow and its inputs, the exit-code table,
    and a copy button. *~1–2 days.*
 5. **Workflow screen re-layout** (UX-8, UX-9, UX-10, UX-12):
    - Merge the workspace header and tab strip into a single 40px row with tabs inline after the project name.

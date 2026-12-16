@@ -1,4 +1,4 @@
-# Requirements: Refinery
+# Requirements: Datamancer
 
 **Defined:** 2026-12-12
 **Core Value:** Review a transformation once and repeat it safely on later inputs.

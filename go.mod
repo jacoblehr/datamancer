@@ -1,4 +1,4 @@
-module refinery
+module datamancer
 
 go 1.26.12
 

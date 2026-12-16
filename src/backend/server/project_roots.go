@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"refinery/src/backend/domain"
-	"refinery/src/backend/store"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/store"
 
 	"github.com/google/uuid"
 )
@@ -19,17 +19,17 @@ import (
 // file, or already another project's root.
 var errProjectRoot = errors.New("project folder")
 
-// projectsBase is where projects go when no folder is chosen: ~/Refinery, or
-// REFINERY_PROJECTS_DIR.
+// projectsBase is where projects go when no folder is chosen: ~/Datamancer, or
+// DATAMANCER_PROJECTS_DIR.
 func projectsBase() (string, error) {
-	if dir := os.Getenv("REFINERY_PROJECTS_DIR"); dir != "" {
+	if dir := os.Getenv("DATAMANCER_PROJECTS_DIR"); dir != "" {
 		return dir, nil
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", fmt.Errorf("cannot determine home directory: %w", err)
 	}
-	return filepath.Join(home, "Refinery"), nil
+	return filepath.Join(home, "Datamancer"), nil
 }
 
 // defaultProjectRoot is an unused folder under projectsBase named after the

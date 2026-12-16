@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 func materializeWorkflow(t *testing.T, s *Server) *domain.Workflow {

@@ -7,7 +7,7 @@
 
 ## Context
 
-An audit of the Refinery backend identified 7 confirmed issues in the server, importer, and scheduler layers. All are independent changes with no new dependencies.
+An audit of the Datamancer backend identified 7 confirmed issues in the server, importer, and scheduler layers. All are independent changes with no new dependencies.
 
 ---
 

@@ -79,11 +79,11 @@ last_mapped_at: 2026-12-14
 ## Configuration
 
 **Environment:**
-- `REFINERY_DATA_DIR` selects the desktop/automation data directory; default is `~/.refinery`, implemented in `src/backend/main.go`
-- `REFINERY_DUCKDB_MEMORY`, `REFINERY_DUCKDB_THREADS`, and `REFINERY_DUCKDB_SPILL` override cooperative DuckDB resource budgets in `src/backend/duckdb/budget.go`
+- `DATAMANCER_DATA_DIR` selects the desktop/automation data directory; default is `~/.datamancer`, implemented in `src/backend/main.go`
+- `DATAMANCER_DUCKDB_MEMORY`, `DATAMANCER_DUCKDB_THREADS`, and `DATAMANCER_DUCKDB_SPILL` override cooperative DuckDB resource budgets in `src/backend/duckdb/budget.go`
 - `TAURI_ENV_DEBUG` controls frontend sourcemaps/minification in `src/ui/vite.config.ts`
 - Optional AI API key environment variables are user-named through provider settings; key values are not stored in settings
-- Test and benchmark variables are documented by tests and `Makefile`, including `REFINERY_TEST_SEED`, `REFINERY_PROPERTY_RUNS`, and `REFINERY_BENCH_ROWS`
+- Test and benchmark variables are documented by tests and `Makefile`, including `DATAMANCER_TEST_SEED`, `DATAMANCER_PROPERTY_RUNS`, and `DATAMANCER_BENCH_ROWS`
 
 **Build:**
 - `package.json` and `src/ui/package.json` - npm scripts and dependencies
@@ -103,7 +103,7 @@ last_mapped_at: 2026-12-14
 
 **Production:**
 - Desktop bundles target Linux x64 Debian, macOS ARM64 DMG, and Windows x64 NSIS candidates via `.github/workflows/desktop-bundles.yml`
-- The Tauri bundle embeds the native Go binary `refinery-backend` from `src-tauri/binaries/`
+- The Tauri bundle embeds the native Go binary `datamancer-backend` from `src-tauri/binaries/`
 - Release packaging is local-first; the application uses local files and embedded databases, with optional external database and AI endpoints
 
 ---

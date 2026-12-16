@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"refinery/src/backend/domain"
-	"refinery/src/backend/importer"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/importer"
 
 	"github.com/xuri/excelize/v2"
 )

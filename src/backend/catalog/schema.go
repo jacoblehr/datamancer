@@ -14,7 +14,7 @@ func Schema() map[string]any {
 	column := map[string]any{"type": "string", "minLength": 1}
 	return map[string]any{
 		"$schema":              "https://json-schema.org/draft/2020-12/schema",
-		"title":                "Refinery workflow.v1 recipe",
+		"title":                "Datamancer workflow.v1 recipe",
 		"type":                 "object",
 		"required":             []any{"version", "name"},
 		"additionalProperties": false,

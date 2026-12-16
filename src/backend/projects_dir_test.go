@@ -5,13 +5,13 @@ import (
 	"testing"
 )
 
-// Tests never create project folders under the real ~/Refinery.
+// Tests never create project folders under the real ~/Datamancer.
 func TestMain(m *testing.M) {
-	dir, err := os.MkdirTemp("", "refinery-projects-")
+	dir, err := os.MkdirTemp("", "datamancer-projects-")
 	if err != nil {
 		panic(err)
 	}
-	os.Setenv("REFINERY_PROJECTS_DIR", dir)
+	os.Setenv("DATAMANCER_PROJECTS_DIR", dir)
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)

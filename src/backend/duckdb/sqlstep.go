@@ -10,7 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 // SQL steps run user-written SQL in an isolated DuckDB:

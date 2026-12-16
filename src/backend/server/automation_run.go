@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"refinery/src/backend/domain"
-	"refinery/src/backend/scheduler"
-	"refinery/src/backend/workflow"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/scheduler"
+	"datamancer/src/backend/workflow"
 
 	"github.com/google/uuid"
 )

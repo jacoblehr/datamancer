@@ -1,12 +1,12 @@
 [package]
-name = "refinery"
+name = "datamancer"
 version = "0.1.0"
 edition = "2021"
 license = "AGPL-3.0-only"
 
 # See https://tauri.app/v2/guides/building/
 [lib]
-name = "refinery_lib"
+name = "datamancer_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

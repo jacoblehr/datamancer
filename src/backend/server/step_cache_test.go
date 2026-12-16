@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 // Re-running a workflow on the same input reuses every step's snapshot;

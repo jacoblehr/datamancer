@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 // SaveAutomation inserts or replaces a workflow's automation.

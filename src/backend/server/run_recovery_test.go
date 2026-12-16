@@ -4,9 +4,9 @@ import (
 	"testing"
 	"time"
 
-	"refinery/src/backend/domain"
-	"refinery/src/backend/events"
-	"refinery/src/backend/scheduler"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/events"
+	"datamancer/src/backend/scheduler"
 )
 
 func TestStartupFailsOrphanedRuns(t *testing.T) {

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 func monthCSV(rows int, statuses []string, amount func(i int) string) string {

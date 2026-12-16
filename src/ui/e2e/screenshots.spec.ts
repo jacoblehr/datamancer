@@ -25,6 +25,6 @@ test('README screenshots', async ({ page, backend }) => {
   await page.screenshot({ path: docs('workflow.png') })
 
   await page.getByRole('button', { name: 'Automate' }).click()
-  await page.getByPlaceholder('/path/to/inbox').first().fill('/tmp/refinery-demo/inbox')
+  await page.getByPlaceholder('/path/to/inbox').first().fill('/tmp/datamancer-demo/inbox')
   await page.screenshot({ path: docs('automation.png') })
 })

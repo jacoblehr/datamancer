@@ -17,9 +17,9 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"refinery/src/backend/catalog"
-	"refinery/src/backend/domain"
-	"refinery/src/backend/recipe"
+	"datamancer/src/backend/catalog"
+	"datamancer/src/backend/domain"
+	"datamancer/src/backend/recipe"
 )
 
 // Item explains one step or one point left for the user to decide.

@@ -28,7 +28,7 @@ func testCommand(args []string) int {
 	casesDir := flags.String("cases", "", "directory of case folders, each holding case.json")
 	asJSON := flags.Bool("json", false, "print a JSON report on stdout")
 	if err := flags.Parse(args); err != nil || *recipePath == "" || flags.NArg() != 0 {
-		fmt.Fprintln(os.Stderr, "usage: refinery-backend test --recipe FILE [--cases DIR] [--json]")
+		fmt.Fprintln(os.Stderr, "usage: datamancer-backend test --recipe FILE [--cases DIR] [--json]")
 		return exitUsage
 	}
 	// Every test starts with the structural check; without cases it is the
@@ -38,7 +38,7 @@ func testCommand(args []string) int {
 	}
 	entries, err := os.ReadDir(*casesDir)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "refinery:", err)
+		fmt.Fprintln(os.Stderr, "datamancer:", err)
 		return exitFailed
 	}
 	failed, total := 0, 0
@@ -67,16 +67,16 @@ func testCommand(args []string) int {
 		}
 	}
 	if total == 0 {
-		fmt.Fprintln(os.Stderr, "refinery: no cases found (each folder needs a case.json)")
+		fmt.Fprintln(os.Stderr, "datamancer: no cases found (each folder needs a case.json)")
 		return exitUsage
 	}
 	if *asJSON {
 		if err := writeJSON(map[string]any{"ok": failed == 0, "total": total, "failed": failed, "cases": results}); err != nil {
-			fmt.Fprintln(os.Stderr, "refinery:", err)
+			fmt.Fprintln(os.Stderr, "datamancer:", err)
 		}
 	}
 	if failed > 0 {
-		fmt.Fprintf(os.Stderr, "refinery: %d of %d cases failed\n", failed, total)
+		fmt.Fprintf(os.Stderr, "datamancer: %d of %d cases failed\n", failed, total)
 		return exitFailed
 	}
 	return exitOK
@@ -95,7 +95,7 @@ func runRecipeCase(recipe, dir string) string {
 	if len(c.Inputs) == 0 {
 		return "case.json: no inputs"
 	}
-	scratch, err := os.MkdirTemp("", "refinery-case-")
+	scratch, err := os.MkdirTemp("", "datamancer-case-")
 	if err != nil {
 		return err.Error()
 	}

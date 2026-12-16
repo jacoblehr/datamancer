@@ -3,7 +3,7 @@ package importer
 import (
 	"testing"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 func TestSelectQuery_Validation(t *testing.T) {

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"refinery/src/backend/domain"
+	"datamancer/src/backend/domain"
 )
 
 // A run's recorded outcome (status, message, metrics, output) is the contract
@@ -50,7 +50,7 @@ func TestRunOutcomesAreRecorded(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
-			s, _ := lifecycleServer(t, filepath.Join(dir, "refinery.db"))
+			s, _ := lifecycleServer(t, filepath.Join(dir, "datamancer.db"))
 			input := filepath.Join(dir, "in.csv")
 			if err := os.WriteFile(input, []byte("name\n Alice \n Bob \n Carol \n"), 0o600); err != nil {
 				t.Fatal(err)
@@ -88,7 +88,7 @@ func TestRunOutcomesAreRecorded(t *testing.T) {
 
 func TestCancelledRunIsRecordedAsCancelled(t *testing.T) {
 	dir := t.TempDir()
-	s, _ := lifecycleServer(t, filepath.Join(dir, "refinery.db"))
+	s, _ := lifecycleServer(t, filepath.Join(dir, "datamancer.db"))
 	ds := importLifecycleCSV(t, s, dir)
 	wf := &domain.Workflow{ID: "wf-cancel", Name: "Cancel", Steps: []domain.WorkflowStep{{
 		ID: "trim", Enabled: true, Type: domain.StepTypeTransform, Config: map[string]any{"column": "name", "op": "trim"},

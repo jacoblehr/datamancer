@@ -1,6 +1,6 @@
-# Refinery
+# Datamancer
 
-Refinery is a local-first desktop app and headless runner for inspecting, cleaning, and rerunning tabular workflows. The existing Go/DuckDB backend, Tauri shell, and React UI are the implementation baseline; this is not a greenfield rewrite.
+Datamancer is a local-first desktop app and headless runner for inspecting, cleaning, and rerunning tabular workflows. The existing Go/DuckDB backend, Tauri shell, and React UI are the implementation baseline; this is not a greenfield rewrite.
 
 **Core Value:** A user can review a transformation once and repeat it on later inputs without mutating the source data or guessing what was published.
 
