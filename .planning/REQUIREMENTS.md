@@ -26,7 +26,7 @@ Research: [.planning/research/SUMMARY.md](research/SUMMARY.md) (semantics defaul
   reported as `tolerated`, distinct from equal and different.
 - [x] **CMP-07**: Every record is classified into exactly one of `match`, `value_discrepancy`, `missing`, `unexpected`,
   `duplicate_key`; duplicate and null keys are classified before matching and never multiply rows.
-- [ ] **CMP-08**: Comparison is typed: null equals null and differs from empty string; decimals stay exact; IDs stay
+- [x] **CMP-08**: Comparison is typed: null equals null and differs from empty string; decimals stay exact; IDs stay
   text; dates compare as calendar dates; naive timestamps require a declared timezone or the recipe is rejected.
 - [ ] **CMP-09**: The compare step runs identically from the desktop and `datamancer-backend run`, producing identical
   results.
@@ -102,7 +102,7 @@ Deferred to later milestones; each needs user evidence first.
 | CMP-05 | Phase 24 | Complete |
 | CMP-06 | Phase 24 | Complete |
 | CMP-07 | Phase 24 | Complete |
-| CMP-08 | Phase 24 | Pending |
+| CMP-08 | Phase 24 | Complete |
 | CMP-09 | Phase 24 | Pending |
 | FND-01 | Phase 25 | Pending |
 | FND-02 | Phase 25 | Pending |
