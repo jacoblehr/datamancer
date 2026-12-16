@@ -1,21 +1,20 @@
 ---
 gsd_state_version: "1.0"
+milestone: v0.3
 current_phase: 25
 current_phase_name: Findings, Reports, CI, and Backend Contracts
 status: planning
 stopped_at: Phase 24 complete, ready to plan Phase 25
-last_updated: "2026-12-16T10:52:52.660Z"
+last_updated: "2026-12-16T10:53:51.927Z"
 last_activity: 2026-12-16
 last_activity_desc: Phase 24 complete, transitioned to Phase 25
-state_head: c7ad29f153d78bbda7e64197b59d6f2b11215057
+state_head: ab460e8069c5e1087aadaa373266b55ae35eac90
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 4
   completed_plans: 4
-  percent: 25
 milestone_name: Compare
-milestone: null
 ---
 
 # Project State
@@ -25,7 +24,7 @@ milestone: null
 See: .planning/PROJECT.md (updated 2026-12-16)
 
 **Core value:** Take two differently structured datasets, find and explain every discrepancy, and repeat the verification on new data.
-**Current focus:** Phase 24 — Compare Contract and Core Engine
+**Current focus:** Phase 25 — Findings, Reports, CI, and Backend Contracts
 
 ## Current Position
 
@@ -53,6 +52,8 @@ Progress: [███░░░░░░░] 25%
 
 ## Accumulated Context
 
+- Phase 24 decisions: categories and field results locked; one finding row per differing field; raw-key columns deferred to Phase 25; source row identity is a hidden import ordinal and lineage-breaking steps (SQL, join, union, aggregate) make compare fail explicitly.
+- Phase 24 advisory debt: `/gsd:validate-phase 24`, `/gsd:secure-phase 24` and `/gsd:ui-review 24` not yet run.
 - 2026-12-16: Phase 24 finding contract locked without raw-key columns. `expected_raw_key`/`actual_raw_key` were built then removed (6894eaa) at the user's request; Phase 25 must add them for FND-01.
 - 2026-12-16: renamed Refinery to Datamancer (clean break, commit 8123d3e) and repositioned around transform, compare and verify (6e2cddf). v0.2 phases archived to `milestones/v0.2-phases/`; Phase 22 (BYOK assistant) deferred with step 1 shipped.
 - Keep Phase 10 separate; no public release before its checks pass. Keep Phase 16 on hold.
@@ -72,7 +73,7 @@ Removed: built-in AI assistant (providers, keychain, `generate --ai`), MySQL/Pos
 
 ## Session Continuity
 
-Last session: 2026-12-16T09:26:14.317Z
+Last session: 2026-12-16T10:53:51.891Z
 Stopped at: Phase 24 complete, ready to plan Phase 25
 Resume file: None
 

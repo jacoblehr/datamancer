@@ -43,10 +43,14 @@ every declared discrepancy, export a report and save the whole process to run ag
 - v0.2: a reconciliation walkthrough using existing operations (Phase 17), and repeatable keyed corrections (Phase 18).
 - Typed SQL expressions and a sandboxed SQL step (Phase 23). Machine-readable CLI commands: `steps`, `test`, `inspect`,
   `run --dry-run` and `--json` (Phase 22 step 1).
+- ✓ `compare` step: named reference input with inline `reference_steps`, positional composite keys with declared
+  normalisation, field mappings with transforms, per-field tolerances, typed comparison, duplicate-safe
+  classification and stable source row IDs, identical from desktop and CLI (CMP-01 to CMP-09) — Phase 24.
 
 ### Active
 
-- See [REQUIREMENTS.md](REQUIREMENTS.md) and [ROADMAP.md](ROADMAP.md) for v0.3 phases, starting at Phase 24.
+- See [REQUIREMENTS.md](REQUIREMENTS.md) and [ROADMAP.md](ROADMAP.md) for the remaining v0.3 phases (25–27).
+- Phase 25 must add `expected_raw_key` / `actual_raw_key` finding columns (FND-01); they were deferred from Phase 24.
 
 ### Out of Scope
 
@@ -68,6 +72,9 @@ every declared discrepancy, export a report and save the whole process to run ag
 | `docs/ROADMAP.md` is product intent | `.planning/` tracks the active slice, acceptance evidence and execution state without drafting a second backlog. |
 | One shared execution path and immutable source snapshots | Protect desktop/CLI parity and reproducible runs. |
 | Recipes stay YAML (`workflow.v1`) | Already versioned in git by users; JSON would be churn without benefit. |
+| Compare categories locked: `match`, `value_discrepancy`, `missing`, `unexpected`, `duplicate_key`; field results `equal`, `tolerated`, `different` (Phase 24) | One-way CI and export contract, approved at checkpoint. |
+| One finding row per differing field, plus one row per missing/unexpected/duplicate record; columns locked at the 24-02 checkpoint (Phase 24) | Filterable by field; maps onto the Phase 26 diff view. Raw-key columns deferred to Phase 25. |
+| Source row identity is a hidden import ordinal carried only by engine-controlled steps; SQL, join, union and aggregate steps break lineage and compare then fails explicitly (Phase 24) | Never renumber rows silently; keeps finding IDs stable for tracing in Phase 27. |
 
 ## Evolution
 
@@ -89,4 +96,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-16 — milestone v0.3 Compare started*
+*Last updated: 2026-12-16 after Phase 24*
