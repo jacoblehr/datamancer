@@ -93,3 +93,52 @@ _Iteration: 1_
 _Fixed: 2026-12-16T10:02:33Z_
 _Fixer: Claude (gsd-code-fixer)_
 _Iteration: 2_
+
+## Iteration 3: Final Lineage Boundary Fixes
+
+**Fixed at:** 2026-12-16T20:18:00Z  
+**Findings in scope:** 5  
+**Fixed:** 5  
+**Skipped:** 0
+
+### CR-03: Hide reserved ordinal from previews
+
+**Commit:** `b6579d4`  
+**Files:** `src/backend/duckdb/preview.go`, `src/backend/duckdb/snapshot.go`, `src/backend/duckdb/preview_test.go`  
+**Fix:** Added a shared explicit public projection and regression coverage proving single-input previews omit the reserved column.
+
+### CR-04: Isolate SQL steps from lineage ordinals
+
+**Commit:** `1b3599b`  
+**Files:** `src/backend/duckdb/sqlstep.go`, `src/backend/duckdb/sqlstep_test.go`, `src/backend/server/bounded_execution.go`  
+**Fix:** SQL receives only public input columns, reserved-identifier references are rejected, SQL outputs are lineage-breaking, and compare errors identify the breaking SQL step.
+
+### CR-05: Require verified compare lineage
+
+**Commit:** `30919ee`  
+**Files:** `src/backend/duckdb/compare.go`, `src/backend/duckdb/compare_test.go`  
+**Fix:** Removed the `row_number()` identity fallback; compare now requires `sourceOrdinal=true` on both datasets and reports missing/broken lineage explicitly.
+
+### WR-04: Select binding projection from verified lineage
+
+**Commit:** `93c502d`  
+**Files:** `src/backend/server/run_binding.go`, `src/backend/server/run_binding_test.go`  
+**Fix:** Legacy snapshots use `BindingSQL`, while verified imported snapshots use `BindingSQLWithOrdinal`; added a legacy binding regression test.
+
+### WR-05: Enforce hidden ordinal exclusion in unions
+
+**Commit:** `72bb6dc`  
+**Files:** `src/backend/duckdb/combine.go`, `src/backend/duckdb/combine_test.go`  
+**Fix:** Union source projections always use public columns regardless of metadata, clearing the reserved ordinal invariant with stale-metadata regression coverage.
+
+**Verification:** Go gates ran in the isolated review-fix worktree; UI gates ran from the main checkout because the isolated worktree has no `node_modules`.
+
+- `go build ./... && go vet ./...`: passed
+- `go test ./...`: passed
+- `npm run lint`: passed
+- `npm test`: passed (41 files, 188 tests)
+- `go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...`: passed
+
+_Fixed: 2026-12-16T20:18:00Z_  
+_Fixer: Claude (gsd-code-fixer)  
+_Iteration: 3_
