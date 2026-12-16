@@ -398,10 +398,14 @@ func hasColumn(cols []domain.Column, name string) bool {
 	return false
 }
 func sourceRowID(ds *domain.Dataset, side string) string {
+	// The persisted ordinal is the stable source locator. Dataset IDs are
+	// runtime snapshot identities and may change when the same input is
+	// imported into another data directory or replayed, so they must not leak
+	// into finding IDs or make otherwise identical compare output drift.
 	if ds.Meta != nil && ds.Meta["sourceOrdinal"] == "true" {
-		return quoteLiteral(side+":"+ds.ID) + " || ':' || CAST(" + quoteIdent(SourceOrdinalColumn) + " AS VARCHAR)"
+		return quoteLiteral(side+":") + " || CAST(" + quoteIdent(SourceOrdinalColumn) + " AS VARCHAR)"
 	}
-	return quoteLiteral(side+":"+ds.ID) + " || ':' || CAST(row_number() OVER () - 1 AS VARCHAR)"
+	return quoteLiteral(side+":") + " || CAST(row_number() OVER () - 1 AS VARCHAR)"
 }
 
 func validateCompareTypes(expected, actual *domain.Dataset, field compareField, ec, ac domain.Column) error {
