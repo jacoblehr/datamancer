@@ -1,38 +1,37 @@
 ---
-gsd_state_version: '1.0'
-milestone: v0.2
-milestone_name: Recurring Cleanup
-status: Ranked scope verified; Phase 19 no-go
-stopped_at: Phase 19 feasibility gate complete; JSON Lines import deferred
-last_updated: '2026-12-12'
+gsd_state_version: "1.0"
+milestone: v0.3
+milestone_name: Compare
+status: planning
+last_updated: "2026-12-16T07:21:20.092Z"
+last_activity: 2026-12-16
 progress:
-  total_phases: 3
-  completed_phases: 3
-  total_plans: 3
-  completed_plans: 3
-  percent: 100
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-12)
+See: .planning/PROJECT.md (updated 2026-12-16)
 
-**Core value:** Review a transformation once and repeat it safely on later inputs.
-**Current focus:** Ranked handoff complete; Phase 19 import deferred after the feasibility gate.
+**Core value:** Take two differently structured datasets, find and explain every discrepancy, and repeat the verification on new data.
+**Current focus:** v0.3 Compare: defining requirements.
 
 ## Current Position
 
-Phase: 19 (gate only)
-Plan: 01 of 01 in current phase
-Status: Complete — no-go for implementation
-Last activity: 2026-12-12 — verified Phase 18 and documented the Phase 19 no-go.
-
-Progress: 100% of active plans (includes the feasibility gate, not JSON Lines implementation).
+Phase: Not started (defining requirements)
+Plan: —
+Status: Defining requirements
+Last activity: 2026-12-16 — Milestone v0.3 started
 
 ## Accumulated Context
 
+- 2026-12-16: renamed Refinery to Datamancer (clean break, commit 8123d3e) and repositioned around transform, compare and verify (6e2cddf). v0.2 phases archived to `milestones/v0.2-phases/`; Phase 22 (BYOK assistant) deferred with step 1 shipped.
 - Keep Phase 10 separate; no public release before its checks pass. Keep Phase 16 on hold.
 - This checkout already had extensive unstaged edits and untracked files. Treat that work as baseline, not as changes from Phase 17. Do not reset, clean, stash, or stage unrelated paths. Inspect any shared-file diff before making changes.
 - Phases 17 and 18 passed the CLI and desktop API checks; Phase 18 also passed UI tests and build. Native desktop walkthroughs were not run.
@@ -44,6 +43,6 @@ Removed: built-in AI assistant (providers, keychain, `generate --ai`), MySQL/Pos
 
 ## Session Continuity
 
-Last session: 2026-12-12
-Stopped at: Phase 19 feasibility gate complete; JSON Lines import deferred
+Last session: 2026-12-16
+Stopped at: Milestone v0.3 started; research next
 Resume file: None
