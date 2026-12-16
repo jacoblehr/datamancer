@@ -48,6 +48,13 @@ func (s *Store) CompareRelation(expected, actual *domain.Dataset, spec domain.Tr
 	}
 	eproj := append([]string{"row_number() OVER () AS expected_row_id"}, ekeys...)
 	aproj := append([]string{"row_number() OVER () AS actual_row_id"}, akeys...)
+	keyParts := make([]string, len(keys))
+	for i := range keys {
+		keyParts[i] = quoteIdent("k" + fmt.Sprint(i))
+	}
+	keyPartition := strings.Join(keyParts, ", ")
+	eproj = append(eproj, "count(*) OVER (PARTITION BY "+keyPartition+") AS expected_key_count")
+	aproj = append(aproj, "count(*) OVER (PARTITION BY "+keyPartition+") AS actual_key_count")
 	for _, f := range fields {
 		eproj = append(eproj, quoteIdent(f.expected)+" AS "+quoteIdent("ef_"+f.expected))
 		aproj = append(aproj, quoteIdent(f.actual)+" AS "+quoteIdent("af_"+f.actual))
@@ -61,12 +68,14 @@ func (s *Store) CompareRelation(expected, actual *domain.Dataset, spec domain.Tr
 	for _, f := range fields {
 		jcols = append(jcols, "e."+quoteIdent("ef_"+f.expected), "a."+quoteIdent("af_"+f.actual))
 	}
-	joined := "SELECT " + strings.Join(jcols, ", ") + " FROM expected e FULL OUTER JOIN actual a ON " + strings.Join(joins, " AND ")
+	joined := "SELECT " + strings.Join(jcols, ", ") + " FROM (SELECT * FROM expected WHERE expected_key_count = 1 AND " + nonNullKeys("", keys) + ") e FULL OUTER JOIN (SELECT * FROM actual WHERE actual_key_count = 1 AND " + nonNullKeys("", keys) + ") a ON " + strings.Join(joins, " AND ")
 	// The joined projection aliases each key twice; use the expected key first and
 	// the actual key as a fallback for one-sided records.
 	keyOut := keyFallbacks(keys)
 	base := "category, field_result, " + strings.Join(keyOut, ", ") + ", field, expected, actual, delta, tolerance, reason, expected_row_id, actual_row_id"
-	branches := []string{
+	duplicateExpected := "SELECT 'duplicate_key', NULL, " + strings.Join(keyParts, ", ") + ", NULL, NULL, NULL, NULL, NULL, CASE WHEN " + nullKeyPredicate("", keys) + " THEN 'null_key' ELSE 'duplicate' END, min(expected_row_id), NULL FROM expected GROUP BY " + keyPartition + " HAVING count(*) > 1 OR " + nullKeyPredicate("", keys)
+	duplicateActual := "SELECT 'duplicate_key', NULL, " + strings.Join(keyParts, ", ") + ", NULL, NULL, NULL, NULL, NULL, CASE WHEN " + nullKeyPredicate("", keys) + " THEN 'null_key' ELSE 'duplicate' END, NULL, min(actual_row_id) FROM actual GROUP BY " + keyPartition + " HAVING count(*) > 1 OR " + nullKeyPredicate("", keys)
+	branches := []string{duplicateExpected, duplicateActual,
 		"SELECT 'missing', NULL, " + strings.Join(keyFallbacksForSide(keys, "j", true), ", ") + ", NULL, NULL, NULL, NULL, NULL, NULL, j.expected_row_id, NULL FROM joined j WHERE j.actual_row_id IS NULL",
 		"SELECT 'unexpected', NULL, " + strings.Join(keyFallbacksForSide(keys, "j", false), ", ") + ", NULL, NULL, NULL, NULL, NULL, NULL, NULL, j.actual_row_id FROM joined j WHERE j.expected_row_id IS NULL",
 	}
@@ -190,6 +199,25 @@ func hasColumn(cols []domain.Column, name string) bool {
 	}
 	return false
 }
+func nonNullKeys(alias string, keys []compareMapping) string {
+	parts := make([]string, len(keys))
+	for i := range keys {
+		parts[i] = alias + "." + quoteIdent("k"+fmt.Sprint(i)) + " IS NOT NULL"
+	}
+	return strings.Join(parts, " AND ")
+}
+func nullKeyPredicate(alias string, keys []compareMapping) string {
+	parts := make([]string, len(keys))
+	for i := range keys {
+		prefix := ""
+		if alias != "" {
+			prefix = alias + "."
+		}
+		parts[i] = prefix + quoteIdent("k"+fmt.Sprint(i)) + " IS NULL"
+	}
+	return strings.Join(parts, " OR ")
+}
+
 func expectedKeyNames(keys []compareMapping) []string {
 	out := make([]string, len(keys))
 	for i, k := range keys {

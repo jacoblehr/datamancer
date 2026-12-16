@@ -246,6 +246,7 @@ func validateCompare(params map[string]any, inputs map[string]bool, fail func(fi
 		fail("params.input", "input %q is not declared under inputs:", input)
 	}
 	keys, ok := params["keys"].([]any)
+	keyExpected, keyActual := map[string]bool{}, map[string]bool{}
 	if !ok || len(keys) == 0 {
 		fail("params.keys", "compare needs at least one positional key mapping")
 	} else {
@@ -272,6 +273,13 @@ func validateCompare(params map[string]any, inputs map[string]bool, fail func(fi
 				fail(fmt.Sprintf("params.keys[%d]", i), "key columns must be unique")
 			}
 			seenExpected[expected], seenActual[actual] = true, true
+			keyExpected[expected], keyActual[actual] = true, true
+			if normalization, exists := m["normalization"]; exists {
+				n, valid := normalization.(string)
+				if !valid || !slices.Contains([]string{"none", "trim", "lowercase", "uppercase"}, n) {
+					fail(fmt.Sprintf("params.keys[%d].normalization", i), "must be one of none, trim, lowercase, uppercase")
+				}
+			}
 		}
 	}
 	if fields, ok := params["fields"].([]any); ok {
@@ -297,6 +305,9 @@ func validateCompare(params map[string]any, inputs map[string]bool, fail func(fi
 			if seen[expected] {
 				fail(fmt.Sprintf("params.fields[%d]", i), "field is mapped more than once")
 			}
+			if keyExpected[expected] || keyActual[actual] {
+				fail(fmt.Sprintf("params.fields[%d]", i), "key columns cannot also be compared as fields")
+			}
 			seen[expected] = true
 			for _, name := range []string{"absolute", "relative"} {
 				if v, exists := m[name]; exists && isNumber(v) && numberValue(v) < 0 {
@@ -309,6 +320,8 @@ func validateCompare(params map[string]any, inputs map[string]bool, fail func(fi
 		for _, raw := range ignored {
 			if name, ok := raw.(string); ok && name == "" {
 				fail("params.ignore", "column names must not be empty")
+			} else if ok && keyExpected[name] {
+				fail("params.ignore", "key column %q cannot be ignored", name)
 			}
 		}
 	}
