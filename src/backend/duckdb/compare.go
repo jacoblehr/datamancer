@@ -1,12 +1,145 @@
 package duckdb
 
 import (
+	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
 	"datamancer/src/backend/domain"
 )
+
+// CompareSummary computes compare metadata from the unfiltered comparison
+// relation. It intentionally compiles with match rows enabled only for the
+// metadata query; the caller's findings dataset remains independently filtered.
+func (s *Store) CompareSummary(ctx context.Context, expected, actual *domain.Dataset, spec domain.TransformSpec, stepID, findingsID string) (domain.CompareSummary, error) {
+	querySpec := spec
+	if querySpec.Params == nil {
+		querySpec.Params = map[string]any{}
+	} else {
+		querySpec.Params = mapsClone(querySpec.Params)
+	}
+	querySpec.Params["include_matches"] = true
+	query, err := s.CompareRelation(expected, actual, querySpec)
+	if err != nil {
+		return domain.CompareSummary{}, err
+	}
+	view := "compare_summary_" + strings.ReplaceAll(expected.ID, "-", "_")
+	if err := s.CreateViewAs(ctx, view, query); err != nil {
+		return domain.CompareSummary{}, err
+	}
+	defer s.DropView(context.Background(), view)
+	summary := domain.CompareSummary{StepID: stepID, FindingsDataset: findingsID}
+	var category string
+	var count, tolerated int64
+	rows, err := s.DB().QueryContext(ctx, "SELECT category, count(*), count(*) FILTER (WHERE field_result = 'tolerated') FROM "+quoteIdent(view)+" GROUP BY category")
+	if err != nil {
+		return summary, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		if err := rows.Scan(&category, &count, &tolerated); err != nil {
+			return summary, err
+		}
+		switch category {
+		case "match":
+			summary.Matched = count
+		case "value_discrepancy":
+			summary.Discrepant += count
+			summary.Tolerated += tolerated
+		case "missing":
+			summary.Missing = count
+		case "unexpected":
+			summary.Unexpected = count
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return summary, err
+	}
+	keys, err := compareMappings(spec.Params["keys"], "key")
+	if err != nil {
+		return summary, err
+	}
+	fields, err := compareFields(spec.Params["fields"])
+	if err != nil {
+		return summary, err
+	}
+	ignored := stringSet(spec.Params["ignore"])
+	keyE, keyA := map[string]bool{}, map[string]bool{}
+	for _, k := range keys {
+		keyE[k.expected], keyA[k.actual] = true, true
+	}
+	if len(fields) == 0 {
+		for _, c := range expected.Columns {
+			if !keyE[c.Name] && !ignored[c.Name] && hasColumn(actual.Columns, c.Name) {
+				fields = append(fields, compareField{expected: c.Name, actual: c.Name})
+			}
+		}
+	}
+	summary.FieldsCompared = int64(len(fields))
+	summary.ExpectedRows, summary.ExpectedUnique, summary.ExpectedDupes, summary.ExpectedNulls, err = s.compareKeyStats(ctx, expected, keys, true)
+	if err != nil {
+		return summary, err
+	}
+	summary.ActualRows, summary.ActualUnique, summary.ActualDupes, summary.ActualNulls, err = s.compareKeyStats(ctx, actual, keys, false)
+	if err != nil {
+		return summary, err
+	}
+	mappedE, mappedA := map[string]bool{}, map[string]bool{}
+	for _, f := range fields {
+		mappedE[f.expected], mappedA[f.actual] = true, true
+	}
+	for name := range ignored {
+		mappedE[name] = true
+		mappedA[name] = true
+	}
+	for _, c := range expected.Columns {
+		if !keyE[c.Name] && !mappedE[c.Name] && !hasColumn(actual.Columns, c.Name) {
+			summary.OneSidedColumns = append(summary.OneSidedColumns, domain.CompareOneSidedColumn{Name: c.Name, Side: "expected"})
+		}
+	}
+	for _, c := range actual.Columns {
+		if !keyA[c.Name] && !mappedA[c.Name] && !hasColumn(expected.Columns, c.Name) {
+			summary.OneSidedColumns = append(summary.OneSidedColumns, domain.CompareOneSidedColumn{Name: c.Name, Side: "actual"})
+		}
+	}
+	slices.SortFunc(summary.OneSidedColumns, func(a, b domain.CompareOneSidedColumn) int {
+		if a.Name != b.Name {
+			return strings.Compare(a.Name, b.Name)
+		}
+		return strings.Compare(a.Side, b.Side)
+	})
+	return summary, nil
+}
+
+func mapsClone(in map[string]any) map[string]any {
+	out := make(map[string]any, len(in))
+	for k, v := range in {
+		out[k] = v
+	}
+	return out
+}
+
+func (s *Store) compareKeyStats(ctx context.Context, ds *domain.Dataset, keys []compareMapping, expected bool) (rows, unique, dupes, nulls int64, err error) {
+	parts := make([]string, len(keys))
+	for i, k := range keys {
+		name := k.actual
+		if expected {
+			name = k.expected
+		}
+		parts[i] = normalizeKey(quoteIdent(name), k.normalization, k.cast, false)
+	}
+	query := "SELECT count(*), count(*) FILTER (WHERE null_key), count(*) FILTER (WHERE n = 1), count(*) FILTER (WHERE n > 1) FROM (SELECT " + strings.Join(parts, ", ") + ", (" + nullAny(parts) + ") AS null_key, count(*) OVER (PARTITION BY " + strings.Join(parts, ", ") + ") AS n FROM " + SnapshotSource(ds.SnapshotPath) + ")"
+	var nullCount, uniqueCount, duplicateRows int64
+	if err = s.DB().QueryRowContext(ctx, query).Scan(&rows, &nullCount, &uniqueCount, &duplicateRows); err != nil {
+		return
+	}
+	nulls = nullCount
+	unique = uniqueCount
+	dupes = duplicateRows
+	return
+}
 
 // CompareRelation compiles the duplicate-safe, typed compare relation. The
 // relation deliberately keeps heterogeneous values as tagged display text;
@@ -60,6 +193,11 @@ func (s *Store) CompareRelation(expected, actual *domain.Dataset, spec domain.Tr
 		if c, ok := expectedCols[f.expected]; ok {
 			f.numeric = c.Type == domain.ColumnTypeInteger || c.Type == domain.ColumnTypeFloat
 		}
+		if f.expectedExpression == "" && f.actualExpression == "" {
+			if err := validateCompareTypes(expected, actual, *f, expectedCols[f.expected], actualCols[f.actual]); err != nil {
+				return "", err
+			}
+		}
 		if _, ok := expectedCols[f.expected]; !ok && f.expectedExpression == "" {
 			return "", fmt.Errorf("compare: expected field column %q not found", f.expected)
 		}
@@ -74,8 +212,8 @@ func (s *Store) CompareRelation(expected, actual *domain.Dataset, spec domain.Tr
 		ak[i] = normalizeKey(quoteIdent(k.actual), k.normalization, k.cast, false)
 	}
 	keyAlias := func(prefix string, i int) string { return prefix + "_k" + strconv.Itoa(i) }
-	idE := quoteLiteral("expected:"+expected.ID) + " || ':' || CAST(row_number() OVER () AS VARCHAR)"
-	idA := quoteLiteral("actual:"+actual.ID) + " || ':' || CAST(row_number() OVER () AS VARCHAR)"
+	idE := sourceRowID(expected, "expected")
+	idA := sourceRowID(actual, "actual")
 	eproj := []string{idE + " AS expected_row_id"}
 	aproj := []string{idA + " AS actual_row_id"}
 	for i := range keys {
@@ -161,9 +299,9 @@ func (s *Store) CompareRelation(expected, actual *domain.Dataset, spec domain.Tr
 
 type compareMapping struct{ expected, actual, normalization, cast string }
 type compareField struct {
-	expected, actual, expectedExpression, actualExpression string
-	absolute, relative                                     float64
-	numeric                                                bool
+	expected, actual, expectedExpression, actualExpression, timezone string
+	absolute, relative                                               float64
+	numeric                                                          bool
 }
 
 func compareMappings(raw any, label string) ([]compareMapping, error) {
@@ -224,6 +362,7 @@ func compareFields(raw any) ([]compareField, error) {
 		f.relative = numberParam(m, "relative")
 		f.expectedExpression, _ = m["expected_expression"].(string)
 		f.actualExpression, _ = m["actual_expression"].(string)
+		f.timezone, _ = m["timezone"].(string)
 		out = append(out, f)
 	}
 	return out, nil
@@ -258,6 +397,35 @@ func hasColumn(cols []domain.Column, name string) bool {
 	}
 	return false
 }
+func sourceRowID(ds *domain.Dataset, side string) string {
+	if ds.Meta != nil && ds.Meta["sourceOrdinal"] == "true" {
+		return quoteLiteral(side+":"+ds.ID) + " || ':' || CAST(" + quoteIdent(SourceOrdinalColumn) + " AS VARCHAR)"
+	}
+	return quoteLiteral(side+":"+ds.ID) + " || ':' || CAST(row_number() OVER () - 1 AS VARCHAR)"
+}
+
+func validateCompareTypes(expected, actual *domain.Dataset, field compareField, ec, ac domain.Column) error {
+	if !compatibleCompareTypes(ec, ac) {
+		return fmt.Errorf("compare: field %q has incompatible types %s and %s", field.expected, typeName(ec), typeName(ac))
+	}
+	naive := expected.Meta != nil && expected.Meta["temporal:"+field.expected] == "naive"
+	naive = naive || actual.Meta != nil && actual.Meta["temporal:"+field.actual] == "naive"
+	naive = naive || strings.Contains(strings.ToUpper(ec.DBType), "TIMESTAMP") || strings.Contains(strings.ToUpper(ac.DBType), "TIMESTAMP")
+	if naive && field.timezone == "" {
+		return fmt.Errorf("compare: field %q contains a naive timestamp; declare a timezone policy", field.expected)
+	}
+	return nil
+}
+
+func compatibleCompareTypes(expected, actual domain.Column) bool {
+	if expected.Type == actual.Type {
+		return true
+	}
+	integer := func(t domain.ColumnType) bool { return t == domain.ColumnTypeInteger }
+	numeric := func(t domain.ColumnType) bool { return t == domain.ColumnTypeInteger || t == domain.ColumnTypeFloat }
+	return numeric(expected.Type) && numeric(actual.Type) && (integer(expected.Type) || integer(actual.Type))
+}
+
 func columnMap(cols []domain.Column) map[string]domain.Column {
 	out := map[string]domain.Column{}
 	for _, c := range cols {

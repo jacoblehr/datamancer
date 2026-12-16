@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"slices"
@@ -30,8 +31,9 @@ type MaterializeResult struct {
 	Total   int `json:"total"`
 	// Bound reports whether the input was mapped through the workflow's input
 	// contract (column renames and aliases) before the steps ran.
-	Bound                 bool   `json:"bound"`
-	CorrectionRowsChanged *int64 `json:"correctionRowsChanged,omitempty"`
+	Bound                 bool                   `json:"bound"`
+	CorrectionRowsChanged *int64                 `json:"correctionRowsChanged,omitempty"`
+	CompareSummary        *domain.CompareSummary `json:"compareSummary,omitempty"`
 }
 
 // handleMaterialize returns the dataset a workflow produces from an input at
@@ -137,6 +139,14 @@ func (s *Server) materialize(ctx context.Context, wf *domain.Workflow, datasetID
 			return nil, fmt.Errorf("step %q: %w", planned.Step.Name, err)
 		}
 		current = next
+		if raw := next.Meta["compareSummary"]; raw != "" {
+			var summary domain.CompareSummary
+			if err := json.Unmarshal([]byte(raw), &summary); err != nil {
+				return nil, err
+			}
+			summary.StepID, summary.FindingsDataset = planned.Step.ID, next.ID
+			result.CompareSummary = &summary
+		}
 		result.Applied++
 	}
 	result.Dataset = datasetSummary(current)

@@ -23,8 +23,11 @@ type Dataset struct {
 	// Source remains provenance only once a snapshot has been captured.
 	SnapshotPath string `json:"snapshotPath,omitempty"`
 	// ProjectID optionally associates this dataset with a project.
-	ProjectID string            `json:"projectId,omitempty"`
-	Meta      map[string]string `json:"meta,omitempty"`
+	ProjectID string `json:"projectId,omitempty"`
+	// Meta carries bounded provenance such as temporal source semantics. It is
+	// copied through derived snapshots so post-binding validation sees the same
+	// source policy as the importer.
+	Meta map[string]string `json:"meta,omitempty"`
 }
 
 // Page returns a slice of rows for pagination.

@@ -9,6 +9,20 @@ import (
 	"datamancer/src/backend/domain"
 )
 
+func TestCompareSourceRowIDUsesImmutableOrdinal(t *testing.T) {
+	query, err := (*Store)(nil).CompareRelation(
+		&domain.Dataset{ID: "expected", Meta: map[string]string{"sourceOrdinal": "true"}, SnapshotPath: "expected.parquet", Columns: []domain.Column{{Name: "id"}, {Name: "value"}}},
+		&domain.Dataset{ID: "actual", Meta: map[string]string{"sourceOrdinal": "true"}, SnapshotPath: "actual.parquet", Columns: []domain.Column{{Name: "id"}, {Name: "value"}}},
+		domain.TransformSpec{Op: domain.OpCompare, Params: map[string]any{"keys": []any{map[string]any{"expected": "id", "actual": "id"}}, "fields": []any{map[string]any{"expected": "value", "actual": "value"}}}},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(query, `"__datamancer_source_ordinal"`) || strings.Contains(query, "row_number() OVER () - 1 AS expected_row_id") {
+		t.Fatalf("compare did not use persisted source ordinal: %s", query)
+	}
+}
+
 func TestCompareSQLQuotesIdentifiersAndKeepsDirection(t *testing.T) {
 	store := (*Store)(nil)
 	query, err := store.CompareRelation(&domain.Dataset{SnapshotPath: "expected.parquet", Columns: []domain.Column{{Name: "customer_id"}, {Name: "balance"}}}, &domain.Dataset{SnapshotPath: "actual.parquet", Columns: []domain.Column{{Name: "external_id"}, {Name: "balance"}}}, domain.TransformSpec{Op: domain.OpCompare, Params: map[string]any{"keys": []any{map[string]any{"expected": "customer_id", "actual": "external_id"}}, "fields": []any{map[string]any{"expected": "balance", "actual": "balance", "absolute": 0.01}}}})

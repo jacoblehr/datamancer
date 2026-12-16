@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -21,16 +22,29 @@ type RowSource interface {
 	Next() ([]any, error) // io.EOF after the last row
 }
 
+// SourceOrdinalColumn is persisted in imported snapshots and is intentionally
+// omitted from Dataset.Columns. It gives compare a stable locator through
+// reference projections without exposing implementation metadata to recipes.
+const SourceOrdinalColumn = "__datamancer_source_ordinal"
+
+// QuoteIdentifierForInternal is used by the server for generated snapshot
+// relation names and reserved lineage columns.
+func QuoteIdentifierForInternal(name string) string { return quoteIdent(name) }
+
 // StageRows appends a stream into a new table of VARCHAR columns, rendering
 // each value as text (StageText). DuckDB holds the table and spills it to its
 // temporary directory under memory pressure, so the stream is never collected
 // in Go. Use TypedProjection to read it back with inferred column types.
 func (s *Store) StageRows(ctx context.Context, table string, source RowSource) error {
 	columns := source.Columns()
-	defs := make([]string, len(columns))
+	defs := make([]string, len(columns)+1)
 	for i, c := range columns {
+		if c == SourceOrdinalColumn {
+			return fmt.Errorf("duckdb: staged source uses reserved column %q", SourceOrdinalColumn)
+		}
 		defs[i] = quoteIdent(c) + " VARCHAR"
 	}
+	defs[len(columns)] = quoteIdent(SourceOrdinalColumn) + " BIGINT"
 	if len(defs) == 0 {
 		defs = []string{quoteIdent("column_1") + " VARCHAR"}
 	}
@@ -53,7 +67,7 @@ func (s *Store) StageRows(ctx context.Context, table string, source RowSource) e
 				err = closeErr
 			}
 		}()
-		values := make([]driver.Value, max(len(columns), 1))
+		values := make([]driver.Value, len(columns)+1)
 		for n := 0; ; n++ {
 			if n%1024 == 0 {
 				if err := ctx.Err(); err != nil {
@@ -68,11 +82,12 @@ func (s *Store) StageRows(ctx context.Context, table string, source RowSource) e
 				return err
 			}
 			clear(values)
-			for i := range min(len(values), len(row)) {
+			for i := range min(len(columns), len(row)) {
 				if text, ok := StageText(row[i]); ok {
 					values[i] = text
 				}
 			}
+			values[len(columns)] = int64(n)
 			if err := appender.AppendRow(values...); err != nil {
 				return fmt.Errorf("duckdb: stage %q: %w", table, err)
 			}
@@ -207,6 +222,37 @@ func inferStagedType(integer, decimal bool, intDigits, scale int64, double, bool
 // TypedProjection selects a staged table's (or view's) VARCHAR columns cast
 // to inferred types. It scans the relation once, and once more when some
 // columns could be numbers, dates or times.
+// TemporalProvenance reports source temporal semantics before VARCHAR staging
+// is cast into DuckDB timestamps. Unknown/mixed values are deliberately not
+// labeled, so callers can apply the conservative validation policy.
+func (s *Store) TemporalProvenance(ctx context.Context, table string) map[string]string {
+	columns, err := s.describeRaw(ctx, quoteIdent(table))
+	if err != nil {
+		return nil
+	}
+	out := map[string]string{}
+	for _, column := range columns {
+		if column == SourceOrdinalColumn {
+			continue
+		}
+		v := quoteIdent(column)
+		var date, naive, zoned bool
+		query := "SELECT coalesce(bool_and(regexp_full_match(" + v + ", " + quoteLiteral(stagedDate) + ")), false), coalesce(bool_and(regexp_full_match(" + v + ", " + quoteLiteral(stagedTime+"$") + ")), false), coalesce(bool_and(regexp_full_match(" + v + ", " + quoteLiteral(stagedTime+stagedZone) + ")), false) FROM " + quoteIdent(table) + " WHERE " + v + " IS NOT NULL"
+		if err := s.db.QueryRowContext(ctx, query).Scan(&date, &naive, &zoned); err != nil {
+			continue
+		}
+		switch {
+		case date:
+			out[column] = "date"
+		case zoned:
+			out[column] = "timezone-aware"
+		case naive:
+			out[column] = "naive"
+		}
+	}
+	return out
+}
+
 func (s *Store) TypedProjection(ctx context.Context, table string) (string, error) {
 	return s.typedProjection(ctx, quoteIdent(table))
 }
@@ -218,6 +264,7 @@ func (s *Store) typedProjection(ctx context.Context, relation string) (string, e
 	if err != nil {
 		return "", err
 	}
+	columns = slices.DeleteFunc(columns, func(column string) bool { return column == SourceOrdinalColumn })
 	if len(columns) == 0 {
 		return "SELECT * FROM " + relation, nil
 	}
@@ -228,6 +275,9 @@ func (s *Store) typedProjection(ctx context.Context, relation string) (string, e
 	type candidate struct{ present, numeric, temporal, boolean, integer int64 }
 	phase1 := make([]string, 0, len(columns)*5)
 	for _, c := range columns {
+		if c == SourceOrdinalColumn {
+			continue
+		}
 		v := quoteIdent(c)
 		phase1 = append(phase1, "count("+v+")", "count(TRY_CAST("+v+" AS DOUBLE))",
 			"count(*) FILTER (WHERE substr("+v+", 5, 1) = '-' AND substr("+v+", 8, 1) = '-')", "count(*) FILTER (WHERE lower("+v+") IN ('true', 'false'))",
@@ -237,6 +287,9 @@ func (s *Store) typedProjection(ctx context.Context, relation string) (string, e
 	candidates := make([]candidate, len(columns))
 	pointers := make([]any, 0, len(phase1))
 	for i := range candidates {
+		if columns[i] == SourceOrdinalColumn {
+			continue
+		}
 		c := &candidates[i]
 		pointers = append(pointers, &c.present, &c.numeric, &c.temporal, &c.boolean, &c.integer)
 	}
@@ -251,6 +304,9 @@ func (s *Store) typedProjection(ctx context.Context, relation string) (string, e
 	var tests, checks []string
 	pointers = pointers[:0]
 	for i, c := range columns {
+		if c == SourceOrdinalColumn {
+			continue
+		}
 		cand, r := candidates[i], &results[i]
 		if cand.present == 0 {
 			continue
@@ -284,6 +340,10 @@ func (s *Store) typedProjection(ctx context.Context, relation string) (string, e
 	for i, c := range columns {
 		v := quoteIdent(c)
 		r := results[i]
+		if c == SourceOrdinalColumn {
+			selected[i] = v
+			continue
+		}
 		typ := inferStagedType(r.integer, r.decimal, r.intDigits, r.scale, r.double, r.boolean, r.date, r.timestamp, r.zoned)
 		switch typ {
 		case "VARCHAR":

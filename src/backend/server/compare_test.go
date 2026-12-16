@@ -2,8 +2,24 @@ package server
 
 import (
 	"datamancer/src/backend/domain"
+	"encoding/json"
 	"testing"
 )
+
+func TestComparePreviewSummaryFieldRoundTrips(t *testing.T) {
+	result := MaterializeResult{CompareSummary: &domain.CompareSummary{StepID: "compare", Matched: 2, Tolerated: 1}}
+	encoded, err := json.Marshal(result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded MaterializeResult
+	if err := json.Unmarshal(encoded, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if decoded.CompareSummary == nil || decoded.CompareSummary.StepID != "compare" || decoded.CompareSummary.Matched != 2 {
+		t.Fatalf("summary did not round-trip: %+v", decoded.CompareSummary)
+	}
+}
 
 func TestCompareTracerCacheKeyIncludesReferencePreparation(t *testing.T) {
 	input := &domain.Dataset{ID: "expected", ProjectID: "p"}

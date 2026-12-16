@@ -77,7 +77,17 @@ func (s *Server) sqlDataset(ctx context.Context, input *domain.Dataset, query, c
 		}
 		meta[stepCacheMeta] = cacheID
 	}
-	out := &domain.Dataset{ID: id, Name: input.Name, SourceID: input.ID, ProjectID: input.ProjectID, CreatedAt: time.Now(), Meta: meta}
+	combinedMeta := make(map[string]string, len(input.Meta)+len(meta))
+	for k, v := range input.Meta {
+		combinedMeta[k] = v
+	}
+	for k, v := range meta {
+		combinedMeta[k] = v
+	}
+	if len(combinedMeta) == 0 {
+		combinedMeta = nil
+	}
+	out := &domain.Dataset{ID: id, Name: input.Name, SourceID: input.ID, ProjectID: input.ProjectID, CreatedAt: time.Now(), Meta: combinedMeta}
 	if err := s.publishDatasetSnapshot(ctx, out, view); err != nil {
 		return nil, err
 	}
@@ -175,6 +185,18 @@ func (s *Server) applyCompare(ctx context.Context, expected *domain.Dataset, spe
 	if err != nil {
 		return nil, err
 	}
+	summary, err := s.duckDB.CompareSummary(ctx, expected, current, spec, "", "")
+	if err != nil {
+		return nil, err
+	}
+	encoded, err := json.Marshal(summary)
+	if err != nil {
+		return nil, err
+	}
+	if meta == nil {
+		meta = map[string]string{}
+	}
+	meta["compareSummary"] = string(encoded)
 	return s.sqlDataset(ctx, expected, query, key, meta)
 }
 

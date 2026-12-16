@@ -29,11 +29,14 @@ type Run struct {
 	StepDatasetIDs []string `json:"stepDatasetIds,omitempty"`
 	// StepMetrics reports, per executed step, rows in and out and values that
 	// became empty (parse failures, invalid values blanked).
-	StepMetrics  []StepMetrics    `json:"stepMetrics,omitempty"`
-	CheckFailure *RunCheckFailure `json:"checkFailure,omitempty"`
-	Error        string           `json:"error,omitempty"`
-	StartedAt    time.Time        `json:"startedAt"`
-	FinishedAt   *time.Time       `json:"finishedAt,omitempty"`
+	StepMetrics []StepMetrics `json:"stepMetrics,omitempty"`
+	// CompareSummaries retains compare-specific counts independently of the
+	// findings snapshot and output filtering. The key is the outer step ID.
+	CompareSummaries map[string]CompareSummary `json:"compareSummaries,omitempty"`
+	CheckFailure     *RunCheckFailure          `json:"checkFailure,omitempty"`
+	Error            string                    `json:"error,omitempty"`
+	StartedAt        time.Time                 `json:"startedAt"`
+	FinishedAt       *time.Time                `json:"finishedAt,omitempty"`
 }
 
 // RunProvenance is immutable evidence for a run. Missing provenance means
@@ -120,6 +123,33 @@ func (m StepMetrics) EmptiedValues() int64 {
 		total += n
 	}
 	return total
+}
+
+// CompareSummary is the bounded metadata contract for one compare step.
+type CompareSummary struct {
+	StepID          string                  `json:"stepId"`
+	FindingsDataset string                  `json:"findingsDataset,omitempty"`
+	ExpectedRows    int64                   `json:"expectedRows"`
+	ActualRows      int64                   `json:"actualRows"`
+	ExpectedUnique  int64                   `json:"expectedUniqueKeys"`
+	ActualUnique    int64                   `json:"actualUniqueKeys"`
+	ExpectedDupes   int64                   `json:"expectedDuplicateKeys"`
+	ActualDupes     int64                   `json:"actualDuplicateKeys"`
+	ExpectedNulls   int64                   `json:"expectedNullKeys"`
+	ActualNulls     int64                   `json:"actualNullKeys"`
+	Matched         int64                   `json:"matched"`
+	Discrepant      int64                   `json:"discrepant"`
+	Missing         int64                   `json:"missing"`
+	Unexpected      int64                   `json:"unexpected"`
+	Tolerated       int64                   `json:"tolerated"`
+	FieldsCompared  int64                   `json:"fieldsCompared"`
+	OneSidedColumns []CompareOneSidedColumn `json:"oneSidedColumns,omitempty"`
+}
+
+// CompareOneSidedColumn identifies a column present on only one side.
+type CompareOneSidedColumn struct {
+	Name string `json:"name"`
+	Side string `json:"side"` // expected or actual
 }
 
 type StepResult struct {

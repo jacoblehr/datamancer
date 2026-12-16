@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -38,6 +39,7 @@ func (s *Server) importDatasetLocked(ctx context.Context, source domain.DatasetS
 		ds := &domain.Dataset{
 			ID: uuid.New().String(), Name: filepath.Base(source.FilePath),
 			Source: source, ProjectID: projectID, CreatedAt: time.Now(),
+			Meta: map[string]string{"sourceOrdinal": "true"},
 		}
 		view := "import_" + strings.ReplaceAll(ds.ID, "-", "_")
 		var importErr error
@@ -50,7 +52,14 @@ func (s *Server) importDatasetLocked(ctx context.Context, source domain.DatasetS
 			return nil, importErr
 		}
 		defer s.duckDB.DropView(context.Background(), view) //nolint:errcheck
-		if err := s.publishDatasetSnapshot(ctx, ds, view); err != nil {
+		// Add the immutable source ordinal before capture. It is retained in the
+		// Parquet snapshot for compare lineage but hidden from the public schema.
+		ordinalView := view + "_ordinal"
+		if err := s.duckDB.CreateViewAs(ctx, ordinalView, `SELECT *, row_number() OVER () - 1 AS `+duckdb.QuoteIdentifierForInternal(duckdb.SourceOrdinalColumn)+` FROM `+duckdb.QuoteIdentifierForInternal(view)); err != nil {
+			return nil, err
+		}
+		defer s.duckDB.DropView(context.Background(), ordinalView) //nolint:errcheck
+		if err := s.publishDatasetSnapshot(ctx, ds, ordinalView); err != nil {
 			return nil, err
 		}
 		return ds, nil
@@ -61,9 +70,13 @@ func (s *Server) importDatasetLocked(ctx context.Context, source domain.DatasetS
 		return nil, err
 	}
 	defer stream.Close()
+	meta := map[string]string{"sourceOrdinal": "true"}
+	for key, value := range stream.Meta {
+		meta[key] = value
+	}
 	ds := &domain.Dataset{
 		ID: uuid.New().String(), Name: stream.Name, Source: source,
-		ProjectID: projectID, Meta: stream.Meta, CreatedAt: time.Now(),
+		ProjectID: projectID, Meta: meta, CreatedAt: time.Now(),
 	}
 	if err := s.snapshotStream(ctx, ds, stream); err != nil {
 		return nil, err
@@ -80,11 +93,22 @@ func (s *Server) snapshotStream(ctx context.Context, ds *domain.Dataset, source 
 	if err := s.duckDB.StageRows(ctx, staged, source); err != nil {
 		return err
 	}
+	for column, kind := range s.duckDB.TemporalProvenance(ctx, staged) {
+		if ds.Meta == nil {
+			ds.Meta = map[string]string{}
+		}
+		ds.Meta["temporal:"+column] = kind
+	}
 	projection, err := s.duckDB.TypedProjection(ctx, staged)
 	if err != nil {
 		return err
 	}
-	if err := s.duckDB.CreateViewAs(ctx, view, projection); err != nil {
+	typedView := view + "_typed"
+	if err := s.duckDB.CreateViewAs(ctx, typedView, projection); err != nil {
+		return err
+	}
+	defer s.duckDB.DropView(context.Background(), typedView) //nolint:errcheck
+	if err := s.duckDB.CreateViewAs(ctx, view, `SELECT *, row_number() OVER () - 1 AS `+duckdb.QuoteIdentifierForInternal(duckdb.SourceOrdinalColumn)+` FROM `+duckdb.QuoteIdentifierForInternal(typedView)); err != nil {
 		return err
 	}
 	defer s.duckDB.DropView(context.Background(), view) //nolint:errcheck
@@ -107,6 +131,8 @@ func (s *Server) publishDatasetSnapshot(ctx context.Context, ds *domain.Dataset,
 	if ds.Columns, err = s.duckDB.DescribeTable(ctx, view); err != nil {
 		return err
 	}
+	// The source ordinal is physical lineage, not a user-facing field.
+	ds.Columns = slices.DeleteFunc(ds.Columns, func(c domain.Column) bool { return c.Name == duckdb.SourceOrdinalColumn })
 	if ds.RowCount, err = s.duckDB.RowCount(ctx, view); err != nil {
 		return err
 	}
