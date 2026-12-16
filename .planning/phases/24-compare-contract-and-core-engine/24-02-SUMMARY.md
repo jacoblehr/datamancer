@@ -142,6 +142,10 @@ None - no external service configuration required.
 
 The compare relation now exposes the amended public finding shape for downstream summary persistence and export work. Phase 24-03 can extend durable staging lineage and broader parity/property fixtures without changing the locked finding columns.
 
+## Post-completion amendment
+
+The user reversed the D-12/D-13 raw-key amendment after completion. `expected_raw_key`/`actual_raw_key` were removed in refactor commit `6894eaa` and are deferred to Phase 25 (FND-01). The locked column list is now: category, field_result, <normalised key columns>, field, expected, actual, expected_type, actual_type, delta, tolerance, reason, row_count, expected_row_ids, actual_row_ids.
+
 ## Self-Check: PASSED
 
 - `git rev-list --count d0b607a..HEAD` measured 3 production commits before final metadata.
