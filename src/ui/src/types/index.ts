@@ -230,6 +230,7 @@ export type TransformOp =
   | 'sql'
   | 'join'
   | 'union'
+  | 'compare'
   | 'apply_corrections'
   | 'select_columns'
   | 'rename_columns'

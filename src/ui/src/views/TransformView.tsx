@@ -39,7 +39,7 @@ const OP_GROUPS: OpGroup[] = [
   { label: 'Columns',  ops: ['select_columns', 'rename_columns', 'cast'] },
   { label: 'Summarise', ops: ['aggregate'] },
   { label: 'Checks',   ops: ['assert'] },
-  { label: 'Combine', ops: ['join', 'union'] },
+  { label: 'Combine', ops: ['join', 'union', 'compare'] },
   { label: 'Advanced', ops: ['map_enum', 'derived', 'sql'] },
 ]
 
@@ -460,6 +460,7 @@ function operationHint(op: TransformOp) {
     sql: 'Run a SQL SELECT over the current table (named input).',
     join: 'Add columns from another dataset by matching a key column.',
     union: 'Append the rows of another dataset.',
+    compare: 'Compare the current data with another input.',
     apply_corrections: 'Replace values by key from a corrections input.',
     select_columns: 'Keep only some columns (in the order you pick them), or drop some.',
     rename_columns: 'Give columns new names; the column order stays the same.',

@@ -31,6 +31,7 @@ export const OP_LABELS: Record<TransformOp, string> = {
   sql: 'SQL query',
   join: 'Join another input',
   union: 'Append another input',
+  compare: 'Compare another input',
   apply_corrections: 'Apply corrections',
   select_columns: 'Keep or drop columns',
   rename_columns: 'Rename columns',
@@ -122,6 +123,7 @@ export function describeConfig(config: Config | undefined): string {
       return `${params.how === 'inner' ? 'Inner' : 'Left'} join ${other} on ${names(on) || '…'}`
     }
     case 'union': return `Append rows from ${str(params.input) || 'a dataset'}`
+    case 'compare': return `Compare with ${str(params.input) || 'another input'}`
     case 'select_columns': {
       const listed = list(params.columns)
       return `${params.mode === 'drop' ? 'Drop' : 'Keep only'} ${names(listed) || '…'}`

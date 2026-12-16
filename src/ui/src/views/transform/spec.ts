@@ -2,7 +2,7 @@ import type { TransformOp, TransformSpec } from '../../types'
 
 export function isRowOp(op: TransformOp): boolean {
   // Whole-table operations: no column picker or output column.
-  return ['filter_rows', 'dedup_rows', 'sort_rows', 'slice_rows', 'sql', 'join', 'union', 'select_columns', 'rename_columns', 'aggregate', 'assert'].includes(op)
+  return ['filter_rows', 'dedup_rows', 'sort_rows', 'slice_rows', 'sql', 'join', 'union', 'compare', 'select_columns', 'rename_columns', 'aggregate', 'assert'].includes(op)
 }
 
 /** Whole-table operations that still use the column picker (for keys, the kept columns, or groups). */

@@ -1,0 +1,41 @@
+version: workflow.v1
+name: Compare legacy and replacement customers (sample)
+inputs:
+  - id: main
+    name: legacy customers
+    required: true
+    columns:
+      - {name: customer_id, type: string, required: true}
+      - {name: first_name, type: string, required: true}
+      - {name: last_name, type: string, required: true}
+      - {name: balance_cents, type: integer, required: true}
+  - id: replacement
+    name: replacement customers
+    required: true
+    columns:
+      - {name: external_id, type: string, required: true}
+      - {name: full_name, type: string, required: true}
+      - {name: balance, type: float, required: true}
+steps:
+  - id: full-name
+    name: Build legacy full names
+    op: derived
+    outputColumn: full_name
+    params:
+      expression: "concat_ws(' ', first_name, last_name)"
+  - id: balance
+    name: Convert cents to currency units
+    op: derived
+    outputColumn: balance
+    params:
+      expression: "balance_cents / 100"
+  - id: compare-customers
+    name: Compare replacement customers
+    op: compare
+    params:
+      input: replacement
+      keys:
+        - {expected: customer_id, actual: external_id}
+      fields:
+        - {expected: full_name, actual: full_name}
+        - {expected: balance, actual: balance}
