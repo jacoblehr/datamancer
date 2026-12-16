@@ -46,6 +46,33 @@ func previewFixture(t *testing.T) (*Store, *domain.Dataset) {
 	return s, &domain.Dataset{ID: "in", Name: "input", SnapshotPath: path, Columns: columns, RowCount: 2000}
 }
 
+func TestPreviewHidesSourceOrdinalAfterSingleInputStep(t *testing.T) {
+	s := openTestStore(t)
+	ctx := t.Context()
+	if err := s.ExecSQL(ctx, `CREATE TABLE ordinal_input AS SELECT i AS id, i AS "__datamancer_source_ordinal" FROM range(3) r(i)`); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "ordinal-preview.parquet")
+	if err := s.SnapshotParquet(ctx, "ordinal_input", path); err != nil {
+		t.Fatal(err)
+	}
+	input := &domain.Dataset{SnapshotPath: path, Columns: []domain.Column{{Name: "id"}}, RowCount: 3, Meta: map[string]string{"sourceOrdinal": "true"}}
+	preview, err := s.Preview(ctx, input, domain.TransformSpec{Op: domain.OpSelectColumns, Params: map[string]any{"columns": []any{"id"}}}, nil, 3, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, column := range preview.After.Columns {
+		if column.Name == SourceOrdinalColumn {
+			t.Fatal("preview exposed source ordinal column")
+		}
+	}
+	for _, row := range preview.After.Rows {
+		if _, ok := row[SourceOrdinalColumn]; ok {
+			t.Fatal("preview row exposed source ordinal")
+		}
+	}
+}
+
 func TestPreviewShowsRealResultAndFullCounts(t *testing.T) {
 	s, input := previewFixture(t)
 	ctx := t.Context()

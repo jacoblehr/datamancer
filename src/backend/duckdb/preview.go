@@ -49,20 +49,21 @@ func (s *Store) Preview(ctx context.Context, input *domain.Dataset, spec domain.
 	if err != nil {
 		return nil, err
 	}
+	publicAfterColumns := filterPublicColumns(afterColumns)
 	afterTotal, err := s.RowCount(ctx, view)
 	if err != nil {
 		return nil, err
 	}
-	before, err := s.previewRows(ctx, SnapshotSource(input.SnapshotPath), input.Columns, limit, maxBytes)
+	before, err := s.previewRows(ctx, publicProjection(SnapshotSource(input.SnapshotPath), input.Columns), input.Columns, limit, maxBytes)
 	if err != nil {
 		return nil, err
 	}
-	after, err := s.previewRows(ctx, quoteIdent(view), afterColumns, limit, maxBytes)
+	after, err := s.previewRows(ctx, publicProjection(quoteIdent(view), afterColumns), publicAfterColumns, limit, maxBytes)
 	if err != nil {
 		return nil, err
 	}
 	before.ID, before.Name, before.Columns = input.ID, input.Name, input.Columns
-	after.Name, after.Columns = input.Name, afterColumns
+	after.Name, after.Columns = input.Name, publicAfterColumns
 
 	summary := domain.DiffSummary{TotalRows: input.RowCount}
 	if afterTotal < input.RowCount {
@@ -71,7 +72,7 @@ func (s *Store) Preview(ctx context.Context, input *domain.Dataset, spec domain.
 		summary.AddedRows = afterTotal - input.RowCount
 	}
 	if rowAligned(spec.Op) && afterTotal == input.RowCount {
-		if summary.ChangedRows, summary.ColumnDiffs, err = s.alignedChanges(ctx, input, view, afterColumns); err != nil {
+		if summary.ChangedRows, summary.ColumnDiffs, err = s.alignedChanges(ctx, input, view, publicAfterColumns); err != nil {
 			return nil, err
 		}
 	}
@@ -93,7 +94,7 @@ func rowBytesSQL(columns []domain.Column) string {
 }
 
 func (s *Store) previewRows(ctx context.Context, source string, columns []domain.Column, limit int, maxBytes int64) (*domain.Dataset, error) {
-	page := fmt.Sprintf("(SELECT * FROM %s LIMIT %d)", source, limit)
+	page := fmt.Sprintf("(%s LIMIT %d)", source, limit)
 	if rowBytes := rowBytesSQL(columns); rowBytes != "" {
 		var size int64
 		if err := s.db.QueryRowContext(ctx, "SELECT coalesce(sum("+rowBytes+"), 0)::BIGINT FROM "+page).Scan(&size); err != nil {

@@ -14,22 +14,34 @@ func (s *Store) CreateViewAs(ctx context.Context, name, query string) error {
 	return err
 }
 
+func filterPublicColumns(columns []domain.Column) []domain.Column {
+	return slices.DeleteFunc(append([]domain.Column(nil), columns...), func(column domain.Column) bool {
+		return column.Name == SourceOrdinalColumn
+	})
+}
+
+func publicProjection(source string, columns []domain.Column) string {
+	public := filterPublicColumns(columns)
+	if len(public) == 0 {
+		return "SELECT FROM " + source
+	}
+	quoted := make([]string, len(public))
+	for i, column := range public {
+		quoted[i] = quoteIdent(column.Name)
+	}
+	return "SELECT " + strings.Join(quoted, ", ") + " FROM " + source
+}
+
 func (s *Store) publicSnapshotQuery(ctx context.Context, path string) (string, error) {
 	columns, err := s.describeRaw(ctx, SnapshotSource(path))
 	if err != nil {
 		return "", err
 	}
-	columns = slices.DeleteFunc(columns, func(column string) bool { return column == SourceOrdinalColumn })
-	if len(columns) == 0 {
-		// Do not fall back to SELECT *: the only remaining column may be the
-		// reserved source ordinal. DuckDB permits a zero-column projection.
-		return "SELECT FROM " + SnapshotSource(path), nil
-	}
-	quoted := make([]string, len(columns))
+	physical := make([]domain.Column, len(columns))
 	for i, column := range columns {
-		quoted[i] = quoteIdent(column)
+		physical[i] = domain.Column{Name: column}
 	}
-	return "SELECT " + strings.Join(quoted, ", ") + " FROM " + SnapshotSource(path), nil
+	return publicProjection(SnapshotSource(path), physical), nil
 }
 
 func (s *Store) QuerySnapshot(ctx context.Context, path string) (*sql.Rows, error) {
