@@ -4,10 +4,23 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"datamancer/src/backend/domain"
 )
+
+func TestPublicSnapshotProjectionDoesNotFallbackToStar(t *testing.T) {
+	s := openTestStore(t)
+	ds := snapshotOf(t, s, "ordinal_only", `SELECT 0 AS "__datamancer_source_ordinal"`)
+	query, err := s.publicSnapshotQuery(t.Context(), ds.SnapshotPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(query, "SELECT *") || !strings.Contains(query, "SELECT FROM") {
+		t.Fatalf("unsafe public projection: %s", query)
+	}
+}
 
 func previewFixture(t *testing.T) (*Store, *domain.Dataset) {
 	t.Helper()

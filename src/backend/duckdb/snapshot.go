@@ -21,7 +21,9 @@ func (s *Store) publicSnapshotQuery(ctx context.Context, path string) (string, e
 	}
 	columns = slices.DeleteFunc(columns, func(column string) bool { return column == SourceOrdinalColumn })
 	if len(columns) == 0 {
-		return "SELECT * FROM " + SnapshotSource(path), nil
+		// Do not fall back to SELECT *: the only remaining column may be the
+		// reserved source ordinal. DuckDB permits a zero-column projection.
+		return "SELECT FROM " + SnapshotSource(path), nil
 	}
 	quoted := make([]string, len(columns))
 	for i, column := range columns {
