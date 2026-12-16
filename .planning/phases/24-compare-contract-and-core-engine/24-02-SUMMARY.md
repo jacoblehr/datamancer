@@ -101,7 +101,7 @@ status: complete
 2. **Task 2: End-to-end duplicate-safe composite-key comparison** - `96d65a7` (feat).
 3. **Task 3: Expand typed and property coverage for matching semantics** - `b0270bc` (test), `af0aef4` (fix).
 
-**Plan metadata:** pending final metadata commit.
+**Plan metadata:** `f30e0fd` (docs).
 
 ## Files Created/Modified
 
