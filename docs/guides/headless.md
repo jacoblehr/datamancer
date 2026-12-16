@@ -76,6 +76,14 @@ Machine-readable commands let scripts, CI jobs and coding agents write and check
 
 `run --dry-run` and `inspect` use a temporary data directory, so they never change a contract, baseline or step cache. `run --dry-run` returns result rows, so use it only with data you are willing to show the caller. The catalog is checked by tests against the engine's operation list and against every shipped example recipe.
 
+## Compare steps
+
+A `compare` step is an ordinary ordered workflow step. The current pipeline dataset is the expected side; `params.input` names the reference (actual) input. The reference can be prepared with a bounded, ordered `reference_steps` list, which runs only against that named input. The step replaces the pipeline dataset with findings, so later `filter_rows`, `sort_rows`, or `select` steps consume findings rather than the original rows.
+
+Compare keys are positional mappings and may declare explicit normalization such as `trim` or `lowercase`. Fields may map renamed columns and use the existing typed expression language with `expected_expression` and `actual_expression`; numeric fields can declare absolute and/or relative tolerance. Values remain typed for comparison, while findings expose typed display/value metadata and stable side-qualified source row IDs. Null keys and duplicate keys are findings, not an implicit first-row match.
+
+Desktop runs and `datamancer-backend run` use the same Go/DuckDB runner, binding, snapshot, reference preparation, ordering, and summary contract. The shipped example is [examples/sample-compare](../../examples/sample-compare/). This Phase 24 contract stops at findings and bounded `CompareSummary` metadata; persisted findings query APIs, report export, `fail_on`, and compare-specific exit-code policy are later work.
+
 ## Recipe regression cases
 
 `datamancer-backend test --recipe FILE --cases DIR` runs a recipe against case folders, each with a `case.json` (inputs, expected exit code, expected output CSV), and prints a row diff on failure. See `examples/sample-reconciliation/cases`.

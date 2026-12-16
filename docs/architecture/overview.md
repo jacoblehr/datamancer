@@ -116,6 +116,7 @@ Transform execution is DuckDB-backed. Imports become snapshots, previews read bo
 6. A run records its inputs, mappings, recipe/provenance, per-step metrics, drift, checks, and status in SQLite. Execution events are persisted and broadcast through the event hub.
 7. Successful output is published as a new immutable snapshot or exported to the selected file/database destination. Failed or rejected runs do not replace the prior published output.
 8. For headless operation, the Go CLI reads a `workflow.v1` recipe and explicit `--input` files, uses a separate CLI data directory by default, and follows the same binding and execution path.
+9. A `compare` step keeps the current dataset as expected, binds one named reference as actual, prepares that reference through bounded ordered steps, and publishes deterministic findings plus bounded summary metadata. Desktop HTTP execution and the headless runner call this same backend boundary; the UI does not recalculate classifications.
 
 ## Boundaries and invariants
 
@@ -125,6 +126,7 @@ Transform execution is DuckDB-backed. Imports become snapshots, previews read bo
 - **Mutation boundary:** source inputs and dataset snapshots are immutable. Workflow changes create metadata/version changes, while transforms publish new derived snapshots.
 - **Resource boundary:** preview and grid APIs return bounded data; DuckDB uses a host-derived memory, CPU, and spill budget. The UI must not load an entire large file.
 - **Execution boundary:** only validated saved steps are supported in the shipped runner. The former experimental graph execution path is not part of the current product.
+- **Compare boundary:** compare is an ordered transform, not a second workflow or DAG. It emits findings for later steps and keeps summary counts attached to the compare step; this phase does not add persisted finding query/report APIs or CI failure policy.
 - **Optional assistance boundary:** model assistance is off by default and only proposes recipe steps; validation, preview, user acceptance, and normal workflow execution remain authoritative.
 
 ## Shipped and planned

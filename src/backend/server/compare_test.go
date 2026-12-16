@@ -60,9 +60,23 @@ func TestCompareReferenceProvenanceUsesDeclaredInput(t *testing.T) {
 }
 
 func TestCompareFollowingStepsRetainSummaryStepID(t *testing.T) {
-	result := MaterializeResult{CompareSummary: &domain.CompareSummary{StepID: "compare", FindingsDataset: "findings"}}
-	if result.CompareSummary.StepID != "compare" {
-		t.Fatal("summary moved from compare step")
+	result := MaterializeResult{
+		Dataset:        domain.Dataset{ID: "filtered-findings"},
+		CompareSummary: &domain.CompareSummary{StepID: "compare", FindingsDataset: "findings", Matched: 2, Discrepant: 1},
+	}
+	if result.Dataset.ID != "filtered-findings" || result.CompareSummary.StepID != "compare" || result.CompareSummary.FindingsDataset != "findings" {
+		t.Fatalf("findings pipeline or summary linkage changed: %+v", result)
+	}
+	encoded, err := json.Marshal(result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded MaterializeResult
+	if err := json.Unmarshal(encoded, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if decoded.Dataset.ID != "filtered-findings" || decoded.CompareSummary == nil || decoded.CompareSummary.StepID != "compare" {
+		t.Fatalf("following-step result lost compare metadata: %+v", decoded)
 	}
 }
 
