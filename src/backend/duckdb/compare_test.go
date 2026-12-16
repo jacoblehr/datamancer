@@ -39,6 +39,64 @@ func TestCompareSQLQuotesIdentifiersAndKeepsDirection(t *testing.T) {
 	}
 }
 
+func TestCompareSummaryIsIndependentOfMatchRows(t *testing.T) {
+	s := openTestStore(t)
+	expected := snapshotOf(t, s, "summary_expected", `SELECT * FROM (VALUES (1, 'same'), (2, 'near'), (3, 'missing')) v(id, value)`)
+	actual := snapshotOf(t, s, "summary_actual", `SELECT * FROM (VALUES (1, 'same'), (2, 'changed'), (4, 'extra')) v(id, value)`)
+	spec := domain.TransformSpec{Op: domain.OpCompare, Params: map[string]any{"keys": []any{map[string]any{"expected": "id", "actual": "id"}}, "fields": []any{map[string]any{"expected": "value", "actual": "value"}}}}
+	without, err := s.CompareSummary(t.Context(), expected, actual, spec, "compare", "findings")
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec.Params["include_matches"] = true
+	with, err := s.CompareSummary(t.Context(), expected, actual, spec, "compare", "findings")
+	if err != nil {
+		t.Fatal(err)
+	}
+	without.FindingsDataset, with.FindingsDataset = "", ""
+	if fmt.Sprintf("%+v", without) != fmt.Sprintf("%+v", with) {
+		t.Fatalf("summary changed with include_matches: %+v vs %+v", without, with)
+	}
+	if without.Matched != 2 || without.Discrepant != 1 || without.Missing != 1 || without.Unexpected != 1 {
+		t.Fatalf("summary counts = %+v", without)
+	}
+}
+
+func TestCompareSummaryListsOneSidedColumns(t *testing.T) {
+	s := openTestStore(t)
+	expected := snapshotOf(t, s, "onesided_expected", `SELECT * FROM (VALUES (1, 'e', 'only-e')) v(id, value, expected_only)`)
+	actual := snapshotOf(t, s, "onesided_actual", `SELECT * FROM (VALUES (1, 'a', 'only-a')) v(id, value, actual_only)`)
+	summary, err := s.CompareSummary(t.Context(), expected, actual, domain.TransformSpec{Op: domain.OpCompare, Params: map[string]any{"keys": []any{map[string]any{"expected": "id", "actual": "id"}}, "fields": []any{map[string]any{"expected": "value", "actual": "value"}}}}, "compare", "findings")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(summary.OneSidedColumns) != 2 {
+		t.Fatalf("one-sided columns = %+v", summary.OneSidedColumns)
+	}
+	if summary.OneSidedColumns[0].Name != "actual_only" || summary.OneSidedColumns[0].Side != "actual" || summary.OneSidedColumns[1].Name != "expected_only" || summary.OneSidedColumns[1].Side != "expected" {
+		t.Fatalf("one-sided columns = %+v", summary.OneSidedColumns)
+	}
+}
+
+func TestCompareRejectsIncompatibleAndNaiveTemporalTypes(t *testing.T) {
+	expected := &domain.Dataset{SnapshotPath: "e", Columns: []domain.Column{{Name: "id", Type: domain.ColumnTypeInteger}, {Name: "value", Type: domain.ColumnTypeFloat}}}
+	actual := &domain.Dataset{SnapshotPath: "a", Columns: []domain.Column{{Name: "id", Type: domain.ColumnTypeInteger}, {Name: "value", Type: domain.ColumnTypeString}}}
+	spec := domain.TransformSpec{Op: domain.OpCompare, Params: map[string]any{"keys": []any{map[string]any{"expected": "id", "actual": "id"}}, "fields": []any{map[string]any{"expected": "value", "actual": "value"}}}}
+	if _, err := (*Store)(nil).CompareRelation(expected, actual, spec); err == nil || !strings.Contains(err.Error(), "value") || !strings.Contains(err.Error(), "float") || !strings.Contains(err.Error(), "string") {
+		t.Fatalf("type error = %v", err)
+	}
+	expected = &domain.Dataset{SnapshotPath: "e", Meta: map[string]string{"temporal:when": "naive"}, Columns: []domain.Column{{Name: "id", Type: domain.ColumnTypeInteger}, {Name: "when", Type: domain.ColumnTypeDate, DBType: "TIMESTAMP"}}}
+	actual = &domain.Dataset{SnapshotPath: "a", Meta: map[string]string{"temporal:when": "naive"}, Columns: []domain.Column{{Name: "id", Type: domain.ColumnTypeInteger}, {Name: "when", Type: domain.ColumnTypeDate, DBType: "TIMESTAMP"}}}
+	spec.Params["fields"] = []any{map[string]any{"expected": "when", "actual": "when"}}
+	if _, err := (*Store)(nil).CompareRelation(expected, actual, spec); err == nil || !strings.Contains(err.Error(), "timezone") {
+		t.Fatalf("temporal error = %v", err)
+	}
+	spec.Params["fields"] = []any{map[string]any{"expected": "when", "actual": "when", "timezone": "UTC"}}
+	if _, err := (*Store)(nil).CompareRelation(expected, actual, spec); err != nil {
+		t.Fatalf("declared timezone rejected: %v", err)
+	}
+}
+
 func TestCompareCompositeKeyNormalization(t *testing.T) {
 	s := openTestStore(t)
 	expected := snapshotOf(t, s, "compare_expected", `SELECT * FROM (VALUES (1, 'US', 10.0)) v(id, region, amount)`)

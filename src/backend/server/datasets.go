@@ -52,6 +52,9 @@ func (s *Server) importDatasetLocked(ctx context.Context, source domain.DatasetS
 			return nil, importErr
 		}
 		defer s.duckDB.DropView(context.Background(), view) //nolint:errcheck
+		for column, kind := range s.duckDB.TemporalProvenance(ctx, view) {
+			ds.Meta["temporal:"+column] = kind
+		}
 		// Add the immutable source ordinal before capture. It is retained in the
 		// Parquet snapshot for compare lineage but hidden from the public schema.
 		ordinalView := view + "_ordinal"

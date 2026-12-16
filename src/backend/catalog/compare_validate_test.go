@@ -12,6 +12,30 @@ func compareRecipe(params map[string]any) string {
 	return string(raw)
 }
 
+func TestCompareTypeValidationStructural(t *testing.T) {
+	text := `version: workflow.v1
+name: typed
+inputs:
+  - id: expected
+  - id: actual
+steps:
+  - id: compare
+    op: compare
+    params:
+      input: actual
+      keys:
+        - expected: id
+          actual: id
+      fields:
+        - expected: value
+          actual: value
+          absolute: -1`
+	report := Validate(text)
+	if report.Valid {
+		t.Fatal("negative typed tolerance unexpectedly accepted")
+	}
+}
+
 func TestCompareValidationRejectsUnsafeShapes(t *testing.T) {
 	cases := []struct {
 		name   string
