@@ -25,15 +25,11 @@ func combineSQL(left, right *domain.Dataset, spec domain.TransformSpec) (string,
 	li, ri := quoteIdent(internalName(all, "__datamancer_left")), quoteIdent(internalName(all, "__datamancer_right"))
 	lsrc, rsrc := SnapshotSource(left.SnapshotPath), SnapshotSource(right.SnapshotPath)
 	if spec.Op == domain.OpUnion {
-		// A union has no single source identity to preserve. Exclude each
-		// input's lineage column so it cannot become a user data column or make
-		// otherwise identical rows distinct during UNION ALL BY NAME.
-		if left.Meta != nil && left.Meta["sourceOrdinal"] == "true" {
-			lsrc = "(SELECT * EXCLUDE (" + quoteIdent(SourceOrdinalColumn) + ") FROM " + lsrc + ")"
-		}
-		if right.Meta != nil && right.Meta["sourceOrdinal"] == "true" {
-			rsrc = "(SELECT * EXCLUDE (" + quoteIdent(SourceOrdinalColumn) + ") FROM " + rsrc + ")"
-		}
+		// A union has no single source identity to preserve. Always project the
+		// public columns explicitly: metadata may be stale or absent, while the
+		// physical snapshot may still contain the reserved lineage column.
+		lsrc = "(" + publicProjection(lsrc, left.Columns) + ")"
+		rsrc = "(" + publicProjection(rsrc, right.Columns) + ")"
 		side := quoteIdent(internalName(all, "__datamancer_side"))
 		return "SELECT * EXCLUDE (" + side + ", " + li + ") FROM (" +
 			"SELECT *, 0 AS " + side + ", row_number() OVER () AS " + li + " FROM " + lsrc +

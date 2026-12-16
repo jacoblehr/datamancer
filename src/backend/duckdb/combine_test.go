@@ -30,6 +30,32 @@ func snapshotOf(t *testing.T, s *Store, name, query string) *domain.Dataset {
 	return &domain.Dataset{ID: name, Name: name, SnapshotPath: path, Columns: columns, RowCount: rows}
 }
 
+func TestUnionAlwaysExcludesPhysicalSourceOrdinal(t *testing.T) {
+	s := openTestStore(t)
+	left := snapshotOf(t, s, "union_legacy_left", `SELECT 1 AS id, 11 AS "__datamancer_source_ordinal"`)
+	right := snapshotOf(t, s, "union_legacy_right", `SELECT 2 AS id, 22 AS "__datamancer_source_ordinal"`)
+	left.Columns = []domain.Column{{Name: "id"}}
+	right.Columns = []domain.Column{{Name: "id"}}
+	left.Meta = nil
+	right.Meta = nil
+	query, err := combineSQL(left, right, domain.TransformSpec{Op: domain.OpUnion})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateViewAs(t.Context(), "union_legacy_result", query); err != nil {
+		t.Fatal(err)
+	}
+	columns, err := s.DescribeTable(t.Context(), "union_legacy_result")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, column := range columns {
+		if column.Name == SourceOrdinalColumn {
+			t.Fatal("union exposed source ordinal with stale metadata")
+		}
+	}
+}
+
 func TestJoinAndUnionReferenceDatasets(t *testing.T) {
 	s := openTestStore(t)
 	ctx := t.Context()
