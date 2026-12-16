@@ -142,3 +142,31 @@ _Iteration: 2_
 _Fixed: 2026-12-16T20:18:00Z_  
 _Fixer: Claude (gsd-code-fixer)  
 _Iteration: 3_
+
+## Iteration 4 (user-approved targeted)
+
+Exactly the two approved findings were fixed.
+
+### CR-04: Clear trusted ordinal when lineage breaks
+
+**Commit:** `485cc78`
+**Files:** `src/backend/server/bounded_execution.go`, `src/backend/duckdb/compare.go`, `src/backend/server/compare_parity_test.go`
+**Applied fix:** Lineage-breaking metadata now removes `sourceOrdinal`; compare checks `lineageBrokenBy` first and reports the breaking operation. Added server-level real-run coverage for SQL and aggregate reference steps, a primary union, and lineage-preserving filter/sort/derived steps.
+
+### WR-06: Match reserved name only in SQL identifiers
+
+**Commit:** `fe8dc1e`
+**Files:** `src/backend/duckdb/sqlstep.go`, `src/backend/duckdb/sqlstep_test.go`
+**Applied fix:** SQL string literals, dollar-quoted strings, line comments, and block comments are masked before case-insensitive matching of bare or double-quoted reserved identifiers. Added acceptance and rejection coverage.
+
+**Verification:** Go gates ran in the isolated review-fix worktree; UI gates ran from the main checkout (`/home/jake/workspace/refinery`). All passed:
+
+- `go build ./... && go vet ./...`
+- `go test ./...`
+- `npm run lint`
+- `npm test`
+- `go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...`
+
+_Fixed: 2026-12-16T20:47:30Z_
+_Fixer: Claude (gsd-code-fixer)
+_Iteration: 4_
