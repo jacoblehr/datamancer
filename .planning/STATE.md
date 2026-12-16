@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 current_phase: 24
 current_phase_name: Compare Contract and Core Engine
-status: executing
-stopped_at: Completed 24-03-PLAN.md
-last_updated: "2026-12-16T09:18:10.825Z"
+status: verifying
+stopped_at: Completed 24-04-PLAN.md
+last_updated: "2026-12-16T09:26:14.344Z"
 last_activity: 2026-12-16
 last_activity_desc: Phase 24 execution started
-state_head: d6226a7066c82724ccb8df0dd07aafd48740eee8
+state_head: 3a72c5c26453c03eae9948f48a01341da00e075b
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 4
-  completed_plans: 3
+  completed_plans: 4
   percent: 0
 milestone_name: Compare
 milestone: null
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-16)
 
 Phase: 24 (Compare Contract and Core Engine) — EXECUTING
 Plan: 4 of 4
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-16 — Phase 24 execution started
 
 Progress: [░░░░░░░░░░] 0%
@@ -49,6 +49,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 24 P01 | 11min | 3 tasks | 11 files |
 | Phase 24 P2 | 50 min | 3 tasks | 2 files |
 | Phase 24 P03 | 10h 13m | 3 tasks | 15 files |
+| Phase 24 P04 | 6 min | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -71,8 +72,8 @@ Removed: built-in AI assistant (providers, keychain, `generate --ai`), MySQL/Pos
 
 ## Session Continuity
 
-Last session: 2026-12-16T09:18:10.798Z
-Stopped at: Completed 24-03-PLAN.md
+Last session: 2026-12-16T09:26:14.317Z
+Stopped at: Completed 24-04-PLAN.md
 Resume file: None
 
 ## Decisions
@@ -81,3 +82,4 @@ Resume file: None
 - [Phase 24]: Approved D-12/D-13 with expected_raw_key and actual_raw_key amendment; composite raw keys use deterministic JSON-array display text. — The public finding contract is one-way for Phase 25 export and Phase 26 diff-view consumers.
 - [Phase 24]: Persist source ordinals physically for replay stability while filtering the reserved lineage column from public schemas and exports. — Stable compare row identity must survive binding and reference preparation without changing the public findings contract.
 - [Phase 24]: Attach CompareSummary separately from findings and retain it under the original compare step ID. — Summary counts must remain invariant under include_matches and later composable finding transforms.
+- [Phase 24]: Compare source IDs use side-qualified persisted source ordinals rather than runtime dataset IDs for deterministic replay parity.
