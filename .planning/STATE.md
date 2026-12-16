@@ -51,6 +51,7 @@ Progress: [░░░░░░░░░░] 0%
 
 ## Accumulated Context
 
+- 2026-12-16: Phase 24 finding contract locked without raw-key columns. `expected_raw_key`/`actual_raw_key` were built then removed (6894eaa) at the user's request; Phase 25 must add them for FND-01.
 - 2026-12-16: renamed Refinery to Datamancer (clean break, commit 8123d3e) and repositioned around transform, compare and verify (6e2cddf). v0.2 phases archived to `milestones/v0.2-phases/`; Phase 22 (BYOK assistant) deferred with step 1 shipped.
 - Keep Phase 10 separate; no public release before its checks pass. Keep Phase 16 on hold.
 - This checkout already had extensive unstaged edits and untracked files. Treat that work as baseline, not as changes from Phase 17. Do not reset, clean, stash, or stage unrelated paths. Inspect any shared-file diff before making changes.
