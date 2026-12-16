@@ -25,7 +25,7 @@ func TestCompareSQLQuotesIdentifiersAndKeepsDirection(t *testing.T) {
 	}
 }
 
-func TestCompareRawKeysAndCompositeNormalization(t *testing.T) {
+func TestCompareCompositeKeyNormalization(t *testing.T) {
 	s := openTestStore(t)
 	expected := snapshotOf(t, s, "compare_expected", `SELECT * FROM (VALUES (1, 'US', 10.0)) v(id, region, amount)`)
 	actual := snapshotOf(t, s, "compare_actual", `SELECT * FROM (VALUES (' 1 ', 'us', 10.4)) v(id, region, amount)`)
@@ -43,21 +43,25 @@ func TestCompareRawKeysAndCompositeNormalization(t *testing.T) {
 	if err := s.CreateViewAs(t.Context(), "compare_result", query); err != nil {
 		t.Fatalf("compare query: %v\n%s", err, query)
 	}
-	var category, result, expectedRaw, actualRaw string
-	if err := s.DB().QueryRowContext(t.Context(), `SELECT category, field_result, expected_raw_key, actual_raw_key FROM compare_result`).Scan(&category, &result, &expectedRaw, &actualRaw); err != nil {
+	var category, result string
+	if err := s.DB().QueryRowContext(t.Context(), `SELECT category, field_result FROM compare_result`).Scan(&category, &result); err != nil {
 		t.Fatal(err)
 	}
 	if category != "value_discrepancy" || result != "tolerated" {
 		t.Fatalf("finding = %s/%s", category, result)
 	}
-	if expectedRaw != `["1","US"]` || actualRaw != `[" 1 ","us"]` {
-		t.Fatalf("raw keys = %q/%q", expectedRaw, actualRaw)
+	var normalizedID, normalizedRegion string
+	if err := s.DB().QueryRowContext(t.Context(), `SELECT id, region FROM compare_result`).Scan(&normalizedID, &normalizedRegion); err != nil {
+		t.Fatal(err)
+	}
+	if normalizedID != "1" || normalizedRegion != "us" {
+		t.Fatalf("normalized keys = %q/%q", normalizedID, normalizedRegion)
 	}
 	columns, err := s.DescribeTable(t.Context(), "compare_result")
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"category", "field_result", "id", "region", "expected_raw_key", "actual_raw_key", "field", "expected", "actual", "expected_type", "actual_type", "delta", "tolerance", "reason", "row_count", "expected_row_ids", "actual_row_ids"}
+	want := []string{"category", "field_result", "id", "region", "field", "expected", "actual", "expected_type", "actual_type", "delta", "tolerance", "reason", "row_count", "expected_row_ids", "actual_row_ids"}
 	for i, name := range want {
 		if i >= len(columns) || columns[i].Name != name {
 			t.Fatalf("column %d = %v, want %q", i, columns, name)

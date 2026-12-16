@@ -69,17 +69,15 @@ func (s *Store) CompareRelation(expected, actual *domain.Dataset, spec domain.Tr
 	}
 
 	ek, ak := make([]string, len(keys)), make([]string, len(keys))
-	rawE, rawA := make([]string, len(keys)), make([]string, len(keys))
 	for i, k := range keys {
 		ek[i] = normalizeKey(quoteIdent(k.expected), k.normalization, k.cast, false)
 		ak[i] = normalizeKey(quoteIdent(k.actual), k.normalization, k.cast, false)
-		rawE[i], rawA[i] = quoteIdent(k.expected), quoteIdent(k.actual)
 	}
 	keyAlias := func(prefix string, i int) string { return prefix + "_k" + strconv.Itoa(i) }
 	idE := quoteLiteral("expected:"+expected.ID) + " || ':' || CAST(row_number() OVER () AS VARCHAR)"
 	idA := quoteLiteral("actual:"+actual.ID) + " || ':' || CAST(row_number() OVER () AS VARCHAR)"
-	eproj := []string{idE + " AS expected_row_id", jsonKey(rawE) + " AS expected_raw_key"}
-	aproj := []string{idA + " AS actual_row_id", jsonKey(rawA) + " AS actual_raw_key"}
+	eproj := []string{idE + " AS expected_row_id"}
+	aproj := []string{idA + " AS actual_row_id"}
 	for i := range keys {
 		eproj = append(eproj, ek[i]+" AS "+quoteIdent(keyAlias("e", i)))
 		aproj = append(aproj, ak[i]+" AS "+quoteIdent(keyAlias("a", i)))
@@ -98,15 +96,15 @@ func (s *Store) CompareRelation(expected, actual *domain.Dataset, spec domain.Tr
 		groupsE += ", e_k" + strconv.Itoa(i)
 		groupsA += ", a_k" + strconv.Itoa(i)
 	}
-	profileE := "SELECT " + groupsE + ", count(*) AS row_count, list(expected_row_id ORDER BY expected_row_id) AS expected_row_ids, min(expected_raw_key) AS expected_raw_key FROM expected GROUP BY " + groupsE
-	profileA := "SELECT " + groupsA + ", count(*) AS row_count, list(actual_row_id ORDER BY actual_row_id) AS actual_row_ids, min(actual_raw_key) AS actual_raw_key FROM actual GROUP BY " + groupsA
+	profileE := "SELECT " + groupsE + ", count(*) AS row_count, list(expected_row_id ORDER BY expected_row_id) AS expected_row_ids FROM expected GROUP BY " + groupsE
+	profileA := "SELECT " + groupsA + ", count(*) AS row_count, list(actual_row_id ORDER BY actual_row_id) AS actual_row_ids FROM actual GROUP BY " + groupsA
 	validE := validRows("expected", keys, "pe", true)
 	validA := validRows("actual", keys, "pa", false)
 	join := make([]string, len(keys))
 	for i := range keys {
 		join[i] = "e." + quoteIdent(keyAlias("e", i)) + " IS NOT DISTINCT FROM a." + quoteIdent(keyAlias("a", i))
 	}
-	joinedCols := []string{"e.expected_row_id", "a.actual_row_id", "e.expected_raw_key", "a.actual_raw_key"}
+	joinedCols := []string{"e.expected_row_id", "a.actual_row_id"}
 	for i, k := range keys {
 		typ := sqlType(expectedCols[k.expected])
 		joinedCols = append(joinedCols, "CAST(e."+quoteIdent(keyAlias("e", i))+" AS "+typ+") AS "+quoteIdent("key_"+strconv.Itoa(i)), "CAST(a."+quoteIdent(keyAlias("a", i))+" AS "+typ+") AS "+quoteIdent("actual_key_"+strconv.Itoa(i)))
@@ -120,12 +118,12 @@ func (s *Store) CompareRelation(expected, actual *domain.Dataset, spec domain.Tr
 	for i, k := range keys {
 		missing = append(missing, "j.key_"+strconv.Itoa(i)+" AS "+quoteIdent(k.expected))
 	}
-	missing = append(missing, "j.expected_raw_key AS expected_raw_key", "NULL AS actual_raw_key", "NULL AS field", "NULL AS expected", "NULL AS actual", "NULL AS expected_type", "NULL AS actual_type", "CAST(NULL AS DECIMAL(38,18)) AS delta", "CAST(NULL AS DECIMAL(38,18)) AS tolerance", "NULL AS reason", "NULL AS row_count", "list_value(j.expected_row_id) AS expected_row_ids", "CAST(NULL AS VARCHAR[]) AS actual_row_ids FROM joined j WHERE j.actual_row_id IS NULL")
+	missing = append(missing, "NULL AS field", "NULL AS expected", "NULL AS actual", "NULL AS expected_type", "NULL AS actual_type", "CAST(NULL AS DECIMAL(38,18)) AS delta", "CAST(NULL AS DECIMAL(38,18)) AS tolerance", "NULL AS reason", "NULL AS row_count", "list_value(j.expected_row_id) AS expected_row_ids", "CAST(NULL AS VARCHAR[]) AS actual_row_ids FROM joined j WHERE j.actual_row_id IS NULL")
 	invalidE := invalidGroup("expected", keys, "pe", true)
 	invalidA := invalidGroup("actual", keys, "pa", false)
-	branches := []string{invalidE, invalidA, strings.Join(missing, ", "), "SELECT 'unexpected', NULL, " + strings.Join(keySelect("j", keys), ", ") + ", NULL, j.actual_raw_key, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, CAST(NULL AS VARCHAR[]), list_value(j.actual_row_id) FROM joined j WHERE j.expected_row_id IS NULL"}
+	branches := []string{invalidE, invalidA, strings.Join(missing, ", "), "SELECT 'unexpected', NULL, " + strings.Join(keySelect("j", keys), ", ") + ", NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, CAST(NULL AS VARCHAR[]), list_value(j.actual_row_id) FROM joined j WHERE j.expected_row_id IS NULL"}
 	if include, _ := spec.Params["include_matches"].(bool); include {
-		branches = append(branches, "SELECT 'match', NULL, "+strings.Join(keySelect("j", keys), ", ")+", j.expected_raw_key, j.actual_raw_key, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, list_value(j.expected_row_id), list_value(j.actual_row_id) FROM joined j WHERE j.expected_row_id IS NOT NULL AND j.actual_row_id IS NOT NULL")
+		branches = append(branches, "SELECT 'match', NULL, "+strings.Join(keySelect("j", keys), ", ")+", NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, list_value(j.expected_row_id), list_value(j.actual_row_id) FROM joined j WHERE j.expected_row_id IS NOT NULL AND j.actual_row_id IS NOT NULL")
 	}
 	for i, f := range fields {
 		ev, av := "j."+quoteIdent("ef_"+strconv.Itoa(i)), "j."+quoteIdent("af_"+strconv.Itoa(i))
@@ -147,13 +145,13 @@ func (s *Store) CompareRelation(expected, actual *domain.Dataset, spec domain.Tr
 			r := "CAST(" + fmt.Sprintf("%g", f.relative) + " AS DECIMAL(38,18))"
 			tol = "CASE WHEN " + a + " >= " + r + " * abs(CAST(" + ev + " AS DECIMAL(38,18))) AND " + a + " >= " + r + " * abs(CAST(" + av + " AS DECIMAL(38,18))) THEN " + a + " WHEN abs(CAST(" + ev + " AS DECIMAL(38,18))) >= abs(CAST(" + av + " AS DECIMAL(38,18))) THEN " + r + " * abs(CAST(" + ev + " AS DECIMAL(38,18))) ELSE " + r + " * abs(CAST(" + av + " AS DECIMAL(38,18))) END"
 		}
-		branches = append(branches, "SELECT 'value_discrepancy', "+result+", "+strings.Join(keySelect("j", keys), ", ")+", j.expected_raw_key, j.actual_raw_key, "+quoteLiteral(f.expected)+", "+tagged(ev, typeName(expectedCols[f.expected]))+", "+tagged(av, typeName(actualCols[f.actual]))+", "+quoteLiteral(typeName(expectedCols[f.expected]))+", "+quoteLiteral(typeName(actualCols[f.actual]))+", "+delta+", "+tol+", NULL, NULL, list_value(j.expected_row_id), list_value(j.actual_row_id) FROM joined j WHERE j.expected_row_id IS NOT NULL AND j.actual_row_id IS NOT NULL AND ("+result+") IN ('tolerated','different')")
+		branches = append(branches, "SELECT 'value_discrepancy', "+result+", "+strings.Join(keySelect("j", keys), ", ")+", "+quoteLiteral(f.expected)+", "+tagged(ev, typeName(expectedCols[f.expected]))+", "+tagged(av, typeName(actualCols[f.actual]))+", "+quoteLiteral(typeName(expectedCols[f.expected]))+", "+quoteLiteral(typeName(actualCols[f.actual]))+", "+delta+", "+tol+", NULL, NULL, list_value(j.expected_row_id), list_value(j.actual_row_id) FROM joined j WHERE j.expected_row_id IS NOT NULL AND j.actual_row_id IS NOT NULL AND ("+result+") IN ('tolerated','different')")
 	}
 	columnNames := []string{"category", "field_result"}
 	for _, k := range keys {
 		columnNames = append(columnNames, quoteIdent(k.expected))
 	}
-	columnNames = append(columnNames, "expected_raw_key", "actual_raw_key", "field", "expected", "actual", "expected_type", "actual_type", "delta", "tolerance", "reason", "row_count", "expected_row_ids", "actual_row_ids")
+	columnNames = append(columnNames, "field", "expected", "actual", "expected_type", "actual_type", "delta", "tolerance", "reason", "row_count", "expected_row_ids", "actual_row_ids")
 	orderKeys := make([]string, len(keys))
 	for i, k := range keys {
 		orderKeys[i] = quoteIdent(k.expected)
@@ -300,13 +298,6 @@ func normalizeKey(expr, n, cast string, _ bool) string {
 	}
 	return expr
 }
-func jsonKey(parts []string) string {
-	xs := make([]string, len(parts))
-	for i, p := range parts {
-		xs[i] = "CAST(" + p + " AS VARCHAR)"
-	}
-	return "CAST(to_json([" + strings.Join(xs, ", ") + "]) AS VARCHAR)"
-}
 func fieldExpression(name, expression string) string {
 	if expression != "" {
 		return expression
@@ -349,11 +340,6 @@ func invalidGroup(side string, keys []compareMapping, alias string, expected boo
 		out = append(out, parts[i]+" AS "+quoteIdent(k.expected))
 	}
 	reason := "CASE WHEN " + nullAny(parts) + " THEN 'null_key' ELSE 'duplicate' END"
-	if expected {
-		out = append(out, alias+".expected_raw_key AS expected_raw_key", "NULL AS actual_raw_key")
-	} else {
-		out = append(out, "NULL AS expected_raw_key", alias+".actual_raw_key AS actual_raw_key")
-	}
 	out = append(out, "NULL AS field", "NULL AS expected", "NULL AS actual", "NULL AS expected_type", "NULL AS actual_type", "CAST(NULL AS DECIMAL(38,18)) AS delta", "CAST(NULL AS DECIMAL(38,18)) AS tolerance", reason+" AS reason", alias+".row_count AS row_count")
 	if expected {
 		out = append(out, alias+".expected_row_ids AS expected_row_ids", "CAST(NULL AS VARCHAR[]) AS actual_row_ids")
