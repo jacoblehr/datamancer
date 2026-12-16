@@ -17,14 +17,14 @@ Research: [.planning/research/SUMMARY.md](research/SUMMARY.md) (semantics defaul
   with a named reference input (actual).
 - [x] **CMP-02**: User can transform the reference side inside the compare step with an inline `reference_steps` list
   using existing step types (no separate pipeline, no DAG).
-- [ ] **CMP-03**: User can match records on one or more key columns, mapped positionally between differently named
+- [x] **CMP-03**: User can match records on one or more key columns, mapped positionally between differently named
   sides.
-- [ ] **CMP-04**: User can declare per-key normalisation (trim, case, cast); nothing is normalised implicitly.
-- [ ] **CMP-05**: User can map fields between differently named columns and apply an existing expression or transform
+- [x] **CMP-04**: User can declare per-key normalisation (trim, case, cast); nothing is normalised implicitly.
+- [x] **CMP-05**: User can map fields between differently named columns and apply an existing expression or transform
   to either side before comparison.
-- [ ] **CMP-06**: User can set absolute and/or relative numeric tolerance per field; values within tolerance are
+- [x] **CMP-06**: User can set absolute and/or relative numeric tolerance per field; values within tolerance are
   reported as `tolerated`, distinct from equal and different.
-- [ ] **CMP-07**: Every record is classified into exactly one of `match`, `value_discrepancy`, `missing`, `unexpected`,
+- [x] **CMP-07**: Every record is classified into exactly one of `match`, `value_discrepancy`, `missing`, `unexpected`,
   `duplicate_key`; duplicate and null keys are classified before matching and never multiply rows.
 - [ ] **CMP-08**: Comparison is typed: null equals null and differs from empty string; decimals stay exact; IDs stay
   text; dates compare as calendar dates; naive timestamps require a declared timezone or the recipe is rejected.
@@ -97,11 +97,11 @@ Deferred to later milestones; each needs user evidence first.
 |-------------|-------|--------|
 | CMP-01 | Phase 24 | Complete |
 | CMP-02 | Phase 24 | Complete |
-| CMP-03 | Phase 24 | Pending |
-| CMP-04 | Phase 24 | Pending |
-| CMP-05 | Phase 24 | Pending |
-| CMP-06 | Phase 24 | Pending |
-| CMP-07 | Phase 24 | Pending |
+| CMP-03 | Phase 24 | Complete |
+| CMP-04 | Phase 24 | Complete |
+| CMP-05 | Phase 24 | Complete |
+| CMP-06 | Phase 24 | Complete |
+| CMP-07 | Phase 24 | Complete |
 | CMP-08 | Phase 24 | Pending |
 | CMP-09 | Phase 24 | Pending |
 | FND-01 | Phase 25 | Pending |

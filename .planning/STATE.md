@@ -1,20 +1,21 @@
 ---
 gsd_state_version: "1.0"
-milestone: null
 current_phase: 24
 current_phase_name: Compare Contract and Core Engine
 status: executing
-stopped_at: Completed 24-01-PLAN.md
-last_updated: "2026-12-16T08:26:28.335Z"
+stopped_at: Completed 24-02-PLAN.md
+last_updated: "2026-12-16T08:55:39.902Z"
 last_activity: 2026-12-16
 last_activity_desc: Phase 24 execution started
-state_head: ce0a80edc5274e1ed1628089b41dba2d699271f9
+state_head: 03a2f58503937af9f8aac0918541bbcfd10cfd6c
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 4
-  completed_plans: 1
+  completed_plans: 2
+  percent: 0
 milestone_name: Compare
+milestone: null
 ---
 
 # Project State
@@ -29,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-16)
 ## Current Position
 
 Phase: 24 (Compare Contract and Core Engine) — EXECUTING
-Plan: 2 of 4
+Plan: 3 of 4
 Status: Ready to execute
 Last activity: 2026-12-16 — Phase 24 execution started
 
@@ -46,6 +47,7 @@ Progress: [░░░░░░░░░░] 0%
 | Plan | Duration | Tasks | Files |
 |------|----------|-------|-------|
 | Phase 24 P01 | 11min | 3 tasks | 11 files |
+| Phase 24 P2 | 50 min | 3 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -67,10 +69,11 @@ Removed: built-in AI assistant (providers, keychain, `generate --ai`), MySQL/Pos
 
 ## Session Continuity
 
-Last session: 2026-12-16T08:26:28.311Z
-Stopped at: Completed 24-01-PLAN.md
+Last session: 2026-12-16T08:55:39.879Z
+Stopped at: Completed 24-02-PLAN.md
 Resume file: None
 
 ## Decisions
 
 - [Phase 24]: Approved D-03 compare categories: match, value_discrepancy, missing, unexpected, duplicate_key; field results equal, tolerated, different.
+- [Phase 24]: Approved D-12/D-13 with expected_raw_key and actual_raw_key amendment; composite raw keys use deterministic JSON-array display text. — The public finding contract is one-way for Phase 25 export and Phase 26 diff-view consumers.

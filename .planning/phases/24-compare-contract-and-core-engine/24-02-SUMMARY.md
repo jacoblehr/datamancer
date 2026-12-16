@@ -14,10 +14,10 @@ affects: [phase-24-03, phase-24-04, phase-25, compare]
 actuals:
   tokens: 11025
   tasks: 3
-  commits: 2
-commits: 2
+  commits: 3
+commits: 3
 plan_head_before: d0b607ac55aa1d2eb18c193832033699c314de70
-plan_head_after: b0270bc
+plan_head_after: af0aef4
 tech-stack:
   added: []
   patterns:
@@ -99,7 +99,7 @@ status: complete
 
 1. **Task 1: Confirm the public one-finding-per-field shape** - approved continuation decision; recorded in this summary and STATE.md.
 2. **Task 2: End-to-end duplicate-safe composite-key comparison** - `96d65a7` (feat).
-3. **Task 3: Expand typed and property coverage for matching semantics** - `b0270bc` (test).
+3. **Task 3: Expand typed and property coverage for matching semantics** - `b0270bc` (test), `af0aef4` (fix).
 
 **Plan metadata:** pending final metadata commit.
 
@@ -144,7 +144,7 @@ The compare relation now exposes the amended public finding shape for downstream
 
 ## Self-Check: PASSED
 
-- `git rev-list --count d0b607a..HEAD` measured 2 production commits before metadata.
+- `git rev-list --count d0b607a..HEAD` measured 3 production commits before final metadata.
 - `go test ./...` passed.
 - `go vet ./...` passed.
 - `npm run lint` passed.
