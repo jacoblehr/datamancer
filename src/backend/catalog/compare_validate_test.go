@@ -48,6 +48,7 @@ func TestCompareValidationRejectsUnsafeShapes(t *testing.T) {
 		{"second input", map[string]any{"input": "reference", "keys": []any{map[string]any{"expected": "id", "actual": "id"}}, "reference_steps": []any{map[string]any{"op": "sql", "params": map[string]any{"input": "other"}}}}, "reference_steps"},
 		{"key field collision", map[string]any{"input": "reference", "keys": []any{map[string]any{"expected": "id", "actual": "id"}}, "fields": []any{map[string]any{"expected": "id", "actual": "id"}}}, "fields"},
 		{"bad normalization", map[string]any{"input": "reference", "keys": []any{map[string]any{"expected": "id", "actual": "id", "normalization": "coerce"}}}, "normalization"},
+		{"unsafe cast", map[string]any{"input": "reference", "keys": []any{map[string]any{"expected": "id", "actual": "id", "cast": "VARCHAR) FROM read_parquet('evil') --"}}}, "cast"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

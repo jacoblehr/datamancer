@@ -3,6 +3,7 @@ package duckdb
 import (
 	"context"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -304,6 +305,11 @@ type compareField struct {
 	numeric                                                          bool
 }
 
+func CompareCastTypeAllowed(name string) bool {
+	_, ok := castTypes[name]
+	return ok
+}
+
 func compareMappings(raw any, label string) ([]compareMapping, error) {
 	list, ok := raw.([]any)
 	if !ok || len(list) == 0 {
@@ -327,7 +333,10 @@ func compareMappings(raw any, label string) ([]compareMapping, error) {
 			return nil, fmt.Errorf("compare: params.%s[%d] needs expected and actual", label, i)
 		}
 		n, _ := m["normalization"].(string)
-		c, _ := m["cast"].(string)
+		c, hasCast := m["cast"].(string)
+		if _, present := m["cast"]; present && (!hasCast || !CompareCastTypeAllowed(c)) {
+			return nil, fmt.Errorf("compare: params.%s[%d].cast must be one of string, integer, float, boolean, date", label, i)
+		}
 		out = append(out, compareMapping{e, a, n, c})
 	}
 	return out, nil
@@ -341,6 +350,7 @@ func compareFields(raw any) ([]compareField, error) {
 		return nil, fmt.Errorf("compare: params.fields must be a list")
 	}
 	out := make([]compareField, 0, len(list))
+	seenExpected, seenActual := map[string]bool{}, map[string]bool{}
 	for i, v := range list {
 		m, ok := v.(map[string]any)
 		if !ok {
@@ -357,9 +367,21 @@ func compareFields(raw any) ([]compareField, error) {
 		if e == "" || a == "" {
 			return nil, fmt.Errorf("compare: params.fields[%d] needs expected and actual", i)
 		}
+		if seenExpected[e] {
+			return nil, fmt.Errorf("compare: params.fields[%d] expected field is mapped more than once", i)
+		}
+		if seenActual[a] {
+			return nil, fmt.Errorf("compare: params.fields[%d] actual field is mapped more than once", i)
+		}
+		seenExpected[e], seenActual[a] = true, true
 		f := compareField{expected: e, actual: a}
-		f.absolute = numberParam(m, "absolute")
-		f.relative = numberParam(m, "relative")
+		var err error
+		if f.absolute, err = numberParam(m, "absolute"); err != nil {
+			return nil, fmt.Errorf("compare: params.fields[%d].absolute: %w", i, err)
+		}
+		if f.relative, err = numberParam(m, "relative"); err != nil {
+			return nil, fmt.Errorf("compare: params.fields[%d].relative: %w", i, err)
+		}
 		f.expectedExpression, _ = m["expected_expression"].(string)
 		f.actualExpression, _ = m["actual_expression"].(string)
 		f.timezone, _ = m["timezone"].(string)
@@ -367,16 +389,28 @@ func compareFields(raw any) ([]compareField, error) {
 	}
 	return out, nil
 }
-func numberParam(m map[string]any, k string) float64 {
-	switch n := m[k].(type) {
-	case float64:
-		return n
-	case int:
-		return float64(n)
-	case int64:
-		return float64(n)
+func numberParam(m map[string]any, k string) (float64, error) {
+	v, ok := m[k]
+	if !ok {
+		return 0, nil
 	}
-	return 0
+	var n float64
+	switch value := v.(type) {
+	case float64:
+		n = value
+	case int:
+		n = float64(value)
+	case int64:
+		n = float64(value)
+	case uint64:
+		n = float64(value)
+	default:
+		return 0, fmt.Errorf("tolerance must be a finite number greater than or equal to zero")
+	}
+	if math.IsNaN(n) || math.IsInf(n, 0) || n < 0 {
+		return 0, fmt.Errorf("tolerance must be a finite number greater than or equal to zero")
+	}
+	return n, nil
 }
 func stringSet(raw any) map[string]bool {
 	out := map[string]bool{}

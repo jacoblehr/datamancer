@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"slices"
 	"strings"
 
@@ -280,10 +281,16 @@ func validateCompare(params map[string]any, inputs map[string]bool, fail func(fi
 					fail(fmt.Sprintf("params.keys[%d].normalization", i), "must be one of none, trim, lowercase, uppercase")
 				}
 			}
+			if cast, exists := m["cast"]; exists {
+				name, valid := cast.(string)
+				if !valid || !duckdb.CompareCastTypeAllowed(name) {
+					fail(fmt.Sprintf("params.keys[%d].cast", i), "must be one of string, integer, float, boolean, date")
+				}
+			}
 		}
 	}
 	if fields, ok := params["fields"].([]any); ok {
-		seen := map[string]bool{}
+		seenExpected, seenActual := map[string]bool{}, map[string]bool{}
 		for i, raw := range fields {
 			m, ok := raw.(map[string]any)
 			if !ok {
@@ -302,16 +309,21 @@ func validateCompare(params map[string]any, inputs map[string]bool, fail func(fi
 				fail(fmt.Sprintf("params.fields[%d]", i), "needs non-empty expected and actual column names")
 				continue
 			}
-			if seen[expected] {
+			if seenExpected[expected] {
 				fail(fmt.Sprintf("params.fields[%d]", i), "field is mapped more than once")
+			}
+			if seenActual[actual] {
+				fail(fmt.Sprintf("params.fields[%d]", i), "actual field is mapped more than once")
 			}
 			if keyExpected[expected] || keyActual[actual] {
 				fail(fmt.Sprintf("params.fields[%d]", i), "key columns cannot also be compared as fields")
 			}
-			seen[expected] = true
+			seenExpected[expected], seenActual[actual] = true, true
 			for _, name := range []string{"absolute", "relative"} {
-				if v, exists := m[name]; exists && isNumber(v) && numberValue(v) < 0 {
-					fail(fmt.Sprintf("params.fields[%d].%s", i, name), "tolerance must not be negative")
+				if v, exists := m[name]; exists {
+					if !isNumber(v) || !isFiniteNumber(numberValue(v)) || numberValue(v) < 0 {
+						fail(fmt.Sprintf("params.fields[%d].%s", i, name), "tolerance must be a finite number greater than or equal to zero")
+					}
 				}
 			}
 		}
@@ -356,6 +368,10 @@ func validateCompare(params map[string]any, inputs map[string]bool, fail func(fi
 			}
 		}
 	}
+}
+
+func isFiniteNumber(v float64) bool {
+	return !math.IsNaN(v) && !math.IsInf(v, 0)
 }
 
 func numberValue(v any) float64 {
