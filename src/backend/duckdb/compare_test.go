@@ -1,6 +1,8 @@
 package duckdb
 
 import (
+	"database/sql"
+
 	"datamancer/src/backend/domain"
 	"strings"
 	"testing"
@@ -19,6 +21,87 @@ func TestCompareSQLQuotesIdentifiersAndKeepsDirection(t *testing.T) {
 	}
 	if strings.Contains(query, "read_parquet('actual.parquet') FROM expected") {
 		t.Fatal("expected/reference direction was reversed")
+	}
+}
+
+func TestCompareRawKeysAndCompositeNormalization(t *testing.T) {
+	s := openTestStore(t)
+	expected := snapshotOf(t, s, "compare_expected", `SELECT * FROM (VALUES (1, 'US', 10.0)) v(id, region, amount)`)
+	actual := snapshotOf(t, s, "compare_actual", `SELECT * FROM (VALUES (' 1 ', 'us', 10.4)) v(id, region, amount)`)
+	spec := domain.TransformSpec{Op: domain.OpCompare, Params: map[string]any{
+		"keys": []any{
+			map[string]any{"expected": "id", "actual": "id", "normalization": "trim"},
+			map[string]any{"expected": "region", "actual": "region", "normalization": "lowercase"},
+		},
+		"fields": []any{map[string]any{"expected": "amount", "actual": "amount", "absolute": 0.5}},
+	}}
+	query, err := s.CompareRelation(expected, actual, spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateViewAs(t.Context(), "compare_result", query); err != nil {
+		t.Fatalf("compare query: %v\n%s", err, query)
+	}
+	var category, result, expectedRaw, actualRaw string
+	if err := s.DB().QueryRowContext(t.Context(), `SELECT category, field_result, expected_raw_key, actual_raw_key FROM compare_result`).Scan(&category, &result, &expectedRaw, &actualRaw); err != nil {
+		t.Fatal(err)
+	}
+	if category != "value_discrepancy" || result != "tolerated" {
+		t.Fatalf("finding = %s/%s", category, result)
+	}
+	if expectedRaw != `["1","US"]` || actualRaw != `[" 1 ","us"]` {
+		t.Fatalf("raw keys = %q/%q", expectedRaw, actualRaw)
+	}
+	columns, err := s.DescribeTable(t.Context(), "compare_result")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"category", "field_result", "id", "region", "expected_raw_key", "actual_raw_key", "field", "expected", "actual", "expected_type", "actual_type", "delta", "tolerance", "reason", "row_count", "expected_row_ids", "actual_row_ids"}
+	for i, name := range want {
+		if i >= len(columns) || columns[i].Name != name {
+			t.Fatalf("column %d = %v, want %q", i, columns, name)
+		}
+	}
+}
+
+func TestCompareDuplicateGroupsAreSingleFindings(t *testing.T) {
+	s := openTestStore(t)
+	expected := snapshotOf(t, s, "duplicate_expected", `SELECT * FROM (VALUES (1, 'a'), (1, 'b')) v(id, value)`)
+	actual := snapshotOf(t, s, "duplicate_actual", `SELECT * FROM (VALUES (1, 'a'), (1, 'b')) v(id, value)`)
+	spec := domain.TransformSpec{Op: domain.OpCompare, Params: map[string]any{"keys": []any{map[string]any{"expected": "id", "actual": "id"}}, "fields": []any{map[string]any{"expected": "value", "actual": "value"}}}}
+	query, err := s.CompareRelation(expected, actual, spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateViewAs(t.Context(), "duplicate_result", query); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := s.DB().QueryContext(t.Context(), `SELECT category, reason, row_count, CAST(expected_row_ids AS VARCHAR), CAST(actual_row_ids AS VARCHAR) FROM duplicate_result`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	seen := 0
+	for rows.Next() {
+		var category, reason string
+		var expectedIDs, actualIDs sql.NullString
+		var count int64
+		if err := rows.Scan(&category, &reason, &count, &expectedIDs, &actualIDs); err != nil {
+			t.Fatal(err)
+		}
+		if category != "duplicate_key" || reason != "duplicate" || count != 2 {
+			t.Fatalf("duplicate finding = %q %q %d", category, reason, count)
+		}
+		if (expectedIDs.Valid && expectedIDs.String == "[]") || (actualIDs.Valid && actualIDs.String == "[]") {
+			t.Fatalf("missing source IDs: %q/%q", expectedIDs.String, actualIDs.String)
+		}
+		seen++
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if seen != 2 {
+		t.Fatalf("duplicate findings = %d, want one per side", seen)
 	}
 }
 
