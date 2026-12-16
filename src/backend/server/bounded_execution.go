@@ -149,6 +149,15 @@ func (s *Server) applyCompare(ctx context.Context, expected *domain.Dataset, spe
 		if child.Op == domain.OpCompare || child.Op == domain.OpJoin || child.Op == domain.OpUnion || child.Op == domain.OpApplyCorrections {
 			return nil, fmt.Errorf("compare: reference_steps[%d] operation %q is not single-input", i, child.Op)
 		}
+		if child.Op == domain.OpSQL {
+			query, _ := child.Params["query"].(string)
+			lower := strings.ToLower(query)
+			for _, banned := range []string{"random(", "now(", "current_timestamp", "current_date"} {
+				if strings.Contains(lower, banned) {
+					return nil, fmt.Errorf("compare: reference_steps[%d] nondeterministic SQL function %q is not allowed", i, banned)
+				}
+			}
+		}
 		if child.Params != nil {
 			if _, ok := child.Params["input"]; ok {
 				return nil, fmt.Errorf("compare: reference_steps[%d] cannot bind input", i)

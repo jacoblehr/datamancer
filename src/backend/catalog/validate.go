@@ -337,6 +337,15 @@ func validateCompare(params map[string]any, inputs map[string]bool, fail func(fi
 			if op == "compare" || op == "join" || op == "union" || op == "apply_corrections" {
 				fail(fmt.Sprintf("params.reference_steps[%d].op", i), "operation %q is not allowed in reference_steps", op)
 			}
+			if op == "sql" {
+				query, _ := p["query"].(string)
+				lower := strings.ToLower(query)
+				for _, banned := range []string{"random(", "now(", "current_timestamp", "current_date"} {
+					if strings.Contains(lower, banned) {
+						fail(fmt.Sprintf("params.reference_steps[%d].params.query", i), "nondeterministic SQL function %q is not allowed", banned)
+					}
+				}
+			}
 			if p != nil {
 				if _, exists := p["input"]; exists {
 					fail(fmt.Sprintf("params.reference_steps[%d].params.input", i), "reference steps cannot bind another input")
