@@ -153,6 +153,75 @@ func TestSingleInputTransformPreservesSourceOrdinal(t *testing.T) {
 	}
 }
 
+func TestDedupWholeRowsIgnoresOrdinalAndCompareKeepsSurvivorID(t *testing.T) {
+	s := openTestStore(t)
+	ctx := t.Context()
+	if err := s.ExecSQL(ctx, `CREATE TABLE imported AS SELECT * FROM (VALUES
+		(1, 'same', 0::BIGINT), (1, 'same', 1::BIGINT), (2, 'other', 2::BIGINT)
+	) v(id, value, "__datamancer_source_ordinal")`); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "imported.parquet")
+	if err := s.SnapshotParquet(ctx, "imported", path); err != nil {
+		t.Fatal(err)
+	}
+	input := &domain.Dataset{
+		ID: "imported", SnapshotPath: path,
+		Columns: []domain.Column{{Name: "id", Type: domain.ColumnTypeInteger}, {Name: "value", Type: domain.ColumnTypeString}},
+		Meta:    map[string]string{"sourceOrdinal": "true"}, RowCount: 3,
+	}
+	query, cleanup, err := s.TransformRelation(ctx, input, domain.TransformSpec{Op: domain.OpDedupRows}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	if err := s.CreateViewAs(ctx, "dedup_imported", query); err != nil {
+		t.Fatal(err)
+	}
+	defer s.DropView(ctx, "dedup_imported")
+	var rows int
+	if err := s.DB().QueryRowContext(ctx, `SELECT count(*) FROM dedup_imported`).Scan(&rows); err != nil {
+		t.Fatal(err)
+	}
+	if rows != 2 {
+		t.Fatalf("whole-row dedup kept %d rows, want 2", rows)
+	}
+	outputPath := filepath.Join(t.TempDir(), "dedup.parquet")
+	if err := s.SnapshotParquet(ctx, "dedup_imported", outputPath); err != nil {
+		t.Fatal(err)
+	}
+	output := &domain.Dataset{SnapshotPath: outputPath, Columns: input.Columns, Meta: input.Meta}
+	compare, err := s.CompareRelation(output, output, domain.TransformSpec{Params: map[string]any{
+		"keys":            []any{map[string]any{"expected": "id", "actual": "id"}},
+		"fields":          []any{map[string]any{"expected": "value", "actual": "value"}},
+		"include_matches": true,
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rowsResult, err := s.DB().QueryContext(ctx, `SELECT category, expected_row_ids[1] FROM (`+compare+`) ORDER BY category, id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rowsResult.Close()
+	var ids []string
+	for rowsResult.Next() {
+		var category, id string
+		if err := rowsResult.Scan(&category, &id); err != nil {
+			t.Fatal(err)
+		}
+		if category == "match" {
+			ids = append(ids, id)
+		}
+	}
+	if err := rowsResult.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := strings.Join(ids, ","), "expected:0,expected:2"; got != want {
+		t.Fatalf("compare IDs = %q, want %q", got, want)
+	}
+}
+
 func TestBindingSQLRenamesSimultaneously(t *testing.T) {
 	s := openTestStore(t)
 	ctx := t.Context()

@@ -266,7 +266,9 @@ func (s *Store) typedProjection(ctx context.Context, relation string) (string, e
 	}
 	columns = slices.DeleteFunc(columns, func(column string) bool { return column == SourceOrdinalColumn })
 	if len(columns) == 0 {
-		return "SELECT * FROM " + relation, nil
+		// The only physical column may be lineage metadata. Never expose it via
+		// a SELECT * fallback.
+		return "SELECT FROM " + relation, nil
 	}
 	// Phase 1 (cheap tests, one scan) finds the columns that could be typed:
 	// every value casts to DOUBLE, or has the YYYY-MM-DD dashes of a date;

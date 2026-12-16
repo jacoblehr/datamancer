@@ -99,9 +99,14 @@ func (s *Store) TransformQuery(ctx context.Context, path string, columns []domai
 
 func transformSQL(path string, columns []domain.Column, spec domain.TransformSpec, total int64, preserveOrdinal bool) (string, error) {
 	source := SnapshotSource(path)
+	// columns may include the persisted lineage column so projections can carry
+	// it forward, but it is never a user column and must not affect operation
+	// semantics (notably whole-row deduplication).
 	byName := map[string]domain.Column{}
 	for _, column := range columns {
-		byName[column.Name] = column
+		if column.Name != SourceOrdinalColumn {
+			byName[column.Name] = column
+		}
 	}
 	if spec.Op == domain.OpSliceRows {
 		start, end := intParam(spec.Params, "start", 0), intParam(spec.Params, "end", -1)
@@ -156,7 +161,9 @@ func transformSQL(path string, columns []domain.Column, spec domain.TransformSpe
 		}
 		if len(keys) == 0 {
 			for _, column := range columns {
-				keys = append(keys, column.Name)
+				if column.Name != SourceOrdinalColumn {
+					keys = append(keys, column.Name)
+				}
 			}
 		}
 		for i, name := range keys {
@@ -175,14 +182,17 @@ func transformSQL(path string, columns []domain.Column, spec domain.TransformSpe
 		for _, column := range columns {
 			selected = append(selected, quoteIdent(column.Name))
 		}
-		if preserveOrdinal {
-			selected = append(selected, quoteIdent(SourceOrdinalColumn))
-		}
 		partition := strings.Join(keys, ", ")
+		orderColumn := index
+		if preserveOrdinal {
+			// The ordinal is the import-time identity. Use it for both survivor
+			// selection and output ordering so duplicate removal is replay-stable.
+			orderColumn = quoteIdent(SourceOrdinalColumn)
+		}
 		return fmt.Sprintf(`WITH indexed AS (SELECT *, row_number() OVER () AS %s FROM %s), ranked AS (
 SELECT *, min(%s) OVER (PARTITION BY %s) AS %s,
 row_number() OVER (PARTITION BY %s ORDER BY %s %s) AS %s FROM indexed)
-SELECT %s FROM ranked WHERE %s = 1 ORDER BY %s`, index, source, index, partition, first, partition, index, direction, rank,
+SELECT %s FROM ranked WHERE %s = 1 ORDER BY %s`, index, source, orderColumn, partition, first, partition, orderColumn, direction, rank,
 			strings.Join(selected, ", "), rank, first), nil
 	}
 	targets := spec.Columns
@@ -226,9 +236,6 @@ SELECT %s FROM ranked WHERE %s = 1 ORDER BY %s`, index, source, index, partition
 	}
 	if extraName != "" {
 		selected = append(selected, extraExpression+" AS "+quoteIdent(extraName))
-	}
-	if preserveOrdinal {
-		selected = append(selected, quoteIdent(SourceOrdinalColumn)+" AS "+quoteIdent(SourceOrdinalColumn))
 	}
 	return "SELECT " + strings.Join(selected, ", ") + " FROM " + source, nil
 }

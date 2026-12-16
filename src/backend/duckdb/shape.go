@@ -55,13 +55,30 @@ func selectColumnsSQL(source string, columns []domain.Column, byName map[string]
 				kept = append(kept, quoteIdent(column.Name))
 			}
 		}
-		if len(kept) == 0 {
+		userKept := 0
+		for _, column := range columns {
+			if column.Name != SourceOrdinalColumn && !seen[column.Name] {
+				userKept++
+			}
+		}
+		if userKept == 0 {
 			return "", fmt.Errorf("select_columns: dropping every column leaves nothing")
 		}
 	} else {
 		for _, name := range listed {
 			kept = append(kept, quoteIdent(name))
 		}
+		// Keep lineage metadata with a single-input projection, without making
+		// the reserved column selectable or part of user-visible semantics.
+		for _, column := range columns {
+			if column.Name == SourceOrdinalColumn {
+				kept = append(kept, quoteIdent(column.Name))
+				break
+			}
+		}
+	}
+	if len(kept) == 0 || (len(kept) == 1 && kept[0] == quoteIdent(SourceOrdinalColumn)) {
+		return "", fmt.Errorf("select_columns: selection leaves no user columns")
 	}
 	return "SELECT " + strings.Join(kept, ", ") + " FROM " + source, nil
 }
