@@ -87,10 +87,86 @@ func CheckSQLStep(query string) (string, error) {
 	if strings.Contains(q, ";") {
 		return "", fmt.Errorf("sql step: query must be a single statement")
 	}
-	if regexp.MustCompile(`(?i)(^|[^a-z0-9_])` + regexp.QuoteMeta(SourceOrdinalColumn) + `([^a-z0-9_]|$)`).MatchString(q) {
+	if regexp.MustCompile(`(?i)(^|[^a-z0-9_])("` + regexp.QuoteMeta(SourceOrdinalColumn) + `"|` + regexp.QuoteMeta(SourceOrdinalColumn) + `)([^a-z0-9_]|$)`).MatchString(maskSQLNonIdentifiers(q)) {
 		return "", fmt.Errorf("sql step: %s is reserved and cannot be referenced", SourceOrdinalColumn)
 	}
 	return q, nil
+}
+
+// maskSQLNonIdentifiers removes SQL string literals and comments while leaving
+// bare and double-quoted identifiers available to the reserved-name check.
+func maskSQLNonIdentifiers(sqlText string) string {
+	var out strings.Builder
+	for i := 0; i < len(sqlText); {
+		switch {
+		case sqlText[i] == '\'' :
+			out.WriteByte(' ')
+			i++
+			for i < len(sqlText) {
+				if sqlText[i] == '\'' {
+					out.WriteByte(' ')
+					i++
+					if i < len(sqlText) && sqlText[i] == '\'' {
+						out.WriteByte(' ')
+						i++
+						continue
+					}
+					break
+				}
+				out.WriteByte(' ')
+				i++
+			}
+		case sqlText[i] == '-' && i+1 < len(sqlText) && sqlText[i+1] == '-':
+			for i < len(sqlText) && sqlText[i] != '\n' {
+				out.WriteByte(' ')
+				i++
+			}
+		case sqlText[i] == '/' && i+1 < len(sqlText) && sqlText[i+1] == '*':
+			out.WriteString("  ")
+			i += 2
+			for i < len(sqlText) {
+				if i+1 < len(sqlText) && sqlText[i] == '*' && sqlText[i+1] == '/' {
+					out.WriteString("  ")
+					i += 2
+					break
+				}
+				out.WriteByte(' ')
+				i++
+			}
+		case sqlText[i] == '$':
+			if end := dollarQuoteEnd(sqlText, i); end > i {
+				out.WriteString(strings.Repeat(" ", end-i))
+				i = end
+				continue
+			}
+			out.WriteByte(sqlText[i])
+			i++
+		default:
+			out.WriteByte(sqlText[i])
+			i++
+		}
+	}
+	return out.String()
+}
+
+func dollarQuoteEnd(sqlText string, start int) int {
+	endTag := strings.IndexByte(sqlText[start+1:], '$')
+	if endTag < 0 {
+		return 0
+	}
+	endTag += start + 1
+	for i := start + 1; i < endTag; i++ {
+		c := sqlText[i]
+		if !(c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9') {
+			return 0
+		}
+	}
+	tag := sqlText[start : endTag+1]
+	close := strings.Index(sqlText[endTag+1:], tag)
+	if close < 0 {
+		return 0
+	}
+	return endTag + 1 + close + len(tag)
 }
 
 func (s *Store) sqlStepRelation(ctx context.Context, inputPath string, inputColumns []domain.Column, query string) (string, func(), error) {

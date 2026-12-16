@@ -105,6 +105,32 @@ func TestSQLStepHidesAndRejectsSourceOrdinal(t *testing.T) {
 	}
 }
 
+func TestSQLStepReservedNameOnlyMatchesIdentifiers(t *testing.T) {
+	accepted := []string{
+		"SELECT '__datamancer_source_ordinal' AS label FROM input",
+		"SELECT E'it''s __datamancer_source_ordinal' AS label FROM input",
+		"SELECT 1 -- __datamancer_source_ordinal\\nFROM input",
+		"SELECT 1 /* __datamancer_source_ordinal */ FROM input",
+		"SELECT $$__datamancer_source_ordinal$$ AS label FROM input",
+	}
+	for _, query := range accepted {
+		if _, err := CheckSQLStep(query); err != nil {
+			t.Errorf("accepted query rejected: %q: %v", query, err)
+		}
+	}
+	rejected := []string{
+		"SELECT __datamancer_source_ordinal FROM input",
+		"SELECT \"__datamancer_source_ordinal\" FROM input",
+		"SELECT 1 AS __datamancer_source_ordinal FROM input",
+		"SELECT * REPLACE (1 AS \"__datamancer_source_ordinal\") FROM input",
+	}
+	for _, query := range rejected {
+		if _, err := CheckSQLStep(query); err == nil || !strings.Contains(err.Error(), "reserved") {
+			t.Errorf("reserved identifier accepted: %q: %v", query, err)
+		}
+	}
+}
+
 func TestSQLStepPreview(t *testing.T) {
 	s, input := previewFixture(t)
 	preview, err := s.Preview(t.Context(), input, domain.TransformSpec{Op: domain.OpSQL, Params: map[string]any{"query": "SELECT n FROM input WHERE n <= 100"}}, nil, 5, 1<<20)
