@@ -107,6 +107,9 @@ func (s *Server) applyDatasetTransform(ctx context.Context, input *domain.Datase
 	if spec.Op == domain.OpApplyCorrections {
 		return s.applyCorrections(ctx, &source, spec, key, meta)
 	}
+	if spec.Op == domain.OpCompare {
+		return s.applyCompare(ctx, &source, spec, projectID, producedBy, key, meta)
+	}
 	query, cleanup, err := s.duckDB.TransformRelation(ctx, input, spec, s.datasetResolver(ctx))
 	if err != nil {
 		return nil, err
@@ -118,6 +121,52 @@ func (s *Server) applyDatasetTransform(ctx context.Context, input *domain.Datase
 // datasetResolver looks up datasets referenced by join/union steps.
 func (s *Server) datasetResolver(ctx context.Context) duckdb.DatasetResolver {
 	return func(id string) (*domain.Dataset, error) { return s.bindingDataset(ctx, id) }
+}
+
+func (s *Server) applyCompare(ctx context.Context, expected *domain.Dataset, spec domain.TransformSpec, projectID, producedBy, key string, meta map[string]string) (*domain.Dataset, error) {
+	refID, _ := spec.Params["dataset"].(string)
+	if refID == "" {
+		return nil, fmt.Errorf("compare: params.dataset is required")
+	}
+	actual, err := s.bindingDataset(ctx, refID)
+	if err != nil {
+		return nil, fmt.Errorf("compare: %w", err)
+	}
+	current := actual
+	rawSteps, _ := spec.Params["reference_steps"].([]any)
+	if len(rawSteps) > 32 {
+		return nil, fmt.Errorf("compare: reference_steps is limited to 32 steps")
+	}
+	for i, raw := range rawSteps {
+		data, err := json.Marshal(raw)
+		if err != nil {
+			return nil, fmt.Errorf("compare: reference_steps[%d]: %w", i, err)
+		}
+		var child domain.TransformSpec
+		if err := json.Unmarshal(data, &child); err != nil {
+			return nil, fmt.Errorf("compare: reference_steps[%d]: %w", i, err)
+		}
+		if child.Op == domain.OpCompare || child.Op == domain.OpJoin || child.Op == domain.OpUnion || child.Op == domain.OpApplyCorrections {
+			return nil, fmt.Errorf("compare: reference_steps[%d] operation %q is not single-input", i, child.Op)
+		}
+		if child.Params != nil {
+			if _, ok := child.Params["input"]; ok {
+				return nil, fmt.Errorf("compare: reference_steps[%d] cannot bind input", i)
+			}
+			if _, ok := child.Params["dataset"]; ok {
+				return nil, fmt.Errorf("compare: reference_steps[%d] cannot use dataset", i)
+			}
+		}
+		current, err = s.applyDatasetTransform(ctx, current, child, projectID, producedBy)
+		if err != nil {
+			return nil, fmt.Errorf("compare: reference_steps[%d]: %w", i, err)
+		}
+	}
+	query, err := s.duckDB.CompareRelation(expected, current, spec)
+	if err != nil {
+		return nil, err
+	}
+	return s.sqlDataset(ctx, expected, query, key, meta)
 }
 
 // Step results are cached by input and step: snapshots are immutable, so the

@@ -67,6 +67,9 @@ const (
 	// OpUnion appends a reference dataset's rows (params.dataset), matching
 	// columns by name.
 	OpUnion TransformOp = "union"
+	// OpCompare compares the current expected dataset with a named reference
+	// dataset and replaces the current dataset with deterministic findings.
+	OpCompare TransformOp = "compare"
 	// OpApplyCorrections replaces one text field by exact text key from a named input.
 	OpApplyCorrections TransformOp = "apply_corrections"
 

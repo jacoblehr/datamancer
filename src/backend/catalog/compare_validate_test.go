@@ -1,0 +1,52 @@
+package catalog
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+)
+
+func compareRecipe(params map[string]any) string {
+	doc := map[string]any{"version": "workflow.v1", "name": "compare", "inputs": []any{map[string]any{"id": "main"}, map[string]any{"id": "reference"}}, "steps": []any{map[string]any{"id": "c", "type": "transform", "op": "compare", "params": params}}}
+	raw, _ := json.Marshal(doc)
+	return string(raw)
+}
+
+func TestCompareValidationRejectsUnsafeShapes(t *testing.T) {
+	cases := []struct {
+		name   string
+		params map[string]any
+		field  string
+	}{
+		{"missing input", map[string]any{"keys": []any{map[string]any{"expected": "id", "actual": "id"}}}, "params.input"},
+		{"missing keys", map[string]any{"input": "reference"}, "params.keys"},
+		{"nested reference", map[string]any{"input": "reference", "keys": []any{map[string]any{"expected": "id", "actual": "id"}}, "reference_steps": []any{map[string]any{"op": "compare"}}}, "reference_steps"},
+		{"second input", map[string]any{"input": "reference", "keys": []any{map[string]any{"expected": "id", "actual": "id"}}, "reference_steps": []any{map[string]any{"op": "sql", "params": map[string]any{"input": "other"}}}}, "reference_steps"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			report := Validate(compareRecipe(tc.params))
+			if report.Valid || !strings.Contains(strings.Join(issueStrings(report.Errors), "\n"), tc.field) {
+				t.Fatalf("expected %s error: %+v", tc.field, report.Errors)
+			}
+		})
+	}
+}
+
+func issueStrings(issues []Issue) []string {
+	out := make([]string, len(issues))
+	for i, issue := range issues {
+		out[i] = issue.String()
+	}
+	return out
+}
+
+func TestCompareCatalogContract(t *testing.T) {
+	step, ok := ByOp("compare")
+	if !ok || len(step.Params) < 5 {
+		t.Fatalf("compare catalog missing contract: %+v", step)
+	}
+	if !strings.Contains(strings.Join(step.Notes, " "), "value_discrepancy") {
+		t.Fatal("category vocabulary not documented")
+	}
+}

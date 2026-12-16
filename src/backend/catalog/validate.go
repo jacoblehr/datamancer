@@ -225,6 +225,8 @@ func checkStep(report *Report, n int, step recipe.StepSpec, inputs map[string]bo
 		case input != "" && !inputs[input]:
 			fail("params.input", "input %q is not declared under inputs:", input)
 		}
+	case "compare":
+		validateCompare(params, inputs, fail)
 	case "apply_corrections":
 		if input, _ := params["input"].(string); input != "" && !inputs[input] {
 			fail("params.input", "input %q is not declared under inputs:", input)
@@ -234,6 +236,118 @@ func checkStep(report *Report, n int, step recipe.StepSpec, inputs map[string]bo
 	case "assert":
 		checkAssert(params, fail)
 	}
+}
+
+func validateCompare(params map[string]any, inputs map[string]bool, fail func(field, format string, args ...any)) {
+	input, _ := params["input"].(string)
+	if input == "" {
+		fail("params.input", "set params.input to the id of a declared reference input")
+	} else if !inputs[input] {
+		fail("params.input", "input %q is not declared under inputs:", input)
+	}
+	keys, ok := params["keys"].([]any)
+	if !ok || len(keys) == 0 {
+		fail("params.keys", "compare needs at least one positional key mapping")
+	} else {
+		seenExpected, seenActual := map[string]bool{}, map[string]bool{}
+		for i, raw := range keys {
+			m, ok := raw.(map[string]any)
+			if !ok {
+				fail(fmt.Sprintf("params.keys[%d]", i), "must be a mapping with expected and actual")
+				continue
+			}
+			expected, _ := m["expected"].(string)
+			actual, _ := m["actual"].(string)
+			if expected == "" {
+				expected, _ = m["left"].(string)
+			}
+			if actual == "" {
+				actual, _ = m["right"].(string)
+			}
+			if !isNonEmptyString(expected) || !isNonEmptyString(actual) {
+				fail(fmt.Sprintf("params.keys[%d]", i), "needs non-empty expected and actual column names")
+				continue
+			}
+			if seenExpected[expected] || seenActual[actual] {
+				fail(fmt.Sprintf("params.keys[%d]", i), "key columns must be unique")
+			}
+			seenExpected[expected], seenActual[actual] = true, true
+		}
+	}
+	if fields, ok := params["fields"].([]any); ok {
+		seen := map[string]bool{}
+		for i, raw := range fields {
+			m, ok := raw.(map[string]any)
+			if !ok {
+				fail(fmt.Sprintf("params.fields[%d]", i), "must be a mapping")
+				continue
+			}
+			expected, _ := m["expected"].(string)
+			actual, _ := m["actual"].(string)
+			if expected == "" {
+				expected, _ = m["left"].(string)
+			}
+			if actual == "" {
+				actual, _ = m["right"].(string)
+			}
+			if !isNonEmptyString(expected) || !isNonEmptyString(actual) {
+				fail(fmt.Sprintf("params.fields[%d]", i), "needs non-empty expected and actual column names")
+				continue
+			}
+			if seen[expected] {
+				fail(fmt.Sprintf("params.fields[%d]", i), "field is mapped more than once")
+			}
+			seen[expected] = true
+			for _, name := range []string{"absolute", "relative"} {
+				if v, exists := m[name]; exists && isNumber(v) && numberValue(v) < 0 {
+					fail(fmt.Sprintf("params.fields[%d].%s", i, name), "tolerance must not be negative")
+				}
+			}
+		}
+	}
+	if ignored, ok := params["ignore"].([]any); ok {
+		for _, raw := range ignored {
+			if name, ok := raw.(string); ok && name == "" {
+				fail("params.ignore", "column names must not be empty")
+			}
+		}
+	}
+	if steps, ok := params["reference_steps"].([]any); ok {
+		for i, raw := range steps {
+			m, ok := raw.(map[string]any)
+			if !ok {
+				fail(fmt.Sprintf("params.reference_steps[%d]", i), "must be a transform mapping")
+				continue
+			}
+			op, _ := m["op"].(string)
+			p, _ := m["params"].(map[string]any)
+			if op == "compare" || op == "join" || op == "union" || op == "apply_corrections" {
+				fail(fmt.Sprintf("params.reference_steps[%d].op", i), "operation %q is not allowed in reference_steps", op)
+			}
+			if p != nil {
+				if _, exists := p["input"]; exists {
+					fail(fmt.Sprintf("params.reference_steps[%d].params.input", i), "reference steps cannot bind another input")
+				}
+				if _, exists := p["dataset"]; exists {
+					fail(fmt.Sprintf("params.reference_steps[%d].params.dataset", i), "reference steps cannot use a fixed dataset")
+				}
+			}
+		}
+	}
+}
+
+func numberValue(v any) float64 {
+	switch n := v.(type) {
+	case int:
+		return float64(n)
+	case int64:
+		return float64(n)
+	case uint64:
+		return float64(n)
+	case float64:
+		return n
+	}
+	return 0
 }
 
 func checkAssert(params map[string]any, fail func(field, format string, args ...any)) {

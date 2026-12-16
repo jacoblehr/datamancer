@@ -271,6 +271,27 @@ func Steps() []Step {
 			Notes:   []string{"Set params.input (a run input) or params.dataset (a fixed dataset); recipes should use input."},
 		},
 		{
+			Op: domain.OpCompare, Category: "combine", Summary: "Compare the current expected dataset with a named reference input.",
+			Target: TargetNone,
+			Params: []Param{
+				text("input", "Declared named reference input; the current dataset remains the expected side.", true),
+				{Name: "keys", Type: "object[]", Required: true, Description: "Positional key mappings with expected and actual column names."},
+				{Name: "fields", Type: "object[]", Description: "Optional field mappings with expected, actual, and tolerance settings."},
+				{Name: "ignore", Type: "string[]", Description: "Expected/reference columns excluded from automatic comparison."},
+				{Name: "reference_steps", Type: "object[]", Description: "Bounded ordered single-input transforms applied only to the reference."},
+				{Name: "include_matches", Type: "boolean", Description: "Include matched records as match rows; summary counts are unchanged."},
+			},
+			Example: example("compare", "reconcile-customers", map[string]any{"params": map[string]any{
+				"input": "replacement", "keys": []any{map[string]any{"expected": "customer_id", "actual": "external_id"}},
+				"fields": []any{map[string]any{"expected": "full_name", "actual": "full_name"}},
+			}}),
+			Notes: []string{
+				"The expected side is the current pipeline dataset; missing is expected-only and unexpected is reference-only.",
+				"Categories are match, value_discrepancy, missing, unexpected, duplicate_key; field results are equal, tolerated, different.",
+				"reference_steps cannot bind another input, fixed datasets, nested compare, or multi-input operations.",
+			},
+		},
+		{
 			Op: domain.OpApplyCorrections, Category: "combine", Summary: "Replace one text column by exact key from a named corrections input.",
 			Target: TargetColumn,
 			Params: []Param{

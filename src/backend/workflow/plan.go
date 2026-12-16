@@ -110,7 +110,7 @@ func compile(wf *domain.Workflow, steps []domain.WorkflowStep) ([]PlannedStep, e
 		if err := transform.ValidateOperation(spec.Op); err != nil {
 			return nil, fmt.Errorf("step %q: %w", step.Name, err)
 		}
-		if spec.Op == domain.OpJoin || spec.Op == domain.OpUnion {
+		if spec.Op == domain.OpJoin || spec.Op == domain.OpUnion || spec.Op == domain.OpCompare {
 			dataset, _ := spec.Params["dataset"].(string)
 			input, _ := spec.Params["input"].(string)
 			// params.input (a run input) takes precedence in runs; params.dataset
@@ -143,7 +143,7 @@ func referenceInputs(wf *domain.Workflow, includeDisabledCorrections bool) map[s
 		if step.Type != domain.StepTypeTransform || (!step.Enabled && !(includeDisabledCorrections && correction)) {
 			continue
 		}
-		if op != string(domain.OpJoin) && op != string(domain.OpUnion) && !correction {
+		if op != string(domain.OpJoin) && op != string(domain.OpUnion) && op != string(domain.OpCompare) && !correction {
 			continue
 		}
 		if params, ok := step.Config["params"].(map[string]any); ok {

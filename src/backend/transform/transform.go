@@ -128,7 +128,7 @@ func ValidateOperation(op domain.TransformOp) error {
 		domain.OpReplace, domain.OpMapEnum, domain.OpFill,
 		domain.OpValidateEmail, domain.OpValidateURL, domain.OpValidateRegex,
 		domain.OpDerived, domain.OpFilterRows, domain.OpDedupRows, domain.OpSortRows, domain.OpSliceRows,
-		domain.OpSQL, domain.OpJoin, domain.OpUnion, domain.OpApplyCorrections,
+		domain.OpSQL, domain.OpJoin, domain.OpUnion, domain.OpCompare, domain.OpApplyCorrections,
 		domain.OpSelectColumns, domain.OpRenameColumns, domain.OpCast, domain.OpAggregate, domain.OpAssert:
 		return nil
 	case "":
