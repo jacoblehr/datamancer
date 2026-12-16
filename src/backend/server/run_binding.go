@@ -193,7 +193,7 @@ func (s *Server) boundSnapshot(ctx context.Context, raw *domain.Dataset, project
 	if cached := s.cachedStep(ctx, cacheID); cached != nil {
 		return cached, nil
 	}
-	query := duckdb.BindingSQL(raw.SnapshotPath, raw.Columns, contract, resolved)
+	query := duckdb.BindingSQLWithOrdinal(raw.SnapshotPath, raw.Columns, contract, resolved)
 	if raw.Meta != nil && raw.Meta["sourceOrdinal"] == "true" {
 		query = duckdb.BindingSQLWithOrdinal(raw.SnapshotPath, raw.Columns, contract, resolved)
 	}

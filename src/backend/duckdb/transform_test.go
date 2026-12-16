@@ -142,6 +142,17 @@ func TestEngineLimitsCancellationAndSpillCleanup(t *testing.T) {
 
 // BindingSQL renames columns simultaneously (a swap works), keeps unmapped
 // columns and adds missing optional contract columns as typed nulls.
+func TestSingleInputTransformPreservesSourceOrdinal(t *testing.T) {
+	query, cleanup, err := openTestStore(t).TransformRelation(t.Context(), &domain.Dataset{SnapshotPath: "input.parquet", Meta: map[string]string{"sourceOrdinal": "true"}, Columns: []domain.Column{{Name: "id"}}}, domain.TransformSpec{Op: domain.OpSelectColumns, Params: map[string]any{"columns": []any{"id"}}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cleanup()
+	if !strings.Contains(query, SourceOrdinalColumn) {
+		t.Fatalf("single-input projection dropped source ordinal: %s", query)
+	}
+}
+
 func TestBindingSQLRenamesSimultaneously(t *testing.T) {
 	s := openTestStore(t)
 	ctx := t.Context()

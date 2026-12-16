@@ -63,7 +63,17 @@ func (s *Store) TransformRelation(ctx context.Context, input *domain.Dataset, sp
 		}
 		return query, func() {}, nil
 	}
-	query, err := s.TransformQuery(ctx, input.SnapshotPath, input.Columns, spec, input.RowCount)
+	columns := input.Columns
+	if input.Meta != nil && input.Meta["sourceOrdinal"] == "true" {
+		columns = append(append([]domain.Column(nil), columns...), domain.Column{Name: SourceOrdinalColumn, Type: domain.ColumnTypeInteger})
+		if spec.Op == domain.OpSelectColumns {
+			params := mapsClone(spec.Params)
+			listed, _ := params["columns"].([]any)
+			params["columns"] = append(append([]any(nil), listed...), SourceOrdinalColumn)
+			spec.Params = params
+		}
+	}
+	query, err := s.TransformQuery(ctx, input.SnapshotPath, columns, spec, input.RowCount)
 	return query, func() {}, err
 }
 

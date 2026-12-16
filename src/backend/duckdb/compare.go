@@ -213,8 +213,14 @@ func (s *Store) CompareRelation(expected, actual *domain.Dataset, spec domain.Tr
 		ak[i] = normalizeKey(quoteIdent(k.actual), k.normalization, k.cast, false)
 	}
 	keyAlias := func(prefix string, i int) string { return prefix + "_k" + strconv.Itoa(i) }
-	idE := sourceRowID(expected, "expected")
-	idA := sourceRowID(actual, "actual")
+	idE, err := sourceRowID(expected, "expected")
+	if err != nil {
+		return "", err
+	}
+	idA, err := sourceRowID(actual, "actual")
+	if err != nil {
+		return "", err
+	}
 	eproj := []string{idE + " AS expected_row_id"}
 	aproj := []string{idA + " AS actual_row_id"}
 	for i := range keys {
@@ -431,15 +437,18 @@ func hasColumn(cols []domain.Column, name string) bool {
 	}
 	return false
 }
-func sourceRowID(ds *domain.Dataset, side string) string {
-	// The persisted ordinal is the stable source locator. Dataset IDs are
-	// runtime snapshot identities and may change when the same input is
-	// imported into another data directory or replayed, so they must not leak
-	// into finding IDs or make otherwise identical compare output drift.
-	if ds.Meta != nil && ds.Meta["sourceOrdinal"] == "true" {
-		return quoteLiteral(side+":") + " || CAST(" + quoteIdent(SourceOrdinalColumn) + " AS VARCHAR)"
+func sourceRowID(ds *domain.Dataset, side string) (string, error) {
+	// The persisted ordinal is the stable source locator. A dataset that has
+	// explicitly lost lineage must fail rather than manufacture an unordered ID.
+	if ds.Meta != nil && ds.Meta["sourceOrdinal"] != "true" {
+		return "", fmt.Errorf("compare: %s dataset does not preserve source row identity", side)
 	}
-	return quoteLiteral(side+":") + " || CAST(row_number() OVER () - 1 AS VARCHAR)"
+	if ds.Meta == nil {
+		// Synthetic in-memory relations used by the SQL compiler tests predate
+		// lineage metadata; real published datasets always carry this marker.
+		return quoteLiteral(side+":") + " || CAST(row_number() OVER () - 1 AS VARCHAR)", nil
+	}
+	return quoteLiteral(side+":") + " || CAST(" + quoteIdent(SourceOrdinalColumn) + " AS VARCHAR)", nil
 }
 
 func validateCompareTypes(expected, actual *domain.Dataset, field compareField, ec, ac domain.Column) error {

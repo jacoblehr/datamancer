@@ -88,16 +88,16 @@ func bindingSQL(path string, columns []domain.Column, contract domain.InputContr
 // TransformSQL deliberately supports only operations with matching Go semantics.
 // Paths, names and values are quoted, never interpreted as user SQL.
 func TransformSQL(path string, columns []domain.Column, spec domain.TransformSpec, total int64) (string, error) {
-	return transformSQL(path, columns, spec, total)
+	return transformSQL(path, columns, spec, total, false)
 }
 
 // TransformQuery is TransformSQL for callers that hold a Store.
 func (s *Store) TransformQuery(ctx context.Context, path string, columns []domain.Column, spec domain.TransformSpec, total int64) (string, error) {
 	_ = ctx
-	return transformSQL(path, columns, spec, total)
+	return transformSQL(path, columns, spec, total, false)
 }
 
-func transformSQL(path string, columns []domain.Column, spec domain.TransformSpec, total int64) (string, error) {
+func transformSQL(path string, columns []domain.Column, spec domain.TransformSpec, total int64, preserveOrdinal bool) (string, error) {
 	source := SnapshotSource(path)
 	byName := map[string]domain.Column{}
 	for _, column := range columns {
@@ -175,6 +175,9 @@ func transformSQL(path string, columns []domain.Column, spec domain.TransformSpe
 		for _, column := range columns {
 			selected = append(selected, quoteIdent(column.Name))
 		}
+		if preserveOrdinal {
+			selected = append(selected, quoteIdent(SourceOrdinalColumn))
+		}
 		partition := strings.Join(keys, ", ")
 		return fmt.Sprintf(`WITH indexed AS (SELECT *, row_number() OVER () AS %s FROM %s), ranked AS (
 SELECT *, min(%s) OVER (PARTITION BY %s) AS %s,
@@ -223,6 +226,9 @@ SELECT %s FROM ranked WHERE %s = 1 ORDER BY %s`, index, source, index, partition
 	}
 	if extraName != "" {
 		selected = append(selected, extraExpression+" AS "+quoteIdent(extraName))
+	}
+	if preserveOrdinal {
+		selected = append(selected, quoteIdent(SourceOrdinalColumn)+" AS "+quoteIdent(SourceOrdinalColumn))
 	}
 	return "SELECT " + strings.Join(selected, ", ") + " FROM " + source, nil
 }

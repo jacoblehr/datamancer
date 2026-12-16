@@ -93,8 +93,8 @@ func TestCompareRejectsIncompatibleAndNaiveTemporalTypes(t *testing.T) {
 	if _, err := (*Store)(nil).CompareRelation(expected, actual, spec); err == nil || !strings.Contains(err.Error(), "value") || !strings.Contains(err.Error(), "float") || !strings.Contains(err.Error(), "string") {
 		t.Fatalf("type error = %v", err)
 	}
-	expected = &domain.Dataset{SnapshotPath: "e", Meta: map[string]string{"temporal:when": "naive"}, Columns: []domain.Column{{Name: "id", Type: domain.ColumnTypeInteger}, {Name: "when", Type: domain.ColumnTypeDate, DBType: "TIMESTAMP"}}}
-	actual = &domain.Dataset{SnapshotPath: "a", Meta: map[string]string{"temporal:when": "naive"}, Columns: []domain.Column{{Name: "id", Type: domain.ColumnTypeInteger}, {Name: "when", Type: domain.ColumnTypeDate, DBType: "TIMESTAMP"}}}
+	expected = &domain.Dataset{SnapshotPath: "e", Meta: map[string]string{"temporal:when": "naive", "sourceOrdinal": "true"}, Columns: []domain.Column{{Name: "id", Type: domain.ColumnTypeInteger}, {Name: "when", Type: domain.ColumnTypeDate, DBType: "TIMESTAMP"}}}
+	actual = &domain.Dataset{SnapshotPath: "a", Meta: map[string]string{"temporal:when": "naive", "sourceOrdinal": "true"}, Columns: []domain.Column{{Name: "id", Type: domain.ColumnTypeInteger}, {Name: "when", Type: domain.ColumnTypeDate, DBType: "TIMESTAMP"}}}
 	spec.Params["fields"] = []any{map[string]any{"expected": "when", "actual": "when"}}
 	if _, err := (*Store)(nil).CompareRelation(expected, actual, spec); err == nil || !strings.Contains(err.Error(), "timezone") {
 		t.Fatalf("temporal error = %v", err)
