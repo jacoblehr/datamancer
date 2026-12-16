@@ -47,6 +47,8 @@ func TestCompareValidationRejectsUnsafeShapes(t *testing.T) {
 		{"nested reference", map[string]any{"input": "reference", "keys": []any{map[string]any{"expected": "id", "actual": "id"}}, "reference_steps": []any{map[string]any{"op": "compare"}}}, "reference_steps"},
 		{"second input", map[string]any{"input": "reference", "keys": []any{map[string]any{"expected": "id", "actual": "id"}}, "reference_steps": []any{map[string]any{"op": "sql", "params": map[string]any{"input": "other"}}}}, "reference_steps"},
 		{"key field collision", map[string]any{"input": "reference", "keys": []any{map[string]any{"expected": "id", "actual": "id"}}, "fields": []any{map[string]any{"expected": "id", "actual": "id"}}}, "fields"},
+		{"duplicate actual field", map[string]any{"input": "reference", "keys": []any{map[string]any{"expected": "id", "actual": "id"}}, "fields": []any{map[string]any{"expected": "left", "actual": "value"}, map[string]any{"expected": "right", "actual": "value"}}}, "actual field"},
+		{"invalid tolerance type", map[string]any{"input": "reference", "keys": []any{map[string]any{"expected": "id", "actual": "id"}}, "fields": []any{map[string]any{"expected": "value", "actual": "value", "absolute": "0.1"}}}, "tolerance"},
 		{"bad normalization", map[string]any{"input": "reference", "keys": []any{map[string]any{"expected": "id", "actual": "id", "normalization": "coerce"}}}, "normalization"},
 		{"unsafe cast", map[string]any{"input": "reference", "keys": []any{map[string]any{"expected": "id", "actual": "id", "cast": "VARCHAR) FROM read_parquet('evil') --"}}}, "cast"},
 	}

@@ -23,6 +23,21 @@ func TestCompareSourceRowIDUsesImmutableOrdinal(t *testing.T) {
 	}
 }
 
+func TestCompareRejectsDuplicateActualFieldsAndInvalidTolerance(t *testing.T) {
+	base := func(fields []any) domain.TransformSpec {
+		return domain.TransformSpec{Op: domain.OpCompare, Params: map[string]any{"keys": []any{map[string]any{"expected": "id", "actual": "id"}}, "fields": fields}}
+	}
+	ds := func() *domain.Dataset {
+		return &domain.Dataset{SnapshotPath: "x", Columns: []domain.Column{{Name: "id"}, {Name: "value"}, {Name: "other"}}}
+	}
+	if _, err := (*Store)(nil).CompareRelation(ds(), ds(), base([]any{map[string]any{"expected": "value", "actual": "value"}, map[string]any{"expected": "other", "actual": "value"}})); err == nil || !strings.Contains(err.Error(), "actual field") {
+		t.Fatalf("duplicate actual field accepted: %v", err)
+	}
+	if _, err := (*Store)(nil).CompareRelation(ds(), ds(), base([]any{map[string]any{"expected": "value", "actual": "value", "absolute": "0.1"}})); err == nil || !strings.Contains(err.Error(), "tolerance") {
+		t.Fatalf("invalid tolerance accepted: %v", err)
+	}
+}
+
 func TestCompareRejectsUnsafeKeyCast(t *testing.T) {
 	spec := domain.TransformSpec{Op: domain.OpCompare, Params: map[string]any{"keys": []any{map[string]any{"expected": "id", "actual": "id", "cast": "VARCHAR) FROM read_parquet('evil') --"}}, "fields": []any{map[string]any{"expected": "value", "actual": "value"}}}}
 	_, err := (*Store)(nil).CompareRelation(&domain.Dataset{SnapshotPath: "e", Columns: []domain.Column{{Name: "id"}, {Name: "value"}}}, &domain.Dataset{SnapshotPath: "a", Columns: []domain.Column{{Name: "id"}, {Name: "value"}}}, spec)
