@@ -22,7 +22,11 @@ v0.3 Compare delivers a deterministic, local-first comparison workflow for two d
   2. User can map composite keys and differently named fields, apply explicit per-side transforms and key normalization, and receive deterministic matching without implicit normalization.
   3. User sees records classified exactly once as match, value discrepancy, missing, unexpected, or duplicate key, with duplicate and null-key evidence handled before matching.
   4. User can rely on typed null, empty-string, decimal, ID, date, timezone, and absolute/relative tolerance semantics, including rejection of undeclared naive timestamps.
-**Plans**: TBD
+**Plans**: 1/4 plans executed
+- [x] 24-01-PLAN.md
+- [ ] 24-02-PLAN.md
+- [ ] 24-03-PLAN.md
+- [ ] 24-04-PLAN.md
 
 ### Phase 25: Findings, Reports, CI, and Backend Contracts
 **Goal**: Users and automation can retain, inspect, export, and gate authoritative comparison findings without losing them on failed runs.
@@ -63,7 +67,7 @@ v0.3 Compare delivers a deterministic, local-first comparison workflow for two d
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 24. Compare Contract and Core Engine | 0/TBD | Not started | - |
+| 24. Compare Contract and Core Engine | 1/4 | In Progress | - |
 | 25. Findings, Reports, CI, and Backend Contracts | 0/TBD | Not started | - |
 | 26. Desktop Compare View and Investigation Loop | 0/TBD | Not started | - |
 | 27. Value Trace, Benchmark, and Hardening | 0/TBD | Not started | - |

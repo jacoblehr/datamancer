@@ -13,9 +13,9 @@ Research: [.planning/research/SUMMARY.md](research/SUMMARY.md) (semantics defaul
 
 ### Compare step
 
-- [ ] **CMP-01**: User can add a `compare` step to a `workflow.v1` recipe that compares the current dataset (expected)
+- [x] **CMP-01**: User can add a `compare` step to a `workflow.v1` recipe that compares the current dataset (expected)
   with a named reference input (actual).
-- [ ] **CMP-02**: User can transform the reference side inside the compare step with an inline `reference_steps` list
+- [x] **CMP-02**: User can transform the reference side inside the compare step with an inline `reference_steps` list
   using existing step types (no separate pipeline, no DAG).
 - [ ] **CMP-03**: User can match records on one or more key columns, mapped positionally between differently named
   sides.
@@ -95,8 +95,8 @@ Deferred to later milestones; each needs user evidence first.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| CMP-01 | Phase 24 | Pending |
-| CMP-02 | Phase 24 | Pending |
+| CMP-01 | Phase 24 | Complete |
+| CMP-02 | Phase 24 | Complete |
 | CMP-03 | Phase 24 | Pending |
 | CMP-04 | Phase 24 | Pending |
 | CMP-05 | Phase 24 | Pending |
