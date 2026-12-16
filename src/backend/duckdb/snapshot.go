@@ -3,6 +3,8 @@ package duckdb
 import (
 	"context"
 	"database/sql"
+	"slices"
+	"strings"
 
 	"datamancer/src/backend/domain"
 )
@@ -12,13 +14,36 @@ func (s *Store) CreateViewAs(ctx context.Context, name, query string) error {
 	return err
 }
 
+func (s *Store) publicSnapshotQuery(ctx context.Context, path string) (string, error) {
+	columns, err := s.describeRaw(ctx, SnapshotSource(path))
+	if err != nil {
+		return "", err
+	}
+	columns = slices.DeleteFunc(columns, func(column string) bool { return column == SourceOrdinalColumn })
+	if len(columns) == 0 {
+		return "SELECT * FROM " + SnapshotSource(path), nil
+	}
+	quoted := make([]string, len(columns))
+	for i, column := range columns {
+		quoted[i] = quoteIdent(column)
+	}
+	return "SELECT " + strings.Join(quoted, ", ") + " FROM " + SnapshotSource(path), nil
+}
+
 func (s *Store) QuerySnapshot(ctx context.Context, path string) (*sql.Rows, error) {
-	return s.db.QueryContext(ctx, "SELECT * FROM read_parquet(?)", path)
+	query, err := s.publicSnapshotQuery(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	return s.db.QueryContext(ctx, query)
 }
 
 func (s *Store) LoadSnapshotRows(ctx context.Context, path string, limit int) (*domain.Dataset, error) {
-	query := "SELECT * FROM read_parquet(?)"
-	args := []any{path}
+	query, err := s.publicSnapshotQuery(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	args := []any{}
 	if limit > 0 {
 		query += " LIMIT ?"
 		args = append(args, limit)
@@ -32,7 +57,11 @@ func (s *Store) LoadSnapshotRows(ctx context.Context, path string, limit int) (*
 }
 
 func (s *Store) PageSnapshotRows(ctx context.Context, path string, offset, limit int) ([]domain.Row, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT * FROM read_parquet(?) LIMIT ? OFFSET ?", path, limit, offset)
+	query, err := s.publicSnapshotQuery(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, query+" LIMIT ? OFFSET ?", limit, offset)
 	if err != nil {
 		return nil, err
 	}

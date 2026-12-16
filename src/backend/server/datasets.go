@@ -135,6 +135,15 @@ func (s *Server) publishDatasetSnapshot(ctx context.Context, ds *domain.Dataset,
 		return err
 	}
 	// The source ordinal is physical lineage, not a user-facing field.
+	hasOrdinal := slices.ContainsFunc(ds.Columns, func(c domain.Column) bool { return c.Name == duckdb.SourceOrdinalColumn })
+	if ds.Meta == nil && hasOrdinal {
+		ds.Meta = map[string]string{}
+	}
+	if hasOrdinal {
+		ds.Meta["sourceOrdinal"] = "true"
+	} else if ds.Meta != nil {
+		delete(ds.Meta, "sourceOrdinal")
+	}
 	ds.Columns = slices.DeleteFunc(ds.Columns, func(c domain.Column) bool { return c.Name == duckdb.SourceOrdinalColumn })
 	if ds.RowCount, err = s.duckDB.RowCount(ctx, view); err != nil {
 		return err

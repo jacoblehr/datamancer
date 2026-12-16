@@ -139,13 +139,15 @@ func (s *Server) materialize(ctx context.Context, wf *domain.Workflow, datasetID
 			return nil, fmt.Errorf("step %q: %w", planned.Step.Name, err)
 		}
 		current = next
-		if raw := next.Meta["compareSummary"]; raw != "" {
-			var summary domain.CompareSummary
-			if err := json.Unmarshal([]byte(raw), &summary); err != nil {
-				return nil, err
+		if planned.Spec.Op == domain.OpCompare {
+			if raw := next.Meta["compareSummary"]; raw != "" {
+				var summary domain.CompareSummary
+				if err := json.Unmarshal([]byte(raw), &summary); err != nil {
+					return nil, err
+				}
+				summary.StepID, summary.FindingsDataset = planned.Step.ID, next.ID
+				result.CompareSummary = &summary
 			}
-			summary.StepID, summary.FindingsDataset = planned.Step.ID, next.ID
-			result.CompareSummary = &summary
 		}
 		result.Applied++
 	}

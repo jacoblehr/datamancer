@@ -25,6 +25,16 @@ func SnapshotSource(path string) string { return "read_parquet(" + quoteLiteral(
 // A column the contract declares as string is cast to text when the import
 // inferred another type, so the contract overrides inference.
 func BindingSQL(path string, columns []domain.Column, contract domain.InputContract, resolved domain.InputBinding) string {
+	return bindingSQL(path, columns, contract, resolved, false)
+}
+
+// BindingSQLWithOrdinal preserves the hidden immutable source locator when a
+// bound projection is created from an imported snapshot.
+func BindingSQLWithOrdinal(path string, columns []domain.Column, contract domain.InputContract, resolved domain.InputBinding) string {
+	return bindingSQL(path, columns, contract, resolved, true)
+}
+
+func bindingSQL(path string, columns []domain.Column, contract domain.InputContract, resolved domain.InputBinding, includeOrdinal bool) string {
 	declared := map[string]domain.ColumnType{}
 	for _, column := range contract.Schema {
 		declared[column.Name] = column.Type
@@ -68,6 +78,9 @@ func BindingSQL(path string, columns []domain.Column, contract domain.InputContr
 			}
 		}
 		expressions = append(expressions, "CAST(NULL AS "+typ+") AS "+quoteIdent(name))
+	}
+	if includeOrdinal {
+		expressions = append(expressions, quoteIdent(SourceOrdinalColumn)+" AS "+quoteIdent(SourceOrdinalColumn))
 	}
 	return "SELECT " + strings.Join(expressions, ", ") + " FROM " + SnapshotSource(path)
 }

@@ -175,16 +175,18 @@ func (s *Server) runWorkflow(ctx context.Context, run *domain.Run, wf *domain.Wo
 			return err
 		}
 		run.StepMetrics = append(run.StepMetrics, metrics)
-		if raw := next.Meta["compareSummary"]; raw != "" {
-			var summary domain.CompareSummary
-			if err := json.Unmarshal([]byte(raw), &summary); err != nil {
-				return err
+		if planned.Spec.Op == domain.OpCompare {
+			if raw := next.Meta["compareSummary"]; raw != "" {
+				var summary domain.CompareSummary
+				if err := json.Unmarshal([]byte(raw), &summary); err != nil {
+					return err
+				}
+				summary.StepID, summary.FindingsDataset = planned.Step.ID, next.ID
+				if run.CompareSummaries == nil {
+					run.CompareSummaries = map[string]domain.CompareSummary{}
+				}
+				run.CompareSummaries[planned.Step.ID] = summary
 			}
-			summary.StepID, summary.FindingsDataset = planned.Step.ID, next.ID
-			if run.CompareSummaries == nil {
-				run.CompareSummaries = map[string]domain.CompareSummary{}
-			}
-			run.CompareSummaries[planned.Step.ID] = summary
 		}
 		currentNulls = nulls
 		current = next
