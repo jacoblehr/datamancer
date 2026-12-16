@@ -6,7 +6,7 @@ status: planning
 last_updated: "2026-12-16T07:21:20.092Z"
 last_activity: 2026-12-16
 progress:
-  total_phases: 0
+  total_phases: 4
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -20,14 +20,22 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-16)
 
 **Core value:** Take two differently structured datasets, find and explain every discrepancy, and repeat the verification on new data.
-**Current focus:** v0.3 Compare: defining requirements.
+**Current focus:** v0.3 Compare: roadmap approved for planning.
 
 ## Current Position
 
-Phase: Not started (defining requirements)
+Phase: 24 (first of 4 milestone phases; Compare Contract and Core Engine)
 Plan: —
-Status: Defining requirements
-Last activity: 2026-12-16 — Milestone v0.3 started
+Status: Ready to plan
+Last activity: 2026-12-16 — v0.3 roadmap created; all 24 requirements mapped.
+
+Progress: [░░░░░░░░░░] 0%
+
+## Performance Metrics
+
+- Total plans completed: 0
+- Average duration: —
+- Total execution time: —
 
 ## Accumulated Context
 
@@ -41,8 +49,14 @@ Last activity: 2026-12-16 — Milestone v0.3 started
 
 Removed: built-in AI assistant (providers, keychain, `generate --ai`), MySQL/Postgres import and export, `/transform/commit` and `/transform/revert`, snapshot reports and report templates (schema v5 drops the table), cron schedules in automation, and the separate Charts tab (now part of Profile). Docs: short README, new `docs/ROADMAP.md`, history under `docs/archive/`. Second pass: CLI folded to `run` (`--dry-run`), `test`, `inspect` (`--draft`), `steps` (`--schema`), `automate`, `restore`; Cleanup presets removed and Draft from scan renamed **Suggest steps**. Third pass: in-app versions removed; recipe DSL trimmed (no lang, optional type, no outputs); parse_date uses strftime formats and never guesses day/month; projects are folders (workflows/ recipe files are the workflows, datasets/ for data files, default ~/Datamancer). Held: retiring steps (needs usage evidence). `.planning/codebase/` maps predate this and are stale; regenerate before relying on them.
 
+## Deferred Items
+
+- Phase 10 installable builds remain a parallel release gate, not a v0.3 dependency.
+- Phase 22 assistant remains deferred; machine-readable CLI step 1 is shipped.
+- Phase 16 plugin work remains on hold.
+
 ## Session Continuity
 
 Last session: 2026-12-16
-Stopped at: Milestone v0.3 started; research next
+Stopped at: v0.3 roadmap and state written; ready for Phase 24 planning.
 Resume file: None

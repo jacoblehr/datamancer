@@ -95,6 +95,31 @@ Deferred to later milestones; each needs user evidence first.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
+| CMP-01 | Phase 24 | Pending |
+| CMP-02 | Phase 24 | Pending |
+| CMP-03 | Phase 24 | Pending |
+| CMP-04 | Phase 24 | Pending |
+| CMP-05 | Phase 24 | Pending |
+| CMP-06 | Phase 24 | Pending |
+| CMP-07 | Phase 24 | Pending |
+| CMP-08 | Phase 24 | Pending |
+| CMP-09 | Phase 24 | Pending |
+| FND-01 | Phase 25 | Pending |
+| FND-02 | Phase 25 | Pending |
+| FND-03 | Phase 25 | Pending |
+| FND-04 | Phase 25 | Pending |
+| FND-05 | Phase 25 | Pending |
+| FND-06 | Phase 25 | Pending |
+| VIEW-01 | Phase 26 | Pending |
+| VIEW-02 | Phase 26 | Pending |
+| VIEW-03 | Phase 26 | Pending |
+| VIEW-04 | Phase 26 | Pending |
+| VIEW-05 | Phase 26 | Pending |
+| TRACE-01 | Phase 27 | Pending |
+| TRACE-02 | Phase 27 | Pending |
+| BENCH-01 | Phase 27 | Pending |
+| BENCH-02 | Phase 27 | Pending |
+| BENCH-03 | Phase 27 | Pending |
 
 ---
 *Requirements defined: 2026-12-16*
