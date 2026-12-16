@@ -1,22 +1,46 @@
 # Datamancer roadmap
 
-Datamancer exists so a person can review a cleanup once and repeat it safely on later files. Everything on this page is
-judged against that, and against one question: has a real user needed it?
+Datamancer is a local-first workbench to transform, compare and verify data. Transformation is the foundation,
+reconciliation is the main use case, verification sets it apart, and the CLI is how it reaches users. Its main users
+are engineers running data migrations, implementation consultants and data engineers.
+
+The promise: take two differently structured datasets, establish how they relate, find and explain every discrepancy,
+and produce a verification report you can run again. All of this happens without uploading data or writing a bespoke
+application.
 
 Earlier phases, audits and their evidence are kept in [archive/ROADMAP-2026.md](archive/ROADMAP-2026.md).
 
-## Now: put it in front of users
+## Now: dataset comparison (milestone v0.3)
 
-1. **Installable builds.** Run the [installed-app checks](RELEASE-CHECKS.md) on clean Linux x64, macOS ARM64 and
-   Windows x64 machines: install, open a sample, run, export, relaunch. Ship unsigned beta builds to a small group
-   before signing, notarization and an update channel, which remain gates for a public release.
-2. **Watch five to ten people use it** on their own recurring exports. Record where the second run confuses them
-   (choosing inputs, mapping a renamed column, understanding drift and checks) and what they try to do that Datamancer
-   cannot.
+Acceptance criterion: *a user can load two differently structured CSV files, transform them into comparable
+representations, identify every declared discrepancy, export a report and save the whole process to run again.*
 
-No new features are scheduled until that evidence exists.
+1. **Compare step.** A recipe step with two inputs. It takes key mappings (including composite keys), field mappings
+   with transforms, and numeric tolerances. It sorts records into matches, value discrepancies, missing, unexpected and
+   duplicate keys.
+2. **Findings and report.** Each discrepancy becomes a row, with summary counts and CSV, JSON and HTML export. Failed
+   comparisons give CI-compatible exit codes.
+3. **Compare view.** Cell-level difference highlighting. Click any finding to see its source rows, edit a step and
+   rerun.
+4. **Trace a value.** For any compared value, show the original value, each step applied, the intermediate values, the
+   expected and actual result, and the rule that failed.
+5. **Benchmark.** A synthetic migration of 100,000 records with deliberate defects. Measure time to first comparison,
+   run time, peak memory, detection accuracy and the effort of rerunning with new data.
 
-## Next: simplify further, guided by those sessions
+In parallel, and required before a public release: run the [installed-app checks](RELEASE-CHECKS.md) on clean Linux
+x64, macOS ARM64 and Windows x64 machines, then ship unsigned beta builds to a small group. Watch five to ten people
+reconcile their own data and record where they get stuck.
+
+## Later
+
+- **Verification:** declarative constraints, checks that span datasets, aggregate reconciliation, referential
+  integrity, saved comparison baselines and fingerprints for inputs and recipes.
+- **Professional reconciliation:** exception classification, approved discrepancy rules, historical trends,
+  migration-readiness reports, database connectors and reusable domain templates.
+
+Each of these needs evidence from real users before it is scheduled.
+
+## Simplification candidates
 
 These reduce what users and maintainers have to understand. Each needs a design decision before it starts.
 
@@ -34,6 +58,11 @@ MySQL and PostgreSQL import and export, cron schedules inside the app (use the O
 Charts tab (charts are part of Profile). The CLI's `validate`, `preview`, `generate` and `schema` commands became
 `test`, `run --dry-run`, `inspect --draft` and `steps --schema`. In-app recipe versions and recipe export are gone:
 a project is a folder, each workflow is a recipe file in its `workflows/` folder, and git keeps the history.
+
+Out of scope for the product direction: general workflow orchestration, managed cloud ETL, a large connector catalogue,
+spreadsheet replacement, BI dashboards, a custom programming language, a plugin marketplace or WASM extensions, a
+chatbot as the primary interface, enterprise governance and real-time streaming. A graph editor is never required
+for simple workflows.
 
 Closed rather than parked: plugins and an extension runtime, query dashboards and saved metrics, JSON Lines import,
 chained recipes, append or merge exports, regression and simulation steps, a hosted service, and source write-back.

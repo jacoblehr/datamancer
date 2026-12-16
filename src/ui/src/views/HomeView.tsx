@@ -313,7 +313,7 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
               Local-first
             </div>
             <h1 className="mt-3 text-4xl font-bold text-gray-100 tracking-tight">Datamancer</h1>
-            <p className="text-gray-400 mt-2 text-sm max-w-md">Explore, clean, and transform data from files or databases. Save your steps as a workflow to reuse on other datasets.</p>
+            <p className="text-gray-400 mt-2 text-sm max-w-md">Transform, compare and verify your data. Save each workflow as a recipe and rerun it on the next export, here or from the command line.</p>
           </div>
           <div className="flex flex-shrink-0 items-center gap-2">
           <SettingsMenu className="icon-btn h-8 w-8 border border-surface-border bg-surface-raised/60" />

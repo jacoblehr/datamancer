@@ -1,11 +1,19 @@
 # Datamancer
 
-> *Clean messy data once. Replay it forever.*
+> *Transform, compare and verify your data.*
 
-Datamancer is a local-first desktop app and command-line runner for people who clean the same exports every week or month.
-Save the cleanup steps once, rerun them on the next file, see what changed, and leave the source data untouched.
-Operations and finance teams review and rerun workflows in the desktop app; analysts and data engineers version the same
-YAML recipe and run it from a terminal or CI.
+Datamancer is a local-first workbench for building repeatable data transformations, reconciling datasets and validating
+migrations. It is for engineers, implementation consultants and data engineers who would otherwise reach for a mix of SQL,
+Python, spreadsheets and throwaway scripts. Your data never leaves your machine.
+
+Build a workflow in the desktop app, check every step against a preview, and save it as a YAML recipe. The same recipe
+runs from a terminal or CI, with exit codes for failed checks, so a migration rehearsal can be repeated on every new
+export. Source data is never modified.
+
+**Reconciliation today and next:** you can reconcile two datasets now with joins, keyed checks and run comparison (see
+the [statement reconciliation sample](examples/sample-reconciliation/README.md)). A dedicated compare step is the next
+milestone. It will cover matches, value discrepancies, missing and unexpected records, tolerances, and a report that
+traces each discrepancy back to the source data. See the [roadmap](docs/ROADMAP.md).
 
 **Release status:** build from source. Linux `.deb` packaging has an automated smoke test; macOS ARM64 and Windows x64
 bundles still need installed-app checks. There are no signed releases or automatic updates yet.

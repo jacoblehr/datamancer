@@ -44,8 +44,8 @@
       "binaries/datamancer-backend"
     ],
     "category": "Utility",
-    "shortDescription": "Local workbench for recurring CSV/XLSX cleanup",
-    "longDescription": "Datamancer imports spreadsheets and data exports, cleans them with repeatable steps, checks each new month's file against the expected columns, and exports the result.",
+    "shortDescription": "Local-first workbench to transform, compare and verify data",
+    "longDescription": "Datamancer builds repeatable data transformations, reconciles datasets and validates migrations on your own machine. Workflows saved in the desktop app run unchanged from the command line and CI.",
     "license": "AGPL-3.0-only",
     "publisher": "Jake Lehr",
     "linux": {
