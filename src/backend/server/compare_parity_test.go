@@ -2,10 +2,12 @@ package server
 
 import (
 	"bytes"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"datamancer/src/backend/backup"
@@ -133,6 +135,94 @@ steps:
 	}
 	if desktopSummary.Matched == 0 || desktopSummary.Tolerated == 0 || desktopSummary.Missing == 0 || desktopSummary.Unexpected == 0 || desktopSummary.ExpectedDupes == 0 || desktopSummary.ActualDupes == 0 || desktopSummary.ExpectedNulls == 0 || desktopSummary.ActualNulls == 0 {
 		t.Fatalf("parity fixture is vacuous: %+v", desktopSummary)
+	}
+}
+
+func TestCompareLineageBoundariesUseExplicitErrors(t *testing.T) {
+	cases := []struct {
+		name, referenceSteps, primarySteps, wantError string
+		withExtra                                     bool
+	}{
+		{name: "sql reference", referenceSteps: "        - {op: sql, params: {query: 'SELECT * FROM input'}}", wantError: "at sql step"},
+		{name: "aggregate reference", referenceSteps: "        - {op: aggregate, params: {groupBy: [id], aggregations: [{fn: sum, column: value, as: value}]}}", wantError: "at aggregate step"},
+		{name: "union primary", primarySteps: "  - id: merge\n    op: union\n    params: {input: extra}", withExtra: true, wantError: "at union step"},
+		{name: "lineage preserving reference", referenceSteps: "        - {op: filter_rows, params: {expression: 'id > 0'}}\n        - {op: sort_rows, params: {column: id, direction: asc}}\n        - {op: derived, outputColumn: doubled, params: {expression: 'id * 2'}}"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			s, closeServer := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
+			defer closeServer()
+			project := domain.Project{Name: "lineage"}
+			lifecycleRequest(t, s, http.MethodPost, "/projects", map[string]string{"name": project.Name}, &project)
+			extraInput := ""
+			if tc.withExtra {
+				extraInput = "  - id: extra\n    columns:\n      - {name: id, type: integer, required: true}\n      - {name: value, type: integer, required: true}\n"
+			}
+			recipe := fmt.Sprintf(`version: workflow.v1
+name: Lineage boundary
+inputs:
+  - id: main
+    columns:
+      - {name: id, type: integer, required: true}
+      - {name: value, type: integer, required: true}
+  - id: actual
+    columns:
+      - {name: id, type: integer, required: true}
+      - {name: value, type: integer, required: true}
+%ssteps:
+%s
+  - id: compare
+    op: compare
+    params:
+      input: actual
+      reference_steps:
+%s
+      keys:
+        - {expected: id, actual: id}
+      fields:
+        - {expected: value, actual: value}
+`, extraInput, tc.primarySteps, tc.referenceSteps)
+			recipePath := filepath.Join(dir, "lineage.recipe.yaml")
+			if err := os.WriteFile(recipePath, []byte(recipe), 0600); err != nil {
+				t.Fatal(err)
+			}
+			var wf domain.Workflow
+			lifecycleRequest(t, s, http.MethodPost, "/workflows/import", map[string]string{"filePath": recipePath, "projectId": project.ID}, &wf)
+			writeInput := func(name string) domain.Dataset {
+				path := filepath.Join(dir, name+".csv")
+				if err := os.WriteFile(path, []byte("id,value\n1,10\n2,20\n"), 0600); err != nil {
+					t.Fatal(err)
+				}
+				return importForParity(t, s, path, project.ID)
+			}
+			main, actual := writeInput("main"), writeInput("actual")
+			var mainBinding, actualBinding domain.InputBinding
+			lifecycleRequest(t, s, http.MethodPost, "/bind", map[string]any{"workflowId": wf.ID, "datasetId": main.ID}, &mainBinding)
+			lifecycleRequest(t, s, http.MethodPost, "/bind", map[string]any{"workflowId": wf.ID, "datasetId": actual.ID, "inputId": "actual"}, &actualBinding)
+			inputs := map[string]string{"main": main.ID, "actual": actual.ID}
+			references := map[string]domain.InputBinding{"actual": actualBinding}
+			if tc.withExtra {
+				extra := writeInput("extra")
+				var binding domain.InputBinding
+				lifecycleRequest(t, s, http.MethodPost, "/bind", map[string]any{"workflowId": wf.ID, "datasetId": extra.ID, "inputId": "extra"}, &binding)
+				inputs["extra"] = extra.ID
+				references["extra"] = binding
+			}
+			var run domain.Run
+			lifecycleRequest(t, s, http.MethodPost, "/workflows/"+wf.ID+"/run", map[string]any{"inputFiles": inputs, "binding": mainBinding, "referenceBindings": references}, &run)
+			waitForServerCondition(t, operationTimeout, func() bool {
+				lifecycleRequest(t, s, http.MethodGet, "/runs/"+run.ID, nil, &run)
+				return run.Status == domain.RunStatusSucceeded || run.Status == domain.RunStatusFailed
+			})
+			if tc.wantError == "" {
+				if run.Status != domain.RunStatusSucceeded || run.CompareSummaries["compare"].Matched != 2 {
+					t.Fatalf("lineage-preserving compare failed: %+v", run)
+				}
+			} else if run.Status != domain.RunStatusFailed || !strings.Contains(run.Error, tc.wantError) || strings.Contains(run.Error, "Binder Error") {
+				t.Fatalf("lineage-breaking compare error = %q", run.Error)
+			}
+		})
 	}
 }
 

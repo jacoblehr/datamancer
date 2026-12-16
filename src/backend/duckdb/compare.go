@@ -438,12 +438,13 @@ func hasColumn(cols []domain.Column, name string) bool {
 	return false
 }
 func sourceRowID(ds *domain.Dataset, side string) (string, error) {
-	// The persisted ordinal is the stable source locator. It must be proven by
-	// the sourceOrdinal metadata contract; never manufacture an unordered ID.
+	// A lineage break takes precedence over any stale sourceOrdinal marker.
+	// The persisted ordinal is trustworthy only when no operation has broken
+	// the imported row identity contract.
+	if ds.Meta != nil && ds.Meta["lineageBrokenBy"] != "" {
+		return "", fmt.Errorf("compare: %s dataset lost source row identity at %s step", side, ds.Meta["lineageBrokenBy"])
+	}
 	if ds.Meta == nil || ds.Meta["sourceOrdinal"] != "true" {
-		if ds.Meta != nil && ds.Meta["lineageBrokenBy"] != "" {
-			return "", fmt.Errorf("compare: %s dataset lost source row identity at %s step", side, ds.Meta["lineageBrokenBy"])
-		}
 		return "", fmt.Errorf("compare: %s dataset is missing verified source row identity", side)
 	}
 	return quoteLiteral(side+":") + " || CAST(" + quoteIdent(SourceOrdinalColumn) + " AS VARCHAR)", nil

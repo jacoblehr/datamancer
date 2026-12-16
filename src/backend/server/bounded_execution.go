@@ -84,6 +84,9 @@ func (s *Server) sqlDataset(ctx context.Context, input *domain.Dataset, query, c
 	for k, v := range meta {
 		combinedMeta[k] = v
 	}
+	if combinedMeta["lineageBrokenBy"] != "" {
+		delete(combinedMeta, "sourceOrdinal")
+	}
 	if len(combinedMeta) == 0 {
 		combinedMeta = nil
 	}
