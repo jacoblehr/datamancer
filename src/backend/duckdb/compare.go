@@ -134,7 +134,8 @@ func (s *Store) CompareRelation(expected, actual *domain.Dataset, spec domain.Tr
 			left := "abs(CAST(" + av + " AS DECIMAL(38,18)) - CAST(" + ev + " AS DECIMAL(38,18)))"
 			tolerancePredicate := left + " <= CAST(" + fmt.Sprintf("%g", f.absolute) + " AS DECIMAL(38,18))"
 			if f.relative != 0 {
-				tolerancePredicate = left + " <= greatest(CAST(" + fmt.Sprintf("%g", f.absolute) + " AS DECIMAL(38,18)), CAST(" + fmt.Sprintf("%g", f.relative) + " AS DECIMAL(38,18)) * greatest(abs(CAST(" + ev + " AS DECIMAL(38,18))), abs(CAST(" + av + " AS DECIMAL(38,18))))"
+				r := "CAST(" + fmt.Sprintf("%g", f.relative) + " AS DECIMAL(38,18))"
+				tolerancePredicate = left + " <= CAST(" + fmt.Sprintf("%g", f.absolute) + " AS DECIMAL(38,18)) OR " + left + " <= " + r + " * abs(CAST(" + ev + " AS DECIMAL(38,18))) OR " + left + " <= " + r + " * abs(CAST(" + av + " AS DECIMAL(38,18)))"
 			}
 			result += " WHEN " + tolerancePredicate + " THEN 'tolerated'"
 		}
@@ -142,7 +143,9 @@ func (s *Store) CompareRelation(expected, actual *domain.Dataset, spec domain.Tr
 		delta, tol := "CAST(NULL AS DECIMAL(38,18))", "CAST(NULL AS DECIMAL(38,18))"
 		if f.numeric {
 			delta = "CASE WHEN " + ev + " IS NOT NULL AND " + av + " IS NOT NULL THEN CAST(" + av + " AS DECIMAL(38,18))-CAST(" + ev + " AS DECIMAL(38,18)) END"
-			tol = "CAST(" + fmt.Sprintf("%g", f.absolute) + " AS DECIMAL(38,18))"
+			a := "CAST(" + fmt.Sprintf("%g", f.absolute) + " AS DECIMAL(38,18))"
+			r := "CAST(" + fmt.Sprintf("%g", f.relative) + " AS DECIMAL(38,18))"
+			tol = "CASE WHEN " + a + " >= " + r + " * abs(CAST(" + ev + " AS DECIMAL(38,18))) AND " + a + " >= " + r + " * abs(CAST(" + av + " AS DECIMAL(38,18))) THEN " + a + " WHEN abs(CAST(" + ev + " AS DECIMAL(38,18))) >= abs(CAST(" + av + " AS DECIMAL(38,18))) THEN " + r + " * abs(CAST(" + ev + " AS DECIMAL(38,18))) ELSE " + r + " * abs(CAST(" + av + " AS DECIMAL(38,18))) END"
 		}
 		branches = append(branches, "SELECT 'value_discrepancy', "+result+", "+strings.Join(keySelect("j", keys), ", ")+", j.expected_raw_key, j.actual_raw_key, "+quoteLiteral(f.expected)+", "+tagged(ev, typeName(expectedCols[f.expected]))+", "+tagged(av, typeName(actualCols[f.actual]))+", "+quoteLiteral(typeName(expectedCols[f.expected]))+", "+quoteLiteral(typeName(actualCols[f.actual]))+", "+delta+", "+tol+", NULL, NULL, list_value(j.expected_row_id), list_value(j.actual_row_id) FROM joined j WHERE j.expected_row_id IS NOT NULL AND j.actual_row_id IS NOT NULL AND ("+result+") IN ('tolerated','different')")
 	}
