@@ -3,11 +3,28 @@ package duckdb
 import (
 	"database/sql"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"datamancer/src/backend/domain"
 )
+
+func compareSnapshotOf(t *testing.T, s *Store, name, query string) *domain.Dataset {
+	t.Helper()
+	base := snapshotOf(t, s, name, query)
+	lineageName := name + "_lineage"
+	if err := s.ExecSQL(t.Context(), "CREATE TABLE "+quoteIdent(lineageName)+" AS SELECT *, row_number() OVER () - 1 AS "+quoteIdent(SourceOrdinalColumn)+" FROM "+SnapshotSource(base.SnapshotPath)); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), lineageName+".parquet")
+	if err := s.SnapshotParquet(t.Context(), lineageName, path); err != nil {
+		t.Fatal(err)
+	}
+	base.SnapshotPath = path
+	base.Meta = map[string]string{"sourceOrdinal": "true"}
+	return base
+}
 
 func TestCompareSourceRowIDUsesImmutableOrdinal(t *testing.T) {
 	query, err := (*Store)(nil).CompareRelation(
@@ -23,12 +40,38 @@ func TestCompareSourceRowIDUsesImmutableOrdinal(t *testing.T) {
 	}
 }
 
+func TestCompareReportsLineageBreakingStep(t *testing.T) {
+	spec := domain.TransformSpec{Op: domain.OpCompare, Params: map[string]any{
+		"keys":   []any{map[string]any{"expected": "id", "actual": "id"}},
+		"fields": []any{map[string]any{"expected": "value", "actual": "value"}},
+	}}
+	_, err := (*Store)(nil).CompareRelation(
+		&domain.Dataset{SnapshotPath: "expected.parquet", Meta: map[string]string{"sourceOrdinal": "true"}, Columns: []domain.Column{{Name: "id"}, {Name: "value"}}},
+		&domain.Dataset{SnapshotPath: "sql.parquet", Meta: map[string]string{"lineageBrokenBy": "sql"}, Columns: []domain.Column{{Name: "id"}, {Name: "value"}}}, spec)
+	if err == nil || !strings.Contains(err.Error(), "sql step") {
+		t.Fatalf("lineage-breaking SQL accepted without explicit error: %v", err)
+	}
+}
+
+func TestCompareRejectsMissingSourceLineage(t *testing.T) {
+	spec := domain.TransformSpec{Op: domain.OpCompare, Params: map[string]any{
+		"keys":   []any{map[string]any{"expected": "id", "actual": "id"}},
+		"fields": []any{map[string]any{"expected": "value", "actual": "value"}},
+	}}
+	_, err := (*Store)(nil).CompareRelation(
+		&domain.Dataset{SnapshotPath: "expected.parquet", Columns: []domain.Column{{Name: "id"}, {Name: "value"}}},
+		&domain.Dataset{SnapshotPath: "actual.parquet", Meta: map[string]string{"sourceOrdinal": "true"}, Columns: []domain.Column{{Name: "id"}, {Name: "value"}}}, spec)
+	if err == nil || !strings.Contains(err.Error(), "missing verified source row identity") {
+		t.Fatalf("missing lineage accepted: %v", err)
+	}
+}
+
 func TestCompareRejectsDuplicateActualFieldsAndInvalidTolerance(t *testing.T) {
 	base := func(fields []any) domain.TransformSpec {
 		return domain.TransformSpec{Op: domain.OpCompare, Params: map[string]any{"keys": []any{map[string]any{"expected": "id", "actual": "id"}}, "fields": fields}}
 	}
 	ds := func() *domain.Dataset {
-		return &domain.Dataset{SnapshotPath: "x", Columns: []domain.Column{{Name: "id"}, {Name: "value"}, {Name: "other"}}}
+		return &domain.Dataset{SnapshotPath: "x", Meta: map[string]string{"sourceOrdinal": "true"}, Columns: []domain.Column{{Name: "id"}, {Name: "value"}, {Name: "other"}}}
 	}
 	if _, err := (*Store)(nil).CompareRelation(ds(), ds(), base([]any{map[string]any{"expected": "value", "actual": "value"}, map[string]any{"expected": "other", "actual": "value"}})); err == nil || !strings.Contains(err.Error(), "actual field") {
 		t.Fatalf("duplicate actual field accepted: %v", err)
@@ -40,7 +83,7 @@ func TestCompareRejectsDuplicateActualFieldsAndInvalidTolerance(t *testing.T) {
 
 func TestCompareRejectsUnsafeKeyCast(t *testing.T) {
 	spec := domain.TransformSpec{Op: domain.OpCompare, Params: map[string]any{"keys": []any{map[string]any{"expected": "id", "actual": "id", "cast": "VARCHAR) FROM read_parquet('evil') --"}}, "fields": []any{map[string]any{"expected": "value", "actual": "value"}}}}
-	_, err := (*Store)(nil).CompareRelation(&domain.Dataset{SnapshotPath: "e", Columns: []domain.Column{{Name: "id"}, {Name: "value"}}}, &domain.Dataset{SnapshotPath: "a", Columns: []domain.Column{{Name: "id"}, {Name: "value"}}}, spec)
+	_, err := (*Store)(nil).CompareRelation(&domain.Dataset{SnapshotPath: "e", Meta: map[string]string{"sourceOrdinal": "true"}, Columns: []domain.Column{{Name: "id"}, {Name: "value"}}}, &domain.Dataset{SnapshotPath: "a", Meta: map[string]string{"sourceOrdinal": "true"}, Columns: []domain.Column{{Name: "id"}, {Name: "value"}}}, spec)
 	if err == nil || !strings.Contains(err.Error(), "cast") {
 		t.Fatalf("unsafe cast accepted: %v", err)
 	}
@@ -48,7 +91,7 @@ func TestCompareRejectsUnsafeKeyCast(t *testing.T) {
 
 func TestCompareSQLQuotesIdentifiersAndKeepsDirection(t *testing.T) {
 	store := (*Store)(nil)
-	query, err := store.CompareRelation(&domain.Dataset{SnapshotPath: "expected.parquet", Columns: []domain.Column{{Name: "customer_id"}, {Name: "balance"}}}, &domain.Dataset{SnapshotPath: "actual.parquet", Columns: []domain.Column{{Name: "external_id"}, {Name: "balance"}}}, domain.TransformSpec{Op: domain.OpCompare, Params: map[string]any{"keys": []any{map[string]any{"expected": "customer_id", "actual": "external_id"}}, "fields": []any{map[string]any{"expected": "balance", "actual": "balance", "absolute": 0.01}}}})
+	query, err := store.CompareRelation(&domain.Dataset{SnapshotPath: "expected.parquet", Meta: map[string]string{"sourceOrdinal": "true"}, Columns: []domain.Column{{Name: "customer_id"}, {Name: "balance"}}}, &domain.Dataset{SnapshotPath: "actual.parquet", Meta: map[string]string{"sourceOrdinal": "true"}, Columns: []domain.Column{{Name: "external_id"}, {Name: "balance"}}}, domain.TransformSpec{Op: domain.OpCompare, Params: map[string]any{"keys": []any{map[string]any{"expected": "customer_id", "actual": "external_id"}}, "fields": []any{map[string]any{"expected": "balance", "actual": "balance", "absolute": 0.01}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,8 +107,8 @@ func TestCompareSQLQuotesIdentifiersAndKeepsDirection(t *testing.T) {
 
 func TestCompareSummaryIsIndependentOfMatchRows(t *testing.T) {
 	s := openTestStore(t)
-	expected := snapshotOf(t, s, "summary_expected", `SELECT * FROM (VALUES (1, 'same'), (2, 'near'), (3, 'missing')) v(id, value)`)
-	actual := snapshotOf(t, s, "summary_actual", `SELECT * FROM (VALUES (1, 'same'), (2, 'changed'), (4, 'extra')) v(id, value)`)
+	expected := compareSnapshotOf(t, s, "summary_expected", `SELECT * FROM (VALUES (1, 'same'), (2, 'near'), (3, 'missing')) v(id, value)`)
+	actual := compareSnapshotOf(t, s, "summary_actual", `SELECT * FROM (VALUES (1, 'same'), (2, 'changed'), (4, 'extra')) v(id, value)`)
 	spec := domain.TransformSpec{Op: domain.OpCompare, Params: map[string]any{"keys": []any{map[string]any{"expected": "id", "actual": "id"}}, "fields": []any{map[string]any{"expected": "value", "actual": "value"}}}}
 	without, err := s.CompareSummary(t.Context(), expected, actual, spec, "compare", "findings")
 	if err != nil {
@@ -87,8 +130,8 @@ func TestCompareSummaryIsIndependentOfMatchRows(t *testing.T) {
 
 func TestCompareSummaryListsOneSidedColumns(t *testing.T) {
 	s := openTestStore(t)
-	expected := snapshotOf(t, s, "onesided_expected", `SELECT * FROM (VALUES (1, 'e', 'only-e')) v(id, value, expected_only)`)
-	actual := snapshotOf(t, s, "onesided_actual", `SELECT * FROM (VALUES (1, 'a', 'only-a')) v(id, value, actual_only)`)
+	expected := compareSnapshotOf(t, s, "onesided_expected", `SELECT * FROM (VALUES (1, 'e', 'only-e')) v(id, value, expected_only)`)
+	actual := compareSnapshotOf(t, s, "onesided_actual", `SELECT * FROM (VALUES (1, 'a', 'only-a')) v(id, value, actual_only)`)
 	summary, err := s.CompareSummary(t.Context(), expected, actual, domain.TransformSpec{Op: domain.OpCompare, Params: map[string]any{"keys": []any{map[string]any{"expected": "id", "actual": "id"}}, "fields": []any{map[string]any{"expected": "value", "actual": "value"}}}}, "compare", "findings")
 	if err != nil {
 		t.Fatal(err)
@@ -122,8 +165,8 @@ func TestCompareRejectsIncompatibleAndNaiveTemporalTypes(t *testing.T) {
 
 func TestCompareCompositeKeyNormalization(t *testing.T) {
 	s := openTestStore(t)
-	expected := snapshotOf(t, s, "compare_expected", `SELECT * FROM (VALUES (1, 'US', 10.0)) v(id, region, amount)`)
-	actual := snapshotOf(t, s, "compare_actual", `SELECT * FROM (VALUES (' 1 ', 'us', 10.4)) v(id, region, amount)`)
+	expected := compareSnapshotOf(t, s, "compare_expected", `SELECT * FROM (VALUES (1, 'US', 10.0)) v(id, region, amount)`)
+	actual := compareSnapshotOf(t, s, "compare_actual", `SELECT * FROM (VALUES (' 1 ', 'us', 10.4)) v(id, region, amount)`)
 	spec := domain.TransformSpec{Op: domain.OpCompare, Params: map[string]any{
 		"keys": []any{
 			map[string]any{"expected": "id", "actual": "id", "normalization": "trim"},
@@ -166,8 +209,8 @@ func TestCompareCompositeKeyNormalization(t *testing.T) {
 
 func TestCompareDuplicateGroupsAreSingleFindings(t *testing.T) {
 	s := openTestStore(t)
-	expected := snapshotOf(t, s, "duplicate_expected", `SELECT * FROM (VALUES (1, 'a'), (1, 'b')) v(id, value)`)
-	actual := snapshotOf(t, s, "duplicate_actual", `SELECT * FROM (VALUES (1, 'a'), (1, 'b')) v(id, value)`)
+	expected := compareSnapshotOf(t, s, "duplicate_expected", `SELECT * FROM (VALUES (1, 'a'), (1, 'b')) v(id, value)`)
+	actual := compareSnapshotOf(t, s, "duplicate_actual", `SELECT * FROM (VALUES (1, 'a'), (1, 'b')) v(id, value)`)
 	spec := domain.TransformSpec{Op: domain.OpCompare, Params: map[string]any{"keys": []any{map[string]any{"expected": "id", "actual": "id"}}, "fields": []any{map[string]any{"expected": "value", "actual": "value"}}}}
 	query, err := s.CompareRelation(expected, actual, spec)
 	if err != nil {
@@ -207,13 +250,13 @@ func TestCompareDuplicateGroupsAreSingleFindings(t *testing.T) {
 
 func TestCompareRelativeToleranceBoundary(t *testing.T) {
 	s := openTestStore(t)
-	expected := snapshotOf(t, s, "relative_expected", `SELECT * FROM (VALUES (1, 100.0)) v(id, amount)`)
+	expected := compareSnapshotOf(t, s, "relative_expected", `SELECT * FROM (VALUES (1, 100.0)) v(id, amount)`)
 	for _, tc := range []struct {
 		name   string
 		actual float64
 		want   string
 	}{{"boundary", 110, "tolerated"}, {"outside", 111.2, "different"}} {
-		actual := snapshotOf(t, s, "relative_actual_"+tc.name, fmt.Sprintf(`SELECT * FROM (VALUES (1, %g)) v(id, amount)`, tc.actual))
+		actual := compareSnapshotOf(t, s, "relative_actual_"+tc.name, fmt.Sprintf(`SELECT * FROM (VALUES (1, %g)) v(id, amount)`, tc.actual))
 		query, err := s.CompareRelation(expected, actual, domain.TransformSpec{Op: domain.OpCompare, Params: map[string]any{"keys": []any{map[string]any{"expected": "id", "actual": "id"}}, "fields": []any{map[string]any{"expected": "amount", "actual": "amount", "relative": 0.1}}}})
 		if err != nil {
 			t.Fatal(err)
@@ -234,12 +277,12 @@ func TestCompareRelativeToleranceBoundary(t *testing.T) {
 
 func TestCompareIncludeMatchesIsAnOutputOnlyOption(t *testing.T) {
 	base := domain.TransformSpec{Op: domain.OpCompare, Params: map[string]any{"keys": []any{map[string]any{"expected": "id", "actual": "id"}}, "fields": []any{map[string]any{"expected": "value", "actual": "value"}}}}
-	without, err := (*Store)(nil).CompareRelation(&domain.Dataset{SnapshotPath: "e", Columns: []domain.Column{{Name: "id"}, {Name: "value"}}}, &domain.Dataset{SnapshotPath: "a", Columns: []domain.Column{{Name: "id"}, {Name: "value"}}}, base)
+	without, err := (*Store)(nil).CompareRelation(&domain.Dataset{SnapshotPath: "e", Meta: map[string]string{"sourceOrdinal": "true"}, Columns: []domain.Column{{Name: "id"}, {Name: "value"}}}, &domain.Dataset{SnapshotPath: "a", Meta: map[string]string{"sourceOrdinal": "true"}, Columns: []domain.Column{{Name: "id"}, {Name: "value"}}}, base)
 	if err != nil {
 		t.Fatal(err)
 	}
 	base.Params["include_matches"] = true
-	with, err := (*Store)(nil).CompareRelation(&domain.Dataset{SnapshotPath: "e", Columns: []domain.Column{{Name: "id"}, {Name: "value"}}}, &domain.Dataset{SnapshotPath: "a", Columns: []domain.Column{{Name: "id"}, {Name: "value"}}}, base)
+	with, err := (*Store)(nil).CompareRelation(&domain.Dataset{SnapshotPath: "e", Meta: map[string]string{"sourceOrdinal": "true"}, Columns: []domain.Column{{Name: "id"}, {Name: "value"}}}, &domain.Dataset{SnapshotPath: "a", Meta: map[string]string{"sourceOrdinal": "true"}, Columns: []domain.Column{{Name: "id"}, {Name: "value"}}}, base)
 	if err != nil {
 		t.Fatal(err)
 	}
