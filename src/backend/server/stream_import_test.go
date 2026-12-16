@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -76,7 +77,7 @@ func TestStreamedImportsBecomeSnapshots(t *testing.T) {
 		if i%2 == 0 {
 			note = ""
 		}
-		if _, err := insert.Exec(i, fmt.Sprintf("p%d", i), note); err != nil {
+		if _, err := insert.Exec(i, "p"+strconv.Itoa(i), note); err != nil {
 			t.Fatal(err)
 		}
 	}

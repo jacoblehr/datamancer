@@ -12,9 +12,7 @@ const target = /^host: (\S+)$/m.exec(rustInfo)?.[1]
 if (!target) throw new Error('Could not determine the Rust host target')
 
 const goArch = { x86_64: 'amd64', aarch64: 'arm64', i686: '386', armv7: 'arm' }[target.split('-')[0]]
-const goOS = target.includes('windows') ? 'windows'
-  : target.includes('darwin') ? 'darwin'
-  : target.includes('linux') ? 'linux' : null
+const goOS = ['windows', 'darwin', 'linux'].find((os) => target.includes(os)) ?? null
 if (!goArch || !goOS) throw new Error(`Unsupported native sidecar target: ${target}`)
 
 // An optional output directory lets build verification avoid replacing local
