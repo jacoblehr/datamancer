@@ -193,11 +193,15 @@ func (s *Server) boundSnapshot(ctx context.Context, raw *domain.Dataset, project
 	if cached := s.cachedStep(ctx, cacheID); cached != nil {
 		return cached, nil
 	}
-	query := duckdb.BindingSQLWithOrdinal(raw.SnapshotPath, raw.Columns, contract, resolved)
-	if raw.Meta != nil && raw.Meta["sourceOrdinal"] == "true" {
-		query = duckdb.BindingSQLWithOrdinal(raw.SnapshotPath, raw.Columns, contract, resolved)
-	}
+	query := bindingQuery(raw, contract, resolved)
 	return s.sqlDataset(ctx, &source, query, cacheID, meta)
+}
+
+func bindingQuery(raw *domain.Dataset, contract domain.InputContract, resolved domain.InputBinding) string {
+	if raw.Meta != nil && raw.Meta["sourceOrdinal"] == "true" {
+		return duckdb.BindingSQLWithOrdinal(raw.SnapshotPath, raw.Columns, contract, resolved)
+	}
+	return duckdb.BindingSQL(raw.SnapshotPath, raw.Columns, contract, resolved)
 }
 
 // resolveInputs supplies the run's bound dataset for a named reference
