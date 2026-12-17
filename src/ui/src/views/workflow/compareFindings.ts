@@ -30,6 +30,16 @@ export function rerunFindingStatus(original: FindingRow, next: FindingRow[]): Re
   return findingValues(match) === findingValues(original) ? 'Still present' : 'Changed'
 }
 
+export function categoryDeltas(previous: CompareSummary, current: CompareSummary): Record<string, number> {
+  return {
+    value_discrepancy: current.discrepant - previous.discrepant,
+    tolerated: current.tolerated - previous.tolerated,
+    missing: current.missing - previous.missing,
+    unexpected: current.unexpected - previous.unexpected,
+    duplicate_key: (current.expectedDuplicateKeys + current.actualDuplicateKeys) - (previous.expectedDuplicateKeys + previous.actualDuplicateKeys),
+  }
+}
+
 export function summaryCategories(summary: CompareSummary): Array<{ id: string; label: string; count: number }> {
   return [
     { id: 'value_discrepancy', label: 'Different', count: summary.discrepant },

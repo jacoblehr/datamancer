@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, Check, ChevronRight, RefreshCw, X } from 'lucide-react'
 import { workflowApi } from '../../api/workflow'
 import { errorMessage } from '../../lib/errors'
-import type { FindingRow, FindingsPage, Run, SourceRowsResponse, WorkflowStep } from '../../types'
-import { alignSourceColumns, categoryLabel, completeKey, queryKeyIfComplete, serializeCompleteKey, sourceGroupLabel, summaryCategories } from './compareFindings'
+import type { CompareSummary, FindingRow, FindingsPage, Run, SourceRowsResponse, WorkflowStep } from '../../types'
+import { alignSourceColumns, categoryDeltas, categoryLabel, completeKey, queryKeyIfComplete, serializeCompleteKey, sourceGroupLabel, summaryCategories } from './compareFindings'
 
 const PAGE_SIZE = 100
 
@@ -35,6 +35,7 @@ export function CompareView({ run, step, onEditField, onEditKey, onGoToStep }: P
   const [selected, setSelected] = useState<FindingRow | null>(null)
   const [detail, setDetail] = useState<{ findings: FindingRow[]; source: SourceRowsResponse } | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
+  const [previousSummary, setPreviousSummary] = useState<CompareSummary | null>(null)
   const keyColumns = useMemo(() => {
     const row = page?.rows[0]
     return row ? Object.keys(completeKey(row)) : []
@@ -53,6 +54,14 @@ export function CompareView({ run, step, onEditField, onEditKey, onGoToStep }: P
     } finally { setLoading(false) }
   }
   useEffect(() => { void load() }, [run?.id, step.id, category, field, offset, serializeCompleteKey(keyFilter ?? {})])
+  useEffect(() => {
+    let current = true
+    if (!run?.previousRunId) { setPreviousSummary(null); return () => { current = false } }
+    void workflowApi.getRun(run.previousRunId).then((previous) => {
+      if (current) setPreviousSummary(previous.compareSummaries?.[step.id] ?? null)
+    }).catch(() => { if (current) setPreviousSummary(null) })
+    return () => { current = false }
+  }, [run?.previousRunId, step.id])
 
   async function selectFinding(row: FindingRow) {
     if (!run) return
@@ -72,6 +81,7 @@ export function CompareView({ run, step, onEditField, onEditKey, onGoToStep }: P
 
   return <div className="flex h-full min-h-0 flex-col overflow-hidden p-4 text-sm">
     <div className="mb-3 flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-lg font-semibold text-gray-100">Run comparison</h2><p className="text-xs text-gray-400">Run {run.id} · Expected is the current dataset; Actual is the named reference input.</p></div><button type="button" className="btn-primary text-xs"><Check size={13} aria-hidden /> Run comparison</button></div>
+    <div role="status" className="mb-3 rounded border border-surface-border bg-surface-raised/60 px-3 py-2 text-xs text-gray-400">{!run.previousRunId || !previousSummary ? 'First run, nothing to compare against' : <>Compared with the previous run: {Object.entries(categoryDeltas(previousSummary, summary!)).map(([name, delta]) => <span key={name} className="ml-3 text-warning">{name} {delta > 0 ? '+' : ''}{delta}</span>)}</>}</div>
     <div className="mb-3 grid grid-cols-2 gap-2 @lg:grid-cols-5">{categories.map((item) => <button key={item.id} type="button" aria-pressed={category === item.id} onClick={() => { setCategory(category === item.id ? '' : item.id); setOffset(0) }} className={`rounded border px-3 py-2 text-left ${category === item.id ? 'border-brand bg-brand/10' : 'border-surface-border bg-surface-raised'}`}><span className="block text-xs text-gray-400">{item.label}</span><span className="tabular-nums text-lg text-gray-100">{item.count.toLocaleString()}</span></button>)}</div>
     <div className="mb-3 flex flex-wrap items-end gap-2 rounded border border-surface-border bg-surface-raised/60 p-3"><label className="space-y-1 text-xs text-gray-400">Field<select className="field-input block" value={field} onChange={(e) => { setField(e.target.value); setOffset(0) }}><option value="">All fields</option>{fields.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>{keyColumns.map((name) => <label key={name} className="space-y-1 text-xs text-gray-400">{name}<input className="field-input-mono block" value={keys[name] ?? ''} onChange={(e) => { const value = e.target.value; setKeys((current) => ({ ...current, [name]: value })); setOffset(0) }} placeholder="Exact value" /></label>)}<span className="text-2xs text-gray-500">Exact composite-key search requires every key value.</span></div>
     {error && <div role="alert" className="mb-3 flex items-center gap-2 rounded border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger"><AlertTriangle size={14} aria-hidden /><span className="flex-1">Findings could not be loaded. Check the backend connection and try again.</span><button type="button" className="btn-ghost text-xs" onClick={() => void load()}>Retry loading findings</button></div>}
