@@ -4,11 +4,11 @@ milestone: v0.3
 current_phase: 25
 current_phase_name: Findings, Reports, CI, and Backend Contracts
 status: planning
-stopped_at: Phase 24 complete, ready to plan Phase 25
-last_updated: "2026-12-16T10:53:51.927Z"
+stopped_at: Phase 25 context gathered
+last_updated: "2026-12-17T10:29:49.444Z"
 last_activity: 2026-12-16
 last_activity_desc: Phase 24 complete, transitioned to Phase 25
-state_head: ab460e8069c5e1087aadaa373266b55ae35eac90
+state_head: 6371761ca41e0e38bed34d3ad10189a77400f7e1
 progress:
   total_phases: 4
   completed_phases: 1
@@ -73,9 +73,9 @@ Removed: built-in AI assistant (providers, keychain, `generate --ai`), MySQL/Pos
 
 ## Session Continuity
 
-Last session: 2026-12-16T10:53:51.891Z
-Stopped at: Phase 24 complete, ready to plan Phase 25
-Resume file: None
+Last session: 2026-12-17T10:29:49.321Z
+Stopped at: Phase 25 context gathered
+Resume file: .planning/phases/25-findings-reports-ci-and-backend-contracts/25-CONTEXT.md
 
 ## Decisions
 
