@@ -99,6 +99,11 @@ func retainedDatasets(workflows []*domain.Workflow, runs []*domain.Run, keepRece
 				keep[id] = true
 			}
 		}
+		// Compare findings are authoritative evidence, not merely the latest
+		// pipeline output. Keep them for successful and failed historical runs.
+		for _, summary := range run.CompareSummaries {
+			keep[summary.FindingsDataset] = true
+		}
 		if keepRecent < 0 || perWorkflow[run.WorkflowID] < keepRecent {
 			for _, id := range run.StepDatasetIDs {
 				keep[id] = true

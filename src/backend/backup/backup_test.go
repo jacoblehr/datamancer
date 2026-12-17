@@ -57,6 +57,48 @@ func onlyLockLeft(t *testing.T, dir string) bool {
 	return true
 }
 
+func TestRestoreRoundTripPreservesFindingsRunMetadata(t *testing.T) {
+	dataDir := t.TempDir()
+	st, err := store.Open(filepath.Join(dataDir, DatabaseName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	findingsPath := st.DatasetSnapshotPath("findings-1")
+	if err := os.MkdirAll(filepath.Dir(findingsPath), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(findingsPath, []byte("PAR1 findings bytes"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveDataset(&domain.Dataset{ID: "findings-1", Name: "findings", SnapshotPath: findingsPath}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveRun(&domain.Run{ID: "failed-run", WorkflowID: "wf", Status: domain.RunStatusFailed, CompareSummaries: map[string]domain.CompareSummary{"compare": {StepID: "compare", FindingsDataset: "findings-1", Missing: 1}}}); err != nil {
+		t.Fatal(err)
+	}
+	archive := filepath.Join(t.TempDir(), "findings-backup.tar.gz")
+	if err := Create(context.Background(), st.DB(), dataDir, archive); err != nil {
+		t.Fatal(err)
+	}
+	st.Close() //nolint:errcheck
+	dest := filepath.Join(t.TempDir(), "restored")
+	if err := Restore(archive, dest); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := store.Open(filepath.Join(dest, DatabaseName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restored.Close() //nolint:errcheck
+	run, err := restored.GetRun("failed-run")
+	if err != nil || run.CompareSummaries["compare"].FindingsDataset != "findings-1" {
+		t.Fatalf("restored findings metadata: %v %+v", err, run)
+	}
+	if got, err := os.ReadFile(restored.DatasetSnapshotPath("findings-1")); err != nil || string(got) != "PAR1 findings bytes" {
+		t.Fatalf("restored findings snapshot: %q %v", got, err)
+	}
+}
+
 func TestRestoreRoundTrip(t *testing.T) {
 	archive := liveDataDir(t)
 	if err := Verify(archive); err != nil {
