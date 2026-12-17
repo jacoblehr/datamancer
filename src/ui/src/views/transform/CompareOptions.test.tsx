@@ -33,6 +33,25 @@ describe('CompareOptions', () => {
     expect(patched.keys?.[0]).toMatchObject({ future: 'keep', normalization: 'trim' })
   })
 
+  it('removes cleared editable values while preserving unknown params', () => {
+    const original = {
+      input: 'actual',
+      keys: [{ expected: 'id', actual: 'external_id', normalization: 'trim', cast: 'VARCHAR', unknown: 'keep' }],
+      fields: [{ expected: 'amount', actual: 'amount', absolute: 1, relative: 0.1, expected_expression: 'amount + 1', actual_expression: 'amount' }],
+      reference_steps: [{ op: 'trim' }],
+      unrecognized: 'keep',
+    }
+    const patched = compareParamsPatch(original, { input: 'actual', keys: [{ expected: 'id', actual: 'external_id', normalization: '', cast: '', unknown: 'keep' }], fields: [{ expected: 'amount', actual: 'amount', absolute: '', relative: '', expected_expression: '', actual_expression: '' }], ignore: [], includeMatches: false, failOn: [] })
+    expect(patched.keys?.[0]).not.toHaveProperty('normalization')
+    expect(patched.keys?.[0]).not.toHaveProperty('cast')
+    expect(patched.fields?.[0]).not.toHaveProperty('absolute')
+    expect(patched.fields?.[0]).not.toHaveProperty('relative')
+    expect(patched.fields?.[0]).not.toHaveProperty('expected_expression')
+    expect(patched.fields?.[0]).not.toHaveProperty('actual_expression')
+    expect(patched.keys?.[0]).toHaveProperty('unknown', 'keep')
+    expect(patched).toMatchObject({ reference_steps: original.reference_steps, unrecognized: 'keep' })
+  })
+
   it('does not serialize UI-only automatic field markers', () => {
     const patched = compareParamsPatch({ reference_steps: [{ op: 'trim' }] }, { input: 'actual', keys: [{ expected: 'id', actual: 'id' }], fields: [{ expected: 'amount', actual: 'amount', __automatic: true }], ignore: [], includeMatches: false, failOn: [] })
     expect(patched.fields?.[0]).not.toHaveProperty('__automatic')

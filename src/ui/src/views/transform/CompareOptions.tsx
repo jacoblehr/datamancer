@@ -27,12 +27,12 @@ export function compareParamsPatch(original: CompareParams, state: {
     ...original,
     input: state.input.trim(),
     keys: state.keys.map((row) => {
-      const { __automatic: _automatic, ...preserved } = row
-      return { ...preserved, expected: row.expected, actual: row.actual, ...normalizationPatch(row) }
+      const { __automatic: _automatic, expected: _expected, actual: _actual, normalization: _normalization, cast: _cast, ...unknown } = row
+      return { ...unknown, expected: row.expected, actual: row.actual, ...normalizationPatch(row) }
     }),
     fields: state.fields.map((row) => {
-      const { __automatic: _automatic, ...preserved } = row
-      return { ...preserved, expected: row.expected, actual: row.actual, ...fieldPatch(row) }
+      const { __automatic: _automatic, expected: _expected, actual: _actual, absolute: _absolute, relative: _relative, expected_expression: _expectedExpression, actual_expression: _actualExpression, ...unknown } = row
+      return { ...unknown, expected: row.expected, actual: row.actual, ...fieldPatch(row) }
     }),
     ignore: state.ignore,
     include_matches: state.includeMatches,
