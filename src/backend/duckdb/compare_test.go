@@ -199,7 +199,7 @@ func TestCompareCompositeKeyNormalization(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"category", "field_result", "id", "region", "field", "expected", "actual", "expected_type", "actual_type", "delta", "tolerance", "reason", "row_count", "expected_row_ids", "actual_row_ids"}
+	want := []string{"category", "field_result", "id", "region", "expected_raw_key", "actual_raw_key", "field", "expected", "actual", "expected_type", "actual_type", "delta", "tolerance", "reason", "row_count", "expected_row_ids", "actual_row_ids"}
 	for i, name := range want {
 		if i >= len(columns) || columns[i].Name != name {
 			t.Fatalf("column %d = %v, want %q", i, columns, name)
