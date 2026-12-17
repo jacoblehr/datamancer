@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, Check, ChevronRight, RefreshCw, X } from 'lucide-react'
 import { workflowApi } from '../../api/workflow'
 import { errorMessage } from '../../lib/errors'
@@ -44,7 +44,8 @@ export function CompareView({ run, step, onEditField, onEditKey, onGoToStep }: P
   const categories = summary ? summaryCategories(summary) : []
   const fields = useMemo(() => [...new Set((page?.rows ?? []).map((row) => row.field).filter((value): value is string => Boolean(value)))].sort(), [page?.rows])
 
-  async function load() {
+  const keySignature = serializeCompleteKey(keyFilter ?? {})
+  const load = useCallback(async () => {
     if (!run || !eligible) return
     setLoading(true); setError(null)
     try {
@@ -52,8 +53,8 @@ export function CompareView({ run, step, onEditField, onEditKey, onGoToStep }: P
       setPage(response.page)
     } catch (err) { setError(errorMessage(err))
     } finally { setLoading(false) }
-  }
-  useEffect(() => { void load() }, [run?.id, step.id, category, field, offset, serializeCompleteKey(keyFilter ?? {})])
+  }, [run, eligible, step.id, category, field, keyFilter, offset])
+  useEffect(() => { void load() }, [load, keySignature])
   useEffect(() => {
     let current = true
     if (!run?.previousRunId) { setPreviousSummary(null); return () => { current = false } }
