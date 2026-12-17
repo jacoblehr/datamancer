@@ -139,7 +139,7 @@ The backend and typed API contracts are ready for the Phase 26 compare editor an
 ## Self-Check: PASSED
 
 - All created test files exist.
-- All five task commits are ancestors of the current HEAD.
+- All five task commits, the summary commit, and the state metadata commit are ancestors of the current HEAD.
 - Focused and wave verification commands passed.
 
 ---
