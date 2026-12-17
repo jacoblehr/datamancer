@@ -64,6 +64,23 @@ describe('CompareView', () => {
   it('shows an unavailable state until a successful persisted compare run exists', () => {
     expect(renderToStaticMarkup(<CompareView run={{ ...run, status: 'failed' }} step={step} />)).toContain('A successful compare run is required')
   })
+
+  it('shows the exact unmatched-step message and run-details action without a status', () => {
+    const html = renderToStaticMarkup(<CompareView run={{ ...run, id: 'unmatched-run', compareSummaries: undefined }} step={step} onOpenRunDetails={() => undefined} />)
+    expect(html).toContain('compare step has no findings in this run')
+    expect(html).toContain('View run details')
+    expect(html).not.toContain('Cleared')
+    expect(html).not.toContain('Still present')
+    expect(html).not.toContain('Changed')
+  })
+
+  it('labels a first run without exposing a finding status', () => {
+    const html = renderToStaticMarkup(<CompareView run={run} step={step} />)
+    expect(html).toContain('First run, nothing to compare against')
+    expect(html).not.toContain('Cleared')
+    expect(html).not.toContain('Still present')
+    expect(html).not.toContain('Changed')
+  })
   it('renders the exact selected historical run without substituting another run', () => {
     const historical = { ...run, id: 'older-run' }
     const html = renderToStaticMarkup(<CompareView run={historical} step={step} />)
