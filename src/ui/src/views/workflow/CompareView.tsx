@@ -72,12 +72,12 @@ export function CompareView({ run, step, originFinding, originRunId, onEditField
     let current = true
     setRerunStatus(null)
     const isPersistedRerun = Boolean(originFinding && run?.previousRunId && run.status === 'succeeded' && summary)
-    if (!isPersistedRerun || !originFinding || !originKey) return () => { current = false }
+    if (!isPersistedRerun || !run || !originFinding || !originKey) return () => { current = false }
     void workflowApi.findings(run.id, step.id, { key: originKey }).then((response) => {
       if (current) setRerunStatus(rerunFindingStatus(originFinding, response.page.rows ?? [], true))
     }).catch(() => { if (current) setRerunStatus(null) })
     return () => { current = false }
-  }, [originFinding, originKeySignature, originRunId, run, step.id, summary])
+  }, [originFinding, originKey, originKeySignature, originRunId, run, step.id, summary])
 
   async function selectFinding(row: FindingRow) {
     if (!run) return
