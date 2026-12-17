@@ -22,6 +22,10 @@ describe('compareFindings', () => {
     expect(rerunFindingStatus(finding, [])).toBe('Cleared')
     expect(rerunFindingStatus(finding, [{ ...finding, id: 'new-finding-id' }])).toBe('Still present')
     expect(rerunFindingStatus(finding, [{ ...finding, actual: 95 }])).toBe('Changed')
+    expect(rerunFindingStatus(finding, [{ ...finding, category: 'missing' }])).toBe('Changed')
+  })
+  it('fails closed when the rerun has not persisted findings', () => {
+    expect((rerunFindingStatus as unknown as (original: FindingRow, next: FindingRow[], persisted: boolean) => string | null)(finding, [], false)).toBeNull()
   })
   it('does not call a rerun cleared while non-discrepancy findings remain', () => {
     for (const current of [
