@@ -241,7 +241,18 @@ func (s *Server) runStep(ctx context.Context, run *domain.Run, planned workflow.
 	if label == "" {
 		label = planned.Step.ID
 	}
-	spec, err := resolveInputs(planned.Spec, references)
+	stepSpec := planned.Spec
+	if stepSpec.Op == domain.OpCompare {
+		// Findings are immutable evidence for this run, not a reusable pipeline
+		// cache entry: replay must publish a distinct snapshot reference.
+		params := maps.Clone(stepSpec.Params)
+		if params == nil {
+			params = map[string]any{}
+		}
+		params["__run_id"] = run.ID
+		stepSpec.Params = params
+	}
+	spec, err := resolveInputs(stepSpec, references)
 	if err != nil {
 		return nil, fmt.Errorf("step %q: %w", label, err)
 	}
