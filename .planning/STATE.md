@@ -4,11 +4,11 @@ milestone: v0.3
 current_phase: 26
 current_phase_name: Desktop Compare View and Investigation Loop
 status: planning
-stopped_at: Phase 26 context gathered
-last_updated: "2026-12-17T20:33:25.881Z"
+stopped_at: Phase 26 UI-SPEC approved
+last_updated: "2026-12-17T20:41:05.042Z"
 last_activity: 2026-12-17
 last_activity_desc: Phase 25 complete, transitioned to Phase 26
-state_head: 676690de3c660ec2917f13f4e093a8fa0509effd
+state_head: bd6e28af907330ae54215a98278694db36d3da88
 progress:
   total_phases: 4
   completed_phases: 2
@@ -73,9 +73,9 @@ Removed: built-in AI assistant (providers, keychain, `generate --ai`), MySQL/Pos
 
 ## Session Continuity
 
-Last session: 2026-12-17T20:33:25.746Z
-Stopped at: Phase 26 context gathered
-Resume file: /home/jake/workspace/refinery/.planning/phases/26-desktop-compare-view-and-investigation-loop/26-CONTEXT.md
+Last session: 2026-12-17T20:41:04.907Z
+Stopped at: Phase 26 UI-SPEC approved
+Resume file: .planning/phases/26-desktop-compare-view-and-investigation-loop/26-UI-SPEC.md
 
 ## Decisions
 
