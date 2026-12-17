@@ -2,10 +2,13 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 
 	"datamancer/src/backend/duckdb"
+	"datamancer/src/backend/exporter"
 )
 
 // handleGetFindings returns only the immutable findings snapshot owned by the
@@ -43,4 +46,54 @@ func (s *Server) handleGetFindings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"summary": summary, "page": page})
+}
+
+var errFindingsNotFound = fmt.Errorf("compare step findings not found")
+
+func (s *Server) findingsSnapshot(r *http.Request) (string, error) {
+	run, err := s.store.GetRun(r.PathValue("id"))
+	if err != nil {
+		return "", err
+	}
+	summary, ok := run.CompareSummaries[r.PathValue("stepId")]
+	if !ok || summary.FindingsDataset == "" {
+		return "", errFindingsNotFound
+	}
+	meta, err := s.bindingDataset(r.Context(), summary.FindingsDataset)
+	if err != nil {
+		return "", err
+	}
+	if meta.SnapshotPath == "" {
+		return "", errFindingsNotFound
+	}
+	return meta.SnapshotPath, nil
+}
+
+func (s *Server) handleExportFindingsCSV(w http.ResponseWriter, r *http.Request) {
+	s.handleExportFindings(w, r, ".csv")
+}
+func (s *Server) handleExportFindingsJSON(w http.ResponseWriter, r *http.Request) {
+	s.handleExportFindings(w, r, ".json")
+}
+
+func (s *Server) handleExportFindings(w http.ResponseWriter, r *http.Request, format string) {
+	path, err := s.findingsSnapshot(r)
+	if err != nil {
+		if errors.Is(err, errFindingsNotFound) {
+			writeError(w, http.StatusNotFound, err.Error())
+		} else {
+			s.writeLookupError(w, err)
+		}
+		return
+	}
+	rows, err := s.duckDB.QuerySnapshot(r.Context(), path)
+	if err != nil {
+		s.queryError(w, err)
+		return
+	}
+	defer rows.Close()
+	contentTypes := map[string]string{".csv": "text/csv; charset=utf-8", ".json": "application/x-ndjson; charset=utf-8"}
+	w.Header().Set("Content-Type", contentTypes[format])
+	w.Header().Set("Content-Disposition", "attachment; filename=\"findings"+format+"\"")
+	_ = exporter.StreamFindings(r.Context(), rows, format, w)
 }
