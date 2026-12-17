@@ -1,65 +1,53 @@
 ---
 phase: "25"
 slug: "findings-reports-ci-and-backend-contracts"
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-12-17"
 ---
 
 # Phase 25 — Validation Strategy
 
-> Per-phase validation contract for feedback sampling during execution.
+## Test Infrastructure and Sampling
 
-## Test Infrastructure
-
-| Property | Value |
-|---|---|
-| Framework | Go `testing` / `go test` |
-| Config file | `go.mod` (standard Go test tooling) |
-| Quick run command | `go test ./src/backend/duckdb ./src/backend/server ./src/backend -run 'Test(Compare\|Findings\|RunCommand\|Retention\|Replay)' -count=1` |
-| Full suite command | `go build ./... && go vet ./... && go test ./... && npm run lint && npm test` |
-| Estimated runtime | Measure on the first execution wave |
-
-## Sampling Rate
-
-- **After every task commit:** Run the task's focused automated command.
-- **After every plan wave:** Run `go test ./src/backend/...` plus any plan-specific checks.
-- **Before `/gsd:verify-work`:** Run the full suite above.
-- **Feedback latency:** Record the first-wave runtime and use focused package checks for task-level feedback.
+- Framework: Go `testing` (`go.mod`). Run from the repository root.
+- Task feedback: run the focused command in the table. Audit baseline focused checks took about 3.7–4.3 seconds.
+- Wave/regression gate: `go test ./src/backend/... -count=1` (passed after adding the audit tests).
+- Full project gate: `go build ./... && go vet ./... && go test ./... && npm run lint && npm test`.
 
 ## Per-Task Verification Map
 
-Draft requirement-level map; reconcile test IDs, plan/wave numbers, and threat refs with the finalized plans before execution.
+| Task | Wave | Requirements | Automated command | Result |
+|---|---:|---|---|---|
+| 25-01 Task 1 — authoritative snapshot and summary | 1 | FND-01, FND-02, FND-06 | `go test ./src/backend/duckdb ./src/backend/server -run 'Test(CompareRawKeyAndFindingsQueryPersisted\|FindingsQueryOwnershipScopesRunAndStepAndReturnsSummary\|CompareSummaryIsIndependentOfMatchRows)' -count=1` | Pass |
+| 25-01 Task 2 — query edges | 1 | FND-01, FND-02, FND-06 | `go test ./src/backend/duckdb -run 'Test(FindingsQuery\|CompareWithNullCompositeKey)' -count=1` | Pass |
+| 25-02 Task 1 — deterministic complete exports | 2 | FND-03 | `go test ./src/backend/server -run '^TestFindingsExport' -count=1` | Pass |
+| 25-02 Task 2 — bounded HTML and full totals | 2 | FND-02, FND-04 | `go test ./src/backend/report ./src/backend/server -run '^TestCompareReport' -count=1` | Pass |
+| 25-03 Task 1 — durable failure and CLI output | 2 | FND-05 | `go test ./src/backend ./src/backend/server -run 'Test(FindingsGatePersistsFailedRunAndAuthoritativeSnapshot\|RunExitCodeFindingGate\|RunCommandCompareGateRedactsFindingsAndDoesNotCreateReport)' -count=1` | Pass |
+| 25-03 Task 2 — gate policy and step attribution | 2 | FND-05 | `go test ./src/backend/server -run '^TestCompare(FailOnPolicy\|GatePolicyAndAttribution)' -count=1` | Pass |
+| 25-03 Task 3 — replay, retention and backup | 2 | FND-06 | `go test ./src/backend/server -run 'Test(FailedCompareReplayPublishesIndependentFindingsQueryAndExport\|FindingsParquetBackupRestoreRemainsQueryable\|RetainedDatasets)' -count=1` | Pass |
 
-| Requirement | Expected behavior | Automated test target | Status |
-|---|---|---|---|
-| FND-01 | Persisted raw/normalized keys and typed evidence use canonical order. | DuckDB and server `Test(Compare\|Findings)` | Pending |
-| FND-02 | Summaries remain complete without match rows or after pipeline filtering. | DuckDB and server `Test(CompareSummary\|FindingsSummary)` | Pending |
-| FND-03 | Complete public-seam streaming CSV and newline-delimited JSON repeat byte-identically. | Server/exporter `TestFindingsExport` | Pending |
-| FND-04 | Bounded standalone HTML includes policy, fingerprints, and per-category counts. | Report and server `Test(CompareReport\|RunReport)` | Pending |
-| FND-05 | CLI persists findings before exit `3` and identifies the failing run, steps, and categories. | Backend CLI `TestRunCommand.*Compare` | Pending |
-| FND-06 | Run history, replay, existing run-comparison continuity, and retention preserve immutable findings; scoped filters and pagination remain stable and bounded. | Server `Test(Replay\|Retention\|FindingsQuery\|RunComparison)` | Pending |
+The focused commands use implemented tests rather than historical plan selectors that no longer match. A nonzero exit or no matching tests is not a pass.
 
-## Wave 0 Requirements
+## Wave 0 Coverage
 
-- [ ] Cover per-step artifact persistence after a downstream filter removes all pipeline rows.
-- [ ] Add raw-key and canonical export fixtures with composite keys, nulls, exact decimals, dates, and HTML-sensitive text.
-- [ ] Cover exit `3`, durable failed findings, no implicit report generation in the CLI, and preservation of existing run-comparison continuity.
-- [ ] Cover run/step scoping, exact filters, stable pagination, and oversized-page rejection.
-- [ ] Extend retention and replay checks for saved findings and add the bounded HTML sample checks.
+- [x] Persist authoritative evidence even when downstream output is empty.
+- [x] Cover composite and null keys, exact decimals, dates, empty exports, and report escaping.
+- [x] Cover durable exit `3`, gate policy defaults and overrides, step/category attribution, and CLI output without an implicit report.
+- [x] Cover scoped lookup, exact filters, page boundaries, oversized limits and value budget.
+- [x] Cover distinct replay findings, referenced snapshots, restored Parquet queries and bounded multi-step HTML samples.
 
 ## Manual-Only Verifications
 
-No manual-only behaviors identified; CLI, HTTP, report and persistence behaviors should all have automated verification.
+None required for the Phase 25 task sampling contract. Some assertions use focused helpers for gate policy and retention; public-route coverage exercises failed-run history, replay, export and restore separately.
 
 ## Validation Sign-Off
 
-- [ ] All tasks have automated verification or Wave 0 dependencies.
-- [ ] No three consecutive tasks lack automated verification.
-- [ ] Wave 0 covers missing test references.
-- [ ] No watch-mode flags.
-- [ ] Feedback latency measured.
-- [ ] `nyquist_compliant: true` set after verification.
+- [x] All seven tasks have automated verification; no gap in sampling continuity.
+- [x] Missing and stale test references replaced with runnable selectors.
+- [x] No watch-mode flags.
+- [x] Feedback latency sampled.
+- [x] `nyquist_compliant: true` set after verification.
 
-**Approval:** pending
+**Approval:** validated 2026-12-17
