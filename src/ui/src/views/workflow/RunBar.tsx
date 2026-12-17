@@ -27,6 +27,12 @@ export function RunStatusBadge({ status }: { status: Run['status'] }) {
   return <span className="badge-info gap-1 text-xs"><Loader2 size={12} className="animate-spin" aria-hidden /> Running</span>
 }
 
+export const INITIAL_HISTORY_LIMIT = 50
+
+export function compareEligible(run: Run, stepIds: string[]): boolean {
+  return run.status === 'succeeded' && stepIds.some((stepId) => Boolean(run.compareSummaries?.[stepId]))
+}
+
 interface Props {
   run: Run
   rowsProcessed: number
@@ -61,7 +67,7 @@ export function RunBar({ run, rowsProcessed, onOpenDetails, compareStepIds = [],
           {emptied > 0 && (
             <EmptiedBadge count={emptied} title="Show which steps emptied values" onClick={onOpenDetails} />
           )}
-          {onOpenFindings && compareStepIds.filter((stepId) => run.compareSummaries?.[stepId]).map((stepId) => (
+          {onOpenFindings && compareStepIds.filter((stepId) => compareEligible(run, [stepId])).map((stepId) => (
             <button key={stepId} type="button" className="inline-flex items-center gap-1 text-brand hover:underline whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand" onClick={() => onOpenFindings(stepId)}>
               Open findings
             </button>

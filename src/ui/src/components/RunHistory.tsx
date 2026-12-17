@@ -9,6 +9,7 @@ import { RunComparisonDialog } from '../views/workflow/RunComparisonDialog'
 import { workflowApi } from '../api/workflow'
 import type { Run } from '../types'
 import { errorMessage } from '../lib/errors'
+import { compareEligible, INITIAL_HISTORY_LIMIT } from '../views/workflow/RunBar'
 
 interface Props {
   workflowId: string
@@ -102,8 +103,12 @@ export function RunHistory({ workflowId, refreshKey, onOpenDataset, onExportData
     {error && (
       <button type="button" className="btn-ghost text-xs" onClick={() => void retry()}>Retry history</button>
     )}
-    {runs.length === 0 && !error && (
-      <p className="text-xs text-gray-400">{loading ? 'Loading run history…' : 'No runs yet. Run the workflow to start its history.'}</p>
+    {loading && <p role="status" className="text-xs text-info">Loading run history…</p>}
+    {runs.length === 0 && !error && !loading && (
+      <p className="text-xs text-gray-400">No successful compare run yet. Run the workflow successfully to open findings.</p>
+    )}
+    {runs.length > 0 && !loading && compareStepIds.length > 0 && !runs.some((run) => compareEligible(run, compareStepIds)) && (
+      <p className="text-xs text-gray-400">No successful compare run yet. Run the workflow successfully to open findings.</p>
     )}
     {stale && (
       <p role="status" className="mb-2 text-xs text-warning">Can't refresh run status; the list may be out of date.</p>
@@ -192,7 +197,7 @@ export function RunHistory({ workflowId, refreshKey, onOpenDataset, onExportData
     </ol>
     {hasMore && !error && (
       <button type="button" className="btn-ghost text-xs" onClick={loadOlder} disabled={loading}>
-        {loading ? 'Loading runs…' : 'Load older runs'}
+        {loading ? 'Loading runs…' : `Show older runs (first ${INITIAL_HISTORY_LIMIT} shown)`}
       </button>
     )}
     </>

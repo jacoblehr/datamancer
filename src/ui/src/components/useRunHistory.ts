@@ -4,7 +4,7 @@ import { errorMessage } from '../lib/errors'
 import type { Run } from '../types'
 import { createRequestTracker } from './requestTracking'
 
-const PAGE_SIZE = 20
+const PAGE_SIZE = 50
 const POLL_MS = 1800
 
 const isLive = (run: Run) => run.status === 'pending' || run.status === 'running'

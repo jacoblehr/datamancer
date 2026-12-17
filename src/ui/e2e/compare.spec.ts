@@ -11,7 +11,22 @@ test('compare investigation: open finding, correct mapping, rerun, and observe c
   await page.getByRole('button', { name: 'Run', exact: true }).click()
   await expect(page.getByText('Succeeded').first()).toBeVisible({ timeout: 30_000 })
 
-  await page.getByText('Compare replacement customers', { exact: true }).click()
+  // The bottom run bar opens the persisted compare run without changing the selected step.
+  await expect(page.getByRole('button', { name: 'Open findings' })).toHaveCount(2)
+  await page.getByRole('button', { name: 'Open findings' }).nth(1).click()
+  await expect(page.getByRole('heading', { name: 'Run comparison' })).toBeVisible()
+
+  // The compare-step badge is an equivalent entry point with the same run/step context.
+  await page.getByRole('button', { name: 'Open findings' }).first().click()
+  await expect(page.getByRole('heading', { name: 'Run comparison' })).toBeVisible()
+
+  // The runs inspector exposes the same eligible historical run action.
+  await page.getByRole('button', { name: 'Runs' }).click()
+  await expect(page.getByRole('heading', { name: 'History' })).toBeVisible()
+  await page.getByRole('button', { name: 'Open findings' }).last().click()
+  await expect(page.getByRole('heading', { name: 'Run comparison' })).toBeVisible()
+
+  await page.getByRole('button', { name: /Compare replacement customers/ }).click()
   await expect(page.getByRole('heading', { name: 'Run comparison' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Different' })).toBeVisible()
   await page.getByRole('row').filter({ hasText: 'balance' }).first().click()
@@ -24,6 +39,7 @@ test('compare investigation: open finding, correct mapping, rerun, and observe c
   await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeEnabled()
   await page.getByRole('button', { name: 'Run', exact: true }).click()
   await expect(page.getByText('Succeeded').first()).toBeVisible({ timeout: 30_000 })
-  await page.getByText('Compare replacement customers', { exact: true }).click()
+  await page.getByRole('button', { name: 'Runs', exact: true }).click()
+  await page.getByRole('button', { name: 'Open findings' }).last().click()
   await expect(page.getByText('Cleared', { exact: true })).toBeVisible()
 })
