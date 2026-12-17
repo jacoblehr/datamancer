@@ -48,6 +48,16 @@ export function isCompleteKey(key: Record<string, string>, keyColumns: string[])
   return keyColumns.length > 0 && keyColumns.every((column) => key[column]?.trim())
 }
 
+export function queryKeyIfComplete(key: Record<string, string>, keyColumns: string[]): Record<string, string> | undefined {
+  return isCompleteKey(key, keyColumns) ? Object.fromEntries(keyColumns.map((column) => [column, key[column].trim()])) : undefined
+}
+
+export function sourceGroupLabel(row: FindingRow): string | undefined {
+  if (!row.reason && row.category !== 'duplicate_key') return undefined
+  const count = row.rowCount ?? row.expectedRowIds?.length ?? row.actualRowIds?.length ?? 0
+  return `${row.reason ?? 'duplicate'} · ${count} rows${count > 50 ? ' (showing up to 50)' : ''}`
+}
+
 export function alignSourceColumns(expected: Record<string, unknown> | undefined, actual: Record<string, unknown> | undefined, mapped: string[] = []): string[] {
   const names = new Set([...Object.keys(expected ?? {}), ...Object.keys(actual ?? {})])
   return [...new Set([...mapped, ...names])]
