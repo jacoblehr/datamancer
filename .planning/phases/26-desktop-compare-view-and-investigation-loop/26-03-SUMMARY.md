@@ -12,9 +12,9 @@ provides:
   - compare workbench mode integration, focused tests, and Playwright investigation scenario
 affects: [desktop-compare-view, investigation-loop, phase-26-04]
 actuals:
-  tokens: 4836
+  tokens: 5509
   tasks: 3
-  commits: 6
+  commits: 10
 tech-stack:
   added: []
   patterns:
@@ -27,9 +27,16 @@ key-files:
     - src/ui/src/views/workflow/compareFindings.ts
     - src/ui/src/views/workflow/CompareView.test.tsx
     - src/ui/e2e/compare.spec.ts
+    - src/ui/e2e/fixtures/compare-customers.recipe.yaml
+    - src/ui/e2e/fixtures/legacy-customers.csv
+    - src/ui/e2e/fixtures/replacement-customers.csv
   modified:
     - src/ui/src/views/workflow/workbenchModes.ts
     - src/ui/src/views/WorkflowView.tsx
+    - src/ui/src/views/workflow/CompareView.tsx
+    - src/ui/src/views/workflow/runInputs.ts
+    - src/ui/src/views/transform/CompareOptions.tsx
+    - src/ui/e2e/fixtures.ts
 key-decisions:
   - "Compare mode is selected only for a succeeded run with persisted compare metadata; unavailable runs remain explicit and usable states."
   - "Composite-key requests are sent only when every observed key component is supplied; source evidence remains run-scoped and bounded."
@@ -64,12 +71,14 @@ coverage:
       - kind: unit
         ref: "src/ui/src/views/workflow/CompareView.test.tsx#computes category deltas for a persisted rerun"
         status: pass
-    human_judgment: true
-    rationale: "The Playwright scenario was discovered but not run because the compare sample fixture and later navigation entry points are supplied by the adjacent 26-04 plan."
+      - kind: e2e
+        ref: "src/ui/e2e/compare.spec.ts#compare investigation: open finding, correct mapping, rerun, and observe cleared"
+        status: pass
+    human_judgment: false
 
-commits: 6
-plan_head_before: 227d3a8ca20a20bb8ab592cba3723419d35707ff
-plan_head_after: ec807c1
+commits: 10
+plan_head_before: dce0b422ed732b69747604e5587154e4a03da104
+plan_head_after: cb894c2
 
 duration: 14 min
 completed: 2026-12-17
@@ -86,7 +95,7 @@ status: complete
 - **Started:** 2026-12-17T21:45:00Z
 - **Completed:** 2026-12-17T21:59:04Z
 - **Tasks:** 3
-- **Files modified:** 6
+- **Files modified:** 8
 
 ## Accomplishments
 
@@ -105,6 +114,7 @@ Each task was committed atomically:
 4. **Task 3 RED: Add rerun delta status tests** - `aacdbe0` (test)
 5. **Task 3 GREEN: Complete compare rerun status walkthrough** - `690d862` (feat)
 6. **Task 3 fix: Stabilize compare findings reload effect** - `ec807c1` (fix)
+7. **Task 3 gap fix: Close compare investigation e2e gap** - `cb894c2` (fix)
 
 ## Verification
 
@@ -112,8 +122,10 @@ Each task was committed atomically:
 - `npm run test --workspace=src/ui` — 44 files, 202 tests passed.
 - `npm run build --workspace=src/ui` — passed.
 - `npm run lint --workspace=src/ui` — passed.
-- `npm run e2e --workspace=src/ui -- --list` — compare scenario discovered.
-- Full compare Playwright execution was not run because the compare sample/entry-point surfaces are completed by 26-04.
+- `npm run e2e --workspace=src/ui -- compare` — 1 passed.
+- `npm run test --workspace=src/ui` — 44 files, 202 tests passed.
+- `npm run lint` — passed.
+- `npm run e2e --workspace=src/ui` — 21 passed, 1 skipped (README screenshots).
 
 ## TDD Gate Compliance
 
@@ -125,7 +137,39 @@ Each task was committed atomically:
 
 ### Auto-fixed Issues
 
-**1. [Rule 1 - Bug] Stabilized findings reload effect dependencies**
+**1. [Rule 1 - Bug] Added the missing compare reference-input contract to the run-input resolver**
+- **Found during:** Task 3 gap verification
+- **Issue:** Compare steps were not included when deriving required named reference inputs, so the fixture run omitted `replacement` and could not execute the compare step.
+- **Fix:** Treat `compare` like other named-input transforms in `referenceInputIds`.
+- **Files modified:** `src/ui/src/views/workflow/runInputs.ts`
+- **Verification:** Compare Playwright scenario and full UI e2e suite passed.
+- **Committed in:** `cb894c2`
+
+**2. [Rule 1 - Bug] Prevented invalid automatic compare fields when the reference dataset is not yet resolved**
+- **Found during:** Task 3 gap verification
+- **Issue:** Compare editor fallback inferred expected-side columns as actual-side automatic fields, and saving them caused incompatible mappings.
+- **Fix:** Only derive automatic same-name fields when the selected reference dataset is available.
+- **Files modified:** `src/ui/src/views/transform/CompareOptions.tsx`
+- **Verification:** Compare Playwright scenario, UI tests, and lint passed.
+- **Committed in:** `cb894c2`
+
+**3. [Rule 1 - Bug] Made empty findings pages and cleared rerun status render safely**
+- **Found during:** Task 3 browser verification
+- **Issue:** The backend can return a null rows value for an empty page, and the workbench lacked a visible cleared status after a persisted rerun.
+- **Fix:** Normalize empty rows, guard key extraction, and render `Cleared` when a comparable rerun removes prior discrepancies.
+- **Files modified:** `src/ui/src/views/workflow/CompareView.tsx`
+- **Verification:** `npm run e2e --workspace=src/ui -- compare` passed with 1 test.
+- **Committed in:** `cb894c2`
+
+**4. [Rule 3 - Blocking] Supplied a deterministic test-only flagship compare fixture**
+- **Found during:** Task 3 browser verification
+- **Issue:** The original scenario opened the monthly-orders sample, which has no compare step or fixture.
+- **Fix:** Added local e2e recipe/data and a fixture installer that creates a temporary project, imports both datasets, selects named inputs, and imports the workflow without changing the user-facing sample gallery.
+- **Files modified:** `src/ui/e2e/fixtures.ts`, `src/ui/e2e/fixtures/`, `src/ui/e2e/compare.spec.ts`
+- **Verification:** Compare scenario passes and is discovered as exactly 1 test.
+- **Committed in:** `cb894c2`
+
+**5. [Rule 1 - Bug] Stabilized findings reload effect dependencies**
 - **Found during:** Task 3 verification
 - **Issue:** The initial effect used a complex dependency expression and omitted the loader callback, causing lint failure.
 - **Fix:** Memoized the findings loader and extracted the serialized key signature.
@@ -133,12 +177,12 @@ Each task was committed atomically:
 - **Verification:** Focused tests and lint passed.
 - **Committed in:** `ec807c1`
 
-**Total deviations:** 1 auto-fixed (Rule 1 bug).
-**Impact on plan:** Required for a warning-free UI build; no scope creep.
+**Total deviations:** 5 auto-fixed (4 Rule 1 bugs, 1 Rule 3 blocker).
+**Impact on plan:** The gap fixes are limited to deterministic fixture setup, compare input correctness, safe empty-state rendering, and the required rerun status; no 26-04 entry-point surfaces were added.
 
 ## Issues Encountered
 
-- The compare Playwright scenario is registered and discovered, but its flagship compare fixture and later entry-point wiring are part of the adjacent 26-04 plan, so it was not executed in this plan.
+- The orchestrator-directed spot-check exposed that the original scenario used the wrong sample and that compare reference resolution, editor fallback fields, empty findings handling, and rerun status needed small corrections. These were fixed without adding 26-04 entry-point surfaces.
 
 ## User Setup Required
 
@@ -146,13 +190,13 @@ None - no external service configuration required.
 
 ## Next Phase Readiness
 
-The typed APIs, compare editor, and workbench rendering contract are ready for 26-04 to add findings badges, run-bar/inspector links, run-picker selection, and complete browser entry-point assertions.
+The compare workbench and investigation walkthrough now pass end to end through the selected compare-step mode. 26-04 can add findings badges, run-bar/inspector links, run-picker selection, and later entry-point assertions.
 
 ## Self-Check: PASSED
 
 - All created source and test files exist.
 - Task commits and the summary commit base are ancestors of the current HEAD.
-- Focused tests, full UI tests, build, and lint passed; compare browser scenario is discoverable.
+- Focused tests, full UI tests, lint, the compare browser scenario (1 passed), and the full browser suite (21 passed, 1 skipped) passed.
 
 ---
 *Phase: 26-desktop-compare-view-and-investigation-loop*
