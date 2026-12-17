@@ -29,6 +29,28 @@ type HeadlessOptions struct {
 // drifted from the previous successful run.
 var ErrInputDrift = errors.New("input drift detected; output not written")
 
+// FindingGateError means authoritative compare findings matched a configured
+// fail_on category. Its message is deliberately bounded to IDs, categories,
+// and counts so cell values never cross the CLI boundary.
+type FindingGateError struct {
+	RunID    string
+	Triggers []domain.CompareGateTrigger
+}
+
+func (e *FindingGateError) Error() string {
+	parts := make([]string, 0, len(e.Triggers))
+	for _, trigger := range e.Triggers {
+		parts = append(parts, fmt.Sprintf("%s/%s=%d", trigger.StepID, trigger.Category, trigger.Count))
+	}
+	return fmt.Sprintf("compare findings gate failed: run %s: %s", e.RunID, strings.Join(parts, ", "))
+}
+
+// IsFindingGate reports the distinct data-quality outcome for compare gates.
+func IsFindingGate(err error) bool {
+	var gate *FindingGateError
+	return errors.As(err, &gate)
+}
+
 // HeadlessResult is the outcome of RunHeadless.
 type HeadlessResult struct {
 	Run    *domain.Run

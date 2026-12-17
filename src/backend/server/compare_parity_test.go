@@ -54,6 +54,7 @@ steps:
     op: compare
     params:
       input: actual
+      fail_on: []
       reference_steps:
         - {op: trim, column: full_name}
         - {op: lowercase, column: region}
@@ -130,6 +131,9 @@ steps:
 	desktopSummary := desktopRun.CompareSummaries["compare"]
 	headlessSummary := firstHeadless.Run.CompareSummaries["compare"]
 	desktopSummary.FindingsDataset, headlessSummary.FindingsDataset = "", ""
+	// The policy is a newly persisted run detail; parity compares the
+	// authoritative compare counts and findings, not YAML decoder slice shape.
+	desktopSummary.FailOn, headlessSummary.FailOn = nil, nil
 	if !reflect.DeepEqual(desktopSummary, headlessSummary) {
 		t.Fatalf("desktop/headless summaries differ: desktop=%+v headless=%+v", desktopSummary, headlessSummary)
 	}

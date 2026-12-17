@@ -53,12 +53,21 @@ type RunProvenance struct {
 
 // RunCheckFailure describes a rejected check. No failing row values are stored.
 type RunCheckFailure struct {
-	StepID     string   `json:"stepId"`
-	StepName   string   `json:"stepName"`
-	SnapshotID string   `json:"snapshotId"`
-	Summary    string   `json:"summary"`
-	Check      string   `json:"check"`
-	Columns    []string `json:"columns,omitempty"`
+	StepID     string               `json:"stepId"`
+	StepName   string               `json:"stepName"`
+	SnapshotID string               `json:"snapshotId"`
+	Summary    string               `json:"summary"`
+	Check      string               `json:"check"`
+	Columns    []string             `json:"columns,omitempty"`
+	Triggers   []CompareGateTrigger `json:"triggers,omitempty"`
+}
+
+// CompareGateTrigger identifies one authoritative compare category that caused
+// a fail_on policy to reject a run. It intentionally contains no row values.
+type CompareGateTrigger struct {
+	StepID   string `json:"stepId"`
+	Category string `json:"category"`
+	Count    int64  `json:"count"`
 }
 
 // RunReferenceInput is the resolved reference input used by join or union.
@@ -144,6 +153,8 @@ type CompareSummary struct {
 	Tolerated       int64                   `json:"tolerated"`
 	FieldsCompared  int64                   `json:"fieldsCompared"`
 	OneSidedColumns []CompareOneSidedColumn `json:"oneSidedColumns,omitempty"`
+	FailOn          []string                `json:"failOn,omitempty"`
+	GateFailed      bool                    `json:"gateFailed,omitempty"`
 }
 
 // CompareOneSidedColumn identifies a column present on only one side.
