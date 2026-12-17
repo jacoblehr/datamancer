@@ -12,7 +12,7 @@ const finding: FindingRow = { id: '1', customer_id: '42', category: 'value_discr
 
 describe('compareFindings', () => {
   it('serializes complete keys and exact finding identities deterministically', () => {
-    expect(completeKey(finding)).toEqual({ customer_id: '42', id: '1' })
+    expect(completeKey(finding)).toEqual({ customer_id: '42' })
     expect(serializeCompleteKey({ z: '2', a: '1' })).toBe('{"a":"1","z":"2"}')
     expect(findingIdentity(finding)).toContain('value_discrepancy')
     expect(isCompleteKey({ customer_id: '42' }, ['customer_id'])).toBe(true)
@@ -20,7 +20,7 @@ describe('compareFindings', () => {
   })
   it('classifies cleared, unchanged, and changed rerun findings', () => {
     expect(rerunFindingStatus(finding, [])).toBe('Cleared')
-    expect(rerunFindingStatus(finding, [finding])).toBe('Still present')
+    expect(rerunFindingStatus(finding, [{ ...finding, id: 'new-finding-id' }])).toBe('Still present')
     expect(rerunFindingStatus(finding, [{ ...finding, actual: 95 }])).toBe('Changed')
   })
   it('does not call a rerun cleared while non-discrepancy findings remain', () => {

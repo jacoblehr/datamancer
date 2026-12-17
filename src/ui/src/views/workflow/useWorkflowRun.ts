@@ -19,7 +19,7 @@ interface Options {
   /** Records walkthrough progress; the hook only names the milestones. */
   mark: (milestone: 'run' | 'february') => void
   /** A run finished: the view shows its result. */
-  onSucceeded: () => void
+  onSucceeded: (run: Run) => void
   /** Some input needs a column mapping decision before the run can start. */
   onNeedsReview: () => void
   /** Review is no longer pending (approved or abandoned). */
@@ -85,7 +85,7 @@ export function useWorkflowRun({ workflowId, primaryId, referenceMap, referenceP
       if (!isCurrent()) return
       if (completed.status === 'succeeded') {
         setLastRun(completed)
-        onSucceeded()
+        onSucceeded(completed)
         mark('run')
         const primaryName = (datasets[primaryId] ?? projectDatasets.find((d) => d.id === primaryId))?.name ?? ''
         if (completed.previousRunId && /2025-02/.test(primaryName)) mark('february')

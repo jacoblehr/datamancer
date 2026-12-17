@@ -44,7 +44,7 @@ import { StepTogglePreview } from './workflow/StepTogglePreview'
 import { SampleChecklist } from './workflow/SampleChecklist'
 import { useSampleChecklist } from './workflow/useSampleChecklist'
 import { useToast } from '../components/ToastProvider'
-import type { Run, StepCursor, StepMetrics, TransformSpec, WorkflowStep } from '../types'
+import type { FindingRow, Run, StepCursor, StepMetrics, TransformSpec, WorkflowStep } from '../types'
 
 interface Props {
   workflowId: string
@@ -87,6 +87,9 @@ export function WorkflowView({ workflowId }: Props) {
 
   const [mode, setMode] = useState<PanelMode>('grid')
   const [activeStep, setActiveStep] = useState<WorkflowStep | null>(null)
+  const [selectedCompareRun, setSelectedCompareRun] = useState<Run | null>(null)
+  const [originFinding, setOriginFinding] = useState<FindingRow | null>(null)
+  const [originRunId, setOriginRunId] = useState<string | null>(null)
   const [cursor, setCursor] = useState<StepCursor>({ kind: 'input' })
   const [inspector, setInspector] = useState<Inspector | null>(null)
   // The cursor bar hosts the grid's search and controls, saving the grid a row.
@@ -123,7 +126,8 @@ export function WorkflowView({ workflowId }: Props) {
     handleRun, handleBindingConfirm, updateReviewMapping, onAutomatedRun,
   } = useWorkflowRun({
     workflowId, primaryId, referenceMap, referencePairs, inputContext, mark,
-    onSucceeded: () => {
+    onSucceeded: (completedRun) => {
+      setSelectedCompareRun(completedRun)
       setCursor({ kind: 'end' })
       setActiveStep(null)
       setMode('grid')
@@ -229,6 +233,11 @@ export function WorkflowView({ workflowId }: Props) {
     const step = steps.find((candidate) => candidate.id === stepId)
     if (!step || selectedRun.status !== 'succeeded' || !selectedRun.compareSummaries?.[stepId]) return
     guard(() => {
+      if (selectedCompareRun?.id !== selectedRun.id) {
+        setOriginFinding(null)
+        setOriginRunId(null)
+      }
+      setSelectedCompareRun(selectedRun)
       setActiveStep(step)
       setCursor({ kind: 'through', stepId })
       setMode('compare')
@@ -348,11 +357,21 @@ export function WorkflowView({ workflowId }: Props) {
           onImport={() => void importInputFile()} onSelect={inputs.setPrimary} />
       )
     }
-    if (mode === 'compare' && activeStep && (run ?? lastRun)) {
-      const compareRun = run ?? lastRun
+    if (mode === 'compare' && activeStep && (selectedCompareRun ?? run ?? lastRun)) {
+      const compareRun = selectedCompareRun ?? run ?? lastRun
       if (compareRun) return <CompareView run={compareRun} step={activeStep}
-        onEditField={() => setMode('transform')}
-        onEditKey={() => setMode('transform')}
+        originFinding={originFinding}
+        originRunId={originRunId ?? undefined}
+        onEditField={(_, finding) => {
+          setOriginFinding(finding ?? null)
+          setOriginRunId(compareRun.id)
+          setMode('transform')
+        }}
+        onEditKey={(finding) => {
+          setOriginFinding(finding ?? null)
+          setOriginRunId(compareRun.id)
+          setMode('transform')
+        }}
         onGoToStep={() => setMode('transform')} />
     }
     const bar = mode === 'transform' ? stepInput : view
@@ -463,7 +482,7 @@ export function WorkflowView({ workflowId }: Props) {
         steps={steps}
         activeStepId={mode === 'transform' || cursor.kind === 'through' ? activeStep?.id ?? null : null}
         metrics={stepMetrics}
-        compareRun={run ?? lastRun}
+        compareRun={selectedCompareRun ?? run ?? lastRun}
         onOpenFindings={openFindings}
         onSelect={selectStep}
         onAdd={() => guard(() => mutate(addNewStep({ name: 'New step', config: {} })))}
@@ -535,7 +554,7 @@ export function WorkflowView({ workflowId }: Props) {
       right={inspector && <WorkflowInspector inspector={inspector} workflow={wf}
         primary={findDataset(primaryId)} referenceIds={referenceIds}
         references={referenceIds.map((id) => [id, findDataset(inputs.references[id])] as const)}
-        run={run ?? lastRun} logs={runStream.logs} acceptWorkflow={acceptWorkflow}
+        run={selectedCompareRun ?? run ?? lastRun} logs={runStream.logs} acceptWorkflow={acceptWorkflow}
         onOpenDataset={(id, title) => openTab({ id, type: 'dataset', resourceId: id, title })}
         onExportDataset={(id) => void exportDataset(id, `${wf.name}-output`)}
         onAutomatedRun={onAutomatedRun} onCopied={() => mark('headless')} onClose={() => setInspector(null)}
