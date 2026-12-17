@@ -14,7 +14,7 @@ affects: [desktop-compare-view, investigation-loop, phase-26-04]
 actuals:
   tokens: 4836
   tasks: 3
-  commits: 5
+  commits: 6
 tech-stack:
   added: []
   patterns:
@@ -67,8 +67,8 @@ coverage:
     human_judgment: true
     rationale: "The Playwright scenario was discovered but not run because the compare sample fixture and later navigation entry points are supplied by the adjacent 26-04 plan."
 
-commits: 5
-plan_head_before: 7e66cdf3f69bbf4e49c75b9e440968da98e4f72d
+commits: 6
+plan_head_before: 227d3a8ca20a20bb8ab592cba3723419d35707ff
 plan_head_after: ec807c1
 
 duration: 14 min
