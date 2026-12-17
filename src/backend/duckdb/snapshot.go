@@ -3,7 +3,9 @@ package duckdb
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"datamancer/src/backend/domain"
@@ -50,6 +52,77 @@ func (s *Store) QuerySnapshot(ctx context.Context, path string) (*sql.Rows, erro
 		return nil, err
 	}
 	return s.db.QueryContext(ctx, query)
+}
+
+// QuerySnapshotOrdinals loads raw rows by their persisted import ordinals. The
+// ordinal is selected only as an internal lookup key and is removed before the
+// rows leave this package.
+func (s *Store) QuerySnapshotOrdinals(ctx context.Context, path string, ordinals []int64, maxRows int, maxValueBytes int64) (map[int64]domain.Row, int64, error) {
+	if strings.TrimSpace(path) == "" {
+		return nil, 0, fmt.Errorf("snapshot: path is required")
+	}
+	if len(ordinals) == 0 {
+		return map[int64]domain.Row{}, 0, nil
+	}
+	if maxRows > 0 && len(ordinals) > maxRows {
+		return nil, 0, fmt.Errorf("snapshot: at most %d ordinals may be requested", maxRows)
+	}
+	columns, err := s.describeRaw(ctx, SnapshotSource(path))
+	if err != nil {
+		return nil, 0, err
+	}
+	physical := make([]domain.Column, len(columns))
+	for i, column := range columns {
+		physical[i] = domain.Column{Name: column}
+	}
+	public := filterPublicColumns(physical)
+	if len(public) == 0 {
+		return nil, 0, fmt.Errorf("snapshot: no public columns")
+	}
+	selected := make([]string, len(public)+1)
+	for i, column := range public {
+		selected[i] = quoteIdent(column.Name)
+	}
+	selected[len(public)] = "CAST(" + quoteIdent(SourceOrdinalColumn) + " AS VARCHAR) AS " + quoteIdent(SourceOrdinalColumn)
+	marks := make([]string, len(ordinals))
+	args := make([]any, 0, len(ordinals)+1)
+	args = append(args, path)
+	for i, ordinal := range ordinals {
+		marks[i] = "?"
+		args = append(args, ordinal)
+	}
+	query := "SELECT " + strings.Join(selected, ", ") + " FROM read_parquet(?) WHERE " + quoteIdent(SourceOrdinalColumn) + " IN (" + strings.Join(marks, ", ") + ") ORDER BY " + quoteIdent(SourceOrdinalColumn)
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	result, err := scanRows(rows, path)
+	if err != nil {
+		return nil, 0, err
+	}
+	out := make(map[int64]domain.Row, len(result.Rows))
+	var bytes int64
+	for _, row := range result.Rows {
+		raw, ok := row[SourceOrdinalColumn]
+		if !ok {
+			return nil, 0, fmt.Errorf("snapshot: ordinal column missing from lookup")
+		}
+		text := fmt.Sprint(raw)
+		ordinal, err := strconv.ParseInt(text, 10, 64)
+		if err != nil {
+			return nil, 0, fmt.Errorf("snapshot: invalid source ordinal %q", text)
+		}
+		delete(row, SourceOrdinalColumn)
+		for _, value := range row {
+			bytes += int64(len(fmt.Sprint(value)))
+		}
+		out[ordinal] = row
+	}
+	if maxValueBytes > 0 && bytes > maxValueBytes {
+		return nil, 0, fmt.Errorf("%w: source rows exceed %d bytes; request fewer rows", ErrPageTooLarge, maxValueBytes)
+	}
+	return out, int64(len(result.Rows)), nil
 }
 
 func (s *Store) LoadSnapshotRows(ctx context.Context, path string, limit int) (*domain.Dataset, error) {

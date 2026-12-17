@@ -69,6 +69,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /workflows/{id}/run", s.handleRun)
 	s.mux.HandleFunc("GET /runs/{id}", s.handleGetRun)
 	s.mux.HandleFunc("GET /runs/{id}/compare/{stepId}/findings", s.handleGetFindings)
+	s.mux.HandleFunc("GET /runs/{id}/compare/{stepId}/source-rows", s.handleGetSourceRows)
 	s.mux.HandleFunc("GET /runs/{id}/compare/{stepId}/findings.csv", s.handleExportFindingsCSV)
 	s.mux.HandleFunc("GET /runs/{id}/compare/{stepId}/findings.json", s.handleExportFindingsJSON)
 	s.mux.HandleFunc("POST /runs/{id}/cancel", s.handleCancelRun)

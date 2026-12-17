@@ -7,7 +7,9 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 
+	"datamancer/src/backend/domain"
 	"datamancer/src/backend/duckdb"
 	"datamancer/src/backend/exporter"
 )
@@ -47,6 +49,164 @@ func (s *Server) handleGetFindings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"summary": summary, "page": page})
+}
+
+const sourceRowsPerSideLimit = 50
+
+// sourceRowsResponse deliberately contains no snapshot or findings dataset IDs.
+type sourceRowsResponse struct {
+	Rows   map[string]domain.Row `json:"rows"`
+	Absent []string              `json:"absent,omitempty"`
+	Totals map[string]int64      `json:"totals"`
+}
+
+func (s *Server) handleGetSourceRows(w http.ResponseWriter, r *http.Request) {
+	run, err := s.store.GetRun(r.PathValue("id"))
+	if err != nil {
+		s.writeLookupError(w, err)
+		return
+	}
+	if _, ok := run.CompareSummaries[r.PathValue("stepId")]; !ok {
+		writeError(w, http.StatusNotFound, "compare step not found")
+		return
+	}
+	ids, err := sourceRowIDs(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	paths, err := s.sourceRowSnapshotPaths(r, run, ids)
+	if err != nil {
+		if errors.Is(err, errFindingsNotFound) {
+			writeError(w, http.StatusNotFound, err.Error())
+		} else {
+			s.writeLookupError(w, err)
+		}
+		return
+	}
+	response := sourceRowsResponse{Rows: make(map[string]domain.Row, len(ids)), Totals: map[string]int64{"expected": 0, "actual": 0}}
+	for _, side := range []string{"expected", "actual"} {
+		ordinals := idsBySide(ids, side)
+		if len(ordinals) == 0 {
+			continue
+		}
+		found, total, err := s.duckDB.QuerySnapshotOrdinals(r.Context(), paths[side], ordinals, sourceRowsPerSideLimit, maxGoValueBytes)
+		if err != nil {
+			s.queryError(w, err)
+			return
+		}
+		response.Totals[side] = total
+		for _, id := range ids {
+			if id.side != side {
+				continue
+			}
+			row, ok := found[id.ordinal]
+			if !ok {
+				response.Absent = append(response.Absent, id.raw)
+				continue
+			}
+			response.Rows[id.raw] = row
+		}
+	}
+	writeJSON(w, http.StatusOK, response)
+}
+
+type sourceRowID struct {
+	raw     string
+	side    string
+	ordinal int64
+}
+
+func sourceRowIDs(r *http.Request) ([]sourceRowID, error) {
+	var values []string
+	for _, value := range r.URL.Query()["ids"] {
+		values = append(values, strings.Split(value, ",")...)
+	}
+	if len(values) == 0 || len(values) > sourceRowsPerSideLimit*2 {
+		return nil, fmt.Errorf("ids must contain between 1 and %d side-qualified source IDs", sourceRowsPerSideLimit*2)
+	}
+	seen := map[string]bool{}
+	result := make([]sourceRowID, 0, len(values))
+	counts := map[string]int{}
+	for _, raw := range values {
+		parts := strings.Split(raw, ":")
+		if len(parts) != 2 || (parts[0] != "expected" && parts[0] != "actual") || parts[1] == "" {
+			return nil, fmt.Errorf("source IDs must use expected:N or actual:N")
+		}
+		ordinal, err := strconv.ParseInt(parts[1], 10, 64)
+		if err != nil || ordinal < 0 {
+			return nil, fmt.Errorf("source IDs must use non-negative ordinals")
+		}
+		if seen[raw] {
+			continue
+		}
+		seen[raw] = true
+		counts[parts[0]]++
+		if counts[parts[0]] > sourceRowsPerSideLimit {
+			return nil, fmt.Errorf("at most %d source IDs may be requested per side", sourceRowsPerSideLimit)
+		}
+		result = append(result, sourceRowID{raw: raw, side: parts[0], ordinal: ordinal})
+	}
+	return result, nil
+}
+
+func idsBySide(ids []sourceRowID, side string) []int64 {
+	result := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		if id.side == side {
+			result = append(result, id.ordinal)
+		}
+	}
+	return result
+}
+
+func (s *Server) sourceRowSnapshotPaths(r *http.Request, run *domain.Run, ids []sourceRowID) (map[string]string, error) {
+	if run.Provenance == nil || len(run.Provenance.Snapshots) == 0 {
+		return nil, errFindingsNotFound
+	}
+	paths := make(map[string]string, 2)
+	for side, datasetID := range map[string]string{"expected": run.InputDatasetID} {
+		if datasetID == "" && run.Binding != nil {
+			datasetID = run.Binding.DatasetID
+		}
+		for key, id := range run.Provenance.Snapshots {
+			if id == datasetID {
+				meta, err := s.bindingDataset(r.Context(), id)
+				if err != nil {
+					return nil, err
+				}
+				paths[side] = meta.SnapshotPath
+				break
+			}
+			if key == "main" && datasetID == "" {
+				datasetID = id
+			}
+		}
+	}
+	for key, ref := range run.ReferenceInputs {
+		if ref == nil {
+			continue
+		}
+		for _, id := range []string{ref.DatasetID, ref.Binding.DatasetID, run.Provenance.Snapshots[key]} {
+			if id == "" {
+				continue
+			}
+			meta, err := s.bindingDataset(r.Context(), id)
+			if err == nil && meta.SnapshotPath != "" {
+				paths["actual"] = meta.SnapshotPath
+				break
+			}
+		}
+		if paths["actual"] != "" {
+			break
+		}
+	}
+	for _, id := range ids {
+		if paths[id.side] == "" {
+			return nil, fmt.Errorf("%s source snapshot not found", id.side)
+		}
+	}
+	return paths, nil
 }
 
 var errFindingsNotFound = fmt.Errorf("compare step findings not found")
