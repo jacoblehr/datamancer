@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { CompareView } from './CompareView'
-import { alignSourceColumns, completeKey, findingIdentity, isCompleteKey, rerunFindingStatus, serializeCompleteKey, summaryCategories } from './compareFindings'
+import { alignSourceColumns, completeKey, findingIdentity, isCompleteKey, queryKeyIfComplete, rerunFindingStatus, serializeCompleteKey, sourceGroupLabel, summaryCategories } from './compareFindings'
 import type { CompareSummary, FindingRow, Run, WorkflowStep } from '../../types'
 
 const summary: CompareSummary = { stepId: 'compare', expectedRows: 3, actualRows: 3, expectedUniqueKeys: 3, actualUniqueKeys: 3, expectedDuplicateKeys: 1, actualDuplicateKeys: 0, expectedNullKeys: 0, actualNullKeys: 0, matched: 1, discrepant: 1, missing: 1, unexpected: 0, tolerated: 0, fieldsCompared: 2 }
@@ -29,6 +29,11 @@ describe('compareFindings', () => {
   })
   it('aligns mapped columns before one-sided source columns', () => {
     expect(alignSourceColumns({ id: 1, onlyExpected: 'x' }, { id: 1, onlyActual: 'y' }, ['id'])).toEqual(['id', 'onlyExpected', 'onlyActual'])
+  })
+  it('only serializes a complete composite key and labels bounded duplicate groups', () => {
+    expect(queryKeyIfComplete({ account: 'a', region: '' }, ['account', 'region'])).toBeUndefined()
+    expect(queryKeyIfComplete({ account: 'a', region: 'west' }, ['account', 'region'])).toEqual({ account: 'a', region: 'west' })
+    expect(sourceGroupLabel({ category: 'duplicate_key', reason: 'null_key', rowCount: 53 })).toBe('null_key · 53 rows (showing up to 50)')
   })
 })
 
