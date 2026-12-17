@@ -18,10 +18,23 @@ describe('CompareOptions', () => {
     expect(html).toContain('Save step')
   })
 
+  it('shows empty-row actions, read-only reference steps, and accessible save states', () => {
+    const html = renderToStaticMarkup(<CompareOptions datasetId="expected" step={{ id: 'compare', type: 'transform', name: 'Compare', enabled: true, position: 0, config: { op: 'compare', params: { input: 'actual', keys: [], fields: [], reference_steps: [{ op: 'trim' }] } } }} onUpdateStep={vi.fn()} />)
+    expect(html).toContain('Add key')
+    expect(html).toContain('Add mapping')
+    expect(html).toContain('Reference steps (read-only)')
+    expect(html).toContain('role="status"')
+  })
+
   it('patches rendered values without dropping reference_steps or future params', () => {
     const original = { input: 'actual', keys: [{ expected: 'id', actual: 'external_id', future: 'keep' }], fields: [{ expected: 'amount', actual: 'amount' }], reference_steps: [{ op: 'trim', column: 'name' }], timezone: 'UTC', future_flag: true }
     const patched = compareParamsPatch(original, { input: 'new-actual', keys: [{ ...original.keys[0], normalization: 'trim' }], fields: original.fields, ignore: [], includeMatches: true, failOn: [] })
     expect(patched).toMatchObject({ input: 'new-actual', reference_steps: original.reference_steps, timezone: 'UTC', future_flag: true })
     expect(patched.keys?.[0]).toMatchObject({ future: 'keep', normalization: 'trim' })
+  })
+
+  it('does not serialize UI-only automatic field markers', () => {
+    const patched = compareParamsPatch({ reference_steps: [{ op: 'trim' }] }, { input: 'actual', keys: [{ expected: 'id', actual: 'id' }], fields: [{ expected: 'amount', actual: 'amount', __automatic: true }], ignore: [], includeMatches: false, failOn: [] })
+    expect(patched.fields?.[0]).not.toHaveProperty('__automatic')
   })
 })
