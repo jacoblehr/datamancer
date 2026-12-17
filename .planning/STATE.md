@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 26
 current_phase_name: Desktop Compare View and Investigation Loop
 status: executing
-stopped_at: Completed 26-04-PLAN.md
-last_updated: "2026-12-17T23:07:47.089Z"
+stopped_at: Completed 26-05-PLAN.md
+last_updated: "2026-12-17T23:18:55.093Z"
 last_activity: 2026-12-17
 last_activity_desc: Phase 26 plan 03 completed
-state_head: 1c9956f74f2079a489bfc4ddf9eab8dcf7cc1d09
+state_head: 140c3a7f49bb77d65de57f044c388757463a8526
 progress:
   total_phases: 4
   completed_phases: 2
   total_plans: 13
-  completed_plans: 11
+  completed_plans: 12
   percent: 50
 milestone_name: Compare
 milestone: null
@@ -54,6 +54,7 @@ Progress: [█████░░░░░] 50%
 | Phase 26 P2 | 3 min | 2 tasks | 3 files |
 | Phase 26 P3 | 14 min | 3 tasks | 6 files |
 | Phase 26 P04 | 12 | 2 tasks | 9 files |
+| Phase 26 P05 | 8 min | 2 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -78,8 +79,8 @@ Removed: built-in AI assistant (providers, keychain, `generate --ai`), MySQL/Pos
 
 ## Session Continuity
 
-Last session: 2026-12-17T22:43:35.472Z
-Stopped at: Completed 26-04-PLAN.md
+Last session: 2026-12-17T23:18:54.785Z
+Stopped at: Completed 26-05-PLAN.md
 Resume file: None
 
 ## Decisions
@@ -96,3 +97,4 @@ Resume file: None
 - [Phase 26]: Compare workbench queries only complete composite keys and keeps rerun status fail-closed until persisted findings exist.
 - [Phase 26]: All findings actions require a succeeded run and persisted compare summary for the selected compare step.
 - [Phase 26]: Historical run selection reuses the existing compare-mode callback and never edits saved findings or source values.
+- [Phase 26]: Originating findings retain category, complete normalized key, field, and values across save-and-rerun; status is queried from exact-key persisted findings rather than summary counts.
