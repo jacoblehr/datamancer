@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"datamancer/src/backend/backup"
 	"datamancer/src/backend/domain"
 )
 
@@ -167,6 +169,111 @@ steps:
 	if !bytes.Equal(originalExport, replayExport) || !bytes.Contains(originalExport, []byte("missing")) {
 		t.Fatalf("replay export changed findings: original=%s replay=%s", originalExport, replayExport)
 	}
+
+	plan, _, err := s.cleanup(t.Context(), -1, true, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.cleanup(t.Context(), -1, false, plan.Token); err != nil {
+		t.Fatalf("cleanup removed or rejected referenced findings: %v", err)
+	}
+	if _, _, err := s.cleanup(t.Context(), -1, true, ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, runID := range []string{original.ID, replayed.ID} {
+		req := httptest.NewRequest(http.MethodGet, "/runs/"+runID+"/compare/compare/findings", nil)
+		rec := httptest.NewRecorder()
+		s.mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte(`"missing":1`)) {
+			t.Fatalf("cleanup lost findings for %s: %d %s", runID, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+func TestCompareGatePolicyAndAttributionRespectSubsetAndExclusions(t *testing.T) {
+	defaultPolicy, err := compareFailOn(domain.TransformSpec{})
+	if err != nil || len(defaultPolicy) != 4 {
+		t.Fatalf("default policy = %#v, %v", defaultPolicy, err)
+	}
+	for _, excluded := range []string{"match", "tolerated"} {
+		for _, category := range defaultPolicy {
+			if category == excluded {
+				t.Fatalf("default policy unexpectedly includes %s", excluded)
+			}
+		}
+	}
+	summary := domain.CompareSummary{FailOn: []string{"missing", "match", "tolerated"}, Discrepant: 4, Tolerated: 1, Missing: 2, Matched: 3}
+	triggers := compareGateTriggers("compare-two", summary)
+	if len(triggers) != 3 || triggers[0].StepID != "compare-two" || triggers[0].Category != "missing" || triggers[0].Count != 2 || triggers[1].Category != "tolerated" || triggers[1].Count != 1 || triggers[2].Category != "match" || triggers[2].Count != 3 {
+		t.Fatalf("subset attribution = %+v", triggers)
+	}
+	if _, err := compareFailOn(domain.TransformSpec{Params: map[string]any{"fail_on": []any{"missing", "missing"}}}); err != nil {
+		t.Fatal(err)
+	} else if policy, _ := compareFailOn(domain.TransformSpec{Params: map[string]any{"fail_on": []any{"missing", "missing"}}}); len(policy) != 1 || policy[0] != "missing" {
+		t.Fatalf("duplicate explicit policy not normalized: %#v", policy)
+	}
+}
+
+func TestFindingsParquetBackupRestoreRemainsQueryable(t *testing.T) {
+	dir := t.TempDir()
+	s, closeServer := lifecycleServer(t, filepath.Join(dir, backup.DatabaseName))
+	write := func(name, contents string) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(contents), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	expected := write("expected.csv", "id,value\n1,A\n")
+	actual := write("actual.csv", "id,value\n1,B\n")
+	recipe := `version: workflow.v1
+name: Findings backup
+inputs:
+  - id: main
+    columns:
+      - {name: id, type: integer, required: true}
+      - {name: value, type: string, required: true}
+  - id: actual
+    columns:
+      - {name: id, type: integer, required: true}
+      - {name: value, type: string, required: true}
+steps:
+  - id: compare
+    op: compare
+    params:
+      input: actual
+      keys: [{expected: id, actual: id}]
+      fields: [{expected: value, actual: value}]
+`
+	result, err := s.RunHeadlessInputs(t.Context(), recipe, map[string]string{"": expected, "actual": actual}, filepath.Join(dir, "out.csv"), HeadlessOptions{})
+	if err == nil || !IsFindingGate(err) || result == nil || result.Run == nil {
+		t.Fatalf("failed compare = %v, result = %+v", err, result)
+	}
+	archive := filepath.Join(t.TempDir(), "findings.tar.gz")
+	if err := backup.Create(t.Context(), s.store.DB(), dir, archive); err != nil {
+		t.Fatal(err)
+	}
+	closeServer()
+	restoredDir := filepath.Join(t.TempDir(), "restored")
+	if err := backup.Restore(archive, restoredDir); err != nil {
+		t.Fatal(err)
+	}
+	restored, _ := lifecycleServer(t, filepath.Join(restoredDir, backup.DatabaseName))
+	var page map[string]any
+	lifecycleRequest(t, restored, http.MethodGet, "/runs/"+result.Run.ID+"/compare/compare/findings", nil, &page)
+	if page["summary"] == nil || !bytes.Contains(mustJSON(t, page), []byte(`"discrepant":1`)) {
+		t.Fatalf("restored findings were not queryable: %+v", page)
+	}
+}
+
+func mustJSON(t *testing.T, value any) []byte {
+	t.Helper()
+	data, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
 }
 
 func TestCompareFailOnPolicyAllowsExplicitEmptyOverride(t *testing.T) {

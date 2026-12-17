@@ -1,6 +1,7 @@
 package duckdb
 
 import (
+	"errors"
 	"testing"
 )
 
@@ -50,5 +51,15 @@ func TestFindingsQueryDecimalFilterAndCompleteKey(t *testing.T) {
 	}
 	if page.Total != 1 || page.Rows[0]["delta"] == nil {
 		t.Fatalf("decimal page = %+v", page)
+	}
+}
+
+func TestFindingsQueryRejectsOversizedLimitAndValueBudget(t *testing.T) {
+	path, s := persistedFindingsFixture(t)
+	if _, err := s.QueryFindingsPage(t.Context(), path, FindingsQuery{Limit: findingsPageLimit + 1}, 1<<20); err == nil {
+		t.Fatal("oversized findings page limit accepted")
+	}
+	if _, err := s.QueryFindingsPage(t.Context(), path, FindingsQuery{Limit: 1}, 1); !errors.Is(err, ErrPageTooLarge) {
+		t.Fatalf("findings byte budget error = %v, want ErrPageTooLarge", err)
 	}
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,6 +17,62 @@ import (
 func TestRunExitCodeFindingGate(t *testing.T) {
 	if got := runExitCode(&server.FindingGateError{RunID: "run-1", Triggers: []domain.CompareGateTrigger{{StepID: "compare", Category: "missing", Count: 1}}}); got != exitDrift {
 		t.Fatalf("finding gate exit code = %d, want %d", got, exitDrift)
+	}
+}
+
+func TestRunCommandCompareGateRedactsFindingsAndDoesNotCreateReport(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, body string) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	recipe := write("compare.yaml", `version: workflow.v1
+name: CLI findings gate
+inputs:
+  - id: expected
+  - id: actual
+steps:
+  - id: compare
+    op: compare
+    params:
+      input: actual
+      keys: [{expected: id, actual: id}]
+      fields: [{expected: value, actual: value}]
+`)
+	expected := write("expected.csv", "id,value\n1,SECRET_EXPECTED\n")
+	actual := write("actual.csv", "id,value\n1,SECRET_ACTUAL\n")
+	dataDir := filepath.Join(dir, "data")
+	out := filepath.Join(dir, "output.csv")
+	reader, stderr, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := os.Stderr
+	os.Stderr = stderr
+	code := runCommand([]string{"--recipe", recipe, "--input", "expected=" + expected, "--input", "actual=" + actual, "--out", out, "--data-dir", dataDir})
+	_ = stderr.Close()
+	os.Stderr = old
+	captured, _ := io.ReadAll(reader)
+	if code != 3 {
+		t.Fatalf("compare gate exit = %d, stderr = %s", code, captured)
+	}
+	text := string(captured)
+	if !strings.Contains(text, "compare/missing") && !strings.Contains(text, "compare/value_discrepancy") {
+		t.Fatalf("CLI omitted gate attribution: %s", text)
+	}
+	if strings.Contains(text, "SECRET_EXPECTED") || strings.Contains(text, "SECRET_ACTUAL") {
+		t.Fatalf("CLI leaked finding cell values: %s", text)
+	}
+	if _, err := os.Stat(out); !os.IsNotExist(err) {
+		t.Fatalf("finding gate wrote output: %v", err)
+	}
+	matches, err := filepath.Glob(filepath.Join(dir, "*.html"))
+	if err != nil || len(matches) != 0 {
+		t.Fatalf("finding gate created incidental reports: %v", matches)
 	}
 }
 

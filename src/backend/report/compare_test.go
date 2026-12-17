@@ -25,7 +25,7 @@ func TestCompareReportIsBoundedEscapedAndDeterministic(t *testing.T) {
 		t.Fatal("identical report inputs produced different bytes")
 	}
 	html := first.String()
-	for _, want := range []string{"Input fingerprint", "Recipe fingerprint", "shown 2", "omitted 98", "&lt;expected&gt;", "&amp;actual"} {
+	for _, want := range []string{"Policy", "all except match and tolerated", "Input fingerprint", "Recipe fingerprint", "Expected rows", "10", "Actual rows", "11", "Matched", "5", "Discrepant", "3", "Missing", "2", "Unexpected", "1", "Tolerated", "1", "Fields compared", "4", "shown 2", "omitted 98", "&lt;expected&gt;", "&amp;actual"} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("report missing %q: %s", want, html)
 		}
