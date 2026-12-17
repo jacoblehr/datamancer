@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { StepStack } from '../../components/StepStack'
-import { RunBar } from './RunBar'
+import { INITIAL_HISTORY_LIMIT, compareEligible, RunBar } from './RunBar'
 import type { Run, WorkflowStep } from '../../types'
 
 const step: WorkflowStep = { id: 'compare-step', type: 'transform', name: 'Compare customers', enabled: true, position: 0, config: { op: 'compare' } }
@@ -22,6 +22,13 @@ describe('compare entry points', () => {
     const ineligible = renderToStaticMarkup(<StepStack {...commonStackProps} compareRun={{ ...run, compareSummaries: undefined }} onOpenFindings={() => undefined} />)
     expect(eligible).toContain('Open findings')
     expect(ineligible).not.toContain('Open findings')
+  })
+
+  it('keeps eligibility tied to persisted compare summaries and bounds history at 50', () => {
+    expect(INITIAL_HISTORY_LIMIT).toBe(50)
+    expect(compareEligible(run, [step.id])).toBe(true)
+    expect(compareEligible({ ...run, compareSummaries: undefined }, [step.id])).toBe(false)
+    expect(compareEligible({ ...run, status: 'failed' }, [step.id])).toBe(false)
   })
 
   it('exposes the run-bar findings action with the persisted run context', () => {
