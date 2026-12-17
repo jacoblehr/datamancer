@@ -13,6 +13,12 @@ import (
 	"datamancer/src/backend/store"
 )
 
+func TestRunExitCodeFindingGate(t *testing.T) {
+	if got := runExitCode(&server.FindingGateError{RunID: "run-1", Triggers: []domain.CompareGateTrigger{{StepID: "compare", Category: "missing", Count: 1}}}); got != exitDrift {
+		t.Fatalf("finding gate exit code = %d, want %d", got, exitDrift)
+	}
+}
+
 func TestRunCommandFailOnDriftPreservesExportAndBaseline(t *testing.T) {
 	dir := t.TempDir()
 	dataDir := filepath.Join(dir, "data")

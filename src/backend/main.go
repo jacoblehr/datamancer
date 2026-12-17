@@ -330,7 +330,7 @@ func runExitCode(err error) int {
 	switch {
 	case server.IsBindingNotReady(err):
 		return exitNeedsReview
-	case server.IsCheckFailed(err), errors.Is(err, server.ErrInputDrift):
+	case server.IsFindingGate(err), server.IsCheckFailed(err), errors.Is(err, server.ErrInputDrift):
 		return exitDrift
 	default:
 		return exitFailed
