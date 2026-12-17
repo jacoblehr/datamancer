@@ -2,7 +2,8 @@
 phase: 26-desktop-compare-view-and-investigation-loop
 review: 26-REVIEW.md
 updated: 2026-12-18
-open: 0
+review_round: 2
+open: 4
 ---
 
 # Phase 26 — Code Review Disposition
@@ -12,3 +13,7 @@ open: 0
 | CR-01 | critical | Source-row lookup does not resolve the run's actual expected snapshot and can select the wrong reference input | fixed | `5f61a49` | Go source-row regression tests (mapped primary, two references) |
 | WR-01 | warning | Clearing compare key/field options does not remove the persisted value | fixed | `8e3c4a0` | CompareOptions clear-value regression tests |
 | WR-02 | warning | Rerun status says "Cleared" when discrepancy findings disappear but other findings remain | fixed | `9d1af0b` | CompareView rerun-status regression tests |
+| R2-WR-01 | warning | Stale findings/detail responses can overwrite the selected run, filter, or drawer state | open | — | — |
+| R2-WR-02 | warning | A new successful unmatched run can leave an older historical run selected | open | — | — |
+| R2-WR-03 | warning | Obsolete run completion can clear the busy state for a newer input context | open | — | — |
+| R2-WR-04 | warning | The primary `Run comparison` button is not wired to run anything | open | — | — |
