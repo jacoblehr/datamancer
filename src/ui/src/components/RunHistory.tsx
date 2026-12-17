@@ -16,6 +16,8 @@ interface Props {
   refreshKey?: string
   onOpenDataset: (datasetId: string, title: string) => void
   onExportDataset: (datasetId: string) => void
+  compareStepIds?: string[]
+  onOpenFindings?: (run: Run, stepId: string) => void
 }
 
 function outputDatasetId(run: Run): string | undefined {
@@ -52,7 +54,7 @@ function RowCountTrend({ runs }: { runs: Run[] }) {
 
 /** Past runs of a workflow: input, mapping, output and drift, with access to
  *  each run's input and output datasets (snapshots are immutable). */
-export function RunHistory({ workflowId, refreshKey, onOpenDataset, onExportDataset }: Props) {
+export function RunHistory({ workflowId, refreshKey, onOpenDataset, onExportDataset, compareStepIds = [], onOpenFindings }: Props) {
   const { runs, loading, error, stale, hasMore, refresh, retry, loadOlder } = useRunHistory(workflowId, refreshKey)
   const [comparing, setComparing] = useState<[Run, Run] | null>(null)
   const toast = useToast()
@@ -163,6 +165,11 @@ export function RunHistory({ workflowId, refreshKey, onOpenDataset, onExportData
                 <button type="button" className="btn-ghost border border-surface-border px-2 py-0.5 text-xs" disabled={replaying}
                   onClick={() => void replay(run)} title="Run the recorded recipe against its retained input snapshots">Replay this run</button>
               )}
+              {run.status === 'succeeded' && onOpenFindings && compareStepIds.filter((stepId) => run.compareSummaries?.[stepId]).map((stepId) => (
+                <button key={stepId} type="button" className="btn-ghost border border-brand/40 px-2 py-0.5 text-xs text-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand" onClick={() => onOpenFindings(run, stepId)}>
+                  Open findings
+                </button>
+              ))}
               {previous && (
                 <button type="button" className="btn-ghost border border-surface-border px-2 py-0.5 text-xs" onClick={() => setComparing([previous, run])}>
                   <GitCompare size={11} aria-hidden /> Compare with previous

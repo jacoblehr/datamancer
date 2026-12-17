@@ -32,10 +32,12 @@ interface Props {
   rowsProcessed: number
   /** Open the Runs panel (drift, step results, logs, history). */
   onOpenDetails: () => void
+  compareStepIds?: string[]
+  onOpenFindings?: (stepId: string) => void
 }
 
 /** One-line status of the latest run, below the data view. */
-export function RunBar({ run, rowsProcessed, onOpenDetails }: Props) {
+export function RunBar({ run, rowsProcessed, onOpenDetails, compareStepIds = [], onOpenFindings }: Props) {
   const drift = run.drift?.length ?? 0
   const emptied = emptiedValues(run)
   return (
@@ -59,6 +61,11 @@ export function RunBar({ run, rowsProcessed, onOpenDetails }: Props) {
           {emptied > 0 && (
             <EmptiedBadge count={emptied} title="Show which steps emptied values" onClick={onOpenDetails} />
           )}
+          {onOpenFindings && compareStepIds.filter((stepId) => run.compareSummaries?.[stepId]).map((stepId) => (
+            <button key={stepId} type="button" className="inline-flex items-center gap-1 text-brand hover:underline whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand" onClick={() => onOpenFindings(stepId)}>
+              Open findings
+            </button>
+          ))}
         </>
       )}
       {(run.status === 'pending' || run.status === 'running') && (

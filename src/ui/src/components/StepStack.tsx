@@ -10,7 +10,7 @@ import {
   Settings2,
   Trash2,
 } from 'lucide-react'
-import type { StepMetrics, WorkflowStep } from '../types'
+import type { Run, StepMetrics, WorkflowStep } from '../types'
 import { EmptiedBadge } from '../views/workflow/EmptiedBadge'
 import { stepSubtitle } from '../views/workflow/stepText'
 
@@ -29,6 +29,9 @@ interface Props {
   onMove?: (stepId: string, index: number) => void
   /** Add a new step right after this one. */
   onInsertAfter?: (stepId: string) => void
+  /** The latest persisted run, used only to expose eligible compare findings. */
+  compareRun?: Run | null
+  onOpenFindings?: (run: Run, stepId: string) => void
 }
 
 /** Backend index for dropping the step at `from` into the gap before `gap` (0…n). */
@@ -40,7 +43,7 @@ export function dropIndex(from: number, gap: number): number {
  * Vertical step list shown in the left panel of the Workflow view.
  * Each step can be enabled/disabled, reordered, or removed.
  */
-export function StepStack({ steps, activeStepId, onSelect, onToggle, onRemove, onReorder, onAdd, onRename, metrics, onMove, onInsertAfter }: Props) {
+export function StepStack({ steps, activeStepId, onSelect, onToggle, onRemove, onReorder, onAdd, onRename, metrics, onMove, onInsertAfter, compareRun, onOpenFindings }: Props) {
   const sorted = [...steps].sort((a, b) => a.position - b.position)
   const enabledCount = sorted.filter((step) => step.enabled).length
   const [renamingId, setRenamingId] = useState<string | null>(null)
@@ -147,6 +150,8 @@ export function StepStack({ steps, activeStepId, onSelect, onToggle, onRemove, o
               onCancelRename={() => { setRenamingId(null); setRenameValue('') }}
               onRenameValueChange={setRenameValue}
               onInsertAfter={onInsertAfter}
+              compareEligible={compareRun?.status === 'succeeded' && Boolean(compareRun.compareSummaries?.[step.id])}
+              onOpenFindings={compareRun && onOpenFindings ? () => onOpenFindings(compareRun, step.id) : undefined}
             />
             </div>
           ))}
@@ -187,6 +192,8 @@ function StepRow({
   onCancelRename,
   onRenameValueChange,
   onInsertAfter,
+  compareEligible,
+  onOpenFindings,
 }: {
   step: WorkflowStep
   index: number
@@ -207,6 +214,8 @@ function StepRow({
   onCancelRename: () => void
   onRenameValueChange: (value: string) => void
   onInsertAfter?: (stepId: string) => void
+  compareEligible: boolean
+  onOpenFindings?: () => void
 }) {
   const description = stepSubtitle(step)
   const removed = metrics ? metrics.rowsIn - metrics.rowsOut : 0
@@ -276,6 +285,11 @@ function StepRow({
               </span>
             )}
           </span>
+        </button>
+      )}
+      {compareEligible && onOpenFindings && (
+        <button type="button" className="mt-1 ml-8 rounded px-1.5 py-0.5 text-2xs font-medium text-brand hover:bg-brand/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand" onClick={(e) => { e.stopPropagation(); onOpenFindings() }}>
+          Open findings
         </button>
       )}
 

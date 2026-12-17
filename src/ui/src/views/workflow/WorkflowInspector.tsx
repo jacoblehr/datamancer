@@ -11,7 +11,7 @@ import { INSPECTORS } from './WorkflowToolbar'
 import type { Inspector } from './workbenchModes'
 
 export function WorkflowInspector({ inspector, workflow: wf, primary, referenceIds, references, run, logs, acceptWorkflow,
-  onOpenDataset, onExportDataset, onAutomatedRun, onCopied, onClose }: {
+  onOpenDataset, onExportDataset, onAutomatedRun, onCopied, onClose, compareStepIds, onOpenFindings }: {
   inspector: Inspector
   workflow: Workflow
   primary: Dataset | undefined
@@ -25,6 +25,8 @@ export function WorkflowInspector({ inspector, workflow: wf, primary, referenceI
   onAutomatedRun: () => void
   onCopied: () => void
   onClose: () => void
+  compareStepIds?: string[]
+  onOpenFindings?: (run: Run, stepId: string) => void
 }) {
   const [contractSelection, setContractSelection] = useState('')
   const toast = useToast()
@@ -70,6 +72,8 @@ export function WorkflowInspector({ inspector, workflow: wf, primary, referenceI
         logs={logs}
         onOpenDataset={onOpenDataset}
         onExportDataset={onExportDataset}
+        compareStepIds={compareStepIds}
+        onOpenFindings={onOpenFindings}
       />
     )
   } else if (inspector === 'automate') {

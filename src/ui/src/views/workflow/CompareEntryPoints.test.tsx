@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { StepStack } from '../../components/StepStack'
+import { RunBar } from './RunBar'
+import type { Run, WorkflowStep } from '../../types'
+
+const step: WorkflowStep = { id: 'compare-step', type: 'transform', name: 'Compare customers', enabled: true, position: 0, config: { op: 'compare' } }
+const run: Run = {
+  id: 'run-eligible', workflowId: 'workflow', status: 'succeeded', phase: 'publish', inputFiles: {},
+  metrics: { rowsIn: 2, rowsOut: 2, rowsChanged: 0, duration: 0, cacheHits: 0 }, startedAt: '2026-01-01T00:00:00Z',
+  compareSummaries: { [step.id]: { stepId: step.id, expectedRows: 2, actualRows: 2, expectedUniqueKeys: 2, actualUniqueKeys: 2, expectedDuplicateKeys: 0, actualDuplicateKeys: 0, expectedNullKeys: 0, actualNullKeys: 0, matched: 1, discrepant: 1, missing: 0, unexpected: 0, tolerated: 0, fieldsCompared: 1 } },
+}
+
+const commonStackProps = {
+  steps: [step], activeStepId: null, onSelect: () => undefined, onToggle: () => undefined,
+  onRemove: () => undefined, onReorder: () => undefined,
+}
+
+describe('compare entry points', () => {
+  it('exposes the step-stack findings action only for an eligible saved run', () => {
+    const eligible = renderToStaticMarkup(<StepStack {...commonStackProps} compareRun={run} onOpenFindings={() => undefined} />)
+    const ineligible = renderToStaticMarkup(<StepStack {...commonStackProps} compareRun={{ ...run, compareSummaries: undefined }} onOpenFindings={() => undefined} />)
+    expect(eligible).toContain('Open findings')
+    expect(ineligible).not.toContain('Open findings')
+  })
+
+  it('exposes the run-bar findings action with the persisted run context', () => {
+    const eligible = renderToStaticMarkup(<RunBar run={run} rowsProcessed={0} compareStepIds={[step.id]} onOpenDetails={() => undefined} onOpenFindings={() => undefined} />)
+    const ineligible = renderToStaticMarkup(<RunBar run={{ ...run, status: 'failed' }} rowsProcessed={0} compareStepIds={[step.id]} onOpenDetails={() => undefined} onOpenFindings={() => undefined} />)
+    expect(eligible).toContain('Open findings')
+    expect(ineligible).not.toContain('Open findings')
+    expect(eligible).toContain('Succeeded')
+  })
+})

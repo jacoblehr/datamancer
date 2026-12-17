@@ -70,6 +70,7 @@ export function WorkflowView({ workflowId }: Props) {
 
   const workflow = useWorkflowStore((s) => s.byId[workflowId] ?? null)
   const steps = useMemo(() => workflow?.steps ?? [], [workflow])
+  const compareStepIds = useMemo(() => steps.filter((step) => step.config.op === 'compare').map((step) => step.id), [steps])
   const existingStepKeys = useMemo(() => new Set(steps.filter((step) => step.enabled).flatMap((step) => coveredKeys(step.config))), [steps])
   const referenceIds = useMemo(() => referenceInputIds(steps), [steps])
   const exists = useCallback(async (id: string) => {
@@ -220,6 +221,17 @@ export function WorkflowView({ workflowId }: Props) {
       setCursor({ kind: 'through', stepId: step.id })
       const selectedRun = run ?? lastRun
       setMode(step.config.op === 'compare' && selectedRun?.status === 'succeeded' && selectedRun.compareSummaries?.[step.id] ? 'compare' : 'transform')
+      mark('step')
+    })
+  }
+
+  function openFindings(selectedRun: Run, stepId: string) {
+    const step = steps.find((candidate) => candidate.id === stepId)
+    if (!step || selectedRun.status !== 'succeeded' || !selectedRun.compareSummaries?.[stepId]) return
+    guard(() => {
+      setActiveStep(step)
+      setCursor({ kind: 'through', stepId })
+      setMode('compare')
       mark('step')
     })
   }
@@ -451,6 +463,8 @@ export function WorkflowView({ workflowId }: Props) {
         steps={steps}
         activeStepId={mode === 'transform' || cursor.kind === 'through' ? activeStep?.id ?? null : null}
         metrics={stepMetrics}
+        compareRun={run ?? lastRun}
+        onOpenFindings={openFindings}
         onSelect={selectStep}
         onAdd={() => guard(() => mutate(addNewStep({ name: 'New step', config: {} })))}
         onRemove={(id) => guard(() => mutate(removeStepWithUndo(id)))}
@@ -524,7 +538,8 @@ export function WorkflowView({ workflowId }: Props) {
         run={run ?? lastRun} logs={runStream.logs} acceptWorkflow={acceptWorkflow}
         onOpenDataset={(id, title) => openTab({ id, type: 'dataset', resourceId: id, title })}
         onExportDataset={(id) => void exportDataset(id, `${wf.name}-output`)}
-        onAutomatedRun={onAutomatedRun} onCopied={() => mark('headless')} onClose={() => setInspector(null)} />}
+        onAutomatedRun={onAutomatedRun} onCopied={() => mark('headless')} onClose={() => setInspector(null)}
+        compareStepIds={compareStepIds} onOpenFindings={openFindings} />}
       rightPanelKey="workflow-inspector-width"
       bottomAuto
       bottom={run || runError ? (
@@ -535,7 +550,7 @@ export function WorkflowView({ workflowId }: Props) {
               <button type="button" className="icon-btn ml-auto h-6 w-6" onClick={dismissRunError} aria-label="Dismiss"><X size={12} aria-hidden /></button>
             </div>
           )}
-          {run && <RunBar run={run} rowsProcessed={runStream.rowsProcessed} onOpenDetails={() => setInspector('runs')} />}
+          {run && <RunBar run={run} rowsProcessed={runStream.rowsProcessed} compareStepIds={compareStepIds} onOpenFindings={(stepId) => openFindings(run, stepId)} onOpenDetails={() => setInspector('runs')} />}
         </>
       ) : null}
     />

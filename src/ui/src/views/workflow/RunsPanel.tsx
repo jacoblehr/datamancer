@@ -12,10 +12,12 @@ interface Props {
   logs: string[]
   onOpenDataset: (datasetId: string, title: string) => void
   onExportDataset: (datasetId: string) => void
+  compareStepIds?: string[]
+  onOpenFindings?: (run: Run, stepId: string) => void
 }
 
 /** Latest run in detail (drift, what each step did, log), then the run history. */
-export function RunsPanel({ workflowId, run, logs, onOpenDataset, onExportDataset }: Props) {
+export function RunsPanel({ workflowId, run, logs, onOpenDataset, onExportDataset, compareStepIds, onOpenFindings }: Props) {
   const logsEnd = useRef<HTMLDivElement>(null)
   useEffect(() => { logsEnd.current?.scrollIntoView({ block: 'nearest' }) }, [logs.length])
   return (
@@ -77,6 +79,8 @@ export function RunsPanel({ workflowId, run, logs, onOpenDataset, onExportDatase
           refreshKey={run ? `${run.id}:${run.status}` : undefined}
           onOpenDataset={onOpenDataset}
           onExportDataset={onExportDataset}
+          compareStepIds={compareStepIds}
+          onOpenFindings={onOpenFindings}
         />
       </section>
     </div>
