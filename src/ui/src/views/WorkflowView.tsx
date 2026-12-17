@@ -127,10 +127,6 @@ export function WorkflowView({ workflowId }: Props) {
   } = useWorkflowRun({
     workflowId, primaryId, referenceMap, referencePairs, inputContext, mark,
     onSucceeded: (completedRun) => {
-      if (selectedCompareRun?.id !== completedRun.id) {
-        setOriginFinding(null)
-        setOriginRunId(null)
-      }
       setSelectedCompareRun(completedRun)
       setCursor({ kind: 'end' })
       setActiveStep(null)
