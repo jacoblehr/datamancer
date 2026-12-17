@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { CompareView } from './CompareView'
-import { alignSourceColumns, completeKey, findingIdentity, isCompleteKey, queryKeyIfComplete, rerunFindingStatus, serializeCompleteKey, sourceGroupLabel, summaryCategories } from './compareFindings'
+import { alignSourceColumns, categoryDeltas, completeKey, findingIdentity, isCompleteKey, queryKeyIfComplete, rerunFindingStatus, serializeCompleteKey, sourceGroupLabel, summaryCategories } from './compareFindings'
 import type { CompareSummary, FindingRow, Run, WorkflowStep } from '../../types'
 
 const summary: CompareSummary = { stepId: 'compare', expectedRows: 3, actualRows: 3, expectedUniqueKeys: 3, actualUniqueKeys: 3, expectedDuplicateKeys: 1, actualDuplicateKeys: 0, expectedNullKeys: 0, actualNullKeys: 0, matched: 1, discrepant: 1, missing: 1, unexpected: 0, tolerated: 0, fieldsCompared: 2 }
@@ -26,6 +26,9 @@ describe('compareFindings', () => {
   it('keeps every summary category visible, including zero counts', () => {
     expect(summaryCategories(summary).map((item) => item.label)).toEqual(['Different', 'Tolerated', 'Missing', 'Unexpected', 'Duplicate key'])
     expect(summaryCategories(summary).find((item) => item.id === 'unexpected')?.count).toBe(0)
+  })
+  it('computes category deltas for a persisted rerun', () => {
+    expect(categoryDeltas(summary, { ...summary, discrepant: 0, missing: 2 })).toEqual({ value_discrepancy: -1, tolerated: 0, missing: 1, unexpected: 0, duplicate_key: 0 })
   })
   it('aligns mapped columns before one-sided source columns', () => {
     expect(alignSourceColumns({ id: 1, onlyExpected: 'x' }, { id: 1, onlyActual: 'y' }, ['id'])).toEqual(['id', 'onlyExpected', 'onlyActual'])
