@@ -31,6 +31,29 @@ type Data struct {
 	Inputs   []Input
 	Output   string // output file, if exported
 	Columns  []domain.Column
+	Compare  *CompareData
+}
+
+// CompareData is the bounded, deterministic compare section of a report.
+type CompareData struct {
+	StepID            string
+	Summary           domain.CompareSummary
+	Policy            string
+	InputFingerprint  string
+	RecipeFingerprint string
+	Categories        []CompareCategory
+}
+
+type CompareCategory struct {
+	Name    string
+	Total   int64
+	Shown   int
+	Omitted int64
+	Samples []CompareSample
+}
+
+type CompareSample struct {
+	Key, ExpectedRawKey, ActualRawKey, Field, Expected, Actual, Delta, Tolerance, Reason string
 }
 
 type emptied struct {
@@ -101,6 +124,22 @@ th{color:#59636e;font-weight:600}td.n{text-align:right;font-variant-numeric:tabu
 {{range .}}<tr><td>{{.Index}}</td><td>{{.Name}} <span class="meta">({{.Op}})</span></td><td class="n">{{num .RowsIn}}</td><td class="n">{{num .RowsOut}} <span class="meta">{{delta .RowsIn .RowsOut}}</span></td>
 <td>{{range .Emptied}}<div class="warn">{{num .Count}} in <code>{{.Column}}</code></div>{{end}}</td></tr>{{end}}
 </table>{{end}}
+
+{{with .Compare}}<h2>Comparison</h2>
+<p>Step <code>{{.StepID}}</code> · policy <code>{{.Policy}}</code><br>
+Input fingerprint <code>{{.InputFingerprint}}</code><br>Recipe fingerprint <code>{{.RecipeFingerprint}}</code></p>
+<table><tr><th>Summary</th><th class="n">Count</th></tr>
+<tr><td>Expected rows</td><td class="n">{{num .Summary.ExpectedRows}}</td></tr><tr><td>Actual rows</td><td class="n">{{num .Summary.ActualRows}}</td></tr>
+<tr><td>Expected unique keys</td><td class="n">{{num .Summary.ExpectedUnique}}</td></tr><tr><td>Actual unique keys</td><td class="n">{{num .Summary.ActualUnique}}</td></tr>
+<tr><td>Expected duplicate keys</td><td class="n">{{num .Summary.ExpectedDupes}}</td></tr><tr><td>Actual duplicate keys</td><td class="n">{{num .Summary.ActualDupes}}</td></tr>
+<tr><td>Expected null keys</td><td class="n">{{num .Summary.ExpectedNulls}}</td></tr><tr><td>Actual null keys</td><td class="n">{{num .Summary.ActualNulls}}</td></tr>
+<tr><td>Matched</td><td class="n">{{num .Summary.Matched}}</td></tr><tr><td>Discrepant</td><td class="n">{{num .Summary.Discrepant}}</td></tr>
+<tr><td>Missing</td><td class="n">{{num .Summary.Missing}}</td></tr><tr><td>Unexpected</td><td class="n">{{num .Summary.Unexpected}}</td></tr>
+<tr><td>Tolerated</td><td class="n">{{num .Summary.Tolerated}}</td></tr><tr><td>Fields compared</td><td class="n">{{num .Summary.FieldsCompared}}</td></tr></table>
+{{if .Summary.OneSidedColumns}}<p class="meta">One-sided columns: {{range $i, $c := .Summary.OneSidedColumns}}{{if $i}}, {{end}}{{$c.Name}} ({{$c.Side}}){{end}}</p>{{end}}
+{{range .Categories}}<h3>{{.Name}} <span class="meta">({{num .Total}} total; shown {{.Shown}}, omitted {{num .Omitted}})</span></h3>
+{{if .Samples}}<table><tr><th>Key</th><th>Field</th><th>Expected</th><th>Actual</th><th>Delta</th></tr>{{range .Samples}}<tr><td><code>{{.Key}}</code><br><span class="meta">{{.ExpectedRawKey}} → {{.ActualRawKey}}</span></td><td>{{.Field}}</td><td>{{.Expected}}</td><td>{{.Actual}}</td><td>{{.Delta}} <span class="meta">tol {{.Tolerance}}</span></td></tr>{{end}}</table>{{end}}
+{{end}}{{end}}
 
 {{with .Columns}}<h2>Output columns</h2>
 <table><tr><th>Column</th><th>Type</th></tr>{{range .}}<tr><td><code>{{.Name}}</code></td><td>{{.Type}}</td></tr>{{end}}</table>{{end}}

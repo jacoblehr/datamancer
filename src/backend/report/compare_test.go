@@ -1,0 +1,39 @@
+package report
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+
+	"datamancer/src/backend/domain"
+)
+
+func TestCompareReportIsBoundedEscapedAndDeterministic(t *testing.T) {
+	d := Data{Workflow: "<workflow>", Run: &domain.Run{ID: "volatile", Status: domain.RunStatusSucceeded}, Compare: &CompareData{
+		StepID: "compare", Policy: "all except match and tolerated", InputFingerprint: "input-sha", RecipeFingerprint: "recipe-sha",
+		Summary:    domain.CompareSummary{ExpectedRows: 10, ActualRows: 11, Matched: 5, Discrepant: 3, Missing: 2, Unexpected: 1, Tolerated: 1, FieldsCompared: 4},
+		Categories: []CompareCategory{{Name: "value_discrepancy", Total: 100, Shown: 2, Omitted: 98, Samples: []CompareSample{{Key: `["a"]`, ExpectedRawKey: "<expected>", ActualRawKey: "&actual", Field: "amount", Expected: "10.10", Actual: "10.11", Delta: "0.01", Tolerance: "0", Reason: "<reason>"}}}},
+	}}
+	var first, second bytes.Buffer
+	if err := Write(&first, d); err != nil {
+		t.Fatal(err)
+	}
+	if err := Write(&second, d); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(first.Bytes(), second.Bytes()) {
+		t.Fatal("identical report inputs produced different bytes")
+	}
+	html := first.String()
+	for _, want := range []string{"Input fingerprint", "Recipe fingerprint", "shown 2", "omitted 98", "&lt;expected&gt;", "&amp;actual"} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("report missing %q: %s", want, html)
+		}
+	}
+	if strings.Contains(html, "<expected>") || strings.Contains(html, "<reason>") {
+		t.Fatal("report did not escape dataset text")
+	}
+	if strings.Contains(html, "https://") || strings.Contains(html, "<script") {
+		t.Fatal("report is not standalone")
+	}
+}

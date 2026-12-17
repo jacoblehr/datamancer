@@ -2,11 +2,18 @@ package server
 
 import (
 	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
+
+	"datamancer/src/backend/duckdb"
 
 	"datamancer/src/backend/domain"
 	"datamancer/src/backend/report"
@@ -31,6 +38,7 @@ func (s *Server) RunReport(run *domain.Run, output string) ([]byte, error) {
 		return filepath.Base(ref)
 	}
 	data := report.Data{Workflow: name, Run: run, Output: output}
+	data.Compare = s.compareReportData(run)
 	references := map[string]bool{}
 	for key := range run.ReferenceInputs {
 		references[key] = true
@@ -71,6 +79,122 @@ func (s *Server) RunReport(run *domain.Run, output string) ([]byte, error) {
 		return nil, fmt.Errorf("render report: %w", err)
 	}
 	return buf.Bytes(), nil
+}
+
+func maxInt64(a, b int64) int64 {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+func reportFingerprint(value any) string {
+	b, _ := json.Marshal(value)
+	h := sha256.Sum256(b)
+	return hex.EncodeToString(h[:])
+}
+
+func reportText(v any) string {
+	if v == nil {
+		return ""
+	}
+	if s, ok := v.(string); ok {
+		return s
+	}
+	b, err := json.Marshal(v)
+	if err == nil {
+		return string(b)
+	}
+	return fmt.Sprint(v)
+}
+
+func reportKey(row domain.Row) string {
+	fixed := map[string]bool{"category": true, "field_result": true, "expected_raw_key": true, "actual_raw_key": true, "field": true, "expected": true, "actual": true, "expected_type": true, "actual_type": true, "delta": true, "tolerance": true, "reason": true, "row_count": true, "expected_row_ids": true, "actual_row_ids": true}
+	keys := make([]string, 0)
+	for k := range row {
+		if !fixed[k] {
+			keys = append(keys, k)
+		}
+	}
+	sort.Strings(keys)
+	values := make([]any, 0, len(keys))
+	for _, k := range keys {
+		values = append(values, row[k])
+	}
+	b, _ := json.Marshal(values)
+	return string(b)
+}
+
+func (s *Server) compareReportData(run *domain.Run) *report.CompareData {
+	if len(run.CompareSummaries) == 0 {
+		return nil
+	}
+	stepIDs := make([]string, 0, len(run.CompareSummaries))
+	for id := range run.CompareSummaries {
+		stepIDs = append(stepIDs, id)
+	}
+	sort.Strings(stepIDs)
+	summary := run.CompareSummaries[stepIDs[0]]
+	inputFP := ""
+	if run.Provenance != nil {
+		keys := make([]string, 0, len(run.Provenance.Snapshots))
+		for k := range run.Provenance.Snapshots {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		vals := make([]string, 0, len(keys))
+		for _, k := range keys {
+			vals = append(vals, k+"="+run.Provenance.Snapshots[k])
+		}
+		inputFP = reportFingerprint(vals)
+	}
+	recipeFP := ""
+	if run.Provenance != nil {
+		recipeFP = run.Provenance.RecipeSHA256
+	}
+	data := &report.CompareData{StepID: stepIDs[0], Summary: summary, Policy: "all except match and tolerated", InputFingerprint: inputFP, RecipeFingerprint: recipeFP}
+	counts := []struct {
+		name  string
+		total int64
+	}{{"duplicate_key", maxInt64(summary.ExpectedDupes, summary.ActualDupes)}, {"match", summary.Matched}, {"value_discrepancy", summary.Discrepant}, {"missing", summary.Missing}, {"unexpected", summary.Unexpected}}
+	sort.Slice(counts, func(i, j int) bool { return counts[i].name < counts[j].name })
+	const budget = 24
+	nonempty := 0
+	for _, c := range counts {
+		if c.total > 0 {
+			nonempty++
+		}
+	}
+	remaining := budget
+	for _, c := range counts {
+		if c.total <= 0 {
+			continue
+		}
+		allocation := 1
+		if nonempty > 0 {
+			allocation += remaining / nonempty
+		}
+		if allocation > int(c.total) {
+			allocation = int(c.total)
+		}
+		remaining -= allocation
+		nonempty--
+		cat := report.CompareCategory{Name: c.name, Total: c.total, Shown: allocation, Omitted: c.total - int64(allocation)}
+		if summary.FindingsDataset != "" {
+			if meta, err := s.bindingDataset(context.Background(), summary.FindingsDataset); err == nil {
+				page, err := s.duckDB.QueryFindingsPage(context.Background(), meta.SnapshotPath, duckdb.FindingsQuery{Category: c.name, Limit: allocation}, maxGoValueBytes)
+				if err == nil {
+					for _, row := range page.Rows {
+						cat.Samples = append(cat.Samples, report.CompareSample{Key: reportKey(row), ExpectedRawKey: reportText(row["expected_raw_key"]), ActualRawKey: reportText(row["actual_raw_key"]), Field: reportText(row["field"]), Expected: reportText(row["expected"]), Actual: reportText(row["actual"]), Delta: reportText(row["delta"]), Tolerance: reportText(row["tolerance"]), Reason: reportText(row["reason"])})
+					}
+				}
+			}
+		}
+		cat.Shown = len(cat.Samples)
+		cat.Omitted = c.total - int64(cat.Shown)
+		data.Categories = append(data.Categories, cat)
+	}
+	return data
 }
 
 // handleRunReport writes a run's HTML report to outputPath.
