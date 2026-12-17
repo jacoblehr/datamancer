@@ -14,7 +14,7 @@ affects: [desktop-compare-view, investigation-loop, workflow-editor]
 actuals:
   tokens: 4803
   tasks: 2
-  commits: 3
+  commits: 4
 tech-stack:
   added: []
   patterns:
@@ -61,7 +61,7 @@ completed: 2026-12-18
 status: complete
 commits: 3
 plan_head_before: 4d90cb4f6e4a85f29bc2832977b7cb9e9f01b67c
-plan_head_after: f77cafb2
+plan_head_after: 0a8e8df
 ---
 
 # Phase 26 Plan 02: Desktop compare editor summary
@@ -88,6 +88,7 @@ plan_head_after: f77cafb2
 1. **Task 1: Trace one compare configuration from controls to a saved workflow step** - `6f7d02c` (feat)
 2. **Task 2 RED: Add compare editor recovery-state tests** - `18bdebf` (test)
 3. **Task 2 GREEN: Expand compare editor controls** - `f77cafb` (feat)
+4. **Task 1 fix: Restore transform import syntax** - `0a8e8df` (fix)
 
 ## Verification
 
@@ -137,7 +138,7 @@ The transform editor can now save a complete compare recipe without YAML and is 
 ## Self-Check: PASSED
 
 - Created files exist: `CompareOptions.tsx`, `CompareOptions.test.tsx`, and `26-02-SUMMARY.md`.
-- Task commits `6f7d02c`, `18bdebf`, and `f77cafb` are ancestors of `HEAD`.
+- Task commits `6f7d02c`, `18bdebf`, `f77cafb`, and `0a8e8df` are ancestors of `HEAD`.
 - Unrelated baseline edit `src/backend/duckdb/sqlstep.go` and baseline planning artifacts remain unstaged.
 
 ---
