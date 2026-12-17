@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { CompareView } from './CompareView'
+import { CompareView, requestOwns } from './CompareView'
 import { alignSourceColumns, categoryDeltas, completeKey, findingIdentity, isCompleteKey, queryKeyIfComplete, rerunFindingStatus, rerunSummaryStatus, serializeCompleteKey, sourceGroupLabel, summaryCategories } from './compareFindings'
 import type { CompareSummary, FindingRow, Run, WorkflowStep } from '../../types'
 
@@ -57,6 +57,13 @@ describe('compareFindings', () => {
     expect(queryKeyIfComplete({ account: 'a', region: '' }, ['account', 'region'])).toBeUndefined()
     expect(queryKeyIfComplete({ account: 'a', region: 'west' }, ['account', 'region'])).toEqual({ account: 'a', region: 'west' })
     expect(sourceGroupLabel({ category: 'duplicate_key', reason: 'null_key', rowCount: 53 })).toBe('null_key · 53 rows (showing up to 50)')
+  })
+})
+
+describe('CompareView request ownership', () => {
+  it('rejects a slower response after a newer list or detail request owns the context', () => {
+    expect(requestOwns(1, 2)).toBe(false)
+    expect(requestOwns(2, 2)).toBe(true)
   })
 })
 

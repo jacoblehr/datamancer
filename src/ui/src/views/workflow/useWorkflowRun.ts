@@ -8,6 +8,10 @@ import type { InputBinding, Run } from '../../types'
 import { checkRunInputs, remapBinding } from './runInputs'
 import { pollUntilDone, startRun } from './runExecution'
 
+export function contextOwns(ownerContext: string, ownerToken: number, currentContext: string, currentToken: number): boolean {
+  return ownerContext === currentContext && ownerToken === currentToken
+}
+
 interface Options {
   workflowId: string
   primaryId: string | null
@@ -47,8 +51,13 @@ export function useWorkflowRun({ workflowId, primaryId, referenceMap, referenceP
   const reviewIndex = pendingBindings?.findIndex((b) => b.status !== 'ready') ?? -1
   const activeBinding = pendingBindings?.[reviewIndex]
 
+  const contextOwnerRef = useRef({ context: inputContext, token: 0 })
+  if (contextOwnerRef.current.context !== inputContext) {
+    contextOwnerRef.current = { context: inputContext, token: contextOwnerRef.current.token + 1 }
+  }
   const inputContextRef = useRef(inputContext)
   inputContextRef.current = inputContext
+  const contextToken = contextOwnerRef.current.token
 
   useEffect(() => {
     let current = true
@@ -62,6 +71,8 @@ export function useWorkflowRun({ workflowId, primaryId, referenceMap, referenceP
   useEffect(() => {
     setPendingBindings(null)
     setRunError(null)
+    setRunning(false)
+    setBindingBusy(false)
   }, [inputContext])
 
   const onAutomatedRun = useCallback(() => {
@@ -71,7 +82,8 @@ export function useWorkflowRun({ workflowId, primaryId, referenceMap, referenceP
 
   /** Execute only approvals tied to this workflow's selected inputs. */
   async function executeRun([primary, ...lookups]: InputBinding[]) {
-    const isCurrent = () => inputContextRef.current === inputContext
+    const ownerToken = contextToken
+    const isCurrent = () => contextOwns(inputContext, ownerToken, inputContextRef.current, contextOwnerRef.current.token)
     if (!isCurrent() || !primaryId || primary.datasetId !== primaryId) return
     const files = { ...referenceMap, [primary.contractId]: primaryId }
     const approvals = lookups.length ? Object.fromEntries(lookups.map((b) => [b.contractId, b])) : undefined
@@ -98,7 +110,7 @@ export function useWorkflowRun({ workflowId, primaryId, referenceMap, referenceP
     } catch (err) {
       if (isCurrent()) setRunError(errorMessage(err))
     } finally {
-      setRunning(false)
+      if (isCurrent()) setRunning(false)
     }
   }
 
@@ -116,6 +128,7 @@ export function useWorkflowRun({ workflowId, primaryId, referenceMap, referenceP
   async function handleRun() {
     if (running || bindingBusy || !primaryId) return
     setRunError(null)
+    const ownerToken = contextToken
     setBindingBusy(true)
     try {
       const bindings = await checkRunInputs(workflowId, primaryId, referencePairs)
@@ -125,12 +138,13 @@ export function useWorkflowRun({ workflowId, primaryId, referenceMap, referenceP
     } catch (err) {
       if (inputContextRef.current === inputContext) setRunError(errorMessage(err))
     } finally {
-      setBindingBusy(false)
+      if (contextOwns(inputContext, ownerToken, inputContextRef.current, contextOwnerRef.current.token)) setBindingBusy(false)
     }
   }
 
   async function handleBindingConfirm() {
     if (!pendingBindings || !activeBinding || bindingBusy || running) return
+    const ownerToken = contextToken
     setBindingBusy(true)
     setRunError(null)
     try {
@@ -140,7 +154,7 @@ export function useWorkflowRun({ workflowId, primaryId, referenceMap, referenceP
     } catch (err) {
       if (inputContextRef.current === inputContext) setRunError(errorMessage(err))
     } finally {
-      setBindingBusy(false)
+      if (contextOwns(inputContext, ownerToken, inputContextRef.current, contextOwnerRef.current.token)) setBindingBusy(false)
     }
   }
 
