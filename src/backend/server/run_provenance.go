@@ -92,8 +92,8 @@ func (s *Server) prepareReplay(original *domain.Run) (*domain.Workflow, *domain.
 	if p == nil || p.Recipe == "" || fmt.Sprintf("%x", sha256.Sum256([]byte(p.Recipe))) != p.RecipeSHA256 {
 		return nil, nil, nil, fmt.Errorf("replay unavailable: the original recipe is missing or invalid")
 	}
-	if original.Status != domain.RunStatusSucceeded {
-		return nil, nil, nil, fmt.Errorf("replay unavailable: only a successful run has a complete replay record")
+	if original.Status != domain.RunStatusSucceeded && original.Status != domain.RunStatusFailed {
+		return nil, nil, nil, fmt.Errorf("replay unavailable: the run has no complete replay record")
 	}
 	wf, err := recipe.Unmarshal(p.Recipe)
 	if err != nil {
