@@ -5,6 +5,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -41,6 +43,33 @@ func TestSourceRowsReturnsBothProvenanceSidesWithoutOrdinal(t *testing.T) {
 	}
 	if contains(body, duckdb.SourceOrdinalColumn) {
 		t.Fatalf("reserved ordinal leaked: %s", body)
+	}
+}
+
+func TestSourceRowsRejectsMalformedIDsAndCapsDuplicateGroups(t *testing.T) {
+	st := openTestStore(t)
+	s := newTestServer(t, st, events.New(), scheduler.New())
+	expected := persistSourceRowsDataset(t, s, st, "expected_many", `SELECT i::BIGINT AS "__datamancer_source_ordinal", 'duplicate' AS key FROM range(60) r(i)`)
+	actual := persistSourceRowsDataset(t, s, st, "actual_many", `SELECT 0::BIGINT AS "__datamancer_source_ordinal", 'actual' AS key`)
+	if err := st.SaveRun(&domain.Run{ID: "run-source-bounds", WorkflowID: "wf", Status: domain.RunStatusSucceeded, StartedAt: time.Now(), InputDatasetID: expected.ID, Binding: &domain.InputBinding{DatasetID: expected.ID}, ReferenceInputs: map[string]*domain.RunReferenceInput{"reference": {DatasetID: actual.ID, Binding: domain.InputBinding{DatasetID: actual.ID}}}, Provenance: &domain.RunProvenance{Snapshots: map[string]string{"main": expected.ID, "reference": actual.ID}}, CompareSummaries: map[string]domain.CompareSummary{"compare": {StepID: "compare"}}}); err != nil {
+		t.Fatal(err)
+	}
+	bad := httptest.NewRecorder()
+	s.mux.ServeHTTP(bad, httptest.NewRequest(http.MethodGet, "/runs/run-source-bounds/compare/compare/source-rows?ids=expected:-1", nil))
+	if bad.Code != http.StatusBadRequest {
+		t.Fatalf("malformed status = %d", bad.Code)
+	}
+	ids := make([]string, 60)
+	for i := range ids {
+		ids[i] = "expected:" + strconv.Itoa(i)
+	}
+	rec := httptest.NewRecorder()
+	s.mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/runs/run-source-bounds/compare/compare/source-rows?ids="+strings.Join(ids, ","), nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("duplicate status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if !contains(rec.Body.String(), `"expected":60`) || !contains(rec.Body.String(), `"omitted"`) {
+		t.Fatalf("duplicate cap missing: %s", rec.Body.String())
 	}
 }
 

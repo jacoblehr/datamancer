@@ -51,13 +51,17 @@ func (s *Server) handleGetFindings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"summary": summary, "page": page})
 }
 
-const sourceRowsPerSideLimit = 50
+const (
+	sourceRowsPerSideLimit = 50
+	sourceRowsMaxIDs       = 1000
+)
 
 // sourceRowsResponse deliberately contains no snapshot or findings dataset IDs.
 type sourceRowsResponse struct {
-	Rows   map[string]domain.Row `json:"rows"`
-	Absent []string              `json:"absent,omitempty"`
-	Totals map[string]int64      `json:"totals"`
+	Rows    map[string]domain.Row `json:"rows"`
+	Absent  []string              `json:"absent,omitempty"`
+	Omitted []string              `json:"omitted,omitempty"`
+	Totals  map[string]int64      `json:"totals"`
 }
 
 func (s *Server) handleGetSourceRows(w http.ResponseWriter, r *http.Request) {
@@ -102,7 +106,11 @@ func (s *Server) handleGetSourceRows(w http.ResponseWriter, r *http.Request) {
 			}
 			row, ok := found[id.ordinal]
 			if !ok {
-				response.Absent = append(response.Absent, id.raw)
+				if total <= int64(len(found)) {
+					response.Absent = append(response.Absent, id.raw)
+				} else {
+					response.Omitted = append(response.Omitted, id.raw)
+				}
 				continue
 			}
 			response.Rows[id.raw] = row
@@ -122,8 +130,8 @@ func sourceRowIDs(r *http.Request) ([]sourceRowID, error) {
 	for _, value := range r.URL.Query()["ids"] {
 		values = append(values, strings.Split(value, ",")...)
 	}
-	if len(values) == 0 || len(values) > sourceRowsPerSideLimit*2 {
-		return nil, fmt.Errorf("ids must contain between 1 and %d side-qualified source IDs", sourceRowsPerSideLimit*2)
+	if len(values) == 0 || len(values) > sourceRowsMaxIDs*2 {
+		return nil, fmt.Errorf("ids must contain between 1 and %d side-qualified source IDs", sourceRowsMaxIDs*2)
 	}
 	seen := map[string]bool{}
 	result := make([]sourceRowID, 0, len(values))
@@ -142,8 +150,8 @@ func sourceRowIDs(r *http.Request) ([]sourceRowID, error) {
 		}
 		seen[raw] = true
 		counts[parts[0]]++
-		if counts[parts[0]] > sourceRowsPerSideLimit {
-			return nil, fmt.Errorf("at most %d source IDs may be requested per side", sourceRowsPerSideLimit)
+		if counts[parts[0]] > sourceRowsMaxIDs {
+			return nil, fmt.Errorf("at most %d source IDs may be requested per side", sourceRowsMaxIDs)
 		}
 		result = append(result, sourceRowID{raw: raw, side: parts[0], ordinal: ordinal})
 	}

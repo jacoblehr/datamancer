@@ -64,9 +64,6 @@ func (s *Store) QuerySnapshotOrdinals(ctx context.Context, path string, ordinals
 	if len(ordinals) == 0 {
 		return map[int64]domain.Row{}, 0, nil
 	}
-	if maxRows > 0 && len(ordinals) > maxRows {
-		return nil, 0, fmt.Errorf("snapshot: at most %d ordinals may be requested", maxRows)
-	}
 	columns, err := s.describeRaw(ctx, SnapshotSource(path))
 	if err != nil {
 		return nil, 0, err
@@ -91,8 +88,18 @@ func (s *Store) QuerySnapshotOrdinals(ctx context.Context, path string, ordinals
 		marks[i] = "?"
 		args = append(args, ordinal)
 	}
-	query := "SELECT " + strings.Join(selected, ", ") + " FROM read_parquet(?) WHERE " + quoteIdent(SourceOrdinalColumn) + " IN (" + strings.Join(marks, ", ") + ") ORDER BY " + quoteIdent(SourceOrdinalColumn)
-	rows, err := s.db.QueryContext(ctx, query, args...)
+	condition := quoteIdent(SourceOrdinalColumn) + " IN (" + strings.Join(marks, ", ") + ")"
+	var total int64
+	if err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM read_parquet(?) WHERE "+condition, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	query := "SELECT " + strings.Join(selected, ", ") + " FROM read_parquet(?) WHERE " + condition + " ORDER BY " + quoteIdent(SourceOrdinalColumn)
+	queryArgs := append([]any(nil), args...)
+	if maxRows > 0 {
+		query += " LIMIT ?"
+		queryArgs = append(queryArgs, maxRows)
+	}
+	rows, err := s.db.QueryContext(ctx, query, queryArgs...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -122,7 +129,7 @@ func (s *Store) QuerySnapshotOrdinals(ctx context.Context, path string, ordinals
 	if maxValueBytes > 0 && bytes > maxValueBytes {
 		return nil, 0, fmt.Errorf("%w: source rows exceed %d bytes; request fewer rows", ErrPageTooLarge, maxValueBytes)
 	}
-	return out, int64(len(result.Rows)), nil
+	return out, total, nil
 }
 
 func (s *Store) LoadSnapshotRows(ctx context.Context, path string, limit int) (*domain.Dataset, error) {
