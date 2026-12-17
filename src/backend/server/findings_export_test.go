@@ -14,6 +14,43 @@ import (
 	"datamancer/src/backend/scheduler"
 )
 
+func TestCompareReportUsesAuthoritativeDuplicateGroupTotals(t *testing.T) {
+	st := openTestStore(t)
+	s := newTestServer(t, st, events.New(), scheduler.New())
+	if err := s.duckDB.ExecSQL(t.Context(), `CREATE TABLE duplicate_fixture AS
+		SELECT 'duplicate_key' category, NULL field_result, 'a' id, '["a"]' expected_raw_key, '["a"]' actual_raw_key,
+			NULL field, NULL expected, NULL actual, NULL expected_type, NULL actual_type, NULL delta, NULL tolerance,
+			NULL reason, 2 row_count, ['expected:1','expected:2'] expected_row_ids, ['actual:1','actual:2'] actual_row_ids
+		UNION ALL SELECT 'duplicate_key', NULL, 'b', '["b"]', '["b"]', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+			2, ['expected:3','expected:4'], ['actual:3','actual:4']`); err != nil {
+		t.Fatal(err)
+	}
+	path := st.DatasetSnapshotPath("duplicate-fixture")
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.duckDB.SnapshotParquet(t.Context(), "duplicate_fixture", path); err != nil {
+		t.Fatal(err)
+	}
+	cols, err := s.duckDB.DescribeTable(t.Context(), "duplicate_fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.persistDataset(&domain.Dataset{ID: "duplicate-fixture", Name: "findings", SnapshotPath: path, Columns: cols, RowCount: 2, CreatedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveRun(&domain.Run{ID: "run-duplicates", WorkflowID: "wf", Status: domain.RunStatusSucceeded, StartedAt: time.Now(), CompareSummaries: map[string]domain.CompareSummary{"compare": {StepID: "compare", FindingsDataset: "duplicate-fixture", ExpectedDupes: 4, ActualDupes: 4}}}); err != nil {
+		t.Fatal(err)
+	}
+	html, err := s.RunReport(&domain.Run{ID: "run-duplicates", WorkflowID: "wf", Status: domain.RunStatusSucceeded, StartedAt: time.Now(), CompareSummaries: map[string]domain.CompareSummary{"compare": {StepID: "compare", FindingsDataset: "duplicate-fixture", ExpectedDupes: 4, ActualDupes: 4}}}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(html), "duplicate_key <span class=\"meta\">(2 total; shown 2, omitted 0)") {
+		t.Fatalf("report used summary duplicate rows instead of finding groups: %s", html)
+	}
+}
+
 func TestFindingsExportPublicSeamIsCompleteAndDeterministic(t *testing.T) {
 	st := openTestStore(t)
 	s := newTestServer(t, st, events.New(), scheduler.New())

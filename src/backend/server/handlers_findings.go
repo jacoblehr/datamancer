@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"strconv"
 
@@ -91,9 +92,14 @@ func (s *Server) handleExportFindings(w http.ResponseWriter, r *http.Request, fo
 		s.queryError(w, err)
 		return
 	}
-	defer rows.Close()
 	contentTypes := map[string]string{".csv": "text/csv; charset=utf-8", ".json": "application/x-ndjson; charset=utf-8"}
 	w.Header().Set("Content-Type", contentTypes[format])
 	w.Header().Set("Content-Disposition", "attachment; filename=\"findings"+format+"\"")
-	_ = exporter.StreamFindings(r.Context(), rows, format, w)
+	w.Header().Add("Trailer", "X-Datamancer-Stream-Error")
+	streamErr := exporter.StreamFindings(r.Context(), rows, format, w)
+	closeErr := rows.Close()
+	if err := errors.Join(streamErr, closeErr); err != nil {
+		log.Printf("findings export %s/%s failed after response started: %v", r.PathValue("id"), r.PathValue("stepId"), err)
+		w.Header().Set("X-Datamancer-Stream-Error", "findings export failed")
+	}
 }

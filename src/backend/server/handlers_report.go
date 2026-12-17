@@ -81,13 +81,6 @@ func (s *Server) RunReport(run *domain.Run, output string) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-func maxInt64(a, b int64) int64 {
-	if a > b {
-		return a
-	}
-	return b
-}
-
 func reportFingerprint(value any) string {
 	b, _ := json.Marshal(value)
 	h := sha256.Sum256(b)
@@ -125,7 +118,7 @@ func reportKey(row domain.Row) string {
 	return string(b)
 }
 
-func (s *Server) compareReportData(run *domain.Run) *report.CompareData {
+func (s *Server) compareReportData(run *domain.Run) []*report.CompareData {
 	if len(run.CompareSummaries) == 0 {
 		return nil
 	}
@@ -134,7 +127,6 @@ func (s *Server) compareReportData(run *domain.Run) *report.CompareData {
 		stepIDs = append(stepIDs, id)
 	}
 	sort.Strings(stepIDs)
-	summary := run.CompareSummaries[stepIDs[0]]
 	inputFP := ""
 	if run.Provenance != nil {
 		keys := make([]string, 0, len(run.Provenance.Snapshots))
@@ -152,36 +144,48 @@ func (s *Server) compareReportData(run *domain.Run) *report.CompareData {
 	if run.Provenance != nil {
 		recipeFP = run.Provenance.RecipeSHA256
 	}
-	data := &report.CompareData{StepID: stepIDs[0], Summary: summary, Policy: "all except match and tolerated", InputFingerprint: inputFP, RecipeFingerprint: recipeFP}
-	counts := []struct {
-		name  string
-		total int64
-	}{{"duplicate_key", maxInt64(summary.ExpectedDupes, summary.ActualDupes)}, {"match", summary.Matched}, {"value_discrepancy", summary.Discrepant}, {"missing", summary.Missing}, {"unexpected", summary.Unexpected}}
-	sort.Slice(counts, func(i, j int) bool { return counts[i].name < counts[j].name })
-	const budget = 24
-	nonempty := 0
-	for _, c := range counts {
-		if c.total > 0 {
-			nonempty++
+	data := make([]*report.CompareData, 0, len(stepIDs))
+	for _, stepID := range stepIDs {
+		summary := run.CompareSummaries[stepID]
+		section := &report.CompareData{StepID: stepID, Summary: summary, Policy: "all except match and tolerated", InputFingerprint: inputFP, RecipeFingerprint: recipeFP}
+		counts := []struct {
+			name  string
+			total int64
+		}{{"duplicate_key", 0}, {"match", 0}, {"value_discrepancy", 0}, {"missing", 0}, {"unexpected", 0}}
+		meta, metaErr := s.bindingDataset(context.Background(), summary.FindingsDataset)
+		for i := range counts {
+			if metaErr != nil || summary.FindingsDataset == "" {
+				continue
+			}
+			page, err := s.duckDB.QueryFindingsPage(context.Background(), meta.SnapshotPath, duckdb.FindingsQuery{Category: counts[i].name, Limit: 1}, maxGoValueBytes)
+			if err == nil {
+				counts[i].total = page.Total
+			}
 		}
-	}
-	remaining := budget
-	for _, c := range counts {
-		if c.total <= 0 {
-			continue
+		sort.Slice(counts, func(i, j int) bool { return counts[i].name < counts[j].name })
+		const budget = 24
+		nonempty := 0
+		for _, c := range counts {
+			if c.total > 0 {
+				nonempty++
+			}
 		}
-		allocation := 1
-		if nonempty > 0 {
-			allocation += remaining / nonempty
-		}
-		if allocation > int(c.total) {
-			allocation = int(c.total)
-		}
-		remaining -= allocation
-		nonempty--
-		cat := report.CompareCategory{Name: c.name, Total: c.total, Shown: allocation, Omitted: c.total - int64(allocation)}
-		if summary.FindingsDataset != "" {
-			if meta, err := s.bindingDataset(context.Background(), summary.FindingsDataset); err == nil {
+		remaining := budget
+		for _, c := range counts {
+			if c.total <= 0 {
+				continue
+			}
+			allocation := remaining / nonempty
+			if remaining%nonempty > 0 {
+				allocation++
+			}
+			if allocation > int(c.total) {
+				allocation = int(c.total)
+			}
+			remaining -= allocation
+			nonempty--
+			cat := report.CompareCategory{Name: c.name, Total: c.total}
+			if metaErr == nil && summary.FindingsDataset != "" {
 				page, err := s.duckDB.QueryFindingsPage(context.Background(), meta.SnapshotPath, duckdb.FindingsQuery{Category: c.name, Limit: allocation}, maxGoValueBytes)
 				if err == nil {
 					for _, row := range page.Rows {
@@ -189,10 +193,11 @@ func (s *Server) compareReportData(run *domain.Run) *report.CompareData {
 					}
 				}
 			}
+			cat.Shown = len(cat.Samples)
+			cat.Omitted = c.total - int64(cat.Shown)
+			section.Categories = append(section.Categories, cat)
 		}
-		cat.Shown = len(cat.Samples)
-		cat.Omitted = c.total - int64(cat.Shown)
-		data.Categories = append(data.Categories, cat)
+		data = append(data, section)
 	}
 	return data
 }

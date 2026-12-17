@@ -31,7 +31,7 @@ type Data struct {
 	Inputs   []Input
 	Output   string // output file, if exported
 	Columns  []domain.Column
-	Compare  *CompareData
+	Compare  []*CompareData
 }
 
 // CompareData is the bounded, deterministic compare section of a report.
@@ -125,8 +125,8 @@ th{color:#59636e;font-weight:600}td.n{text-align:right;font-variant-numeric:tabu
 <td>{{range .Emptied}}<div class="warn">{{num .Count}} in <code>{{.Column}}</code></div>{{end}}</td></tr>{{end}}
 </table>{{end}}
 
-{{with .Compare}}<h2>Comparison</h2>
-<p>Step <code>{{.StepID}}</code> · policy <code>{{.Policy}}</code><br>
+{{range .Compare}}<h2>Comparison: <code>{{.StepID}}</code></h2>
+<p>Policy <code>{{.Policy}}</code><br>
 Input fingerprint <code>{{.InputFingerprint}}</code><br>Recipe fingerprint <code>{{.RecipeFingerprint}}</code></p>
 <table><tr><th>Summary</th><th class="n">Count</th></tr>
 <tr><td>Expected rows</td><td class="n">{{num .Summary.ExpectedRows}}</td></tr><tr><td>Actual rows</td><td class="n">{{num .Summary.ActualRows}}</td></tr>

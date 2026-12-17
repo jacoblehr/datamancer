@@ -9,11 +9,11 @@ import (
 )
 
 func TestCompareReportIsBoundedEscapedAndDeterministic(t *testing.T) {
-	d := Data{Workflow: "<workflow>", Run: &domain.Run{ID: "volatile", Status: domain.RunStatusSucceeded}, Compare: &CompareData{
+	d := Data{Workflow: "<workflow>", Run: &domain.Run{ID: "volatile", Status: domain.RunStatusSucceeded}, Compare: []*CompareData{{
 		StepID: "compare", Policy: "all except match and tolerated", InputFingerprint: "input-sha", RecipeFingerprint: "recipe-sha",
 		Summary:    domain.CompareSummary{ExpectedRows: 10, ActualRows: 11, Matched: 5, Discrepant: 3, Missing: 2, Unexpected: 1, Tolerated: 1, FieldsCompared: 4},
 		Categories: []CompareCategory{{Name: "value_discrepancy", Total: 100, Shown: 2, Omitted: 98, Samples: []CompareSample{{Key: `["a"]`, ExpectedRawKey: "<expected>", ActualRawKey: "&actual", Field: "amount", Expected: "10.10", Actual: "10.11", Delta: "0.01", Tolerance: "0", Reason: "<reason>"}}}},
-	}}
+	}}}
 	var first, second bytes.Buffer
 	if err := Write(&first, d); err != nil {
 		t.Fatal(err)
@@ -35,5 +35,19 @@ func TestCompareReportIsBoundedEscapedAndDeterministic(t *testing.T) {
 	}
 	if strings.Contains(html, "https://") || strings.Contains(html, "<script") {
 		t.Fatal("report is not standalone")
+	}
+}
+
+func TestCompareReportRendersEveryCompareStep(t *testing.T) {
+	d := Data{Workflow: "workflow", Run: &domain.Run{Status: domain.RunStatusSucceeded}, Compare: []*CompareData{
+		{StepID: "a", Summary: domain.CompareSummary{Missing: 1}},
+		{StepID: "b", Summary: domain.CompareSummary{Unexpected: 2}},
+	}}
+	var out bytes.Buffer
+	if err := Write(&out, d); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "Comparison: <code>a</code>") || !strings.Contains(out.String(), "Comparison: <code>b</code>") {
+		t.Fatalf("report omitted compare step: %s", out.String())
 	}
 }
