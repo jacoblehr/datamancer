@@ -42,4 +42,15 @@ test('compare investigation: open finding, correct mapping, rerun, and observe c
   await page.getByRole('contentinfo').getByRole('button', { name: 'Open findings' }).click()
   await expect(page.getByText('No findings for this run')).toBeVisible({ timeout: 30_000 })
   await expect(page.getByText('Cleared', { exact: true })).toBeVisible()
+
+  // History must reopen the original immutable run, not silently substitute the corrected run.
+  const history = page.getByRole('heading', { name: 'History' })
+  if (!(await history.isVisible())) await page.getByRole('button', { name: 'Runs', exact: true }).click()
+  await expect(history).toBeVisible()
+  await page.locator('section[aria-labelledby="run-history"]').getByRole('button', { name: 'Open findings' }).last().click()
+  await expect(page.getByRole('heading', { name: 'Run comparison' })).toBeVisible()
+  await expect(page.getByRole('row').filter({ hasText: 'balance' }).first()).toContainText('125')
+  await expect(page.getByRole('row').filter({ hasText: 'balance' }).first()).toContainText('150')
+  await expect(page.getByText('First run, nothing to compare against')).toBeVisible()
+  await expect(page.getByText('Cleared', { exact: true })).toHaveCount(0)
 })

@@ -15,6 +15,7 @@ interface Props {
   onEditField?: (field?: string, finding?: FindingRow) => void
   onEditKey?: (finding?: FindingRow) => void
   onGoToStep?: (stepId: string) => void
+  onOpenRunDetails?: () => void
 }
 
 function display(value: unknown): string { return value == null ? 'Absent' : String(value) }
@@ -24,9 +25,10 @@ function valueClass(row: FindingRow, side: 'expected' | 'actual'): string {
   return side === 'expected' || side === 'actual' ? 'text-gray-300' : ''
 }
 
-export function CompareView({ run, step, originFinding, originRunId, onEditField, onEditKey, onGoToStep }: Props) {
+export function CompareView({ run, step, originFinding, originRunId, onEditField, onEditKey, onGoToStep, onOpenRunDetails }: Props) {
   const summary = run?.compareSummaries?.[step.id]
-  const eligible = run?.status === 'succeeded' && Boolean(summary)
+  const eligible = run?.status === 'succeeded'
+  const hasPersistedSummary = Boolean(summary)
   const [category, setCategory] = useState('')
   const [field, setField] = useState('')
   const [keys, setKeys] = useState<Record<string, string>>({})
@@ -49,14 +51,14 @@ export function CompareView({ run, step, originFinding, originRunId, onEditField
 
   const keySignature = serializeCompleteKey(keyFilter ?? {})
   const load = useCallback(async () => {
-    if (!run || !eligible) return
+    if (!run || !eligible || !hasPersistedSummary) return
     setLoading(true); setError(null)
     try {
       const response = await workflowApi.findings(run.id, step.id, { category: category || undefined, field: field || undefined, key: keyFilter, offset })
       setPage({ ...response.page, rows: response.page.rows ?? [] })
     } catch (err) { setError(errorMessage(err))
     } finally { setLoading(false) }
-  }, [run, eligible, step.id, category, field, keyFilter, offset])
+  }, [run, eligible, hasPersistedSummary, step.id, category, field, keyFilter, offset])
   useEffect(() => { void load() }, [load, keySignature])
   useEffect(() => {
     let current = true
@@ -94,6 +96,7 @@ export function CompareView({ run, step, originFinding, originRunId, onEditField
   }
 
   if (!eligible) return <div className="flex h-full items-center justify-center p-8"><div className="max-w-md rounded-lg border border-surface-border bg-surface-raised p-6 text-center"><h2 className="text-lg font-semibold text-gray-100">Compare workbench unavailable</h2><p className="mt-2 text-sm text-gray-400">A successful compare run is required before findings can open.</p></div></div>
+  if (!hasPersistedSummary) return <div className="flex h-full items-center justify-center p-8"><div className="max-w-md rounded-lg border border-surface-border bg-surface-raised p-6 text-center"><h2 className="text-lg font-semibold text-gray-100">Compare findings unavailable</h2><p className="mt-2 text-sm text-gray-400">Can't compare with the previous run: the compare step has no findings in this run</p>{onOpenRunDetails && <button type="button" className="btn-ghost mt-4 text-xs" onClick={onOpenRunDetails}>View run details</button>}</div></div>
 
   return <div className="flex h-full min-h-0 flex-col overflow-hidden p-4 text-sm">
     <div className="mb-3 flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-lg font-semibold text-gray-100">Run comparison</h2><p className="text-xs text-gray-400">Run {run.id} · Expected is the current dataset; Actual is the named reference input.</p></div><button type="button" className="btn-primary text-xs"><Check size={13} aria-hidden /> Run comparison</button></div>

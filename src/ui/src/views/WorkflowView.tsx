@@ -231,7 +231,7 @@ export function WorkflowView({ workflowId }: Props) {
 
   function openFindings(selectedRun: Run, stepId: string) {
     const step = steps.find((candidate) => candidate.id === stepId)
-    if (!step || selectedRun.status !== 'succeeded' || !selectedRun.compareSummaries?.[stepId]) return
+    if (!step || selectedRun.status !== 'succeeded') return
     guard(() => {
       if (selectedCompareRun?.id !== selectedRun.id) {
         setOriginFinding(null)
@@ -372,7 +372,8 @@ export function WorkflowView({ workflowId }: Props) {
           setOriginRunId(compareRun.id)
           setMode('transform')
         }}
-        onGoToStep={() => setMode('transform')} />
+        onGoToStep={() => setMode('transform')}
+        onOpenRunDetails={() => setInspector('runs')} />
     }
     const bar = mode === 'transform' ? stepInput : view
     const barDataset = bar.datasetId ? datasets[bar.datasetId] ?? null : null
