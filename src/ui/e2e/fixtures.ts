@@ -21,6 +21,24 @@ interface Backend {
   dataDir: string
 }
 
+/** Installs the test-only flagship compare recipe without adding a gallery sample. */
+export async function installCompareFixture(backend: Backend): Promise<{ projectId: string; workflowId: string }> {
+  const headers = { Authorization: `Bearer ${backend.token}`, 'Content-Type': 'application/json' }
+  const base = `http://127.0.0.1:${backend.port}`
+  async function request<T>(path: string, body: unknown): Promise<T> {
+    const response = await fetch(`${base}${path}`, { method: 'POST', headers, body: JSON.stringify(body) })
+    if (!response.ok) throw new Error(`fixture request ${path} failed: ${response.status} ${await response.text()}`)
+    return await response.json() as T
+  }
+  const project = await request<{ id: string }>('/projects', { name: 'Flagship customer compare (e2e)' })
+  const legacy = await request<{ id: string }>('/import', { projectId: project.id, source: { type: 'file', filePath: join(repoRoot, 'src/ui/e2e/fixtures/legacy-customers.csv') } })
+  const replacement = await request<{ id: string }>('/import', { projectId: project.id, source: { type: 'file', filePath: join(repoRoot, 'src/ui/e2e/fixtures/replacement-customers.csv') } })
+  const workflow = await request<{ id: string }>('/workflows/import', { projectId: project.id, filePath: join(repoRoot, 'src/ui/e2e/fixtures/compare-customers.recipe.yaml') })
+  const selected = await fetch(`${base}/workflows/${workflow.id}/inputs`, { method: 'PUT', headers, body: JSON.stringify({ inputs: { _primary: legacy.id, replacement: replacement.id } }) })
+  if (!selected.ok) throw new Error(`fixture input selection failed: ${selected.status} ${await selected.text()}`)
+  return { projectId: project.id, workflowId: workflow.id }
+}
+
 let binary: string | null = null
 
 /** Builds the backend once per Playwright worker. */

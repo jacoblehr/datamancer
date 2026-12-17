@@ -1,0 +1,4 @@
+customer_id,first_name,last_name,balance_cents
+C-001,Ada,Lovelace,12500
+C-002,Grace,Hopper,25000
+C-003,Alan,Turing,9000

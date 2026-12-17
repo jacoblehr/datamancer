@@ -5,7 +5,7 @@ import type { InputBinding, WorkflowStep } from '../../types'
 export function referenceInputIds(steps: WorkflowStep[]): string[] {
   const ids = new Set<string>()
   for (const step of steps) {
-    if (!step.enabled || step.type !== 'transform' || !['join', 'union', 'apply_corrections'].includes(String(step.config.op))) continue
+    if (!step.enabled || step.type !== 'transform' || !['join', 'union', 'compare', 'apply_corrections'].includes(String(step.config.op))) continue
     const params = step.config.params
     if (params && typeof params === 'object' && 'input' in params && typeof params.input === 'string' && params.input) {
       ids.add(params.input)

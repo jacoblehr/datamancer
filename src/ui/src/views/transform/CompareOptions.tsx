@@ -99,7 +99,9 @@ export function CompareOptions({ datasetId, step, onUpdateStep, onDirtyChange }:
   }, [step.id, step.config])
 
   const expectedNames = useMemo(() => expected?.columns.map((column) => column.name) ?? [], [expected])
-  const actualNames = useMemo(() => reference?.columns.map((column) => column.name) ?? expectedNames, [reference, expectedNames])
+  // Without the selected reference dataset, only render explicit mappings; assuming
+  // expected columns exist on the actual side would serialize invalid automatic fields.
+  const actualNames = useMemo(() => reference?.columns.map((column) => column.name) ?? [], [reference])
   const explicitFields = new Set(fields.map((field) => field.expected))
   const keyNames = new Set(keys.map((key) => key.expected))
   const automaticFields = expectedNames.filter((name) => actualNames.includes(name) && !explicitFields.has(name) && !keyNames.has(name))
