@@ -89,10 +89,15 @@ describe('CompareView', () => {
   })
 
   it('renders the full-width compare workbench shell for an eligible run', () => {
-    const html = renderToStaticMarkup(<CompareView run={run} step={step} />)
+    const html = renderToStaticMarkup(<CompareView run={run} step={step} onRunComparison={() => undefined} />)
     expect(html).toContain('Run comparison')
     expect(html).toContain('Different')
     expect(html).toContain('Duplicate key')
     expect(html).toContain('Exact composite-key search requires every key value.')
+  })
+
+  it('disables the Run comparison action while workflow work is active', () => {
+    const html = renderToStaticMarkup(<CompareView run={run} step={step} onRunComparison={() => undefined} busy />)
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>.*Run comparison/s)
   })
 })

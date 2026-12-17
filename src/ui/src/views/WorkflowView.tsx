@@ -127,7 +127,11 @@ export function WorkflowView({ workflowId }: Props) {
   } = useWorkflowRun({
     workflowId, primaryId, referenceMap, referencePairs, inputContext, mark,
     onSucceeded: (completedRun) => {
-      if (hasPersistedCompareEvidence(completedRun, compareStepIds)) setSelectedCompareRun(completedRun)
+      if (selectedCompareRun?.id !== completedRun.id) {
+        setOriginFinding(null)
+        setOriginRunId(null)
+      }
+      setSelectedCompareRun(completedRun)
       setCursor({ kind: 'end' })
       setActiveStep(null)
       setMode('grid')
@@ -373,7 +377,9 @@ export function WorkflowView({ workflowId }: Props) {
           setMode('transform')
         }}
         onGoToStep={() => setMode('transform')}
-        onOpenRunDetails={() => setInspector('runs')} />
+        onOpenRunDetails={() => setInspector('runs')}
+        onRunComparison={() => void handleRunRef.current()}
+        busy={running || bindingBusy} />
     }
     const bar = mode === 'transform' ? stepInput : view
     const barDataset = bar.datasetId ? datasets[bar.datasetId] ?? null : null
