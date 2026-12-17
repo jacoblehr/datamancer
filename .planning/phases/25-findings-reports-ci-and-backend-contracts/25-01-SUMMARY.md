@@ -14,10 +14,10 @@ affects: [phase-25-reporting, phase-26-desktop-investigation]
 actuals:
   tokens: 5796
   tasks: 2
-  commits: 2
-commits: 2
+  commits: 3
+commits: 3
 plan_head_before: fe66111baeecb59418aa1d442515c18c27a32d51
-plan_head_after: a331407f
+plan_head_after: b1044dfd7c44c244412814763b53b1f40447c1be
 tech-stack:
   added: []
   patterns: [immutable Parquet findings snapshots, parameterized bounded findings queries, deterministic JSON-array raw keys]
@@ -83,7 +83,7 @@ coverage:
 ## Task Commits
 
 1. **Task 1: Persist and query one authoritative compare finding end to end** - `ad6e62e` (feat)
-2. **Task 2: Harden authoritative findings and query edge contracts** - `a331407` (test)
+2. **Task 2: Harden authoritative findings and query edge contracts** - `a331407` and `b1044df` (test)
 
 ## Verification Evidence
 
@@ -129,5 +129,5 @@ The backend now provides the durable findings and summary contract needed by sub
 ## Self-Check: PASSED
 
 - All created key files exist.
-- Task commits `ad6e62e` and `a331407` are ancestors of HEAD.
+- Task commits `ad6e62e`, `a331407`, and `b1044df` are ancestors of HEAD.
 - Unrelated unstaged and untracked files remain untouched.
