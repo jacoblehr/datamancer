@@ -21,6 +21,9 @@ func TestSourceRowsReturnsBothProvenanceSidesWithoutOrdinal(t *testing.T) {
 	s := newTestServer(t, st, events.New(), scheduler.New())
 	expected := persistSourceRowsDataset(t, s, st, "expected_source", `SELECT 0::BIGINT AS "__datamancer_source_ordinal", 'legacy' AS name, 10 AS amount`)
 	actual := persistSourceRowsDataset(t, s, st, "actual_source", `SELECT 1::BIGINT AS "__datamancer_source_ordinal", 'replacement' AS name, 11 AS amount`)
+	if err := st.SaveWorkflow(&domain.Workflow{ID: "wf", InputContracts: []domain.InputContract{{ID: "main"}, {ID: "reference"}}, Steps: []domain.WorkflowStep{{ID: "compare", Type: domain.StepTypeTransform, Enabled: true, Config: domain.StepConfig{"op": "compare", "params": map[string]any{"input": "reference"}}}}}); err != nil {
+		t.Fatal(err)
+	}
 	if err := st.SaveRun(&domain.Run{
 		ID: "run-source-rows", WorkflowID: "wf", Status: domain.RunStatusSucceeded, StartedAt: time.Now(),
 		InputDatasetID: expected.ID, Binding: &domain.InputBinding{DatasetID: expected.ID},
@@ -46,11 +49,51 @@ func TestSourceRowsReturnsBothProvenanceSidesWithoutOrdinal(t *testing.T) {
 	}
 }
 
+func TestSourceRowsResolvesRawPrimaryAndCompareReference(t *testing.T) {
+	st := openTestStore(t)
+	s := newTestServer(t, st, events.New(), scheduler.New())
+	rawPrimary := persistSourceRowsDataset(t, s, st, "raw_primary", `SELECT 0::BIGINT AS "__datamancer_source_ordinal", 'raw-primary' AS name`)
+	boundPrimary := persistSourceRowsDataset(t, s, st, "bound_primary", `SELECT 0::BIGINT AS "__datamancer_source_ordinal", 'bound-primary' AS name`)
+	rawFirst := persistSourceRowsDataset(t, s, st, "raw_first", `SELECT 0::BIGINT AS "__datamancer_source_ordinal", 'first-reference' AS name`)
+	boundFirst := persistSourceRowsDataset(t, s, st, "bound_first", `SELECT 0::BIGINT AS "__datamancer_source_ordinal", 'bound-first' AS name`)
+	rawSecond := persistSourceRowsDataset(t, s, st, "raw_second", `SELECT 0::BIGINT AS "__datamancer_source_ordinal", 'second-reference' AS name`)
+	boundSecond := persistSourceRowsDataset(t, s, st, "bound_second", `SELECT 0::BIGINT AS "__datamancer_source_ordinal", 'bound-second' AS name`)
+	if err := st.SaveWorkflow(&domain.Workflow{ID: "wf-source-contracts", InputContracts: []domain.InputContract{{ID: "main"}, {ID: "first"}, {ID: "second"}}, Steps: []domain.WorkflowStep{{ID: "compare", Type: domain.StepTypeTransform, Enabled: true, Config: domain.StepConfig{"op": "compare", "params": map[string]any{"input": "second"}}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveRun(&domain.Run{
+		ID: "run-source-contracts", WorkflowID: "wf-source-contracts", Status: domain.RunStatusSucceeded, StartedAt: time.Now(),
+		InputFiles: map[string]string{"main": rawPrimary.ID, "first": rawFirst.ID, "second": rawSecond.ID}, InputDatasetID: boundPrimary.ID,
+		Binding: &domain.InputBinding{DatasetID: boundPrimary.ID},
+		ReferenceInputs: map[string]*domain.RunReferenceInput{
+			"first":  {DatasetID: boundFirst.ID, Binding: domain.InputBinding{DatasetID: boundFirst.ID}},
+			"second": {DatasetID: boundSecond.ID, Binding: domain.InputBinding{DatasetID: boundSecond.ID}},
+		},
+		Provenance:       &domain.RunProvenance{Snapshots: map[string]string{"main": rawPrimary.ID, "first": rawFirst.ID, "second": rawSecond.ID}},
+		CompareSummaries: map[string]domain.CompareSummary{"compare": {StepID: "compare", FindingsDataset: "private-findings"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := httptest.NewRecorder()
+	s.mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/runs/run-source-contracts/compare/compare/source-rows?ids=expected:0,actual:0", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	if !contains(body, `"raw-primary"`) || !contains(body, `"second-reference"`) || contains(body, `"bound-primary"`) || contains(body, `"first-reference"`) {
+		t.Fatalf("source rows did not use the recorded primary and selected reference snapshots: %s", body)
+	}
+}
+
 func TestSourceRowsRejectsMalformedIDsAndCapsDuplicateGroups(t *testing.T) {
 	st := openTestStore(t)
 	s := newTestServer(t, st, events.New(), scheduler.New())
 	expected := persistSourceRowsDataset(t, s, st, "expected_many", `SELECT i::BIGINT AS "__datamancer_source_ordinal", 'duplicate' AS key FROM range(60) r(i)`)
 	actual := persistSourceRowsDataset(t, s, st, "actual_many", `SELECT 0::BIGINT AS "__datamancer_source_ordinal", 'actual' AS key`)
+	if err := st.SaveWorkflow(&domain.Workflow{ID: "wf", InputContracts: []domain.InputContract{{ID: "main"}, {ID: "reference"}}, Steps: []domain.WorkflowStep{{ID: "compare", Type: domain.StepTypeTransform, Enabled: true, Config: domain.StepConfig{"op": "compare", "params": map[string]any{"input": "reference"}}}}}); err != nil {
+		t.Fatal(err)
+	}
 	if err := st.SaveRun(&domain.Run{ID: "run-source-bounds", WorkflowID: "wf", Status: domain.RunStatusSucceeded, StartedAt: time.Now(), InputDatasetID: expected.ID, Binding: &domain.InputBinding{DatasetID: expected.ID}, ReferenceInputs: map[string]*domain.RunReferenceInput{"reference": {DatasetID: actual.ID, Binding: domain.InputBinding{DatasetID: actual.ID}}}, Provenance: &domain.RunProvenance{Snapshots: map[string]string{"main": expected.ID, "reference": actual.ID}}, CompareSummaries: map[string]domain.CompareSummary{"compare": {StepID: "compare"}}}); err != nil {
 		t.Fatal(err)
 	}

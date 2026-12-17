@@ -70,7 +70,8 @@ func (s *Server) handleGetSourceRows(w http.ResponseWriter, r *http.Request) {
 		s.writeLookupError(w, err)
 		return
 	}
-	if _, ok := run.CompareSummaries[r.PathValue("stepId")]; !ok {
+	stepID := r.PathValue("stepId")
+	if _, ok := run.CompareSummaries[stepID]; !ok {
 		writeError(w, http.StatusNotFound, "compare step not found")
 		return
 	}
@@ -79,7 +80,17 @@ func (s *Server) handleGetSourceRows(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	paths, err := s.sourceRowSnapshotPaths(r, run, ids)
+	wf, err := s.store.GetWorkflow(run.WorkflowID)
+	if err != nil {
+		s.writeLookupError(w, err)
+		return
+	}
+	stepIndex := workflowStepIndex(wf, stepID)
+	if stepIndex < 0 {
+		writeError(w, http.StatusNotFound, "compare step not found")
+		return
+	}
+	paths, err := s.sourceRowSnapshotPaths(r, run, &wf.Steps[stepIndex], ids)
 	if err != nil {
 		if errors.Is(err, errFindingsNotFound) {
 			writeError(w, http.StatusNotFound, err.Error())
@@ -168,44 +179,41 @@ func idsBySide(ids []sourceRowID, side string) []int64 {
 	return result
 }
 
-func (s *Server) sourceRowSnapshotPaths(r *http.Request, run *domain.Run, ids []sourceRowID) (map[string]string, error) {
+func (s *Server) sourceRowSnapshotPaths(r *http.Request, run *domain.Run, step *domain.WorkflowStep, ids []sourceRowID) (map[string]string, error) {
 	if run.Provenance == nil || len(run.Provenance.Snapshots) == 0 {
 		return nil, errFindingsNotFound
 	}
 	paths := make(map[string]string, 2)
-	for side, datasetID := range map[string]string{"expected": run.InputDatasetID} {
-		if datasetID == "" && run.Binding != nil {
-			datasetID = run.Binding.DatasetID
-		}
-		for key, id := range run.Provenance.Snapshots {
-			if id == datasetID {
-				meta, err := s.bindingDataset(r.Context(), id)
-				if err != nil {
-					return nil, err
-				}
-				paths[side] = meta.SnapshotPath
-				break
-			}
-			if key == "main" && datasetID == "" {
-				datasetID = id
-			}
-		}
+	wf, err := s.store.GetWorkflow(run.WorkflowID)
+	if err != nil {
+		return nil, err
 	}
-	for key, ref := range run.ReferenceInputs {
-		if ref == nil {
+	primaryKey := primaryInputKey(wf)
+	for _, id := range []string{run.Provenance.Snapshots[primaryKey], run.InputFiles[primaryKey]} {
+		if id == "" {
 			continue
 		}
-		for _, id := range []string{ref.DatasetID, ref.Binding.DatasetID, run.Provenance.Snapshots[key]} {
-			if id == "" {
-				continue
-			}
-			meta, err := s.bindingDataset(r.Context(), id)
-			if err == nil && meta.SnapshotPath != "" {
-				paths["actual"] = meta.SnapshotPath
-				break
-			}
+		meta, lookupErr := s.bindingDataset(r.Context(), id)
+		if lookupErr == nil && meta.SnapshotPath != "" {
+			paths["expected"] = meta.SnapshotPath
+			break
 		}
-		if paths["actual"] != "" {
+	}
+	params, _ := step.Config["params"].(map[string]any)
+	input, _ := params["input"].(string)
+	if input == "" {
+		return nil, fmt.Errorf("actual source snapshot not found: compare input is missing")
+	}
+	if _, ok := run.ReferenceInputs[input]; !ok {
+		return nil, fmt.Errorf("actual source snapshot not found: compare input %q is not a recorded reference", input)
+	}
+	for _, id := range []string{run.Provenance.Snapshots[input], run.InputFiles[input]} {
+		if id == "" {
+			continue
+		}
+		meta, lookupErr := s.bindingDataset(r.Context(), id)
+		if lookupErr == nil && meta.SnapshotPath != "" {
+			paths["actual"] = meta.SnapshotPath
 			break
 		}
 	}
