@@ -1,6 +1,6 @@
 import type { CompareSummary, FindingRow } from '../../types'
 
-const META_KEYS = new Set(['id', 'category', 'fieldResult', 'field', 'expected', 'actual', 'delta', 'tolerance', 'reason', 'rowCount', 'expectedRowIds', 'actualRowIds'])
+const META_KEYS = new Set(['id', 'category', 'fieldResult', 'field_result', 'field', 'expected', 'actual', 'delta', 'tolerance', 'reason', 'rowCount', 'row_count', 'expectedRowIds', 'actualRowIds', 'expected_row_ids', 'actual_row_ids', 'expected_raw_key', 'actual_raw_key', 'expected_type', 'actual_type'])
 
 export function completeKey(row: FindingRow): Record<string, string> {
   return Object.fromEntries(Object.entries(row)
@@ -23,9 +23,11 @@ export function findingValues(row: FindingRow): string {
 
 export type RerunFindingStatus = 'Cleared' | 'Still present' | 'Changed'
 
-export function rerunFindingStatus(original: FindingRow, next: FindingRow[]): RerunFindingStatus | null {
+export function rerunFindingStatus(original: FindingRow, next: FindingRow[], persisted = true): RerunFindingStatus | null {
+  if (!persisted) return null
   const identity = findingIdentity(original)
   const match = next.find((row) => findingIdentity(row) === identity)
+    ?? next.find((row) => serializeCompleteKey(completeKey(row)) === serializeCompleteKey(completeKey(original)) && row.field === original.field)
   if (!match) return 'Cleared'
   return findingValues(match) === findingValues(original) ? 'Still present' : 'Changed'
 }
