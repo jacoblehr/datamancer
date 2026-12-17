@@ -130,6 +130,22 @@ Plan 25-02 reporting/export contracts are implemented and verified. Plan 25-03 c
 - Task commits `9cca3c6` and `99b1073` are ancestors of HEAD.
 - The pre-existing `src/backend/duckdb/sqlstep.go`, `.planning/STATE.md`, and unrelated untracked planning files remain unstaged.
 
+## Follow-up corrective evidence (CR-01, WR-01, WR-02)
+
+The Phase 25 review findings were confirmed and corrected within the approved plan scope:
+
+- **CR-01:** Report category totals now come from `QueryFindingsPage.Total` on the authoritative findings snapshot. Duplicate-group regression coverage proves two saved duplicate findings are reported as `2 total`, even when per-side duplicate-row summary counts are `4`.
+- **WR-01:** Compare report data is now a deterministically sorted section for every compare step; regression coverage verifies multiple steps render rather than silently selecting the first.
+- **WR-02:** Findings CSV/JSON streaming now checks both stream and row-close errors, logs failures after headers, and declares an `X-Datamancer-Stream-Error` trailer so truncation is not silently indistinguishable from success.
+
+Follow-up verification:
+
+- `go test ./src/backend/exporter ./src/backend/report ./src/backend/server -count=1` — PASS.
+- `go vet ./src/backend/exporter ./src/backend/report ./src/backend/server` — PASS.
+- `git diff --check` — PASS.
+
+Follow-up commit: `079714a` (`fix(25-02): correct compare report totals and export failures`). Pre-existing `src/backend/duckdb/sqlstep.go`, `.planning/STATE.md`, and unrelated planning files remain untouched and unstaged.
+
 ---
 *Phase: 25-findings-reports-ci-and-backend-contracts*
 *Plan: 02*
