@@ -3,6 +3,8 @@ package server
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -12,13 +14,16 @@ import (
 	"datamancer/src/backend/scheduler"
 )
 
-func TestFindingsHandlerScopesRunAndStepAndReturnsSummary(t *testing.T) {
+func TestFindingsQueryOwnershipScopesRunAndStepAndReturnsSummary(t *testing.T) {
 	st := openTestStore(t)
 	s := newTestServer(t, st, events.New(), scheduler.New())
 	if err := s.duckDB.ExecSQL(t.Context(), `CREATE TABLE findings_fixture AS SELECT 'value_discrepancy' category, 'different' field_result, '1' id, '[1,"US"]' expected_raw_key, '[" 1 ","us"]' actual_raw_key, 'amount' field, 'decimal:10' expected, 'decimal:11' actual, 'DECIMAL' expected_type, 'DECIMAL' actual_type, CAST(1 AS DECIMAL(38,18)) delta, CAST(0 AS DECIMAL(38,18)) tolerance, NULL reason, 1 row_count, ['expected:0'] expected_row_ids, ['actual:0'] actual_row_ids`); err != nil {
 		t.Fatal(err)
 	}
 	path := st.DatasetSnapshotPath("findings-fixture")
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.duckDB.SnapshotParquet(t.Context(), "findings_fixture", path); err != nil {
 		t.Fatal(err)
 	}
