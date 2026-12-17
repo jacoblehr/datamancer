@@ -3,7 +3,7 @@ import { AlertTriangle, Check, ChevronRight, RefreshCw, X } from 'lucide-react'
 import { workflowApi } from '../../api/workflow'
 import { errorMessage } from '../../lib/errors'
 import type { CompareSummary, FindingRow, FindingsPage, Run, SourceRowsResponse, WorkflowStep } from '../../types'
-import { alignSourceColumns, categoryDeltas, categoryLabel, completeKey, queryKeyIfComplete, serializeCompleteKey, sourceGroupLabel, summaryCategories } from './compareFindings'
+import { alignSourceColumns, categoryDeltas, categoryLabel, completeKey, queryKeyIfComplete, rerunSummaryStatus, serializeCompleteKey, sourceGroupLabel, summaryCategories } from './compareFindings'
 
 const PAGE_SIZE = 100
 
@@ -42,10 +42,7 @@ export function CompareView({ run, step, onEditField, onEditKey, onGoToStep }: P
   }, [page?.rows])
   const keyFilter = useMemo(() => queryKeyIfComplete(keys, keyColumns), [keys, keyColumns])
   const categories = summary ? summaryCategories(summary) : []
-  const rerunStatus = previousSummary && summary
-    ? previousSummary.discrepant > 0 && summary.discrepant === 0 ? 'Cleared'
-      : previousSummary.discrepant === summary.discrepant ? 'Still present' : 'Changed'
-    : null
+  const rerunStatus = rerunSummaryStatus(previousSummary, summary)
   const fields = useMemo(() => [...new Set((page?.rows ?? []).map((row) => row.field).filter((value): value is string => Boolean(value)))].sort(), [page?.rows])
 
   const keySignature = serializeCompleteKey(keyFilter ?? {})

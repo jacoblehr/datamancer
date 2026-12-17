@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { CompareView } from './CompareView'
-import { alignSourceColumns, categoryDeltas, completeKey, findingIdentity, isCompleteKey, queryKeyIfComplete, rerunFindingStatus, serializeCompleteKey, sourceGroupLabel, summaryCategories } from './compareFindings'
+import { alignSourceColumns, categoryDeltas, completeKey, findingIdentity, isCompleteKey, queryKeyIfComplete, rerunFindingStatus, rerunSummaryStatus, serializeCompleteKey, sourceGroupLabel, summaryCategories } from './compareFindings'
 import type { CompareSummary, FindingRow, Run, WorkflowStep } from '../../types'
 
 const summary: CompareSummary = { stepId: 'compare', expectedRows: 3, actualRows: 3, expectedUniqueKeys: 3, actualUniqueKeys: 3, expectedDuplicateKeys: 1, actualDuplicateKeys: 0, expectedNullKeys: 0, actualNullKeys: 0, matched: 1, discrepant: 1, missing: 1, unexpected: 0, tolerated: 0, fieldsCompared: 2 }
@@ -23,6 +23,22 @@ describe('compareFindings', () => {
     expect(rerunFindingStatus(finding, [finding])).toBe('Still present')
     expect(rerunFindingStatus(finding, [{ ...finding, actual: 95 }])).toBe('Changed')
   })
+  it('does not call a rerun cleared while non-discrepancy findings remain', () => {
+    for (const current of [
+      { ...summary, discrepant: 0 },
+      { ...summary, discrepant: 0, missing: 1 },
+      { ...summary, discrepant: 0, missing: 0, unexpected: 1 },
+      { ...summary, discrepant: 0, missing: 0, expectedDuplicateKeys: 1 },
+    ]) {
+      expect(rerunSummaryStatus(summary, current)).not.toBe('Cleared')
+    }
+    expect(rerunSummaryStatus(summary, { ...summary, discrepant: 0, missing: 0, expectedDuplicateKeys: 0 })).toBe('Cleared')
+  })
+  it('fails closed for unmatched rerun summaries', () => {
+    expect(rerunSummaryStatus(null, summary)).toBeNull()
+    expect(rerunSummaryStatus(summary, null)).toBeNull()
+  })
+
   it('keeps every summary category visible, including zero counts', () => {
     expect(summaryCategories(summary).map((item) => item.label)).toEqual(['Different', 'Tolerated', 'Missing', 'Unexpected', 'Duplicate key'])
     expect(summaryCategories(summary).find((item) => item.id === 'unexpected')?.count).toBe(0)

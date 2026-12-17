@@ -30,6 +30,18 @@ export function rerunFindingStatus(original: FindingRow, next: FindingRow[]): Re
   return findingValues(match) === findingValues(original) ? 'Still present' : 'Changed'
 }
 
+function summaryVector(summary: CompareSummary): number[] {
+  return [summary.discrepant, summary.tolerated, summary.missing, summary.unexpected, summary.expectedDuplicateKeys + summary.actualDuplicateKeys]
+}
+
+export function rerunSummaryStatus(previous: CompareSummary | null | undefined, current: CompareSummary | null | undefined): RerunFindingStatus | null {
+  if (!previous || !current) return null
+  const before = summaryVector(previous)
+  const after = summaryVector(current)
+  if (before.some((count) => count > 0) && after.every((count) => count === 0)) return 'Cleared'
+  return before.every((count, index) => count === after[index]) ? 'Still present' : 'Changed'
+}
+
 export function categoryDeltas(previous: CompareSummary, current: CompareSummary): Record<string, number> {
   return {
     value_discrepancy: current.discrepant - previous.discrepant,
