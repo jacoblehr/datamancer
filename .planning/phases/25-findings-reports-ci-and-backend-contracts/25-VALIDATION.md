@@ -36,16 +36,16 @@ Draft requirement-level map; reconcile test IDs, plan/wave numbers, and threat r
 |---|---|---|---|
 | FND-01 | Persisted raw/normalized keys and typed evidence use canonical order. | DuckDB and server `Test(Compare\|Findings)` | Pending |
 | FND-02 | Summaries remain complete without match rows or after pipeline filtering. | DuckDB and server `Test(CompareSummary\|FindingsSummary)` | Pending |
-| FND-03 | Complete streaming CSV and JSON repeat byte-identically. | Server `TestFindingsExport` | Pending |
+| FND-03 | Complete public-seam streaming CSV and newline-delimited JSON repeat byte-identically. | Server/exporter `TestFindingsExport` | Pending |
 | FND-04 | Bounded standalone HTML includes policy, fingerprints, and per-category counts. | Report and server `Test(CompareReport\|RunReport)` | Pending |
 | FND-05 | CLI persists findings before exit `3` and identifies the failing run, steps, and categories. | Backend CLI `TestRunCommand.*Compare` | Pending |
-| FND-06 | Run history/replay/retention preserve immutable findings; scoped filters and pagination remain stable and bounded. | Server `Test(Replay\|Retention\|FindingsQuery)` | Pending |
+| FND-06 | Run history, replay, existing run-comparison continuity, and retention preserve immutable findings; scoped filters and pagination remain stable and bounded. | Server `Test(Replay\|Retention\|FindingsQuery\|RunComparison)` | Pending |
 
 ## Wave 0 Requirements
 
 - [ ] Cover per-step artifact persistence after a downstream filter removes all pipeline rows.
 - [ ] Add raw-key and canonical export fixtures with composite keys, nulls, exact decimals, dates, and HTML-sensitive text.
-- [ ] Cover exit `3`, durable failed findings, and no implicit report generation in the CLI.
+- [ ] Cover exit `3`, durable failed findings, no implicit report generation in the CLI, and preservation of existing run-comparison continuity.
 - [ ] Cover run/step scoping, exact filters, stable pagination, and oversized-page rejection.
 - [ ] Extend retention and replay checks for saved findings and add the bounded HTML sample checks.
 

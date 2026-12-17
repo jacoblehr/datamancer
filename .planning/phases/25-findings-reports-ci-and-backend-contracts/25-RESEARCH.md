@@ -385,22 +385,13 @@ Security enforcement is enabled in `.planning/config.json` with ASVS level 1. Th
 | Unbounded page/report materialization | Denial of service | Fixed maximum page size, page byte budget, bounded HTML sample, streaming CSV/JSON. |
 | Sensitive values leaking into logs/gate text | Information disclosure | Gate message prints run ID, step/category/count only; do not print expected/actual cell values. Existing drift code explicitly avoids literal correction values in logs. [VERIFIED: src/backend/server/handlers_runs.go:489-505] |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **What exact canonical export projection and JSON envelope should Phase 26 consume?**
-   - What we know: Phase 24's public finding concepts and ordering are locked; FND-01 adds raw keys.
-   - What's unclear: Whether JSON is an array of rows, JSON Lines, or an envelope with schema/summary.
-   - Recommendation: Choose one stable contract in planning, use fixed field order and deterministic value serialization, and add golden byte tests; do not support multiple shapes in this phase without a requirement.
+1. **Canonical export projection and JSON envelope — RESOLVED.** CSV uses the fixed FND-01 column order. JSON is newline-delimited JSON (one object per saved finding row), with the same fixed field set and no envelope, summary, run ID, timestamp, or map-derived fields. JSONL preserves streaming; an empty artifact is zero bytes. Object keys follow the declared encoder order and nested source-row IDs are sorted before encoding. Golden byte tests cover repeated identical inputs.
 
-2. **Should failed compare runs be `RunStatusFailed` with a `RunCheckFailure`, or a dedicated compare result field plus generic check error?**
-   - What we know: existing data checks use `duckdb.CheckError`, `run.CheckFailure`, and exit code 3.
-   - What's unclear: whether one existing `RunCheckFailure` shape can identify multiple compare steps/categories without lossy formatting.
-   - Recommendation: Extend the bounded failure contract to carry compare step/category counts while retaining `CheckError`/exit-3 compatibility.
+2. **Failed-gate DTO — RESOLVED.** A failed compare remains `RunStatusFailed` and uses the existing persisted `RunCheckFailure`/`duckdb.CheckError`/exit-3 protocol. Extend the bounded failure contract with an ordered list of compare triggers, each containing `stepId`, `category`, and `count`; it contains no expected/actual values or row data. `CompareSummary` retains the authoritative per-step summary and findings reference, while the DTO supplies multi-step attribution. This preserves operational-error classification and makes the public message a projection of persisted trigger metadata.
 
-3. **How should raw composite keys be serialized?**
-   - What we know: Phase 24 decisions require deterministic JSON-array display text for composite raw keys. [VERIFIED: .planning/STATE.md; quote: “composite raw keys use deterministic JSON-array display text.”]
-   - What's unclear: exact null and typed-value rendering in the new SQL relation and all exports.
-   - Recommendation: lock one shared formatter and test it across SQL/API/CSV/JSON/HTML.
+3. **Raw composite-key serialization — RESOLVED.** One shared formatter encodes expected and actual raw composite keys as deterministic JSON-array display text. Components use typed canonical values: SQL NULL is JSON `null`, strings remain strings, and numbers/dates use existing canonical decimal/date formatting rather than binary-float formatting. The same output is stored in the findings relation and reused by API DTOs, CSV, JSONL, and HTML. Component order follows declared key order; source-row ID arrays are canonically sorted.
 
 ## Assumptions Log
 
