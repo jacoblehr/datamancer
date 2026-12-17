@@ -1,0 +1,54 @@
+import type { CompareSummary, FindingRow } from '../../types'
+
+const META_KEYS = new Set(['category', 'fieldResult', 'field', 'expected', 'actual', 'delta', 'tolerance', 'reason', 'rowCount', 'expectedRowIds', 'actualRowIds'])
+
+export function completeKey(row: FindingRow): Record<string, string> {
+  return Object.fromEntries(Object.entries(row)
+    .filter(([key, value]) => !META_KEYS.has(key) && value !== undefined && value !== null)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, value]) => [key, String(value)]))
+}
+
+export function serializeCompleteKey(key: Record<string, unknown>): string {
+  return JSON.stringify(Object.fromEntries(Object.entries(key).sort(([a], [b]) => a.localeCompare(b))))
+}
+
+export function findingIdentity(row: FindingRow): string {
+  return [row.category ?? '', serializeCompleteKey(completeKey(row)), row.field ?? ''].join('|')
+}
+
+export function findingValues(row: FindingRow): string {
+  return JSON.stringify([row.category ?? '', row.fieldResult ?? '', row.expected ?? null, row.actual ?? null])
+}
+
+export type RerunFindingStatus = 'Cleared' | 'Still present' | 'Changed'
+
+export function rerunFindingStatus(original: FindingRow, next: FindingRow[]): RerunFindingStatus | null {
+  const identity = findingIdentity(original)
+  const match = next.find((row) => findingIdentity(row) === identity)
+  if (!match) return 'Cleared'
+  return findingValues(match) === findingValues(original) ? 'Still present' : 'Changed'
+}
+
+export function summaryCategories(summary: CompareSummary): Array<{ id: string; label: string; count: number }> {
+  return [
+    { id: 'value_discrepancy', label: 'Different', count: summary.discrepant },
+    { id: 'tolerated', label: 'Tolerated', count: summary.tolerated },
+    { id: 'missing', label: 'Missing', count: summary.missing },
+    { id: 'unexpected', label: 'Unexpected', count: summary.unexpected },
+    { id: 'duplicate_key', label: 'Duplicate key', count: summary.expectedDuplicateKeys + summary.actualDuplicateKeys },
+  ]
+}
+
+export function categoryLabel(category?: string): string {
+  return ({ value_discrepancy: 'Different', tolerated: 'Tolerated', missing: 'Missing', unexpected: 'Unexpected', duplicate_key: 'Duplicate key' } as Record<string, string>)[category ?? ''] ?? category ?? 'Finding'
+}
+
+export function isCompleteKey(key: Record<string, string>, keyColumns: string[]): boolean {
+  return keyColumns.length > 0 && keyColumns.every((column) => key[column]?.trim())
+}
+
+export function alignSourceColumns(expected: Record<string, unknown> | undefined, actual: Record<string, unknown> | undefined, mapped: string[] = []): string[] {
+  const names = new Set([...Object.keys(expected ?? {}), ...Object.keys(actual ?? {})])
+  return [...new Set([...mapped, ...names])]
+}

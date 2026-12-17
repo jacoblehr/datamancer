@@ -16,6 +16,7 @@ import { useStepMutations } from './workflow/useStepMutations'
 import type { Inspector, PanelMode, ViewMode } from './workflow/workbenchModes'
 import { ProfileView } from './ProfileView'
 import { TransformView } from './TransformView'
+import { CompareView } from './workflow/CompareView'
 import { GridView } from './GridView'
 import { BindingReview } from '../components/BindingReview'
 import { useWorkflowStore } from '../store/workflowStore'
@@ -217,7 +218,8 @@ export function WorkflowView({ workflowId }: Props) {
     guard(() => {
       setActiveStep(step)
       setCursor({ kind: 'through', stepId: step.id })
-      setMode('transform')
+      const selectedRun = run ?? lastRun
+      setMode(step.config.op === 'compare' && selectedRun?.status === 'succeeded' && selectedRun.compareSummaries?.[step.id] ? 'compare' : 'transform')
       mark('step')
     })
   }
@@ -333,6 +335,13 @@ export function WorkflowView({ workflowId }: Props) {
         <WorkflowInputChooser restored={inputs.restored} datasets={projectDatasets}
           onImport={() => void importInputFile()} onSelect={inputs.setPrimary} />
       )
+    }
+    if (mode === 'compare' && activeStep && (run ?? lastRun)) {
+      const compareRun = run ?? lastRun
+      if (compareRun) return <CompareView run={compareRun} step={activeStep}
+        onEditField={() => setMode('transform')}
+        onEditKey={() => setMode('transform')}
+        onGoToStep={() => setMode('transform')} />
     }
     const bar = mode === 'transform' ? stepInput : view
     const barDataset = bar.datasetId ? datasets[bar.datasetId] ?? null : null

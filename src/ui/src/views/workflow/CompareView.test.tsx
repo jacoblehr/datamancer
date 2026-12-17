@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { CompareView } from './CompareView'
+import { alignSourceColumns, completeKey, findingIdentity, isCompleteKey, rerunFindingStatus, serializeCompleteKey, summaryCategories } from './compareFindings'
+import type { CompareSummary, FindingRow, Run, WorkflowStep } from '../../types'
+
+const summary: CompareSummary = { stepId: 'compare', expectedRows: 3, actualRows: 3, expectedUniqueKeys: 3, actualUniqueKeys: 3, expectedDuplicateKeys: 1, actualDuplicateKeys: 0, expectedNullKeys: 0, actualNullKeys: 0, matched: 1, discrepant: 1, missing: 1, unexpected: 0, tolerated: 0, fieldsCompared: 2 }
+const step: WorkflowStep = { id: 'compare', type: 'transform', name: 'Compare', enabled: true, position: 0, config: { op: 'compare' } }
+const run: Run = { id: 'run-1', workflowId: 'workflow', status: 'succeeded', phase: 'publish', inputFiles: {}, metrics: { rowsIn: 3, rowsOut: 3, rowsChanged: 0, duration: 0, cacheHits: 0 }, startedAt: '2026-01-01T00:00:00Z', compareSummaries: { compare: summary } }
+
+const finding: FindingRow = { id: '1', customer_id: '42', category: 'value_discrepancy', fieldResult: 'different', field: 'balance', expected: 100, actual: 90, delta: 10, tolerance: 0, expectedRowIds: ['expected:1'], actualRowIds: ['actual:2'] }
+
+describe('compareFindings', () => {
+  it('serializes complete keys and exact finding identities deterministically', () => {
+    expect(completeKey(finding)).toEqual({ customer_id: '42', id: '1' })
+    expect(serializeCompleteKey({ z: '2', a: '1' })).toBe('{"a":"1","z":"2"}')
+    expect(findingIdentity(finding)).toContain('value_discrepancy')
+    expect(isCompleteKey({ customer_id: '42' }, ['customer_id'])).toBe(true)
+    expect(isCompleteKey({}, ['customer_id'])).toBe(false)
+  })
+  it('classifies cleared, unchanged, and changed rerun findings', () => {
+    expect(rerunFindingStatus(finding, [])).toBe('Cleared')
+    expect(rerunFindingStatus(finding, [finding])).toBe('Still present')
+    expect(rerunFindingStatus(finding, [{ ...finding, actual: 95 }])).toBe('Changed')
+  })
+  it('keeps every summary category visible, including zero counts', () => {
+    expect(summaryCategories(summary).map((item) => item.label)).toEqual(['Different', 'Tolerated', 'Missing', 'Unexpected', 'Duplicate key'])
+    expect(summaryCategories(summary).find((item) => item.id === 'unexpected')?.count).toBe(0)
+  })
+  it('aligns mapped columns before one-sided source columns', () => {
+    expect(alignSourceColumns({ id: 1, onlyExpected: 'x' }, { id: 1, onlyActual: 'y' }, ['id'])).toEqual(['id', 'onlyExpected', 'onlyActual'])
+  })
+})
+
+describe('CompareView', () => {
+  it('shows an unavailable state until a successful persisted compare run exists', () => {
+    expect(renderToStaticMarkup(<CompareView run={{ ...run, status: 'failed' }} step={step} />)).toContain('A successful compare run is required')
+  })
+  it('renders the full-width compare workbench shell for an eligible run', () => {
+    const html = renderToStaticMarkup(<CompareView run={run} step={step} />)
+    expect(html).toContain('Run comparison')
+    expect(html).toContain('Different')
+    expect(html).toContain('Duplicate key')
+    expect(html).toContain('Exact composite-key search requires every key value.')
+  })
+})

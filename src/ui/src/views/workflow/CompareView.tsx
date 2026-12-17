@@ -1,0 +1,84 @@
+import { useEffect, useMemo, useState } from 'react'
+import { AlertTriangle, Check, ChevronRight, Loader2, RefreshCw, X } from 'lucide-react'
+import { workflowApi } from '../../api/workflow'
+import { errorMessage } from '../../lib/errors'
+import type { FindingRow, FindingsPage, Run, SourceRowsResponse, WorkflowStep } from '../../types'
+import { alignSourceColumns, categoryLabel, completeKey, isCompleteKey, serializeCompleteKey, summaryCategories } from './compareFindings'
+
+const PAGE_SIZE = 100
+
+interface Props {
+  run: Run | null
+  step: WorkflowStep
+  onEditField?: (field?: string) => void
+  onEditKey?: () => void
+  onGoToStep?: (stepId: string) => void
+}
+
+function display(value: unknown): string { return value == null ? 'Absent' : String(value) }
+function valueClass(row: FindingRow, side: 'expected' | 'actual'): string {
+  if (row.category === 'tolerated') return 'bg-warning/10 text-warning'
+  if (row.category === 'value_discrepancy' || ['missing', 'unexpected', 'duplicate_key'].includes(row.category ?? '')) return 'bg-danger/10 text-danger'
+  return side === 'expected' || side === 'actual' ? 'text-gray-300' : ''
+}
+
+export function CompareView({ run, step, onEditField, onEditKey, onGoToStep }: Props) {
+  const summary = run?.compareSummaries?.[step.id]
+  const eligible = run?.status === 'succeeded' && Boolean(summary)
+  const [category, setCategory] = useState('')
+  const [field, setField] = useState('')
+  const [keys, setKeys] = useState<Record<string, string>>({})
+  const [offset, setOffset] = useState(0)
+  const [page, setPage] = useState<FindingsPage | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [selected, setSelected] = useState<FindingRow | null>(null)
+  const [detail, setDetail] = useState<{ findings: FindingRow[]; source: SourceRowsResponse } | null>(null)
+  const [detailLoading, setDetailLoading] = useState(false)
+  const keyColumns = useMemo(() => {
+    const row = page?.rows[0]
+    return row ? Object.keys(completeKey(row)) : []
+  }, [page?.rows])
+  const keyFilter = useMemo(() => isCompleteKey(keys, keyColumns) ? keys : undefined, [keys, keyColumns])
+  const categories = summary ? summaryCategories(summary) : []
+  const fields = useMemo(() => [...new Set((page?.rows ?? []).map((row) => row.field).filter((value): value is string => Boolean(value)))].sort(), [page?.rows])
+
+  async function load() {
+    if (!run || !eligible) return
+    setLoading(true); setError(null)
+    try {
+      const response = await workflowApi.findings(run.id, step.id, { category: category || undefined, field: field || undefined, key: keyFilter, offset })
+      setPage(response.page)
+    } catch (err) { setError(errorMessage(err))
+    } finally { setLoading(false) }
+  }
+  useEffect(() => { void load() }, [run?.id, step.id, category, field, offset, serializeCompleteKey(keyFilter ?? {})])
+
+  async function selectFinding(row: FindingRow) {
+    if (!run) return
+    setSelected(row); setDetailLoading(true); setDetail(null)
+    try {
+      const key = completeKey(row)
+      const [findings, source] = await Promise.all([
+        workflowApi.findings(run.id, step.id, { key }),
+        workflowApi.sourceRows(run.id, step.id, [...(row.expectedRowIds ?? []), ...(row.actualRowIds ?? [])]),
+      ])
+      setDetail({ findings: findings.page.rows, source })
+    } catch (err) { setError(errorMessage(err))
+    } finally { setDetailLoading(false) }
+  }
+
+  if (!eligible) return <div className="flex h-full items-center justify-center p-8"><div className="max-w-md rounded-lg border border-surface-border bg-surface-raised p-6 text-center"><h2 className="text-lg font-semibold text-gray-100">Compare workbench unavailable</h2><p className="mt-2 text-sm text-gray-400">A successful compare run is required before findings can open.</p></div></div>
+
+  return <div className="flex h-full min-h-0 flex-col overflow-hidden p-4 text-sm">
+    <div className="mb-3 flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-lg font-semibold text-gray-100">Run comparison</h2><p className="text-xs text-gray-400">Run {run.id} · Expected is the current dataset; Actual is the named reference input.</p></div><button type="button" className="btn-primary text-xs"><Check size={13} aria-hidden /> Run comparison</button></div>
+    <div className="mb-3 grid grid-cols-2 gap-2 @lg:grid-cols-5">{categories.map((item) => <button key={item.id} type="button" aria-pressed={category === item.id} onClick={() => { setCategory(category === item.id ? '' : item.id); setOffset(0) }} className={`rounded border px-3 py-2 text-left ${category === item.id ? 'border-brand bg-brand/10' : 'border-surface-border bg-surface-raised'}`}><span className="block text-xs text-gray-400">{item.label}</span><span className="tabular-nums text-lg text-gray-100">{item.count.toLocaleString()}</span></button>)}</div>
+    <div className="mb-3 flex flex-wrap items-end gap-2 rounded border border-surface-border bg-surface-raised/60 p-3"><label className="space-y-1 text-xs text-gray-400">Field<select className="field-input block" value={field} onChange={(e) => { setField(e.target.value); setOffset(0) }}><option value="">All fields</option>{fields.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>{keyColumns.map((name) => <label key={name} className="space-y-1 text-xs text-gray-400">{name}<input className="field-input-mono block" value={keys[name] ?? ''} onChange={(e) => { const value = e.target.value; setKeys((current) => ({ ...current, [name]: value })); setOffset(0) }} placeholder="Exact value" /></label>)}<span className="text-2xs text-gray-500">Exact composite-key search requires every key value.</span></div>
+    {error && <div role="alert" className="mb-3 flex items-center gap-2 rounded border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger"><AlertTriangle size={14} aria-hidden /><span className="flex-1">Findings could not be loaded. Check the backend connection and try again.</span><button type="button" className="btn-ghost text-xs" onClick={() => void load()}>Retry loading findings</button></div>}
+    {loading && <div role="status" className="mb-2 text-xs text-info">Loading findings…</div>}
+    {!loading && page && page.rows.length === 0 && <div className="flex flex-1 items-center justify-center rounded border border-surface-border"><div className="text-center"><h3 className="font-semibold text-gray-100">No findings for this run</h3><p className="mt-1 text-xs text-gray-400">This comparison returned no findings, or no findings match the current filters. Clear the filters or choose another run.</p></div></div>}
+    {page && page.rows.length > 0 && <div className="min-h-0 flex-1 overflow-auto rounded border border-surface-border"><table className="min-w-[900px] w-full text-left text-xs"><thead className="sticky top-0 z-10 bg-surface-overlay text-gray-400"><tr>{keyColumns.map((name) => <th key={name} className="px-3 py-2 font-mono">{name}</th>)}<th className="px-3 py-2">Field</th><th className="px-3 py-2">Expected</th><th className="px-3 py-2">Actual</th><th className="px-3 py-2">Delta</th><th className="px-3 py-2">Tolerance</th></tr></thead><tbody>{page.rows.map((row, index) => <tr key={`${index}-${serializeCompleteKey(completeKey(row))}`} tabIndex={0} onClick={() => void selectFinding(row)} onKeyDown={(e) => { if (e.key === 'Enter') void selectFinding(row) }} className="cursor-pointer border-t border-surface-border/50 hover:bg-surface-raised/60">{keyColumns.map((name) => <td key={name} className="max-w-40 truncate px-3 py-2 font-mono" title={String(row[name] ?? '')}>{display(row[name])}</td>)}<td className="px-3 py-2">{row.field ?? categoryLabel(row.category)}{row.reason ? <span className="ml-1 text-gray-500">({row.reason})</span> : null}</td><td className={`max-w-48 truncate px-3 py-2 ${valueClass(row, 'expected')}`} title={display(row.expected)}>{display(row.expected)}</td><td className={`max-w-48 truncate px-3 py-2 ${valueClass(row, 'actual')}`} title={display(row.actual)}>{display(row.actual)}</td><td className="px-3 py-2">{display(row.delta)}</td><td className="px-3 py-2">{display(row.tolerance)}</td></tr>)}</tbody></table></div>}
+    <div className="flex items-center justify-between border-t border-surface-border py-2 text-xs text-gray-400"><span>{page ? `${page.offset + 1}-${Math.min(page.offset + page.rows.length, page.total)} of ${page.total}` : 'No findings loaded'}</span><div className="flex gap-1"><button type="button" className="btn-ghost" disabled={offset === 0 || loading} onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}>Previous</button><button type="button" className="btn-ghost" disabled={!page || offset + PAGE_SIZE >= page.total || loading} onClick={() => setOffset(offset + PAGE_SIZE)}>Next</button></div></div>
+    {selected && <div className="fixed inset-y-0 right-0 z-40 flex w-[min(720px,90vw)] flex-col border-l border-surface-border bg-surface-raised shadow-2xl"><div className="flex items-center gap-2 border-b border-surface-border p-4"><div className="min-w-0 flex-1"><h3 className="font-semibold text-gray-100">Original source rows</h3><p className="truncate text-xs text-gray-400">{categoryLabel(selected.category)} · {selected.field ?? 'record'}</p></div><button type="button" className="icon-btn" aria-label="Close finding" onClick={() => setSelected(null)}><X size={15} aria-hidden /></button></div>{detailLoading && <div role="status" className="p-4 text-xs text-info">Loading source rows…</div>}{detail && <div className="min-h-0 flex-1 overflow-auto p-4">{alignSourceColumns(detail.source.rows[selected.expectedRowIds?.[0] ?? ''], detail.source.rows[selected.actualRowIds?.[0] ?? ''], selected.field ? [selected.field] : []).map((column) => { const expected = detail.source.rows[selected.expectedRowIds?.[0] ?? '']?.[column]; const actual = detail.source.rows[selected.actualRowIds?.[0] ?? '']?.[column]; const differs = JSON.stringify(expected) !== JSON.stringify(actual); return <div key={column} className="grid grid-cols-[minmax(120px,1fr)_1fr_1fr] border-b border-surface-border/50 text-xs"><div className="p-2 font-mono text-gray-400">{column}</div><div className={`break-words p-2 ${differs ? 'bg-danger/10 text-danger' : 'text-gray-300'}`}>{display(expected)}</div><div className={`break-words p-2 ${differs ? 'bg-danger/10 text-danger' : 'text-gray-300'}`}>{display(actual)}</div></div> })}{(detail.source.omitted?.length ?? 0) > 0 && <p className="mt-3 text-xs text-warning">Showing a bounded duplicate group; {detail.source.omitted!.length} source rows omitted.</p>}</div>}{!detailLoading && !detail && <div role="alert" className="p-4 text-xs text-danger">Source rows could not be loaded. Retry to view the recorded input snapshot.</div>}<div className="flex flex-wrap gap-2 border-t border-surface-border p-3"><button type="button" className="btn-ghost text-xs" onClick={() => onEditField?.(selected.field)}>Edit field mapping</button>{['missing', 'unexpected', 'duplicate_key'].includes(selected.category ?? '') && <button type="button" className="btn-ghost text-xs" onClick={onEditKey}>Edit key mapping</button>}{onGoToStep && <button type="button" className="btn-ghost text-xs" onClick={() => onGoToStep(step.id)}>Go to step… <ChevronRight size={12} aria-hidden /></button>}<button type="button" className="btn-ghost ml-auto text-xs" onClick={() => void selectFinding(selected)}><RefreshCw size={12} aria-hidden /> Retry</button></div></div>}
+  </div>
+}
