@@ -65,6 +65,69 @@ export interface PagedRows {
   limit: number
 }
 
+export interface CompareOneSidedColumn {
+  name: string
+  side: 'expected' | 'actual'
+}
+
+export interface CompareSummary {
+  stepId: string
+  expectedRows: number
+  actualRows: number
+  expectedUniqueKeys: number
+  actualUniqueKeys: number
+  expectedDuplicateKeys: number
+  actualDuplicateKeys: number
+  expectedNullKeys: number
+  actualNullKeys: number
+  matched: number
+  discrepant: number
+  missing: number
+  unexpected: number
+  tolerated: number
+  fieldsCompared: number
+  oneSidedColumns?: CompareOneSidedColumn[]
+  failOn?: string[]
+  gateFailed?: boolean
+}
+
+export interface FindingRow extends Row {
+  category?: string
+  fieldResult?: string
+  field?: string
+  expected?: unknown
+  actual?: unknown
+  delta?: unknown
+  tolerance?: unknown
+  reason?: string
+  rowCount?: number
+  expectedRowIds?: string[]
+  actualRowIds?: string[]
+}
+
+export interface FindingsPage {
+  rows: FindingRow[]
+  total: number
+  offset: number
+  limit: number
+}
+
+export interface FindingsResponse {
+  summary: CompareSummary
+  page: FindingsPage
+}
+
+export interface SourceRow extends Row {
+  [column: string]: unknown
+}
+
+export interface SourceRowsResponse {
+  rows: Record<string, SourceRow>
+  absent?: string[]
+  omitted?: string[]
+  totals: { expected: number; actual: number }
+}
+
 /** One grid column filter; `values` (when `hasValues`) are compared as text. */
 export interface GridFilter {
   column: string
@@ -477,6 +540,7 @@ export interface Run {
   referenceInputs?: Record<string, RunReferenceInput>
   /** Changes since the previous successful run of this workflow. */
   drift?: DriftWarning[]
+  compareSummaries?: Record<string, CompareSummary>
   /** What each executed step did: rows in/out and values that became empty. */
   stepMetrics?: StepMetrics[]
   previousRunId?: string

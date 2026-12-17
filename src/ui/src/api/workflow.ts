@@ -1,5 +1,5 @@
 import { api } from './index'
-import type { Automation, AutomationEvent, AutomationJob, AutomationSettings, ColumnContract, ColumnMapping, CorrectionDraft, DatasetSource, InboxApproval, InputBinding, MaterializeResult, Run, StepCursor, Workflow, WorkflowStep } from '../types'
+import type { Automation, AutomationEvent, AutomationJob, AutomationSettings, ColumnContract, ColumnMapping, CorrectionDraft, DatasetSource, FindingsResponse, InboxApproval, InputBinding, MaterializeResult, Run, SourceRowsResponse, StepCursor, Workflow, WorkflowStep } from '../types'
 
 export const workflowApi = {
   list(): Promise<Workflow[]> {
@@ -100,6 +100,19 @@ export const workflowApi = {
 
   getRun(runId: string): Promise<Run> {
     return api('GET', `/runs/${runId}`)
+  },
+
+  findings(runId: string, stepId: string, filters: { category?: string; field?: string; key?: Record<string, string>; offset?: number }): Promise<FindingsResponse> {
+    const parts: string[] = []
+    if (filters.category) parts.push(`category=${encodeURIComponent(filters.category)}`)
+    if (filters.field) parts.push(`field=${encodeURIComponent(filters.field)}`)
+    if (filters.key) parts.push(`key=${encodeURIComponent(JSON.stringify(filters.key))}`)
+    parts.push(`offset=${Math.max(0, filters.offset ?? 0)}`, 'limit=100')
+    return api('GET', `/runs/${encodeURIComponent(runId)}/compare/${encodeURIComponent(stepId)}/findings?${parts.join('&')}`)
+  },
+
+  sourceRows(runId: string, stepId: string, ids: string[]): Promise<SourceRowsResponse> {
+    return api('GET', `/runs/${encodeURIComponent(runId)}/compare/${encodeURIComponent(stepId)}/source-rows?ids=${encodeURIComponent(ids.join(','))}`)
   },
 
   /** Export a dataset to the given output path. */
