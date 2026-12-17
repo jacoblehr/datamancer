@@ -33,16 +33,16 @@ Research: [.planning/research/SUMMARY.md](research/SUMMARY.md) (semantics defaul
 
 ### Findings and reporting
 
-- [ ] **FND-01**: Each discrepancy is a findings row with category, normalised key, raw keys, field, expected, actual,
+- [x] **FND-01**: Each discrepancy is a findings row with category, normalised key, raw keys, field, expected, actual,
   delta, effective tolerance and source row IDs.
-- [ ] **FND-02**: Each run has summary counts: rows per side, unique/duplicate/null keys, matched, discrepant, missing,
+- [x] **FND-02**: Each run has summary counts: rows per side, unique/duplicate/null keys, matched, discrepant, missing,
   unexpected, tolerated, and fields compared.
-- [ ] **FND-03**: User can export findings as CSV and JSON, streamed and byte-identical for identical inputs.
-- [ ] **FND-04**: User can export a self-contained HTML report with summary, bounded findings, comparison policy, and
+- [x] **FND-03**: User can export findings as CSV and JSON, streamed and byte-identical for identical inputs.
+- [x] **FND-04**: User can export a self-contained HTML report with summary, bounded findings, comparison policy, and
   input and recipe fingerprints.
-- [ ] **FND-05**: User can declare which categories fail the run (`fail_on`, default all except `match` and
+- [x] **FND-05**: User can declare which categories fail the run (`fail_on`, default all except `match` and
   `tolerated`); a failing comparison exits with code 3 and still keeps its findings.
-- [ ] **FND-06**: Findings are kept with the run so run history, replay and run comparison continue to work.
+- [x] **FND-06**: Findings are kept with the run so run history, replay and run comparison continue to work.
 
 ### Desktop compare view
 
@@ -104,12 +104,12 @@ Deferred to later milestones; each needs user evidence first.
 | CMP-07 | Phase 24 | Complete |
 | CMP-08 | Phase 24 | Complete |
 | CMP-09 | Phase 24 | Complete |
-| FND-01 | Phase 25 | Pending |
-| FND-02 | Phase 25 | Pending |
-| FND-03 | Phase 25 | Pending |
-| FND-04 | Phase 25 | Pending |
-| FND-05 | Phase 25 | Pending |
-| FND-06 | Phase 25 | Pending |
+| FND-01 | Phase 25 | Complete |
+| FND-02 | Phase 25 | Complete |
+| FND-03 | Phase 25 | Complete |
+| FND-04 | Phase 25 | Complete |
+| FND-05 | Phase 25 | Complete |
+| FND-06 | Phase 25 | Complete |
 | VIEW-01 | Phase 26 | Pending |
 | VIEW-02 | Phase 26 | Pending |
 | VIEW-03 | Phase 26 | Pending |

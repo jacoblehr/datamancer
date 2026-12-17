@@ -7,7 +7,7 @@ v0.3 Compare delivers a deterministic, local-first comparison workflow for two d
 ## Phases
 
 - [x] **Phase 24: Compare Contract and Core Engine** - Compare two named inputs with typed, duplicate-safe, tolerance-aware semantics. (completed 2026-12-16)
-- [ ] **Phase 25: Findings, Reports, CI, and Backend Contracts** - Persist, query, export, and gate canonical comparison findings.
+- [x] **Phase 25: Findings, Reports, CI, and Backend Contracts** - Persist, query, export, and gate canonical comparison findings. (completed 2026-12-17)
 - [ ] **Phase 26: Desktop Compare View and Investigation Loop** - Configure comparisons and investigate, correct, and rerun findings in the desktop app.
 - [ ] **Phase 27: Value Trace, Benchmark, and Hardening** - Explain transformed values and prove scale, accuracy, retention, and desktop/CLI parity.
 
@@ -68,6 +68,6 @@ v0.3 Compare delivers a deterministic, local-first comparison workflow for two d
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 24. Compare Contract and Core Engine | 4/4 | Complete    | 2026-12-16 |
-| 25. Findings, Reports, CI, and Backend Contracts | 0/TBD | Not started | - |
+| 25. Findings, Reports, CI, and Backend Contracts | 3/3 | Complete    | 2026-12-17 |
 | 26. Desktop Compare View and Investigation Loop | 0/TBD | Not started | - |
 | 27. Value Trace, Benchmark, and Hardening | 0/TBD | Not started | - |
