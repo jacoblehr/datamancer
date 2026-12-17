@@ -322,22 +322,19 @@ The implementation should use the repository's parameterized DuckDB query helper
 | A2 | A distinct-field endpoint is unnecessary because the UI can derive field options from loaded findings or summary/form metadata. | Common Pitfalls / Open Questions | Large or zero-page datasets may need a bounded distinct-field endpoint. |
 | A3 | A compare-specific component can be integrated into `TransformView` without splitting the entire transform editor. | Recommended Structure | Poor separation could increase WorkflowView complexity. |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **How should field-filter options be populated?**
    - What we know: the findings endpoint supports exact `field`; `CompareSummary` contains counts but not a field list. [VERIFIED: `src/backend/domain/run.go:137-170`; `src/backend/server/handlers_findings.go:29-54`]
-   - What's unclear: whether to derive fields from the first bounded page, compare config, or add a distinct-field query.
-   - Recommendation: prefer compare config/known field mappings for editor/filter options; if that is insufficient, add a bounded backend metadata endpoint rather than fetching all findings.
+   - Resolution: derive options from the selected compare step's explicit field mappings plus fields observed in the currently loaded bounded findings page. Do not add a distinct-field endpoint or fetch all findings; the dropdown remains usable when the first page is empty by retaining configured mappings.
 
 2. **What exact source-row endpoint response should support duplicate groups?**
    - What we know: duplicate findings contain `actual_row_ids`/`expected_row_ids`, and the UI contract caps displayed rows while showing total count. [VERIFIED: `src/backend/duckdb/findings_query.go:22-31`; `26-UI-SPEC.md`, UI Considerations]
-   - What's unclear: whether cap is enforced per side or globally.
-   - Recommendation: enforce a server-side cap per side and return total available per requested side.
+   - Resolution: enforce a server-side cap of 50 rows per side and return the total available count for each requested side. The response preserves requested side-qualified IDs and marks rows beyond the cap as omitted by the total, without exposing snapshot or findings dataset IDs.
 
 3. **How should compare mode be entered when the latest run failed at `fail_on`?**
    - What we know: failed compare runs persist summaries/findings before the gate error. [VERIFIED: `src/backend/server/handlers_runs.go:178-204`]
-   - What's unclear: exact badge/entry-point precedence when multiple runs/steps exist.
-   - Recommendation: make mode available for any selected compare step and selected run with a persisted summary/findings artifact, including failed runs.
+   - Resolution: entry points use the selected compare step and selected run's persisted summary/findings artifact, regardless of terminal success versus `fail_on` failure. A failed run remains read-only and may open findings, while rerun status remains fail-closed and never claims Cleared without persisted comparable results.
 
 ## Environment Availability
 
