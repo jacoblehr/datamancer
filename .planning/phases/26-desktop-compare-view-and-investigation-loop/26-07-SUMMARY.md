@@ -152,6 +152,7 @@ All Phase 26 round-2 review findings are closed. VIEW-02 and VIEW-05 automated c
 
 ## Self-Check: PASSED
 
+- Summary exists and commits `44225ec`, `3563dbd`, `d2b211b`, `342e79e`, and `8303eed` are ancestors of `HEAD`.
 - `26-07-SUMMARY.md` written at the required phase path.
 - Commits `44225ec`, `3563dbd`, `d2b211b`, and `342e79e` are ancestors of `HEAD`.
 - All plan verification commands and the phase-level lint, Go backend checks, and `make test` passed.

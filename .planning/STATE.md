@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 current_phase: 26
 current_phase_name: Desktop Compare View and Investigation Loop
-status: executing
-stopped_at: Completed 26-06-PLAN.md
-last_updated: "2026-12-17T23:44:17.219Z"
+status: verifying
+stopped_at: Completed 26-07-PLAN.md
+last_updated: "2026-12-17T23:52:27.179Z"
 last_activity: 2026-12-17
 last_activity_desc: Phase 26 plan 03 completed
-state_head: b8d02cea60932fc4178835e8618c2173530c1ae0
+state_head: 8303eed1c299dff3be6128854a8df949a312eb3a
 progress:
   total_phases: 4
   completed_phases: 2
   total_plans: 14
-  completed_plans: 13
+  completed_plans: 14
   percent: 50
 milestone_name: Compare
 milestone: null
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-16)
 
 Phase: 26 (Desktop Compare View and Investigation Loop) — READY TO EXECUTE
 Plan: 4 of 4
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-17 — Phase 26 plan 03 completed
 
 Progress: [█████░░░░░] 50%
@@ -56,6 +56,7 @@ Progress: [█████░░░░░] 50%
 | Phase 26 P04 | 12 | 2 tasks | 9 files |
 | Phase 26 P05 | 8 min | 2 tasks | 6 files |
 | Phase 26 P06 | 6 min | 2 tasks | 5 files |
+| Phase 26 P07 | 6 min | 2 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -80,8 +81,8 @@ Removed: built-in AI assistant (providers, keychain, `generate --ai`), MySQL/Pos
 
 ## Session Continuity
 
-Last session: 2026-12-17T23:26:29.568Z
-Stopped at: Completed 26-06-PLAN.md
+Last session: 2026-12-17T23:52:26.872Z
+Stopped at: Completed 26-07-PLAN.md
 Resume file: None
 
 ## Decisions
@@ -101,3 +102,5 @@ Resume file: None
 - [Phase 26]: Originating findings retain category, complete normalized key, field, and values across save-and-rerun; status is queried from exact-key persisted findings rather than summary counts.
 - [Phase 26]: Historical run selection remains read-only and uses the exact Run object supplied by the existing run-picker callback.
 - [Phase 26]: A completed run replaces selected compare state only when it contains persisted compare summary evidence.
+- [Phase 26]: Compare reruns select every successful terminal result, while active reruns retain their originating finding for exact-key Cleared status and manual historical selection clears stale origin context.
+- [Phase 26]: Compare findings/detail requests and run/binding cleanup are guarded by request generations and input-context ownership tokens.
