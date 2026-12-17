@@ -46,7 +46,7 @@ Research: [.planning/research/SUMMARY.md](research/SUMMARY.md) (semantics defaul
 
 ### Desktop compare view
 
-- [ ] **VIEW-01**: User can configure a compare step (inputs, keys, field mappings, tolerances) in the desktop app
+- [x] **VIEW-01**: User can configure a compare step (inputs, keys, field mappings, tolerances) in the desktop app
   without editing YAML.
 - [x] **VIEW-02**: User sees the summary counts and can filter findings by category, field and key.
 - [x] **VIEW-03**: User sees findings side by side with differing cells highlighted, paged from the backend.
@@ -110,7 +110,7 @@ Deferred to later milestones; each needs user evidence first.
 | FND-04 | Phase 25 | Complete |
 | FND-05 | Phase 25 | Complete |
 | FND-06 | Phase 25 | Complete |
-| VIEW-01 | Phase 26 | Pending |
+| VIEW-01 | Phase 26 | Complete |
 | VIEW-02 | Phase 26 | Complete |
 | VIEW-03 | Phase 26 | Complete |
 | VIEW-04 | Phase 26 | Complete |
