@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { StepStack } from '../../components/StepStack'
 import { INITIAL_HISTORY_LIMIT, compareEligible, RunBar } from './RunBar'
+import { hasPersistedCompareEvidence } from '../WorkflowView'
 import type { Run, WorkflowStep } from '../../types'
 
 const step: WorkflowStep = { id: 'compare-step', type: 'transform', name: 'Compare customers', enabled: true, position: 0, config: { op: 'compare' } }
@@ -29,6 +30,12 @@ describe('compare entry points', () => {
     expect(compareEligible(run, [step.id])).toBe(true)
     expect(compareEligible({ ...run, compareSummaries: undefined }, [step.id])).toBe(false)
     expect(compareEligible({ ...run, status: 'failed' }, [step.id])).toBe(false)
+  })
+
+  it('replaces the selected compare run only when persisted compare evidence exists', () => {
+    expect(hasPersistedCompareEvidence(run, [step.id])).toBe(true)
+    expect(hasPersistedCompareEvidence({ ...run, compareSummaries: undefined }, [step.id])).toBe(false)
+    expect(hasPersistedCompareEvidence({ ...run, compareSummaries: {} }, [step.id])).toBe(false)
   })
 
   it('exposes the run-bar findings action with the persisted run context', () => {

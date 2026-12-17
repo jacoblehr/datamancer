@@ -127,7 +127,7 @@ export function WorkflowView({ workflowId }: Props) {
   } = useWorkflowRun({
     workflowId, primaryId, referenceMap, referencePairs, inputContext, mark,
     onSucceeded: (completedRun) => {
-      setSelectedCompareRun(completedRun)
+      if (hasPersistedCompareEvidence(completedRun, compareStepIds)) setSelectedCompareRun(completedRun)
       setCursor({ kind: 'end' })
       setActiveStep(null)
       setMode('grid')
@@ -578,6 +578,10 @@ export function WorkflowView({ workflowId }: Props) {
 }
 
 /** Per-step metrics of a run, keyed by step ID. */
+export function hasPersistedCompareEvidence(run: Run | null, compareStepIds: string[]): boolean {
+  return run?.status === 'succeeded' && compareStepIds.some((stepId) => Boolean(run.compareSummaries?.[stepId]))
+}
+
 function useMemoMetrics(run: Run | null): Record<string, StepMetrics> | undefined {
   return useMemo(() => {
     if (!run?.stepMetrics) return undefined

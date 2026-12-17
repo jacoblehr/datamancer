@@ -64,6 +64,13 @@ describe('CompareView', () => {
   it('shows an unavailable state until a successful persisted compare run exists', () => {
     expect(renderToStaticMarkup(<CompareView run={{ ...run, status: 'failed' }} step={step} />)).toContain('A successful compare run is required')
   })
+  it('renders the exact selected historical run without substituting another run', () => {
+    const historical = { ...run, id: 'older-run' }
+    const html = renderToStaticMarkup(<CompareView run={historical} step={step} />)
+    expect(html).toContain('Run older-run')
+    expect(html).not.toContain('Run run-1')
+  })
+
   it('renders the full-width compare workbench shell for an eligible run', () => {
     const html = renderToStaticMarkup(<CompareView run={run} step={step} />)
     expect(html).toContain('Run comparison')
