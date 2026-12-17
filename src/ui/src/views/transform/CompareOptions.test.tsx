@@ -1,0 +1,27 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it, vi } from 'vitest'
+import { CompareOptions, compareParamsPatch } from './CompareOptions'
+
+vi.mock('../../store/datasetStore', () => ({
+  useDatasetStore: () => ({ datasets: {
+    expected: { id: 'expected', name: 'Expected', columns: [{ name: 'id' }, { name: 'amount' }], rowCount: 2 },
+    actual: { id: 'actual', name: 'Actual', columns: [{ name: 'external_id' }, { name: 'amount' }], rowCount: 2 },
+  } }),
+}))
+
+describe('CompareOptions', () => {
+  it('renders named input, key pair and field mapping controls', () => {
+    const html = renderToStaticMarkup(<CompareOptions datasetId="expected" step={{ id: 'compare', type: 'transform', name: 'Compare', enabled: true, position: 0, config: { op: 'compare', params: { input: 'actual', keys: [{ expected: 'id', actual: 'external_id' }], fields: [{ expected: 'amount', actual: 'amount' }] } } }} onUpdateStep={vi.fn()} />)
+    expect(html).toContain('Named actual input')
+    expect(html).toContain('Expected key 1')
+    expect(html).toContain('Actual field 1')
+    expect(html).toContain('Save step')
+  })
+
+  it('patches rendered values without dropping reference_steps or future params', () => {
+    const original = { input: 'actual', keys: [{ expected: 'id', actual: 'external_id', future: 'keep' }], fields: [{ expected: 'amount', actual: 'amount' }], reference_steps: [{ op: 'trim', column: 'name' }], timezone: 'UTC', future_flag: true }
+    const patched = compareParamsPatch(original, { input: 'new-actual', keys: [{ ...original.keys[0], normalization: 'trim' }], fields: original.fields, ignore: [], includeMatches: true, failOn: [] })
+    expect(patched).toMatchObject({ input: 'new-actual', reference_steps: original.reference_steps, timezone: 'UTC', future_flag: true })
+    expect(patched.keys?.[0]).toMatchObject({ future: 'keep', normalization: 'trim' })
+  })
+})

@@ -11,7 +11,8 @@ import { ColumnOptions } from './transform/ColumnOptions'
 import { AggregateOptions } from './transform/AggregateOptions'
 import { MappingOptions } from './transform/MappingOptions'
 import { Field } from './transform/Field'
-import { columnTypeMeta } from '../components/ColumnType'
+import { CompareOptions } from './transform/CompareOptions'
+import { columnTypeMeta from '../components/ColumnType'
 import { TransformPreview } from './transform/TransformPreview'
 import { useTransformPreview } from './transform/useTransformPreview'
 import { canPreviewForm, isRowOp, stepConfigFromSpec, makeSpec, picksColumns, readForm, type Aggregation } from './transform/spec'
@@ -209,6 +210,10 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
         .map((o) => ({ op: o, group: g.label }))
     )
   }, [opSearch, groupOps, activeGroup])
+
+  if (op === 'compare') {
+    return <CompareOptions datasetId={datasetId} step={step} onUpdateStep={onUpdateStep} onDirtyChange={onDirtyChange} />
+  }
 
   return (
     <div className="@container h-full">
