@@ -62,7 +62,7 @@ export function investigationReducer(state: InvestigationState, action: Investig
         resetToDefault: false,
       }
     case 'SELECT_STEP': {
-      const changed = state.selectedCompareStepId !== null && state.selectedCompareStepId !== action.stepId
+      const changed = state.selectedCompareStepId !== action.stepId
       return {
         ...state,
         selectedCompareRun: state.selectedCompareRun ?? action.latestRun,
@@ -82,6 +82,7 @@ export function investigationReducer(state: InvestigationState, action: Investig
     case 'RERUN_REQUESTED':
       return {
         ...state,
+        selectedCompareStepId: action.stepId,
         originFinding: action.originFinding,
         originRunId: action.originRunId,
         pendingRerun: { originRunId: action.originRunId, stepId: action.stepId, inputContextKey: action.inputContextKey },

@@ -237,7 +237,8 @@ export function WorkflowView({ workflowId }: Props) {
     const step = steps.find((candidate) => candidate.id === stepId)
     if (!step || selectedRun.status !== 'succeeded') return
     guard(() => {
-      investigation.selectHistoricalRun(selectedRun, stepId)
+      if (investigation.selectedCompareRun?.id === selectedRun.id) investigation.selectStep(stepId, selectedRun)
+      else investigation.selectHistoricalRun(selectedRun, stepId)
       setActiveStep(step)
       setCursor({ kind: 'through', stepId })
       setMode('compare')
