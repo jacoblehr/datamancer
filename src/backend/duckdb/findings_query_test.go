@@ -14,7 +14,7 @@ func TestCompareRawKeyAndFindingsQueryPersisted(t *testing.T) {
 		"keys":   []any{map[string]any{"expected": "id", "actual": "id", "normalization": "trim"}, map[string]any{"expected": "region", "actual": "region", "normalization": "lowercase"}},
 		"fields": []any{map[string]any{"expected": "amount", "actual": "amount"}},
 	}}
-	query, err := s.CompareRelation(expected, actual, spec)
+	query, err := s.compareRelationOf(t, expected, actual, spec)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func TestCompareWithNullCompositeKeyPublishesMeaningfulRawEvidence(t *testing.T)
 		"keys":   []any{map[string]any{"expected": "id", "actual": "id"}, map[string]any{"expected": "region", "actual": "region", "normalization": "lowercase"}},
 		"fields": []any{map[string]any{"expected": "amount", "actual": "amount"}},
 	}}
-	relation, err := s.CompareRelation(expected, actual, spec)
+	relation, err := s.compareRelationOf(t, expected, actual, spec)
 	if err != nil {
 		t.Fatal(err)
 	}

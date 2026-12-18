@@ -182,7 +182,7 @@ func Steps() []Step {
 		{
 			Op: domain.OpCast, Category: "shape", Summary: "Convert a column to another type; values that cannot convert become empty.",
 			Target:  TargetColumn,
-			Params:  []Param{{Name: "type", Type: "string", Required: true, Enum: []string{"string", "integer", "float", "boolean", "date"}, Description: "Target type."}},
+			Params:  []Param{{Name: "type", Type: "string", Required: true, Enum: domain.CastTypes, Description: "Target type."}},
 			Example: example("cast", "quantity-int", map[string]any{"column": "quantity", "params": map[string]any{"type": "integer"}}),
 		},
 		{
@@ -281,7 +281,7 @@ func Steps() []Step {
 				{Name: "ignore", Type: "string[]", Description: "Expected/reference columns excluded from automatic comparison."},
 				{Name: "reference_steps", Type: "object[]", Description: "Bounded ordered single-input transforms applied only to the reference."},
 				{Name: "include_matches", Type: "boolean", Description: "Include matched records as match rows; summary counts are unchanged."},
-				{Name: "fail_on", Type: "string[]", Enum: []string{"value_discrepancy", "missing", "unexpected", "duplicate_key", "tolerated", "match"}, Description: "Categories that reject the run (default: value_discrepancy, missing, unexpected, duplicate_key). Use [] to make findings advisory."},
+				{Name: "fail_on", Type: "string[]", Enum: domain.CompareCategories, Description: "Categories that reject the run (default: value_discrepancy, missing, unexpected, duplicate_key). Use [] to make findings advisory."},
 			},
 			Example: example("compare", "reconcile-customers", map[string]any{"params": map[string]any{
 				"input": "reference", "keys": []any{map[string]any{"expected": "customer_id", "actual": "external_id"}},

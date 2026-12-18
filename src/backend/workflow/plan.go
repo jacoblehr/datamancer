@@ -118,6 +118,11 @@ func compile(wf *domain.Workflow, steps []domain.WorkflowStep) ([]PlannedStep, e
 				return nil, fmt.Errorf("step %q: set params.dataset (a fixed dataset) or params.input (a run input)", step.Name)
 			}
 		}
+		if spec.Op == domain.OpCompare {
+			if _, err := domain.ParseCompareSpec(spec.Params); err != nil {
+				return nil, fmt.Errorf("step %q: %w", step.Name, err)
+			}
+		}
 		plan = append(plan, PlannedStep{Step: step, Spec: spec})
 	}
 	return plan, nil

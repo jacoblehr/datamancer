@@ -226,7 +226,7 @@ func TestDedupWholeRowsIgnoresOrdinalAndCompareKeepsSurvivorID(t *testing.T) {
 		t.Fatal(err)
 	}
 	output := &domain.Dataset{SnapshotPath: outputPath, Columns: input.Columns, Meta: input.Meta}
-	compare, err := s.CompareRelation(output, output, domain.TransformSpec{Params: map[string]any{
+	compare, err := s.compareRelationOf(t, output, output, domain.TransformSpec{Params: map[string]any{
 		"keys":            []any{map[string]any{"expected": "id", "actual": "id"}},
 		"fields":          []any{map[string]any{"expected": "value", "actual": "value"}},
 		"include_matches": true,

@@ -191,27 +191,11 @@ steps:
 	}
 }
 
-func TestCompareGatePolicyAndAttributionRespectSubsetAndExclusions(t *testing.T) {
-	defaultPolicy, err := compareFailOn(domain.TransformSpec{})
-	if err != nil || len(defaultPolicy) != 4 {
-		t.Fatalf("default policy = %#v, %v", defaultPolicy, err)
-	}
-	for _, excluded := range []string{"match", "tolerated"} {
-		for _, category := range defaultPolicy {
-			if category == excluded {
-				t.Fatalf("default policy unexpectedly includes %s", excluded)
-			}
-		}
-	}
-	summary := domain.CompareSummary{FailOn: []string{"missing", "match", "tolerated"}, Discrepant: 4, Tolerated: 1, Missing: 2, Matched: 3}
+func TestCompareGateAttributionFollowsFailOn(t *testing.T) {
+	summary := domain.CompareSummary{FailOn: []string{"missing", "tolerated", "match"}, Discrepant: 4, Tolerated: 1, Missing: 2, Matched: 3}
 	triggers := compareGateTriggers("compare-two", summary)
 	if len(triggers) != 3 || triggers[0].StepID != "compare-two" || triggers[0].Category != "missing" || triggers[0].Count != 2 || triggers[1].Category != "tolerated" || triggers[1].Count != 1 || triggers[2].Category != "match" || triggers[2].Count != 3 {
 		t.Fatalf("subset attribution = %+v", triggers)
-	}
-	if _, err := compareFailOn(domain.TransformSpec{Params: map[string]any{"fail_on": []any{"missing", "missing"}}}); err != nil {
-		t.Fatal(err)
-	} else if policy, _ := compareFailOn(domain.TransformSpec{Params: map[string]any{"fail_on": []any{"missing", "missing"}}}); len(policy) != 1 || policy[0] != "missing" {
-		t.Fatalf("duplicate explicit policy not normalized: %#v", policy)
 	}
 }
 
@@ -275,18 +259,4 @@ func mustJSON(t *testing.T, value any) []byte {
 		t.Fatal(err)
 	}
 	return data
-}
-
-func TestCompareFailOnPolicyAllowsExplicitEmptyOverride(t *testing.T) {
-	spec := domain.TransformSpec{Params: map[string]any{"fail_on": []any{}}}
-	policy, err := compareFailOn(spec)
-	if err != nil || len(policy) != 0 {
-		t.Fatalf("empty override = %#v, %v", policy, err)
-	}
-	if policy, err = compareFailOn(domain.TransformSpec{}); err != nil || len(policy) != 4 {
-		t.Fatalf("default policy = %#v, %v", policy, err)
-	}
-	if _, err := compareFailOn(domain.TransformSpec{Params: map[string]any{"fail_on": []any{"not_a_category"}}}); err == nil {
-		t.Fatal("invalid fail_on category accepted")
-	}
 }

@@ -3,8 +3,6 @@ package duckdb
 import (
 	"context"
 	"fmt"
-	"maps"
-	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,15 +13,9 @@ import (
 // CompareSummary computes compare metadata from the unfiltered comparison
 // relation. It intentionally compiles with match rows enabled only for the
 // metadata query; the caller's findings dataset remains independently filtered.
-func (s *Store) CompareSummary(ctx context.Context, expected, actual *domain.Dataset, spec domain.TransformSpec, stepID, findingsID string) (domain.CompareSummary, error) {
-	querySpec := spec
-	if querySpec.Params == nil {
-		querySpec.Params = map[string]any{}
-	} else {
-		querySpec.Params = mapsClone(querySpec.Params)
-	}
-	querySpec.Params["include_matches"] = true
-	query, err := s.CompareRelation(expected, actual, querySpec)
+func (s *Store) CompareSummary(ctx context.Context, expected, actual *domain.Dataset, spec domain.CompareSpec) (domain.CompareSummary, error) {
+	spec.IncludeMatches = true
+	query, err := s.CompareRelation(expected, actual, spec)
 	if err != nil {
 		return domain.CompareSummary{}, err
 	}
@@ -32,7 +24,7 @@ func (s *Store) CompareSummary(ctx context.Context, expected, actual *domain.Dat
 		return domain.CompareSummary{}, err
 	}
 	defer s.DropView(context.Background(), view)
-	summary := domain.CompareSummary{StepID: stepID, FindingsDataset: findingsID}
+	var summary domain.CompareSummary
 	var category string
 	var count, tolerated int64
 	rows, err := s.DB().QueryContext(ctx, "SELECT category, count(*), count(*) FILTER (WHERE field_result = 'tolerated') FROM "+quoteIdent(view)+" GROUP BY category")
@@ -45,39 +37,24 @@ func (s *Store) CompareSummary(ctx context.Context, expected, actual *domain.Dat
 			return summary, err
 		}
 		switch category {
-		case "match":
+		case domain.CompareMatch:
 			summary.Matched = count
-		case "value_discrepancy":
+		case domain.CompareValueDiscrepancy:
 			summary.Discrepant += count
 			summary.Tolerated += tolerated
-		case "missing":
+		case domain.CompareMissing:
 			summary.Missing = count
-		case "unexpected":
+		case domain.CompareUnexpected:
 			summary.Unexpected = count
 		}
 	}
 	if err := rows.Err(); err != nil {
 		return summary, err
 	}
-	keys, err := compareMappings(spec.Params["keys"], "key")
-	if err != nil {
-		return summary, err
-	}
-	fields, err := compareFields(spec.Params["fields"])
-	if err != nil {
-		return summary, err
-	}
-	ignored := stringSet(spec.Params["ignore"])
+	keys, fields := spec.Keys, comparedFields(spec, expected, actual)
 	keyE, keyA := map[string]bool{}, map[string]bool{}
 	for _, k := range keys {
-		keyE[k.expected], keyA[k.actual] = true, true
-	}
-	if len(fields) == 0 {
-		for _, c := range expected.Columns {
-			if !keyE[c.Name] && !ignored[c.Name] && hasColumn(actual.Columns, c.Name) {
-				fields = append(fields, compareField{expected: c.Name, actual: c.Name})
-			}
-		}
+		keyE[k.Expected], keyA[k.Actual] = true, true
 	}
 	summary.FieldsCompared = int64(len(fields))
 	summary.ExpectedRows, summary.ExpectedUnique, summary.ExpectedDupes, summary.ExpectedNulls, err = s.compareKeyStats(ctx, expected, keys, true)
@@ -90,9 +67,9 @@ func (s *Store) CompareSummary(ctx context.Context, expected, actual *domain.Dat
 	}
 	mappedE, mappedA := map[string]bool{}, map[string]bool{}
 	for _, f := range fields {
-		mappedE[f.expected], mappedA[f.actual] = true, true
+		mappedE[f.Expected], mappedA[f.Actual] = true, true
 	}
-	for name := range ignored {
+	for _, name := range spec.Ignore {
 		mappedE[name] = true
 		mappedA[name] = true
 	}
@@ -115,20 +92,30 @@ func (s *Store) CompareSummary(ctx context.Context, expected, actual *domain.Dat
 	return summary, nil
 }
 
-func mapsClone(in map[string]any) map[string]any {
-	out := make(map[string]any, len(in))
-	maps.Copy(out, in)
-	return out
+// comparedFields is spec.Fields or, when none are mapped, every same-named
+// column that is neither a key nor ignored.
+func comparedFields(spec domain.CompareSpec, expected, actual *domain.Dataset) []domain.CompareField {
+	if len(spec.Fields) > 0 {
+		return spec.Fields
+	}
+	var fields []domain.CompareField
+	for _, c := range expected.Columns {
+		isKey := slices.ContainsFunc(spec.Keys, func(k domain.CompareKey) bool { return k.Expected == c.Name })
+		if !isKey && !slices.Contains(spec.Ignore, c.Name) && hasColumn(actual.Columns, c.Name) {
+			fields = append(fields, domain.CompareField{Expected: c.Name, Actual: c.Name})
+		}
+	}
+	return fields
 }
 
-func (s *Store) compareKeyStats(ctx context.Context, ds *domain.Dataset, keys []compareMapping, expected bool) (rows, unique, dupes, nulls int64, err error) {
+func (s *Store) compareKeyStats(ctx context.Context, ds *domain.Dataset, keys []domain.CompareKey, expected bool) (rows, unique, dupes, nulls int64, err error) {
 	parts := make([]string, len(keys))
 	for i, k := range keys {
-		name := k.actual
+		name := k.Actual
 		if expected {
-			name = k.expected
+			name = k.Expected
 		}
-		parts[i] = normalizeKey(quoteIdent(name), k.normalization, k.cast, false)
+		parts[i] = normalizeKey(quoteIdent(name), k)
 	}
 	query := "SELECT count(*), count(*) FILTER (WHERE null_key), count(*) FILTER (WHERE n = 1), count(*) FILTER (WHERE n > 1) FROM (SELECT " + strings.Join(parts, ", ") + ", (" + nullAny(parts) + ") AS null_key, count(*) OVER (PARTITION BY " + strings.Join(parts, ", ") + ") AS n FROM " + SnapshotSource(ds.SnapshotPath) + ")"
 	var nullCount, uniqueCount, duplicateRows int64
@@ -144,72 +131,53 @@ func (s *Store) compareKeyStats(ctx context.Context, ds *domain.Dataset, keys []
 // CompareRelation compiles the duplicate-safe, typed compare relation. The
 // relation deliberately keeps heterogeneous values as tagged display text;
 // numeric delta and tolerance remain DECIMAL values.
-func (s *Store) CompareRelation(expected, actual *domain.Dataset, spec domain.TransformSpec) (string, error) {
-	keys, err := compareMappings(spec.Params["keys"], "key")
-	if err != nil {
-		return "", err
-	}
-	fields, err := compareFields(spec.Params["fields"])
-	if err != nil {
-		return "", err
-	}
-	ignored := stringSet(spec.Params["ignore"])
-	keyExpected := map[string]bool{}
-	for _, k := range keys {
-		keyExpected[k.expected] = true
-	}
-	if len(fields) == 0 {
-		for _, c := range expected.Columns {
-			if !keyExpected[c.Name] && !ignored[c.Name] && hasColumn(actual.Columns, c.Name) {
-				fields = append(fields, compareField{expected: c.Name, actual: c.Name})
-			}
-		}
-	}
+func (s *Store) CompareRelation(expected, actual *domain.Dataset, spec domain.CompareSpec) (string, error) {
+	keys, fields := spec.Keys, comparedFields(spec, expected, actual)
 	if len(fields) == 0 {
 		return "", fmt.Errorf("compare: no comparable fields remain after keys and ignore")
 	}
 
 	expectedCols, actualCols := columnMap(expected.Columns), columnMap(actual.Columns)
 	for _, k := range keys {
-		if _, ok := expectedCols[k.expected]; !ok {
-			return "", fmt.Errorf("compare: expected key column %q not found", k.expected)
+		if _, ok := expectedCols[k.Expected]; !ok {
+			return "", fmt.Errorf("compare: expected key column %q not found", k.Expected)
 		}
-		if _, ok := actualCols[k.actual]; !ok {
-			return "", fmt.Errorf("compare: actual key column %q not found", k.actual)
+		if _, ok := actualCols[k.Actual]; !ok {
+			return "", fmt.Errorf("compare: actual key column %q not found", k.Actual)
 		}
 	}
-	for i := range fields {
-		f := &fields[i]
-		if f.expectedExpression != "" {
-			if _, err := CheckSQLExpression(f.expectedExpression); err != nil {
-				return "", fmt.Errorf("compare: expected field %q expression: %w", f.expected, err)
+	numeric := make([]bool, len(fields))
+	for i, f := range fields {
+		if f.ExpectedExpression != "" {
+			if _, err := CheckSQLExpression(f.ExpectedExpression); err != nil {
+				return "", fmt.Errorf("compare: expected field %q expression: %w", f.Expected, err)
 			}
 		}
-		if f.actualExpression != "" {
-			if _, err := CheckSQLExpression(f.actualExpression); err != nil {
-				return "", fmt.Errorf("compare: actual field %q expression: %w", f.actual, err)
+		if f.ActualExpression != "" {
+			if _, err := CheckSQLExpression(f.ActualExpression); err != nil {
+				return "", fmt.Errorf("compare: actual field %q expression: %w", f.Actual, err)
 			}
 		}
-		if c, ok := expectedCols[f.expected]; ok {
-			f.numeric = c.Type == domain.ColumnTypeInteger || c.Type == domain.ColumnTypeFloat
+		if c, ok := expectedCols[f.Expected]; ok {
+			numeric[i] = c.Type == domain.ColumnTypeInteger || c.Type == domain.ColumnTypeFloat
 		}
-		if f.expectedExpression == "" && f.actualExpression == "" {
-			if err := validateCompareTypes(expected, actual, *f, expectedCols[f.expected], actualCols[f.actual]); err != nil {
+		if f.ExpectedExpression == "" && f.ActualExpression == "" {
+			if err := validateCompareTypes(expected, actual, f, expectedCols[f.Expected], actualCols[f.Actual]); err != nil {
 				return "", err
 			}
 		}
-		if _, ok := expectedCols[f.expected]; !ok && f.expectedExpression == "" {
-			return "", fmt.Errorf("compare: expected field column %q not found", f.expected)
+		if _, ok := expectedCols[f.Expected]; !ok && f.ExpectedExpression == "" {
+			return "", fmt.Errorf("compare: expected field column %q not found", f.Expected)
 		}
-		if _, ok := actualCols[f.actual]; !ok && f.actualExpression == "" {
-			return "", fmt.Errorf("compare: actual field column %q not found", f.actual)
+		if _, ok := actualCols[f.Actual]; !ok && f.ActualExpression == "" {
+			return "", fmt.Errorf("compare: actual field column %q not found", f.Actual)
 		}
 	}
 
 	ek, ak := make([]string, len(keys)), make([]string, len(keys))
 	for i, k := range keys {
-		ek[i] = normalizeKey(quoteIdent(k.expected), k.normalization, k.cast, false)
-		ak[i] = normalizeKey(quoteIdent(k.actual), k.normalization, k.cast, false)
+		ek[i] = normalizeKey(quoteIdent(k.Expected), k)
+		ak[i] = normalizeKey(quoteIdent(k.Actual), k)
 	}
 	keyAlias := func(prefix string, i int) string { return prefix + "_k" + strconv.Itoa(i) }
 	idE, err := sourceRowID(expected, "expected")
@@ -225,12 +193,12 @@ func (s *Store) CompareRelation(expected, actual *domain.Dataset, spec domain.Tr
 	for i := range keys {
 		eproj = append(eproj, ek[i]+" AS "+quoteIdent(keyAlias("e", i)))
 		aproj = append(aproj, ak[i]+" AS "+quoteIdent(keyAlias("a", i)))
-		eproj = append(eproj, quoteIdent(keys[i].expected)+" AS "+quoteIdent("e_raw_k"+strconv.Itoa(i)))
-		aproj = append(aproj, quoteIdent(keys[i].actual)+" AS "+quoteIdent("a_raw_k"+strconv.Itoa(i)))
+		eproj = append(eproj, quoteIdent(keys[i].Expected)+" AS "+quoteIdent("e_raw_k"+strconv.Itoa(i)))
+		aproj = append(aproj, quoteIdent(keys[i].Actual)+" AS "+quoteIdent("a_raw_k"+strconv.Itoa(i)))
 	}
 	for i, f := range fields {
-		e := fieldExpression(f.expected, f.expectedExpression)
-		a := fieldExpression(f.actual, f.actualExpression)
+		e := fieldExpression(f.Expected, f.ExpectedExpression)
+		a := fieldExpression(f.Actual, f.ActualExpression)
 		eproj = append(eproj, e+" AS "+quoteIdent("ef_"+strconv.Itoa(i)))
 		aproj = append(aproj, a+" AS "+quoteIdent("af_"+strconv.Itoa(i)))
 	}
@@ -253,7 +221,7 @@ func (s *Store) CompareRelation(expected, actual *domain.Dataset, spec domain.Tr
 	}
 	joinedCols := []string{"e.expected_row_id", "a.actual_row_id"}
 	for i, k := range keys {
-		typ := sqlType(expectedCols[k.expected])
+		typ := sqlType(expectedCols[k.Expected])
 		joinedCols = append(joinedCols, "CAST(e."+quoteIdent(keyAlias("e", i))+" AS "+typ+") AS "+quoteIdent("key_"+strconv.Itoa(i)), "CAST(a."+quoteIdent(keyAlias("a", i))+" AS "+typ+") AS "+quoteIdent("actual_key_"+strconv.Itoa(i)))
 		joinedCols = append(joinedCols, "e."+quoteIdent("e_raw_k"+strconv.Itoa(i))+" AS "+quoteIdent("expected_raw_k"+strconv.Itoa(i)), "a."+quoteIdent("a_raw_k"+strconv.Itoa(i))+" AS "+quoteIdent("actual_raw_k"+strconv.Itoa(i)))
 	}
@@ -264,174 +232,49 @@ func (s *Store) CompareRelation(expected, actual *domain.Dataset, spec domain.Tr
 
 	missing := []string{"SELECT 'missing' AS category", "NULL AS field_result"}
 	for i, k := range keys {
-		missing = append(missing, "j.key_"+strconv.Itoa(i)+" AS "+quoteIdent(k.expected))
+		missing = append(missing, "j.key_"+strconv.Itoa(i)+" AS "+quoteIdent(k.Expected))
 	}
 	missing = append(missing, rawKey("j", keys, true)+" AS expected_raw_key", rawKey("j", keys, false)+" AS actual_raw_key", "NULL AS field", "NULL AS expected", "NULL AS actual", "NULL AS expected_type", "NULL AS actual_type", "CAST(NULL AS DECIMAL(38,18)) AS delta", "CAST(NULL AS DECIMAL(38,18)) AS tolerance", "NULL AS reason", "NULL AS row_count", "list_value(j.expected_row_id) AS expected_row_ids", "CAST(NULL AS VARCHAR[]) AS actual_row_ids FROM joined j WHERE j.actual_row_id IS NULL")
 	invalidE := invalidGroup(keys, "pe", true)
 	invalidA := invalidGroup(keys, "pa", false)
 	branches := []string{invalidE, invalidA, strings.Join(missing, ", "), "SELECT 'unexpected', NULL, " + joinedKeys(keys) + ", " + rawKey("j", keys, true) + ", " + rawKey("j", keys, false) + ", NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, CAST(NULL AS VARCHAR[]), list_value(j.actual_row_id) FROM joined j WHERE j.expected_row_id IS NULL"}
-	if include, _ := spec.Params["include_matches"].(bool); include {
+	if spec.IncludeMatches {
 		branches = append(branches, "SELECT 'match', NULL, "+joinedKeys(keys)+", "+rawKey("j", keys, true)+", "+rawKey("j", keys, false)+", NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, list_value(j.expected_row_id), list_value(j.actual_row_id) FROM joined j WHERE j.expected_row_id IS NOT NULL AND j.actual_row_id IS NOT NULL")
 	}
 	for i, f := range fields {
 		ev, av := "j."+quoteIdent("ef_"+strconv.Itoa(i)), "j."+quoteIdent("af_"+strconv.Itoa(i))
 		result := "CASE WHEN " + ev + " IS NOT DISTINCT FROM " + av + " THEN 'equal' WHEN " + ev + " IS NULL OR " + av + " IS NULL THEN 'different'"
-		if f.numeric {
+		if numeric[i] {
 			left := "abs(CAST(" + av + " AS DECIMAL(38,18)) - CAST(" + ev + " AS DECIMAL(38,18)))"
-			tolerancePredicate := left + " <= CAST(" + fmt.Sprintf("%g", f.absolute) + " AS DECIMAL(38,18))"
-			if f.relative != 0 {
-				r := "CAST(" + fmt.Sprintf("%g", f.relative) + " AS DECIMAL(38,18))"
-				tolerancePredicate = left + " <= CAST(" + fmt.Sprintf("%g", f.absolute) + " AS DECIMAL(38,18)) OR " + left + " <= " + r + " * abs(CAST(" + ev + " AS DECIMAL(38,18))) OR " + left + " <= " + r + " * abs(CAST(" + av + " AS DECIMAL(38,18)))"
+			tolerancePredicate := left + " <= CAST(" + fmt.Sprintf("%g", f.Absolute) + " AS DECIMAL(38,18))"
+			if f.Relative != 0 {
+				r := "CAST(" + fmt.Sprintf("%g", f.Relative) + " AS DECIMAL(38,18))"
+				tolerancePredicate = left + " <= CAST(" + fmt.Sprintf("%g", f.Absolute) + " AS DECIMAL(38,18)) OR " + left + " <= " + r + " * abs(CAST(" + ev + " AS DECIMAL(38,18))) OR " + left + " <= " + r + " * abs(CAST(" + av + " AS DECIMAL(38,18)))"
 			}
 			result += " WHEN " + tolerancePredicate + " THEN 'tolerated'"
 		}
 		result += " ELSE 'different' END"
 		delta, tol := "CAST(NULL AS DECIMAL(38,18))", "CAST(NULL AS DECIMAL(38,18))"
-		if f.numeric {
+		if numeric[i] {
 			delta = "CASE WHEN " + ev + " IS NOT NULL AND " + av + " IS NOT NULL THEN CAST(" + av + " AS DECIMAL(38,18))-CAST(" + ev + " AS DECIMAL(38,18)) END"
-			a := "CAST(" + fmt.Sprintf("%g", f.absolute) + " AS DECIMAL(38,18))"
-			r := "CAST(" + fmt.Sprintf("%g", f.relative) + " AS DECIMAL(38,18))"
+			a := "CAST(" + fmt.Sprintf("%g", f.Absolute) + " AS DECIMAL(38,18))"
+			r := "CAST(" + fmt.Sprintf("%g", f.Relative) + " AS DECIMAL(38,18))"
 			tol = "CASE WHEN " + a + " >= " + r + " * abs(CAST(" + ev + " AS DECIMAL(38,18))) AND " + a + " >= " + r + " * abs(CAST(" + av + " AS DECIMAL(38,18))) THEN " + a + " WHEN abs(CAST(" + ev + " AS DECIMAL(38,18))) >= abs(CAST(" + av + " AS DECIMAL(38,18))) THEN " + r + " * abs(CAST(" + ev + " AS DECIMAL(38,18))) ELSE " + r + " * abs(CAST(" + av + " AS DECIMAL(38,18))) END"
 		}
-		branches = append(branches, "SELECT 'value_discrepancy', "+result+", "+joinedKeys(keys)+", "+rawKey("j", keys, true)+", "+rawKey("j", keys, false)+", "+quoteLiteral(f.expected)+", "+tagged(ev, typeName(expectedCols[f.expected]))+", "+tagged(av, typeName(actualCols[f.actual]))+", "+quoteLiteral(typeName(expectedCols[f.expected]))+", "+quoteLiteral(typeName(actualCols[f.actual]))+", "+delta+", "+tol+", NULL, NULL, list_value(j.expected_row_id), list_value(j.actual_row_id) FROM joined j WHERE j.expected_row_id IS NOT NULL AND j.actual_row_id IS NOT NULL AND ("+result+") IN ('tolerated','different')")
+		branches = append(branches, "SELECT 'value_discrepancy', "+result+", "+joinedKeys(keys)+", "+rawKey("j", keys, true)+", "+rawKey("j", keys, false)+", "+quoteLiteral(f.Expected)+", "+tagged(ev, typeName(expectedCols[f.Expected]))+", "+tagged(av, typeName(actualCols[f.Actual]))+", "+quoteLiteral(typeName(expectedCols[f.Expected]))+", "+quoteLiteral(typeName(actualCols[f.Actual]))+", "+delta+", "+tol+", NULL, NULL, list_value(j.expected_row_id), list_value(j.actual_row_id) FROM joined j WHERE j.expected_row_id IS NOT NULL AND j.actual_row_id IS NOT NULL AND ("+result+") IN ('tolerated','different')")
 	}
 	columnNames := []string{"category", "field_result"}
 	for _, k := range keys {
-		columnNames = append(columnNames, quoteIdent(k.expected))
+		columnNames = append(columnNames, quoteIdent(k.Expected))
 	}
 	columnNames = append(columnNames, "expected_raw_key", "actual_raw_key", "field", "expected", "actual", "expected_type", "actual_type", "delta", "tolerance", "reason", "row_count", "expected_row_ids", "actual_row_ids")
 	orderKeys := make([]string, len(keys))
 	for i, k := range keys {
-		orderKeys[i] = quoteIdent(k.expected)
+		orderKeys[i] = quoteIdent(k.Expected)
 	}
 	return "WITH expected AS (" + baseE + "), actual AS (" + baseA + "), expected_profile AS (" + profileE + "), actual_profile AS (" + profileA + "), valid_expected AS (" + validE + "), valid_actual AS (" + validA + "), joined AS (" + joined + ") SELECT * FROM (" + strings.Join(branches, " UNION ALL ") + ") AS findings(" + strings.Join(columnNames, ", ") + ") ORDER BY category, " + strings.Join(orderKeys, ", ") + ", field, expected_row_ids, actual_row_ids", nil
 }
 
-type compareMapping struct{ expected, actual, normalization, cast string }
-type compareField struct {
-	expected, actual, expectedExpression, actualExpression, timezone string
-	absolute, relative                                               float64
-	numeric                                                          bool
-}
-
-func CompareCastTypeAllowed(name string) bool {
-	_, ok := castTypes[name]
-	return ok
-}
-
-func compareMappings(raw any, label string) ([]compareMapping, error) {
-	list, ok := raw.([]any)
-	if !ok || len(list) == 0 {
-		return nil, fmt.Errorf("compare: params.%ss needs at least one mapping", label)
-	}
-	out := make([]compareMapping, 0, len(list))
-	for i, v := range list {
-		m, ok := v.(map[string]any)
-		if !ok {
-			return nil, fmt.Errorf("compare: params.%s[%d] must be a mapping", label, i)
-		}
-		e, _ := m["expected"].(string)
-		a, _ := m["actual"].(string)
-		if e == "" {
-			e, _ = m["left"].(string)
-		}
-		if a == "" {
-			a, _ = m["right"].(string)
-		}
-		if e == "" || a == "" {
-			return nil, fmt.Errorf("compare: params.%s[%d] needs expected and actual", label, i)
-		}
-		n, _ := m["normalization"].(string)
-		c, hasCast := m["cast"].(string)
-		if _, present := m["cast"]; present && (!hasCast || !CompareCastTypeAllowed(c)) {
-			return nil, fmt.Errorf("compare: params.%s[%d].cast must be one of string, integer, float, boolean, date", label, i)
-		}
-		out = append(out, compareMapping{e, a, n, c})
-	}
-	return out, nil
-}
-func compareFields(raw any) ([]compareField, error) {
-	if raw == nil {
-		return nil, nil
-	}
-	list, ok := raw.([]any)
-	if !ok {
-		return nil, fmt.Errorf("compare: params.fields must be a list")
-	}
-	out := make([]compareField, 0, len(list))
-	seenExpected, seenActual := map[string]bool{}, map[string]bool{}
-	for i, v := range list {
-		m, ok := v.(map[string]any)
-		if !ok {
-			return nil, fmt.Errorf("compare: params.fields[%d] must be a mapping", i)
-		}
-		e, _ := m["expected"].(string)
-		a, _ := m["actual"].(string)
-		if e == "" {
-			e, _ = m["left"].(string)
-		}
-		if a == "" {
-			a, _ = m["right"].(string)
-		}
-		if e == "" || a == "" {
-			return nil, fmt.Errorf("compare: params.fields[%d] needs expected and actual", i)
-		}
-		if seenExpected[e] {
-			return nil, fmt.Errorf("compare: params.fields[%d] expected field is mapped more than once", i)
-		}
-		if seenActual[a] {
-			return nil, fmt.Errorf("compare: params.fields[%d] actual field is mapped more than once", i)
-		}
-		seenExpected[e], seenActual[a] = true, true
-		f := compareField{expected: e, actual: a}
-		var err error
-		if f.absolute, err = numberParam(m, "absolute"); err != nil {
-			return nil, fmt.Errorf("compare: params.fields[%d].absolute: %w", i, err)
-		}
-		if f.relative, err = numberParam(m, "relative"); err != nil {
-			return nil, fmt.Errorf("compare: params.fields[%d].relative: %w", i, err)
-		}
-		f.expectedExpression, _ = m["expected_expression"].(string)
-		f.actualExpression, _ = m["actual_expression"].(string)
-		f.timezone, _ = m["timezone"].(string)
-		out = append(out, f)
-	}
-	return out, nil
-}
-func numberParam(m map[string]any, k string) (float64, error) {
-	v, ok := m[k]
-	if !ok {
-		return 0, nil
-	}
-	var n float64
-	switch value := v.(type) {
-	case float64:
-		n = value
-	case int:
-		n = float64(value)
-	case int64:
-		n = float64(value)
-	case uint64:
-		n = float64(value)
-	default:
-		return 0, fmt.Errorf("tolerance must be a finite number greater than or equal to zero")
-	}
-	if math.IsNaN(n) || math.IsInf(n, 0) || n < 0 {
-		return 0, fmt.Errorf("tolerance must be a finite number greater than or equal to zero")
-	}
-	return n, nil
-}
-func stringSet(raw any) map[string]bool {
-	out := map[string]bool{}
-	if list, ok := raw.([]any); ok {
-		for _, v := range list {
-			if s, ok := v.(string); ok {
-				out[s] = true
-			}
-		}
-	}
-	return out
-}
 func hasColumn(cols []domain.Column, name string) bool {
 	for _, c := range cols {
 		if c.Name == name {
@@ -453,15 +296,15 @@ func sourceRowID(ds *domain.Dataset, side string) (string, error) {
 	return quoteLiteral(side+":") + " || CAST(" + quoteIdent(SourceOrdinalColumn) + " AS VARCHAR)", nil
 }
 
-func validateCompareTypes(expected, actual *domain.Dataset, field compareField, ec, ac domain.Column) error {
+func validateCompareTypes(expected, actual *domain.Dataset, field domain.CompareField, ec, ac domain.Column) error {
 	if !compatibleCompareTypes(ec, ac) {
-		return fmt.Errorf("compare: field %q has incompatible types %s and %s", field.expected, typeName(ec), typeName(ac))
+		return fmt.Errorf("compare: field %q has incompatible types %s and %s", field.Expected, typeName(ec), typeName(ac))
 	}
-	naive := expected.Meta[domain.MetaTemporal+field.expected] == "naive"
-	naive = naive || actual.Meta[domain.MetaTemporal+field.actual] == "naive"
+	naive := expected.Meta[domain.MetaTemporal+field.Expected] == "naive"
+	naive = naive || actual.Meta[domain.MetaTemporal+field.Actual] == "naive"
 	naive = naive || strings.Contains(strings.ToUpper(ec.DBType), "TIMESTAMP") || strings.Contains(strings.ToUpper(ac.DBType), "TIMESTAMP")
-	if naive && field.timezone == "" {
-		return fmt.Errorf("compare: field %q contains a naive timestamp; declare a timezone policy", field.expected)
+	if naive && field.Timezone == "" {
+		return fmt.Errorf("compare: field %q contains a naive timestamp; declare a timezone policy", field.Expected)
 	}
 	return nil
 }
@@ -501,11 +344,13 @@ func typeName(c domain.Column) string {
 	}
 	return string(c.Type)
 }
-func normalizeKey(expr, n, cast string, _ bool) string {
-	if cast != "" {
-		expr = "CAST(" + expr + " AS " + cast + ")"
+
+// normalizeKey applies a key's cast and text normalization to expr.
+func normalizeKey(expr string, key domain.CompareKey) string {
+	if key.Cast != "" {
+		expr = "CAST(" + expr + " AS " + castTypes[key.Cast] + ")"
 	}
-	switch n {
+	switch key.Normalization {
 	case "trim":
 		return "trim(CAST(" + expr + " AS VARCHAR))"
 	case "lowercase":
@@ -524,7 +369,7 @@ func fieldExpression(name, expression string) string {
 func tagged(expr, typ string) string {
 	return "CASE WHEN " + expr + " IS NULL THEN NULL ELSE " + quoteLiteral(typ) + " || ':' || CAST(" + expr + " AS VARCHAR) END"
 }
-func rawProfile(keys []compareMapping, expected bool) string {
+func rawProfile(keys []domain.CompareKey, expected bool) string {
 	parts := make([]string, len(keys))
 	prefix, rowID := "e", "expected_row_id"
 	if !expected {
@@ -536,7 +381,7 @@ func rawProfile(keys []compareMapping, expected bool) string {
 	return strings.Join(parts, ", ")
 }
 
-func rawKeyProfile(alias string, keys []compareMapping, expected bool) string {
+func rawKeyProfile(alias string, keys []domain.CompareKey, expected bool) string {
 	prefix := "e"
 	if !expected {
 		prefix = "a"
@@ -548,7 +393,7 @@ func rawKeyProfile(alias string, keys []compareMapping, expected bool) string {
 	return "CAST(to_json(list_value(" + strings.Join(parts, ", ") + ")) AS VARCHAR)"
 }
 
-func rawKey(alias string, keys []compareMapping, expected bool) string {
+func rawKey(alias string, keys []domain.CompareKey, expected bool) string {
 	prefix := "expected_raw_k"
 	if !expected {
 		prefix = "actual_raw_k"
@@ -561,7 +406,7 @@ func rawKey(alias string, keys []compareMapping, expected bool) string {
 }
 
 // joinedKeys selects the joined relation's normalized key columns.
-func joinedKeys(keys []compareMapping) string {
+func joinedKeys(keys []domain.CompareKey) string {
 	out := make([]string, len(keys))
 	for i := range keys {
 		out[i] = "j.key_" + strconv.Itoa(i)
@@ -584,14 +429,14 @@ func nullAny(parts []string) string {
 	return strings.Join(out, " OR ")
 }
 
-func invalidGroup(keys []compareMapping, alias string, expected bool) string {
+func invalidGroup(keys []domain.CompareKey, alias string, expected bool) string {
 	parts := make([]string, len(keys))
 	for i := range keys {
 		parts[i] = alias + "." + quoteIdent(keyAliasSide(expected, i))
 	}
 	out := []string{"SELECT 'duplicate_key' AS category", "NULL AS field_result"}
 	for i, k := range keys {
-		out = append(out, parts[i]+" AS "+quoteIdent(k.expected))
+		out = append(out, parts[i]+" AS "+quoteIdent(k.Expected))
 	}
 	reason := "CASE WHEN " + nullAny(parts) + " THEN 'null_key' ELSE 'duplicate' END"
 	rawExpected, rawActual := "CAST(NULL AS VARCHAR)", "CAST(NULL AS VARCHAR)"
@@ -613,7 +458,7 @@ func invalidGroup(keys []compareMapping, alias string, expected bool) string {
 	return strings.Join(out, ", ") + " FROM " + profile + " " + alias + " WHERE " + alias + ".row_count > 1 OR " + nullAny(parts)
 }
 
-func validRows(source string, keys []compareMapping, alias string, expected bool) string {
+func validRows(source string, keys []domain.CompareKey, alias string, expected bool) string {
 	prefix := "e"
 	profile := "expected_profile"
 	keyPrefix := "e_k"

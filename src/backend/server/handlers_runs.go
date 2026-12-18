@@ -211,9 +211,6 @@ func recordCompare(run *domain.Run, planned workflow.PlannedStep, findings *doma
 	if err != nil || summary == nil {
 		return err
 	}
-	if summary.FailOn, err = compareFailOn(planned.Spec); err != nil {
-		return fmt.Errorf("compare step %q: %w", planned.Step.ID, err)
-	}
 	if run.CompareSummaries == nil {
 		run.CompareSummaries = map[string]domain.CompareSummary{}
 	}
@@ -238,18 +235,7 @@ func (s *Server) runStep(ctx context.Context, run *domain.Run, planned workflow.
 	if label == "" {
 		label = planned.Step.ID
 	}
-	stepSpec := planned.Spec
-	if stepSpec.Op == domain.OpCompare {
-		// Findings are immutable evidence for this run, not a reusable pipeline
-		// cache entry: replay must publish a distinct snapshot reference.
-		params := maps.Clone(stepSpec.Params)
-		if params == nil {
-			params = map[string]any{}
-		}
-		params["__run_id"] = run.ID
-		stepSpec.Params = params
-	}
-	spec, err := resolveInputs(stepSpec, references)
+	spec, err := resolveInputs(planned.Spec, references)
 	if err != nil {
 		return nil, fmt.Errorf("step %q: %w", label, err)
 	}
@@ -265,67 +251,18 @@ func (s *Server) runStep(ctx context.Context, run *domain.Run, planned workflow.
 	return nil, fmt.Errorf("step %q: %w", label, err)
 }
 
-var compareGateCategories = []string{"value_discrepancy", "missing", "unexpected", "duplicate_key", "tolerated", "match"}
-
-func compareFailOn(spec domain.TransformSpec) ([]string, error) {
-	value, present := spec.Params["fail_on"]
-	if !present {
-		return []string{"value_discrepancy", "missing", "unexpected", "duplicate_key"}, nil
-	}
-	var raw []string
-	switch values := value.(type) {
-	case []string:
-		raw = append(raw, values...)
-	case []any:
-		if len(values) > len(compareGateCategories) {
-			return nil, fmt.Errorf("fail_on has too many categories")
-		}
-		for _, item := range values {
-			category, ok := item.(string)
-			if !ok {
-				return nil, fmt.Errorf("fail_on categories must be strings")
-			}
-			raw = append(raw, category)
-		}
-	case nil:
-	default:
-		return nil, fmt.Errorf("fail_on must be a category list")
-	}
-	allowed := map[string]bool{}
-	for _, category := range compareGateCategories {
-		allowed[category] = true
-	}
-	seen := map[string]bool{}
-	out := make([]string, 0, len(raw))
-	for _, category := range raw {
-		category = strings.TrimSpace(category)
-		if !allowed[category] {
-			return nil, fmt.Errorf("fail_on category %q is not allowed", category)
-		}
-		if !seen[category] {
-			seen[category] = true
-			out = append(out, category)
-		}
-	}
-	return out, nil
-}
-
 func compareGateTriggers(stepID string, summary domain.CompareSummary) []domain.CompareGateTrigger {
 	counts := map[string]int64{
-		"value_discrepancy": max(summary.Discrepant-summary.Tolerated, 0),
-		"missing":           summary.Missing,
-		"unexpected":        summary.Unexpected,
-		"duplicate_key":     summary.ExpectedDupes + summary.ActualDupes,
-		"tolerated":         summary.Tolerated,
-		"match":             summary.Matched,
+		domain.CompareValueDiscrepancy: max(summary.Discrepant-summary.Tolerated, 0),
+		domain.CompareMissing:          summary.Missing,
+		domain.CompareUnexpected:       summary.Unexpected,
+		domain.CompareDuplicateKey:     summary.ExpectedDupes + summary.ActualDupes,
+		domain.CompareTolerated:        summary.Tolerated,
+		domain.CompareMatch:            summary.Matched,
 	}
-	selected := map[string]bool{}
+	var triggers []domain.CompareGateTrigger
 	for _, category := range summary.FailOn {
-		selected[category] = true
-	}
-	triggers := make([]domain.CompareGateTrigger, 0, len(summary.FailOn))
-	for _, category := range compareGateCategories {
-		if selected[category] && counts[category] > 0 {
+		if counts[category] > 0 {
 			triggers = append(triggers, domain.CompareGateTrigger{StepID: stepID, Category: category, Count: counts[category]})
 		}
 	}

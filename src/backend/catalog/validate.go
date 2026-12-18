@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"slices"
 	"strings"
 
@@ -239,23 +238,8 @@ func checkStep(report *Report, n int, step recipe.StepSpec, inputs map[string]bo
 	}
 }
 
-var compareReservedAdapterNames = map[string]bool{
-	"fieldResult":    true,
-	"rowCount":       true,
-	"expectedRowIds": true,
-	"actualRowIds":   true,
-	"expectedRawKey": true,
-	"actualRawKey":   true,
-	"expectedType":   true,
-	"actualType":     true,
-}
-
-func rejectReservedCompareName(field, name string, fail func(field, format string, args ...any)) {
-	if compareReservedAdapterNames[name] {
-		fail(field, "column %q uses a name reserved for compare UI adapter metadata", name)
-	}
-}
-
+// validateCompare reports where a compare's own parameters break
+// domain.ParseCompareSpec, the definition the engine uses.
 func validateCompare(params map[string]any, inputs map[string]bool, fail func(field, format string, args ...any)) {
 	input, _ := params["input"].(string)
 	if input == "" {
@@ -263,150 +247,14 @@ func validateCompare(params map[string]any, inputs map[string]bool, fail func(fi
 	} else if !inputs[input] {
 		fail("params.input", "input %q is not declared under inputs:", input)
 	}
-	keys, ok := params["keys"].([]any)
-	keyExpected, keyActual := map[string]bool{}, map[string]bool{}
-	if !ok || len(keys) == 0 {
-		fail("params.keys", "compare needs at least one positional key mapping")
-	} else {
-		seenExpected, seenActual := map[string]bool{}, map[string]bool{}
-		for i, raw := range keys {
-			m, ok := raw.(map[string]any)
-			if !ok {
-				fail(fmt.Sprintf("params.keys[%d]", i), "must be a mapping with expected and actual")
-				continue
-			}
-			expected, _ := m["expected"].(string)
-			actual, _ := m["actual"].(string)
-			if expected == "" {
-				expected, _ = m["left"].(string)
-			}
-			if actual == "" {
-				actual, _ = m["right"].(string)
-			}
-			if !isNonEmptyString(expected) || !isNonEmptyString(actual) {
-				fail(fmt.Sprintf("params.keys[%d]", i), "needs non-empty expected and actual column names")
-				continue
-			}
-			rejectReservedCompareName(fmt.Sprintf("params.keys[%d].expected", i), expected, fail)
-			rejectReservedCompareName(fmt.Sprintf("params.keys[%d].actual", i), actual, fail)
-			if seenExpected[expected] || seenActual[actual] {
-				fail(fmt.Sprintf("params.keys[%d]", i), "key columns must be unique")
-			}
-			seenExpected[expected], seenActual[actual] = true, true
-			keyExpected[expected], keyActual[actual] = true, true
-			if normalization, exists := m["normalization"]; exists {
-				n, valid := normalization.(string)
-				if !valid || !slices.Contains([]string{"none", "trim", "lowercase", "uppercase"}, n) {
-					fail(fmt.Sprintf("params.keys[%d].normalization", i), "must be one of none, trim, lowercase, uppercase")
-				}
-			}
-			if cast, exists := m["cast"]; exists {
-				name, valid := cast.(string)
-				if !valid || !duckdb.CompareCastTypeAllowed(name) {
-					fail(fmt.Sprintf("params.keys[%d].cast", i), "must be one of string, integer, float, boolean, date")
-				}
-			}
+	if _, err := domain.ParseCompareSpec(params); err != nil {
+		var param *domain.ParamError
+		if errors.As(err, &param) {
+			fail("params."+param.Param, "%s", param.Message)
+		} else {
+			fail("params", "%v", err)
 		}
 	}
-	if fields, ok := params["fields"].([]any); ok {
-		seenExpected, seenActual := map[string]bool{}, map[string]bool{}
-		for i, raw := range fields {
-			m, ok := raw.(map[string]any)
-			if !ok {
-				fail(fmt.Sprintf("params.fields[%d]", i), "must be a mapping")
-				continue
-			}
-			expected, _ := m["expected"].(string)
-			actual, _ := m["actual"].(string)
-			if expected == "" {
-				expected, _ = m["left"].(string)
-			}
-			if actual == "" {
-				actual, _ = m["right"].(string)
-			}
-			if !isNonEmptyString(expected) || !isNonEmptyString(actual) {
-				fail(fmt.Sprintf("params.fields[%d]", i), "needs non-empty expected and actual column names")
-				continue
-			}
-			rejectReservedCompareName(fmt.Sprintf("params.fields[%d].expected", i), expected, fail)
-			rejectReservedCompareName(fmt.Sprintf("params.fields[%d].actual", i), actual, fail)
-			if seenExpected[expected] {
-				fail(fmt.Sprintf("params.fields[%d]", i), "field is mapped more than once")
-			}
-			if seenActual[actual] {
-				fail(fmt.Sprintf("params.fields[%d]", i), "actual field is mapped more than once")
-			}
-			if keyExpected[expected] || keyActual[actual] {
-				fail(fmt.Sprintf("params.fields[%d]", i), "key columns cannot also be compared as fields")
-			}
-			seenExpected[expected], seenActual[actual] = true, true
-			for _, name := range []string{"absolute", "relative"} {
-				if v, exists := m[name]; exists {
-					if !isNumber(v) || !isFiniteNumber(numberValue(v)) || numberValue(v) < 0 {
-						fail(fmt.Sprintf("params.fields[%d].%s", i, name), "tolerance must be a finite number greater than or equal to zero")
-					}
-				}
-			}
-		}
-	}
-	if ignored, ok := params["ignore"].([]any); ok {
-		for _, raw := range ignored {
-			if name, ok := raw.(string); ok && name == "" {
-				fail("params.ignore", "column names must not be empty")
-			} else if ok && keyExpected[name] {
-				fail("params.ignore", "key column %q cannot be ignored", name)
-			}
-		}
-	}
-	if steps, ok := params["reference_steps"].([]any); ok {
-		for i, raw := range steps {
-			m, ok := raw.(map[string]any)
-			if !ok {
-				fail(fmt.Sprintf("params.reference_steps[%d]", i), "must be a transform mapping")
-				continue
-			}
-			op, _ := m["op"].(string)
-			p, _ := m["params"].(map[string]any)
-			if op == "compare" || op == "join" || op == "union" || op == "replace_from_input" {
-				fail(fmt.Sprintf("params.reference_steps[%d].op", i), "operation %q is not allowed in reference_steps", op)
-			}
-			if op == "sql" {
-				query, _ := p["query"].(string)
-				lower := strings.ToLower(query)
-				for _, banned := range []string{"random(", "now(", "current_timestamp", "current_date"} {
-					if strings.Contains(lower, banned) {
-						fail(fmt.Sprintf("params.reference_steps[%d].params.query", i), "nondeterministic SQL function %q is not allowed", banned)
-					}
-				}
-			}
-			if p != nil {
-				if _, exists := p["input"]; exists {
-					fail(fmt.Sprintf("params.reference_steps[%d].params.input", i), "reference steps cannot bind another input")
-				}
-				if _, exists := p["dataset"]; exists {
-					fail(fmt.Sprintf("params.reference_steps[%d].params.dataset", i), "reference steps cannot use a fixed dataset")
-				}
-			}
-		}
-	}
-}
-
-func isFiniteNumber(v float64) bool {
-	return !math.IsNaN(v) && !math.IsInf(v, 0)
-}
-
-func numberValue(v any) float64 {
-	switch n := v.(type) {
-	case int:
-		return float64(n)
-	case int64:
-		return float64(n)
-	case uint64:
-		return float64(n)
-	case float64:
-		return n
-	}
-	return 0
 }
 
 func checkAssert(params map[string]any, fail func(field, format string, args ...any)) {

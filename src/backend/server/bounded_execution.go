@@ -103,6 +103,11 @@ func (s *Server) applyDatasetTransform(ctx context.Context, input *domain.Datase
 		return nil, fmt.Errorf("dataset %q has no snapshot", input.ID)
 	}
 	key := stepCacheKey(input, spec)
+	if spec.Op == domain.OpCompare && producedBy == producedByRun {
+		// A run's findings are its own evidence, never another run's cached
+		// snapshot: a replay publishes a distinct findings dataset.
+		key = ""
+	}
 	if cached := s.cachedStep(ctx, key); cached != nil {
 		cached.ProjectID = projectID // scope this result for the caller, without rewriting the cached snapshot
 		return cached, nil
@@ -158,53 +163,25 @@ func (s *Server) applyCompare(ctx context.Context, expected *domain.Dataset, spe
 	if err != nil {
 		return nil, fmt.Errorf("compare: %w", err)
 	}
+	compare, err := domain.ParseCompareSpec(spec.Params)
+	if err != nil {
+		return nil, err
+	}
 	current := actual
-	rawSteps, _ := spec.Params["reference_steps"].([]any)
-	if len(rawSteps) > 32 {
-		return nil, fmt.Errorf("compare: reference_steps is limited to 32 steps")
-	}
-	for i, raw := range rawSteps {
-		data, err := json.Marshal(raw)
-		if err != nil {
-			return nil, fmt.Errorf("compare: reference_steps[%d]: %w", i, err)
-		}
-		var child domain.TransformSpec
-		if err := json.Unmarshal(data, &child); err != nil {
-			return nil, fmt.Errorf("compare: reference_steps[%d]: %w", i, err)
-		}
-		if child.Op == domain.OpCompare || child.Op == domain.OpJoin || child.Op == domain.OpUnion || child.Op == domain.OpReplaceFromInput {
-			return nil, fmt.Errorf("compare: reference_steps[%d] operation %q is not single-input", i, child.Op)
-		}
-		if child.Op == domain.OpSQL {
-			query, _ := child.Params["query"].(string)
-			lower := strings.ToLower(query)
-			for _, banned := range []string{"random(", "now(", "current_timestamp", "current_date"} {
-				if strings.Contains(lower, banned) {
-					return nil, fmt.Errorf("compare: reference_steps[%d] nondeterministic SQL function %q is not allowed", i, banned)
-				}
-			}
-		}
-		if child.Params != nil {
-			if _, ok := child.Params["input"]; ok {
-				return nil, fmt.Errorf("compare: reference_steps[%d] cannot bind input", i)
-			}
-			if _, ok := child.Params["dataset"]; ok {
-				return nil, fmt.Errorf("compare: reference_steps[%d] cannot use dataset", i)
-			}
-		}
-		current, err = s.applyDatasetTransform(ctx, current, child, projectID, producedBy)
-		if err != nil {
+	for i, step := range compare.ReferenceSteps {
+		if current, err = s.applyDatasetTransform(ctx, current, step, projectID, producedBy); err != nil {
 			return nil, fmt.Errorf("compare: reference_steps[%d]: %w", i, err)
 		}
 	}
-	query, err := s.duckDB.CompareRelation(expected, current, spec)
+	query, err := s.duckDB.CompareRelation(expected, current, compare)
 	if err != nil {
 		return nil, err
 	}
-	summary, err := s.duckDB.CompareSummary(ctx, expected, current, spec, "", "")
+	summary, err := s.duckDB.CompareSummary(ctx, expected, current, compare)
 	if err != nil {
 		return nil, err
 	}
+	summary.FailOn = compare.FailOn
 	encoded, err := json.Marshal(summary)
 	if err != nil {
 		return nil, err
@@ -239,7 +216,7 @@ func compareSummary(stepID string, findings *domain.Dataset) (*domain.CompareSum
 // same spec over the same input dataset yields the same result. Bump
 // stepCacheVersion whenever transform semantics change.
 const (
-	stepCacheVersion = "1"
+	stepCacheVersion = "2"
 	stepCacheMeta    = "stepCacheKey"
 )
 
