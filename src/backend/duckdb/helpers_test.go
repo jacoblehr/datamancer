@@ -32,7 +32,7 @@ func (s *Store) LoadRows(ctx context.Context, tableName string, previewRows int)
 	if err != nil {
 		return nil, err
 	}
-	found, err := scanRows(rows)
+	found, err := scanRawRows(rows)
 	if err != nil {
 		return nil, err
 	}

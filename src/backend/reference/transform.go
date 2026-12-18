@@ -151,11 +151,11 @@ func describeColumn(name string, rows []domain.Row) domain.Column {
 	values := make([]string, 0, len(rows))
 	for _, row := range rows {
 		v := row[name]
-		if v == nil || fmt.Sprint(v) == "" {
+		if v == nil || transform.Text(v) == "" {
 			col.NullCount++
 			continue
 		}
-		s := fmt.Sprint(v)
+		s := transform.Text(v)
 		values = append(values, s)
 		unique[s] = struct{}{}
 		if len(samples) < 5 {

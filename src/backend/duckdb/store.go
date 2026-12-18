@@ -14,8 +14,10 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"datamancer/src/backend/domain"
+	"datamancer/src/backend/transform"
 
 	duckdbdriver "github.com/marcboeker/go-duckdb"
 
@@ -273,7 +275,22 @@ func (s *Store) DropTable(ctx context.Context, tableName string) error {
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 // scanRows reads every result row, keyed by column name.
+// scanRows reads rows for display: dates and timestamps become their shared
+// text form (transform.Text), so pages show the text steps and profiles see.
 func scanRows(rows *sql.Rows) ([]domain.Row, error) {
+	found, err := scanRawRows(rows)
+	for _, row := range found {
+		for name, value := range row {
+			if t, ok := value.(time.Time); ok {
+				row[name] = transform.TimeText(t)
+			}
+		}
+	}
+	return found, err
+}
+
+// scanRawRows reads rows with their scanned Go types (after coerceValue).
+func scanRawRows(rows *sql.Rows) ([]domain.Row, error) {
 	names, err := rows.Columns()
 	if err != nil {
 		return nil, err

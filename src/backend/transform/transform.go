@@ -44,7 +44,7 @@ func CanEmpty(op domain.TransformOp) bool {
 // Cell applies a single-cell operation to a raw value, exactly as Apply does
 // for each targeted cell. A null stays null, except for fill_null, which
 // treats null and "" alike as blank. Other values are processed as their
-// fmt.Sprint text, except that operations which cannot change an integer
+// Text form, except that operations which cannot change an integer
 // (trim, case changes) or a boolean (trim, lowercase) return it unchanged, so
 // the column keeps its type. The DuckDB path calls Cell through a scalar UDF
 // for operations it has no native SQL for, so both paths share one
@@ -65,7 +65,7 @@ func Cell(op domain.TransformOp, raw any, params map[string]any) (any, error) {
 	if t, ok := raw.(time.Time); ok && op == domain.OpParseDate {
 		return parseDateValue(t, params)
 	}
-	return applyOp(op, fmt.Sprint(raw), params)
+	return applyOp(op, Text(raw), params)
 }
 
 // KeepsValue reports whether op leaves raw unchanged by construction:
@@ -638,14 +638,14 @@ const (
 	sortText
 )
 
-// SortKey classifies a value by its fmt.Sprint text: null, number (if the
+// SortKey classifies a value by its Text form: null, number (if the
 // text matches NumberPattern; out-of-range values become ±Inf, as in DuckDB),
 // or text compared bytewise.
 func SortKey(v any) (class int, number float64, text string) {
 	if v == nil {
 		return sortNull, 0, ""
 	}
-	text = fmt.Sprint(v)
+	text = Text(v)
 	if numberPattern.MatchString(text) {
 		number, _ = strconv.ParseFloat(text, 64) // ErrRange still yields ±Inf/0
 		return sortNumber, number, ""

@@ -56,7 +56,7 @@ func (s *Store) ProfileSnapshot(ctx context.Context, datasetID, path string, col
 	return profiler.Finish(datasetID, rows, summaries, duplicates), nil
 }
 
-// goTextSQL is fmt.Sprint of the column's values (NULL for nil): DuckDB's
+// goTextSQL is transform.Text of the column's values (NULL for nil): DuckDB's
 // VARCHAR cast for text, integer and boolean columns, the text UDF otherwise.
 func goTextSQL(column domain.Column) string {
 	switch column.Type {

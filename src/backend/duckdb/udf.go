@@ -17,7 +17,7 @@ import (
 
 // Cell UDFs run transform.Cell inside DuckDB for operations without a native
 // SQL equivalent (parse_date, parse_json) and for typed columns whose Go text
-// (fmt.Sprint of float, DECIMAL, date values) differs from DuckDB's casts.
+// (transform.Text of float, DECIMAL, date values) differs from DuckDB's casts.
 // Values reach the UDF as the same Go types a row scan produces and are
 // normalized with coerceValue, so results equal the Go path by construction,
 // while DuckDB still streams the data and writes the snapshot.
@@ -139,7 +139,7 @@ const (
 	sortTextUDF   = "datamancer_sort_text"
 )
 
-// textUDF returns a value's Go text (fmt.Sprint after coerceValue; NULL for
+// textUDF returns a value's Go text (transform.Text after coerceValue; NULL for
 // nil), for typed columns whose DuckDB VARCHAR cast prints differently.
 const textUDF = "datamancer_text"
 
@@ -205,7 +205,7 @@ func registerUDFs(db *sql.DB) error {
 		textUDF: &rowUDF{inputs: []duckdbdriver.Type{duckdbdriver.TYPE_ANY}, result: duckdbdriver.TYPE_VARCHAR,
 			fn: func(v []driver.Value) (any, error) {
 				if value := coerceValue(v[0]); value != nil {
-					return fmt.Sprint(value), nil
+					return transform.Text(value), nil
 				}
 				return nil, nil
 			}},

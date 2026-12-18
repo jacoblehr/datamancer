@@ -5,7 +5,6 @@ import (
 	"datamancer/src/backend/profiler"
 	"datamancer/src/backend/transform"
 	"encoding/json"
-	"fmt"
 	"math"
 	"regexp"
 	"sort"
@@ -51,7 +50,7 @@ func Duplicates(ds *domain.RowSet) int64 {
 		key := make([]*string, len(ds.Columns))
 		for i, col := range ds.Columns {
 			if v := row[col.Name]; v != nil {
-				text := fmt.Sprint(v)
+				text := transform.Text(v)
 				key[i] = &text
 			}
 		}
@@ -125,7 +124,7 @@ func summarizeColumn(name string, rows []domain.Row) profiler.ColumnSummary {
 			s.Nulls++
 			continue
 		}
-		raw := fmt.Sprint(v)
+		raw := transform.Text(v)
 		distinct[raw] = true
 		value := strings.TrimSpace(raw)
 		if raw != value {

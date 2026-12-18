@@ -69,6 +69,21 @@ func TestSnapshotProfileAgreesWithGo(t *testing.T) {
 	}
 	compareJSON(t, "profile", toJSON(t, got), toJSON(t, want))
 
+	// A DATE column profiles as a date, with its values in YYYY-MM-DD form.
+	for _, column := range got.ColumnProfiles {
+		if column.Name != "dt" {
+			continue
+		}
+		if column.InferredType != domain.ColumnTypeDate {
+			t.Errorf("dt inferred as %s, want date", column.InferredType)
+		}
+		for _, top := range column.TopValues {
+			if len(top.Value) != len("2024-01-01") {
+				t.Errorf("dt top value %q is not YYYY-MM-DD", top.Value)
+			}
+		}
+	}
+
 	// The fixture exercises every issue type.
 	seen := map[domain.IssueType]bool{}
 	for _, issue := range got.Issues {

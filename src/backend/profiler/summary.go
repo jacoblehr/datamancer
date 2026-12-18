@@ -13,7 +13,7 @@ import (
 //     distributions, issues).
 //
 // Definitions (patterns are RE2, valid in Go and DuckDB):
-//   - raw text: fmt.Sprint of a non-nil value; nil values are nulls.
+//   - raw text: transform.Text of a non-nil value; nil values are nulls.
 //   - value: raw text trimmed with strings.TrimSpace; "" counts as empty.
 //   - number: a value matching transform.NumberPattern that parses finitely.
 //   - integer: a value matching IntegerPattern that fits in int64.
