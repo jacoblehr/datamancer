@@ -46,3 +46,24 @@ test('a step added blank is removed again if the user leaves it unconfigured', a
   await expect(page.getByText('12 enabled of 12')).toBeVisible()
   await expect(page.getByText('New step', { exact: true })).toHaveCount(0)
 })
+
+test('the command palette adds a step for a column and switches views', async ({ page, backend }) => {
+  void backend
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Open sample' }).first().click()
+  await expect(page.getByText(/^Rows 1-39 of 39/)).toBeVisible()
+  await expect(page.getByText('12 steps').first()).toBeVisible()
+
+  await page.keyboard.press('Control+k')
+  const search = page.getByRole('combobox', { name: 'Search workflows, datasets and actions' })
+  await search.fill('profile')
+  await page.locator('#command-results').getByRole('option', { name: /^Show profile/ }).click()
+  await expect(page.getByRole('tab', { name: 'Profile', exact: true })).toHaveAttribute('aria-selected', 'true')
+
+  await page.keyboard.press('Control+k')
+  await search.fill('trim email')
+  await expect(page.locator('#command-results').getByRole('option').first()).toContainText('Add step: Trim whitespace · email')
+  await search.press('Enter')
+  await expect(page.getByText('13 steps').first()).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Change operation…' })).toBeVisible()
+})

@@ -3,6 +3,9 @@ import { open as openDialog } from '@tauri-apps/plugin-dialog'
 import {
   ArrowLeft,
   ChevronDown,
+  Columns3,
+  Eye,
+  Play,
   Database,
   FileDown,
   GraduationCap,
@@ -38,6 +41,7 @@ import type { Dataset, DatasetSource, ProjectOverview, Workflow as WorkflowType,
 import { RunHealth } from '../components/RunHealth'
 import type { Tab } from '../store/tabStore'
 import { errorMessage } from '../lib/errors'
+import { matchesQuery, usePaletteStore, type PaletteCommand } from '../store/paletteStore'
 import { datasetsDir } from '../lib/projectFolders'
 
 interface Props {
@@ -602,6 +606,9 @@ function EmptyWorkspace({
 
 type CommandItem = {
   id: string
+  /** Section heading; resources and actions fall back to commandGroup. */
+  group?: string
+  searchOnly?: boolean
   label: string
   meta: string
   keywords: string
@@ -650,7 +657,24 @@ function CommandPalette({
     window.setTimeout(() => inputRef.current?.focus(), 0)
   }, [open])
 
+  // The open workflow's commands (run, views, columns, steps), built when the palette opens.
+  const provider = usePaletteStore((state) => state.provider)
+  const [contextual, setContextual] = useState<PaletteCommand[]>([])
+  useEffect(() => { setContextual(open && provider ? provider() : []) }, [open, provider])
+  const kindIcon = { run: Play, view: Eye, column: Columns3, step: Plus } as const
+
   const items: CommandItem[] = [
+    ...contextual.map((command) => ({
+      id: command.id,
+      group: command.group,
+      searchOnly: command.searchOnly,
+      label: command.label,
+      meta: command.meta,
+      keywords: command.keywords,
+      Icon: kindIcon[command.kind],
+      tone: command.kind === 'run' ? 'text-success' : 'text-brand',
+      run: command.run,
+    } satisfies CommandItem)),
     // Resources first, as the search placeholder promises; settings last.
     ...workflows.map((workflow) => ({
       id: `workflow:${workflow.id}`,
@@ -736,9 +760,10 @@ function CommandPalette({
   ]
 
   const needle = query.trim().toLowerCase()
-  const filtered = needle
-    ? items.filter((item) => `${item.label} ${item.meta} ${item.keywords}`.toLowerCase().includes(needle))
-    : items
+  // Every typed word must match; long per-column lists wait for a query. At most 60 rows render.
+  const filtered = (needle
+    ? items.filter((item) => matchesQuery(`${item.label} ${item.meta} ${item.keywords}`, needle))
+    : items.filter((item) => !item.searchOnly)).slice(0, 60)
 
   useEffect(() => {
     setActiveIndex((idx) => Math.min(idx, Math.max(0, filtered.length - 1)))
@@ -764,7 +789,7 @@ function CommandPalette({
             aria-controls="command-results"
             aria-activedescendant={filtered[activeIndex] ? `command-${filtered[activeIndex].id}` : undefined}
             className="h-11 w-full bg-transparent pl-10 pr-4 text-sm text-gray-100 outline-none placeholder:text-gray-500"
-            placeholder="Open dataset, workflow, or action..."
+            placeholder={contextual.length ? 'Run, add a step ("trim email"), go to a column, or open…' : 'Open dataset, workflow, or action...'}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
@@ -787,8 +812,9 @@ function CommandPalette({
           ) : (
             filtered.map((item, index) => {
               const Icon = item.Icon
-              const group = commandGroup(item.id)
-              const groupStarts = index === 0 || commandGroup(filtered[index - 1].id) !== group
+              const group = item.group ?? commandGroup(item.id)
+              const previous = filtered[index - 1]
+              const groupStarts = index === 0 || (previous.group ?? commandGroup(previous.id)) !== group
               return (
                 <Fragment key={item.id}>
                 {groupStarts && <div role="presentation" className="section-label px-3 pb-1 pt-2">{group}</div>}

@@ -58,6 +58,7 @@ export function GridView({ datasetId, onExport, exportHeading, compact = false, 
   const loadProfile = useDatasetStore((s) => s.loadProfile)
   const activeColumnName = useDatasetStore((s) => s.inspectedColumn?.datasetId === datasetId ? s.inspectedColumn.name : null)
   const inspectColumn = useDatasetStore((s) => s.inspectColumn)
+  const focusColumn = useDatasetStore((s) => s.focusColumn)
   const [pinnedColumn, setPinnedColumn] = useState<string | null>(null)
   // Compact unless the user chose otherwise: more rows of data on screen.
   const [dense, setDense] = useState(() => localStorage.getItem('grid-dense') !== 'false')
@@ -114,8 +115,9 @@ export function GridView({ datasetId, onExport, exportHeading, compact = false, 
     : [pin, ...dataColumnNames.filter((column) => column !== pin)], [dataColumnNames, pin])
   const selectCell = useCallback((cell: GridCellAddress) => {
     setSelectedCell(cell)
+    focusColumn(datasetId, cell.column)
     tableContainerRef.current?.focus()
-  }, [setSelectedCell])
+  }, [setSelectedCell, focusColumn, datasetId])
 
   const rowVirtualizer = useVirtualizer({
     count: pageRows.length,
@@ -160,6 +162,11 @@ export function GridView({ datasetId, onExport, exportHeading, compact = false, 
     overscan: 3,
   })
   useEffect(() => { columnVirtualizer.measure() }, [columnWidths, pin, columnVirtualizer])
+  // Bring the inspected column into view (e.g. "Go to column" in the palette).
+  useEffect(() => {
+    const index = activeColumnName === null ? -1 : columnOrder.indexOf(activeColumnName) - pinCount
+    if (index >= 0) columnVirtualizer.scrollToIndex(index, { align: 'auto' })
+  }, [activeColumnName, columnOrder, pinCount, columnVirtualizer])
   const virtualColumns = columnVirtualizer.getVirtualItems()
   const firstColumn = virtualColumns[0]
   const lastColumn = virtualColumns[virtualColumns.length - 1]

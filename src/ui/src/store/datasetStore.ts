@@ -7,12 +7,15 @@ interface DatasetState {
   datasets: Record<string, Dataset>
   profiles: Partial<Record<string, Profile>>
   inspectedColumn: { datasetId: string; name: string } | null
+  /** The column of the grid's selected cell, which palette commands act on. */
+  focusedColumn: { datasetId: string; name: string } | null
   importFile: (filePath: string, projectId?: string) => Promise<Dataset>
   importSource: typeof importApi.importSource
   loadDataset: (id: string) => Promise<Dataset>
   rememberDataset: (dataset: Dataset) => void
   loadProfile: (id: string) => Promise<Profile>
   inspectColumn: (datasetId: string, name: string | null) => void
+  focusColumn: (datasetId: string, name: string | null) => void
 }
 
 export const useDatasetStore = create<DatasetState>((set, get) => {
@@ -24,6 +27,7 @@ export const useDatasetStore = create<DatasetState>((set, get) => {
     datasets: {},
     profiles: {},
     inspectedColumn: null,
+    focusedColumn: null,
     rememberDataset,
     importFile: async (path, projectId) => {
       const dataset = await importApi.importFile(path, projectId)
@@ -55,5 +59,6 @@ export const useDatasetStore = create<DatasetState>((set, get) => {
       return request
     },
     inspectColumn: (datasetId, name) => set({ inspectedColumn: name === null ? null : { datasetId, name } }),
+    focusColumn: (datasetId, name) => set({ focusedColumn: name === null ? null : { datasetId, name } }),
   }
 })

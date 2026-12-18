@@ -12,7 +12,7 @@ import { Layout } from '../components/Layout'
 import { StepStack } from '../components/StepStack'
 import { WorkflowToolbar } from './workflow/WorkflowToolbar'
 import { WorkflowInspector } from './workflow/WorkflowInspector'
-import { useStepMutations } from './workflow/useStepMutations'
+import { insertionIndex, useStepMutations } from './workflow/useStepMutations'
 import type { Inspector, PanelMode, ViewMode } from './workflow/workbenchModes'
 import { ProfileView } from './ProfileView'
 import { CompareView } from './workflow/CompareView'
@@ -48,6 +48,9 @@ import { StepTogglePreview } from './workflow/StepTogglePreview'
 import { SampleChecklist } from './workflow/SampleChecklist'
 import { useSampleChecklist } from './workflow/useSampleChecklist'
 import { useToast } from '../components/ToastProvider'
+import { usePaletteStore, type PaletteCommand } from '../store/paletteStore'
+import { workflowCommands } from './workflow/paletteCommands'
+import { describeConfig } from './workflow/stepText'
 import type { Run, StepCursor, StepMetrics, TransformSpec, WorkflowStep } from '../types'
 import { ErrorText } from '../components/ErrorText'
 
@@ -216,6 +219,17 @@ export function WorkflowView({ workflowId }: Props) {
 
   const stepMetrics = useMemoMetrics(run?.status === 'succeeded' ? run : lastRun)
 
+  // Ctrl+K: this workflow's commands, built from the latest state when the palette opens.
+  const paletteRef = useRef<() => PaletteCommand[]>(() => [])
+  const setPaletteProvider = usePaletteStore((s) => s.setProvider)
+  useEffect(() => {
+    setPaletteProvider(() => paletteRef.current())
+    return () => setPaletteProvider(null)
+  }, [setPaletteProvider])
+  const focusedColumn = useDatasetStore((s) => s.focusedColumn)
+  const inspectedColumn = useDatasetStore((s) => s.inspectedColumn)
+  const inspectColumn = useDatasetStore((s) => s.inspectColumn)
+
   if (!workflow) {
     return (
       <div className="flex h-full items-center justify-center gap-2 text-sm text-gray-400">
@@ -377,6 +391,34 @@ export function WorkflowView({ workflowId }: Props) {
   const cursorLabel = mode === 'transform' && activeStep
     ? describeCursor({ kind: 'before', stepId: activeStep.id }, steps).replace(/^Before step/, 'Input to step')
     : describeCursor(cursor, steps)
+
+  paletteRef.current = () => {
+    const shownColumns = shownDataset?.columns.map((column) => column.name) ?? []
+    const columnFor = (pick: { datasetId: string; name: string } | null) => pick && pick.datasetId === displayDatasetId ? pick.name : null
+    return workflowCommands({
+      runDisabledReason: running || bindingBusy ? 'A run is in progress' : runDisabledReason,
+      run: () => void handleRunRef.current(),
+      showData: () => showView('grid'),
+      showProfile: () => showView('profile'),
+      showCompare: compareStepIds.length ? showCompare : undefined,
+      showInput: () => showCursor({ kind: 'input' }),
+      showResult: () => showCursor({ kind: 'end' }),
+      columns: shownColumns,
+      focusedColumn: columnFor(focusedColumn) ?? columnFor(inspectedColumn),
+      goToColumn: (column) => guard(() => {
+        setMode('grid')
+        if (displayDatasetId) inspectColumn(displayDatasetId, column)
+      }),
+      addColumnStep: (op, column) => guard(() => {
+        const config = { op, column, columns: [column] }
+        mutate(addNewStep({ name: describeConfig(config), config }, insertionIndex(steps, cursor)))
+      }),
+      addDedupStep: () => guard(() => {
+        const config = { op: 'dedup_rows', column: '', columns: [] }
+        mutate(addNewStep({ name: describeConfig(config), config }, insertionIndex(steps, cursor)))
+      }),
+    })
+  }
 
   // Editing is reached from the selected step, not a view tab of its own.
   const activeStepNumber = activeStep ? [...steps].sort((a, b) => a.position - b.position).findIndex((s) => s.id === activeStep.id) + 1 : 0
