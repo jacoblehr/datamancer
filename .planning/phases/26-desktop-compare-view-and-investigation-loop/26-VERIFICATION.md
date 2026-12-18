@@ -51,7 +51,7 @@ covered_files:
   - src/ui/src/views/workflow/useWorkflowRun.test.ts
   - src/ui/src/views/workflow/useWorkflowRun.ts
   - src/ui/src/views/workflow/workbenchModes.ts
-covered_digest: "v4:sha256:ccb374c2909b2a8bb9ac4551f35c3da6b214a5e47b220d5b93276ab575c946c0"
+covered_digest: "v4:sha256:beedbd85de749b6edac40aa7e728bed1088941eb1bdb85c7395505c075ed1fc8"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
