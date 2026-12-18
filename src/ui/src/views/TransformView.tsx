@@ -67,6 +67,9 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
   useEffect(() => { onDirtyChange?.(edited) }, [edited, onDirtyChange])
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange])
   const [opSearch, setOpSearch] = useState('')
+  // A saved step edits its own settings; the full operation picker is offered on request.
+  const savedOp = typeof step.config?.op === 'string' && step.config.op !== '' ? step.config.op as TransformOp : null
+  const [choosingOp, setChoosingOp] = useState(!savedOp)
   const errorRef = useRef<HTMLDivElement>(null)
 
   const dataset = datasets[datasetId]
@@ -93,9 +96,11 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
     if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
   }, [error])
   // A named reference input can be saved without a preview dataset.
-  const canSave = usesNamedInput
+  const ready = usesNamedInput
     ? (op === 'union' || Boolean(params.on))
     : canPreview && Boolean(preview)
+  // Nothing to save until the saved step is changed.
+  const canSave = ready && (edited || !savedOp)
 
   function editForm(update: (current: typeof form) => Partial<typeof form>) {
     setForm((current) => ({ ...current, ...update(current) }))
@@ -109,6 +114,8 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
     setEdited(false)
     setSaveError(null)
   }, [step.id])
+  // Another step, or a saved change of operation, shows the step's own settings again.
+  useEffect(() => { setChoosingOp(!savedOp) }, [step.id, savedOp])
 
   useEffect(() => {
     const saved = readForm(step.config)
@@ -291,7 +298,18 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
           </Field>
         )}
 
-        {/* ── Op group tabs ─────────────────────────────────────── */}
+        {/* ── Operation: the step's own, or the picker ─────────────── */}
+        {!choosingOp ? (
+          <Field label="Operation">
+            <div className="flex items-center gap-2">
+              <span className="rounded-md border border-brand/50 bg-brand/15 px-2.5 py-1 text-2xs font-medium text-brand">{formatOpLabel(op)}</span>
+              <button type="button" className="text-2xs text-gray-400 hover:text-gray-200 hover:underline" onClick={() => setChoosingOp(true)}>
+                Change operation…
+              </button>
+            </div>
+            <p className="mt-2 text-2xs text-gray-500 leading-snug">{operationHint(op)}</p>
+          </Field>
+        ) : (
         <Field label="Operation">
           {/* Group tab bar — hidden while searching */}
           {!opSearch && (
@@ -360,7 +378,18 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
             )}
           </div>
           <p className="mt-2 text-2xs text-gray-500 leading-snug">{operationHint(op)}</p>
+          {savedOp && (
+            <button type="button" className="mt-1 text-2xs text-gray-400 hover:text-gray-200 hover:underline"
+              onClick={() => {
+                if (op !== savedOp) selectOp(savedOp)
+                setOpSearch('')
+                setChoosingOp(false)
+              }}>
+              Keep {formatOpLabel(savedOp)}
+            </button>
+          )}
         </Field>
+        )}
 
         <TextOptions op={op} params={params} updateParam={updateParam} />
         <ExpressionOptions op={op} params={params} updateParam={updateParam} />
@@ -401,16 +430,18 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
           </div>
         )}
 
-        <div className="flex gap-2 pt-1">
-          <button
-            className="btn-ghost text-xs flex-1 disabled:opacity-40"
-            disabled={!canPreview || previewLoading}
-            onClick={handlePreview}
-            title="Ctrl+Enter"
-          >
-            {previewLoading ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Eye size={14} aria-hidden />}
-            {previewLoading ? 'Loading…' : 'Preview'}
-          </button>
+        <div className="flex items-center gap-2 pt-1">
+          {/* The preview follows the form; a failed one can be retried. */}
+          {previewError ? (
+            <button className="btn-ghost text-xs flex-1" disabled={!canPreview || previewLoading} onClick={handlePreview}>
+              <Eye size={14} aria-hidden /> Retry preview
+            </button>
+          ) : (
+            <span role="status" className="flex flex-1 items-center justify-center gap-1.5 text-xs text-gray-400">
+              {previewLoading ? <><Loader2 size={14} className="animate-spin" aria-hidden /> Previewing…</>
+                : preview ? <><Eye size={14} aria-hidden /> Preview up to date</> : null}
+            </span>
+          )}
           <button
             className="btn-primary text-xs flex-1 disabled:opacity-40"
             disabled={!canSave || committing || committed || !onUpdateStep}
@@ -424,7 +455,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
         <p className="text-xs text-gray-400 text-center">
           {!canPreview
             ? op === 'derived' ? 'Enter an expression and an output column to save.' : 'Choose at least one column to save.'
-            : 'Ctrl+Enter previews, then saves'}
+            : savedOp && !edited ? 'Change a setting to save the step' : 'The preview updates as you edit; Ctrl+Enter saves'}
         </p>
       </div>
 

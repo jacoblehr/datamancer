@@ -24,7 +24,8 @@ test('a derived column with a typed SQL expression: choose, preview, save', asyn
   await expect(expression).toHaveValue('round(price * quantity, 2)')
   await expression.fill('round(amount * 1.2, 2)')
   await page.getByPlaceholder('new column name').fill('amount_with_tax')
-  await page.getByRole('button', { name: 'Preview', exact: true }).click()
+  // The preview follows the form, with no button to press.
+  await expect(page.getByRole('button', { name: 'Preview', exact: true })).toHaveCount(0)
   const save = page.getByRole('button', { name: 'Save step' })
   await expect(save).toBeEnabled()
 
@@ -47,7 +48,7 @@ test('a derived column with a typed SQL expression: choose, preview, save', asyn
   try {
     await page.getByPlaceholder('new column name').fill('amount_with_tax_final')
     await expect(save).toBeDisabled()
-    await expect(page.getByRole('button', { name: 'Loading…', exact: true })).toBeVisible()
+    await expect(page.getByRole('status').filter({ hasText: 'Previewing…' })).toBeVisible()
     await expect(save).toBeDisabled()
   } finally {
     releasePreview()
@@ -56,6 +57,10 @@ test('a derived column with a typed SQL expression: choose, preview, save', asyn
   await save.click()
   await expect(page.getByText('Step saved.')).toBeVisible()
   await expect(page.getByText(/^amount_with_tax_final = round\(/).first()).toBeVisible()
+  // Once saved, the step edits its own settings; other operations are one click away.
+  await expect(page.getByRole('button', { name: 'Change operation…' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Advanced', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Saved', exact: true })).toBeDisabled()
 
   // A disallowed function is refused with a message, not run.
   await page.getByRole('button', { name: 'Add step' }).last().click()
@@ -63,7 +68,6 @@ test('a derived column with a typed SQL expression: choose, preview, save', asyn
   await page.getByRole('button', { name: 'New column from expression' }).last().click()
   await page.getByPlaceholder('round(quantity * unit_price, 2)').fill('random()')
   await page.getByPlaceholder('new column name').fill('noise')
-  await page.getByRole('button', { name: 'Preview', exact: true }).click()
   await expect(page.getByText(/"random" is not allowed/).first()).toBeVisible()
   await expect(page.getByText('14 steps').first()).toBeVisible() // the second step exists but was not saved as valid
 })
