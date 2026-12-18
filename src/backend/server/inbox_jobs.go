@@ -18,6 +18,19 @@ import (
 	"github.com/google/uuid"
 )
 
+// An approval is scoped to the attempt and captured input versions the user saw.
+type inboxApproval struct {
+	RunID       string                            `json:"runId"`
+	Mappings    map[string][]domain.ColumnMapping `json:"mappings"`
+	SaveAliases bool                              `json:"saveAliases"`
+}
+
+type reviewedInboxRun struct {
+	files      map[string]string
+	primary    *domain.InputBinding
+	references map[string]domain.InputBinding
+}
+
 func inboxJobID(workflowID, path, key string) string {
 	return uuid.NewSHA1(uuid.NameSpaceURL, []byte(workflowID+"\x00"+path+"\x00"+key)).String()
 }
