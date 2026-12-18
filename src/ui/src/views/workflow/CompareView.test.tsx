@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { CompareView, requestOwns } from './CompareView'
+import { CompareView, requestOwns, valueClass } from './CompareView'
 import { alignSourceColumns, categoryDeltas, completeKey, findingIdentity, isCompleteKey, queryKeyIfComplete, rerunFindingStatus, rerunSummaryStatus, serializeCompleteKey, sourceGroupLabel, summaryCategories } from './compareFindings'
 import type { CompareSummary, FindingRow, Run, WorkflowStep } from '../../types'
 
@@ -120,6 +120,12 @@ describe('CompareView', () => {
     expect(html).not.toContain('Run old-run')
     expect(html).not.toContain('balance')
     expect(html).toContain('A successful compare run is required')
+  })
+
+  it('derives Different and Tolerated styling from normalized fieldResult metadata', () => {
+    expect(valueClass({ ...finding, category: 'value_discrepancy', fieldResult: 'different' }, 'expected')).toContain('bg-danger')
+    expect(valueClass({ ...finding, category: 'value_discrepancy', fieldResult: 'tolerated', delta: 1, tolerance: 2 }, 'expected')).toContain('bg-warning')
+    expect(valueClass({ ...finding, category: 'value_discrepancy', fieldResult: 'tolerated' }, 'actual')).not.toContain('bg-danger')
   })
 
   it('renders the full-width compare workbench shell for an eligible run', () => {
