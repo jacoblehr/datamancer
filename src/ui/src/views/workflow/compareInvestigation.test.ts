@@ -38,6 +38,12 @@ describe('compare investigation reducer', () => {
     expect(next.originFinding).toBeNull()
   })
 
+  it('clears an origin when selecting the first explicit step context', () => {
+    const next = investigationReducer(state({ originFinding: finding, originRunId: 'origin' }), { type: 'SELECT_STEP', stepId: 'other', latestRun: run('latest') })
+    expect(next.originFinding).toBeNull()
+    expect(next.originRunId).toBeNull()
+  })
+
   it('invalidates all evidence and requests the default view when input context changes', () => {
     const next = investigationReducer(state({ selectedCompareRun: run('older'), originFinding: finding, originRunId: 'origin' }), { type: 'INPUT_CONTEXT_CHANGED', inputContextKey: 'inputs-b' })
     expect(next.selectedCompareRun).toBeNull()

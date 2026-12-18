@@ -45,11 +45,22 @@ test('compare investigation: open finding, correct mapping, rerun, and observe c
   await expect(page.getByText('No findings for this run')).toBeVisible({ timeout: 30_000 })
   await expect(page.getByText('Cleared', { exact: true })).toBeVisible()
 
-  // History must reopen the original immutable run, not silently substitute the corrected run.
+  // An unrelated global rerun must not inherit the old finding origin.
+  await page.getByRole('button', { name: 'Run', exact: true }).click()
+  await expect(page.getByText('Succeeded').first()).toBeVisible({ timeout: 30_000 })
+  await page.getByRole('contentinfo').getByRole('button', { name: 'Open findings' }).click()
+  await expect(page.getByText('No findings for this run')).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText('Cleared', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('Still present', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('Changed', { exact: true })).toHaveCount(0)
+
+  // History must reopen the original immutable run, and step navigation must keep it selected.
   const history = page.getByRole('heading', { name: 'History' })
   if (!(await history.isVisible())) await page.getByRole('button', { name: 'Runs', exact: true }).click()
   await expect(history).toBeVisible()
   await page.locator('section[aria-labelledby="run-history"]').getByRole('button', { name: 'Open findings' }).last().click()
+  await expect(page.getByRole('heading', { name: 'Run comparison' })).toBeVisible()
+  await page.getByRole('button', { name: /Compare replacement customers/ }).click()
   await expect(page.getByRole('heading', { name: 'Run comparison' })).toBeVisible()
   await expect(page.getByRole('row').filter({ hasText: 'balance' }).first()).toContainText('125')
   await expect(page.getByRole('row').filter({ hasText: 'balance' }).first()).toContainText('150')
