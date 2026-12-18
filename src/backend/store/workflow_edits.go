@@ -11,9 +11,6 @@ import (
 	"datamancer/src/backend/domain"
 )
 
-// ErrWorkflowNotFound is the ErrNotFound of workflow lookups.
-var ErrWorkflowNotFound = ErrNotFound
-
 // EditWorkflow applies a recipe edit to the latest saved workflow and bumps
 // its revision number in the same transaction. A false result skips the write.
 // edit must only work on the supplied record: calling the store from inside it
@@ -40,7 +37,7 @@ func (s *Store) RememberPrimaryInput(id, datasetID string) error {
 		wf.SelectedInputs[domain.SelectedPrimaryInput] = datasetID
 		return true, nil
 	})
-	if errors.Is(err, ErrWorkflowNotFound) {
+	if errors.Is(err, ErrNotFound) {
 		return nil
 	}
 	return err
@@ -97,7 +94,7 @@ func scanWorkflow(row *sql.Row, id string) (*domain.Workflow, error) {
 	var data string
 	if err := row.Scan(&data); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, fmt.Errorf("store: workflow %q %w", id, ErrWorkflowNotFound)
+			return nil, fmt.Errorf("store: workflow %q %w", id, ErrNotFound)
 		}
 		return nil, err
 	}

@@ -21,7 +21,7 @@ func (s *Server) workflowEditError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.As(err, &problem):
 		writeError(w, problem.status, problem.message)
-	case errors.Is(err, store.ErrWorkflowNotFound):
+	case errors.Is(err, store.ErrNotFound):
 		s.writeLookupError(w, err)
 	default:
 		s.internalError(w, err)
