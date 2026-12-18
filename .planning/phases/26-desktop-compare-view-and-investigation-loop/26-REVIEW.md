@@ -1,55 +1,55 @@
 ---
 phase: 26-desktop-compare-view-and-investigation-loop
-reviewed: 2026-12-18T11:37:00Z
+reviewed: 2026-12-18T03:02:07Z
 depth: standard
-files_reviewed: 4
+files_reviewed: 8
 files_reviewed_list:
-  - src/ui/src/views/workflow/compareInvestigation.ts
-  - src/ui/src/views/workflow/compareInvestigation.test.ts
-  - src/ui/src/views/WorkflowView.tsx
+  - src/ui/src/api/workflow.ts
+  - src/ui/src/api/__tests__/compareFindings.test.ts
+  - src/ui/src/types/index.ts
+  - src/ui/src/views/workflow/CompareView.tsx
   - src/ui/src/views/workflow/CompareView.test.tsx
+  - src/ui/src/views/workflow/compareFindings.ts
+  - src/ui/e2e/compare.spec.ts
+  - src/backend/duckdb/compare_test.go
 findings:
-  critical: 0
-  warning: 1
+  critical: 1
+  warning: 0
   info: 0
   total: 1
-  necessity: 0
 status: issues_found
 ---
 
 # Phase 26: Code Review Report
 
-**Reviewed:** 2026-12-18T11:37:00Z  
+**Reviewed:** 2026-12-18T03:02:07Z  
 **Depth:** standard  
-**Files Reviewed:** 4  
+**Files Reviewed:** 8  
 **Status:** issues_found
 
 ## Summary
 
-Round-5 reviewed the incremental render-time context gate and its tests. `investigationForContext` correctly withholds reducer-owned selected run, origin, and pending rerun state on a context mismatch, and the focused UI tests pass (26 tests). R4-WR-01 is partially fixed: the centre view, step-stack badge, and inspector run are gated synchronously.
+Round-6 reviewed the incremental diff from `80ea09d..HEAD` against the actual Go wire shapes. The normalizer now maps all current snake_case finding metadata at the workflow API boundary, is copy-based and idempotent for ordinary rows, preserves unrelated row properties, and does not remap the source-rows response (whose `rows` are raw source-column maps). `fieldResult` now drives Different/Tolerated display semantics. The focused API/component tests pass (23 tests).
 
-One entry point remains ungated. The old `run` is retained by `useWorkflowRun` across input changes, and `WorkflowView` continues rendering its `RunBar` with an `Open findings` action. That action can re-select the old run after reducer normalization, making the new context appear valid and rendering old findings against the newly selected inputs.
+One edge-case contract defect remains: backend key columns are not reserved against camelCase metadata names, but the UI treats those names as metadata. A valid key/data column can therefore be lost or misinterpreted after normalization. The prior Phase 24 CR-01 snake_case/camelCase defect for ordinary finding rows is confirmed fixed; this is a separate collision case.
 
-## Warnings
+## Critical Issues
 
-### WR-01: Stale RunBar entry can reintroduce old findings after input changes
+### CR-01: CamelCase key columns collide with normalized finding metadata
 
-**File:** `src/ui/src/views/WorkflowView.tsx:239-247,572-580`
+**File:** `src/ui/src/views/workflow/compareFindings.ts:3-8`; `src/ui/src/api/workflow.ts:4-22`
 
-**Issue:** Changing the primary/reference input changes `inputContext`, but the bottom `RunBar` is still rendered from the retained `run` state and its `Open findings` callback remains active. After the passive investigation reset has run, `investigation.selectedCompareRun` is null, so clicking that stale button calls `selectHistoricalRun(selectedRun, stepId)` and sets compare mode. The subsequent render has the current context key and therefore passes `investigationContextValid`, causing the old run's findings to render under the new inputs. This violates D-20 and means the synchronous gate does not cover every compare entry point.
+**Issue:** The backend findings query reserves only its snake_case fixed columns (`field_result`, `row_count`, `expected_row_ids`, etc.), so a legitimate compare key can be named `fieldResult`, `rowCount`, `expectedRawKey`, or another camelCase adapter name. The API adapter copies that key into the same property used for UI metadata and only fills the property when it is `undefined`; consequently a row containing a `fieldResult` key value will not receive the backend `field_result` value as `row.fieldResult`. Independently, `completeKey` always excludes these camelCase names as metadata, so the key is omitted from the displayed key columns and exact-key queries. For example, with key column `fieldResult`, a backend row containing `{fieldResult: "A", field_result: "different"}` is rendered with no `fieldResult` key and its finding state is read as `"A"` rather than `Different`.
 
-**Concrete scenario:** View compare run `A`, change the primary dataset to `B`, wait for the input-change effect, then click the still-visible `Open findings` link in the bottom run bar. The UI opens run `A`'s findings while `B` is selected.
-
-**Fix:** Suppress or context-invalidate the RunBar findings entry when the displayed run is not owned by the current input context, and reject `openFindings` callbacks for stale contexts. For example, clear `run` when `inputContext` changes in `useWorkflowRun`, or pass `onOpenFindings` only when the run carries the current input-context ownership token; additionally have `openFindings` verify the callback's run/context before dispatching historical selection. Add a WorkflowView-level regression that changes inputs, clicks the retained RunBar entry, and asserts the old run cannot enter compare mode.
+**Fix:** Prevent this namespace collision at the contract boundary: either reject/reserve camelCase adapter names for compare key columns in the backend, or represent normalized metadata in a collision-safe structure and update `completeKey`/query serialization accordingly. Add a regression using a key named `fieldResult` (and the other adapter names) that verifies the key remains searchable and `field_result` still controls state rendering.
 
 ## Confirmed Fixed Prior Findings
 
-- **R4-WR-01 render flash:** The new `investigationForContext` projection returns a reset/default state synchronously on context mismatch, and `renderCentre` no longer passes the stale selected run or origin to `CompareView`.
-- **R3-WR-01:** Direct rerun origin/status remains gated by the matching `previousRunId`, succeeded status, and persisted compare summary.
-- **R3-WR-02:** Historical run selection remains explicit and read-only; step changes preserve the selected run while clearing origin context when the step changes; input-context reducer normalization still clears selected evidence.
+- **Phase 24 CR-01:** Ordinary backend snake_case finding metadata (`field_result`, `row_count`, side-qualified row IDs, raw keys, and types) is now normalized once in `workflowApi.findings`; key and unrelated row properties pass through for non-colliding names.
+- **Round-5 R4-WR-01:** The prior review artifact's stale RunBar/context-gating finding remains outside this incremental file diff and is not reclassified here.
 
 ---
 
-_Reviewed: 2026-12-18T11:37:00Z_  
+_Reviewed: 2026-12-18T03:02:07Z_  
 _Reviewer: Claude (gsd-code-reviewer)  
 _Depth: standard_

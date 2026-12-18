@@ -2,7 +2,7 @@
 phase: 26-desktop-compare-view-and-investigation-loop
 review: 26-REVIEW.md
 updated: 2026-12-18
-review_round: 5
+review_round: 6
 open: 0
 ---
 
@@ -21,3 +21,5 @@ open: 0
 | R3-WR-02 | warning | Historical run selection lost on step navigation; selected run/origin not invalidated on input-context change | fixed | `7151ac8` | `npm run test --workspace=src/ui`; `npm run e2e --workspace=src/ui -- compare` |
 | R4-WR-01 | warning | Old compare evidence can flash for one render after changing inputs (INPUT_CONTEXT_CHANGED dispatched from a passive effect) | fixed | `5fd6b79` | `npm run test --workspace=src/ui`; `npm run e2e --workspace=src/ui -- compare`; `npm run lint`; `make test` |
 | R5-WR-01 | warning | RunBar "Open findings" for the retained run stays clickable after inputs change and opens that run's findings | accepted (advisory) | — | User decision 2026-12-18: D-20 requires only read-only history and no mutation of earlier runs; explicitly opening a run's own persisted findings is legitimate read-only history, not stale-evidence carry-over. Implicit carry-over across input changes is fixed (26-08/26-09). |
+| 24-CR-01 | critical | (found in Phase 24 incremental review) UI FindingRow read camelCase while the findings endpoint returns snake_case; source rows never loaded and field results read undefined | fixed | `ddfa039` (26-10) | snake_case API tests, CompareView tolerated/different tests, e2e asserts real source values 12500/150.00 and no load error |
+| R6-CR-01 | critical | camelCase key/field column names could collide with normalized finding metadata | fixed | `2214259` | `TestCompareValidationRejectsReservedAdapterColumnNames`; backend suite, UI tests, lint, compare e2e |
