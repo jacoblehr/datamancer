@@ -1,8 +1,8 @@
 ---
 phase: 26-desktop-compare-view-and-investigation-loop
-verified: 2026-12-18T12:06:00Z
+verified: 2026-12-18T13:44:00Z
 status: human_needed
-score: 23/23 must-haves verified
+score: 26/26 must-haves verified
 covered_files:
   - .planning/phases/26-desktop-compare-view-and-investigation-loop/26-01-PLAN.md
   - .planning/phases/26-desktop-compare-view-and-investigation-loop/26-01-SUMMARY.md
@@ -22,6 +22,10 @@ covered_files:
   - .planning/phases/26-desktop-compare-view-and-investigation-loop/26-08-SUMMARY.md
   - .planning/phases/26-desktop-compare-view-and-investigation-loop/26-09-PLAN.md
   - .planning/phases/26-desktop-compare-view-and-investigation-loop/26-09-SUMMARY.md
+  - .planning/phases/26-desktop-compare-view-and-investigation-loop/26-10-PLAN.md
+  - .planning/phases/26-desktop-compare-view-and-investigation-loop/26-10-SUMMARY.md
+  - src/backend/catalog/compare_validate_test.go
+  - src/backend/catalog/validate.go
   - src/backend/duckdb/snapshot.go
   - src/backend/duckdb/snapshot_bounds_test.go
   - src/backend/duckdb/snapshot_test.go
@@ -53,16 +57,17 @@ covered_files:
   - src/ui/src/views/workflow/useWorkflowRun.test.ts
   - src/ui/src/views/workflow/useWorkflowRun.ts
   - src/ui/src/views/workflow/workbenchModes.ts
-covered_digest: "v4:sha256:21f20d41b13621b24b9d4b93ce04b714c9e9a57d133f2c7d966acc884a719941"
+covered_digest: "v4:sha256:04b90768163ac74453226c5ba9fae96bded64dd9de5eef8acbb6524c1f51ea99"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
   previous_status: gaps_found
-  previous_score: 22/23
+  previous_score: 26/26
   gaps_closed:
-    - "Changing input context synchronously withholds stale compare evidence before passive reducer normalization."
+    - "Plan 26-10 CompareView component regression now asserts normalized snake_case row IDs drive sourceRows requests and recorded source values are preserved."
+    - "All prior automated phase checks remain green after commit cbe427e."
   gaps_remaining: []
-  regressions: []
+advisory: []
 decision_coverage:
   honored: 20
   total: 20
@@ -70,16 +75,16 @@ decision_coverage:
 human_verification:
   - test: "Launch the packaged/native Tauri shell and perform the flagship legacy/replacement compare walkthrough: configure inputs, run, open the balance finding, edit the mapping, rerun, observe Cleared, and select the earlier run."
     expected: "The corrected result appears only after persisted findings exist, Cleared is shown for the originating finding, and the earlier run remains unchanged and readable."
-    why_human: "Playwright covers the web UI and sidecar, not the packaged native Tauri shell."
+    why_human: "Playwright covers the web UI and sidecar, not the packaged/native Tauri shell."
 ---
 
 # Phase 26: Desktop Compare View and Investigation Loop Verification Report
 
 **Phase Goal:** Desktop users can configure a comparison and move from a bounded visual discrepancy to source evidence, a recipe correction, and a fresh result.
 
-**Verified:** 2026-12-18T12:06:00Z  
+**Verified:** 2026-12-18T13:44:00Z  
 **Status:** human_needed  
-**Re-verification:** Yes — after gap-closure plan 26-09
+**Re-verification:** Yes — after commit `cbe427e`
 
 ## Goal Achievement
 
@@ -87,77 +92,71 @@ human_verification:
 
 | # | Truth | Status | Evidence |
 |---|---|---|---|
-| 1 | Users can configure inputs, keys, field mappings, normalization, expressions, and tolerances without YAML. | ✓ VERIFIED | `CompareOptions` is integrated into `TransformView`; focused editor tests and lint/build pass, including lossless preservation of unrendered params. |
-| 2 | Users can view summary counts, filter findings by category/field/complete key, page at 100, and see highlighted side-by-side differences. | ✓ VERIFIED | `CompareView` consumes persisted summaries/findings, uses exact-key filtering and bounded paging, and has focused tests plus passing workspace tests. |
-| 3 | Users can open a finding and see original expected/actual source rows from the selected run. | ✓ VERIFIED | The source-row handler resolves immutable run provenance snapshots, bounds duplicate groups, hides the reserved ordinal, and passes focused Go tests. |
-| 4 | Users can edit a mapping/step, run a fresh comparison, see exact originating-finding status, and retain earlier runs unchanged. | ✓ VERIFIED | Reducer transitions, direct `previousRunId` gating, request/context ownership, save-and-run CTA, Cleared browser flow, unrelated-rerun regression, and historical read-only selection are implemented and tested. |
-| 5 | Required entry points and truthful empty/loading/error states are available. | ✓ VERIFIED | Step-stack, run-bar, runs-inspector, and bounded history actions are wired with eligibility checks and accessible states. |
+| 1 | Users can configure inputs, keys, field mappings, normalization, expressions, and tolerances without YAML. | ✓ VERIFIED | `CompareOptions` is integrated into `TransformView`; focused editor tests and the full UI suite pass, with lossless preservation of unrendered params. |
+| 2 | Users can view summary counts, filter findings by category/field/complete key, page at 100, and see highlighted side-by-side differences. | ✓ VERIFIED | `CompareView` uses persisted summaries/findings, exact-key filters, fixed page size 100, and request ownership; `make test` and compare e2e pass. |
+| 3 | Users can open a finding and see original expected/actual source rows from the selected run. | ✓ VERIFIED | Provenance-scoped Go handlers and bounded snapshot lookup pass focused tests; the component regression now asserts `expected_row_ids`/`actual_row_ids` drive `sourceRows`, and e2e shows recorded values `12500` and `150.00`. |
+| 4 | Users can edit a mapping/step, run a fresh comparison, see exact originating-finding status, and retain earlier runs unchanged. | ✓ VERIFIED | Reducer transitions, direct `previousRunId` gating, save-and-run CTA, async ownership, `Cleared` flow, unrelated-rerun regression, and historical read-only flow are implemented and tested. |
+| 5 | Required entry points and truthful empty/loading/error states are available. | ✓ VERIFIED | Step-stack, run-bar, runs-inspector, bounded history, first/unmatched states, and accessible status/alert states are wired and covered. |
+| 6 | Real backend snake_case finding metadata is normalized once and drives source IDs and Different/Tolerated semantics. | ✓ VERIFIED | `workflowApi.findings` maps the backend wire shape idempotently; API/component tests and the real fixture e2e pass. |
+| 7 | Reserved camelCase adapter names cannot collide with UI metadata. | ✓ VERIFIED | Compare validation rejects reserved adapter names and the backend/UI suites pass. |
 
-**Score:** 23/23 must-haves verified. No behavior-unverified truths remain.
-
-## Prior Gap Closure
-
-The prior blocker R4-WR-01 is closed. `investigationForContext` synchronously returns a safe default projection when the reducer context key differs from current inputs; `WorkflowView` gates compare mode, selected run, origin, step-stack, and inspector evidence before render. The passive `INPUT_CONTEXT_CHANGED` effect remains only for reducer normalization. The selector and intervening-render regression pass.
-
-R5-WR-01 remains accepted as an advisory by the binding user decision and `26-REVIEW-DISPOSITION.md`: explicitly opening a retained run's own persisted findings is legitimate read-only history under D-20. It is not implicit stale evidence carry-over and is not a verification gap.
+**Score:** 26/26 must-haves verified.
 
 ## Required Artifacts
 
-| Artifact | Status | Details |
+All plan-declared artifacts pass existence, substantive-content, and wiring checks. The previously missing `sourceRows` component regression is present in `src/ui/src/views/workflow/CompareView.test.tsx` (lines 135–151).
+
+| Artifact | Status | Evidence |
 |---|---|---|
-| Backend findings/source-row handlers and snapshot lookup | ✓ VERIFIED | Run/step scoped, provenance-backed, bounded, reserved-column filtered, and tested. |
-| Typed workflow findings/source-row contracts | ✓ VERIFIED | Fixed page size, encoded exact filters, bounded side-qualified IDs, no dataset-ID escape hatch. |
-| `CompareOptions` and `TransformView` integration | ✓ VERIFIED | Full compare editor, lossless save patching, accessible loading/error/recovery states. |
-| `CompareView` and `compareFindings` | ✓ VERIFIED | Full-width findings workbench, exact filters, source detail, rerun status, fail-closed states. |
-| Investigation reducer/hook and `WorkflowView` wiring | ✓ VERIFIED | Explicit terminal/history/step/context/rerun transitions and synchronous context gate. |
-| Entry points/history | ✓ VERIFIED | Eligible findings actions, newest-first 50-entry history, Show older runs, read-only selection. |
-| Browser fixture/spec | ✓ VERIFIED | Corrected balance mapping, persisted rerun, Cleared status, unrelated rerun, historical evidence. |
+| Backend source-row handlers and snapshot lookup | ✓ VERIFIED | `handlers_findings.go`, `handlers.go`, and `snapshot.go`; focused Go tests pass. |
+| Typed workflow findings/source-row API | ✓ VERIFIED | `src/ui/src/api/workflow.ts` and type contracts; normalization and serialization tests pass. |
+| Compare editor | ✓ VERIFIED | `CompareOptions.tsx`, `TransformView.tsx`, and focused editor tests. |
+| Compare workbench and helpers | ✓ VERIFIED | `CompareView.tsx`, `compareFindings.ts`, reducer/hook modules, and focused tests. |
+| Entry points/history | ✓ VERIFIED | Step stack, run bar, runs inspector, bounded history, and entry-point tests. |
+| Fixture walkthrough | ✓ VERIFIED | `src/ui/e2e/compare.spec.ts`; one compare scenario passes. |
+| Component regression | ✓ VERIFIED | `CompareView.test.tsx` calls `workflowApi.sourceRows` with normalized side-qualified IDs and checks returned values. |
 
 ## Key Link Verification
 
-| From | To | Status | Details |
+| From | To | Status | Evidence |
 |---|---|---|---|
-| Source-row handler | Snapshot lookup | ✓ WIRED | Production handler calls bounded ordinal lookup using run provenance. |
-| Workflow API | Backend compare endpoints | ✓ WIRED | Findings and source rows use run/step-scoped encoded requests. |
-| `WorkflowView` | `CompareView` | ✓ WIRED | Context-valid reducer projection supplies selected run, step, and origin. |
-| `CompareView` | `compareFindings` | ✓ WIRED | Exact-key and rerun status helpers are used in production. |
-| Compare CTA | Save/run lifecycle | ✓ WIRED | CTA enters the existing guarded save-and-run path. |
-| Run history | `WorkflowView` | ✓ WIRED | Exact selected historical `Run` is retained read-only. |
+| Source-row handler | Snapshot lookup | ✓ WIRED | `handleGetSourceRows` resolves run provenance and calls bounded ordinal lookup. |
+| Workflow API | Findings/source-row endpoints | ✓ WIRED | `workflowApi.findings` and `sourceRows` call encoded run/step endpoints. |
+| WorkflowView | CompareView | ✓ WIRED | Context-valid reducer projection supplies selected run, step, and origin props. |
+| CompareView | compareFindings | ✓ WIRED | Exact keys, alignment, deltas, and rerun status helpers are imported and used. |
+| Compare CTA | Save/run lifecycle | ✓ WIRED | `onRunComparison` uses the existing guarded full-run path. |
+| Run history | WorkflowView | ✓ WIRED | Historical selection passes the exact selected run and step read-only. |
 
 ## Data-Flow Trace (Level 4)
 
-| Artifact | Source | Status |
-|---|---|---|
-| Findings summary/page | Persisted run records and backend findings query | ✓ FLOWING |
-| Source evidence | Finding IDs → source-row API → recorded run snapshots → DuckDB | ✓ FLOWING |
-| Compare editor | Workflow recipe params plus user controls | ✓ FLOWING |
-| Compare history | Run-history API → selected `Run` | ✓ FLOWING |
+| Artifact | Data variable | Source | Status |
+|---|---|---|---|
+| Findings summary/page | `run.compareSummaries` and findings query | Persisted run records and DuckDB findings snapshot | ✓ FLOWING |
+| Source evidence | Side-qualified row IDs → source-row endpoint → Parquet snapshots | Selected run provenance | ✓ FLOWING |
+| Compare editor | Step params and entered controls | Saved workflow recipe | ✓ FLOWING |
+| Compare history | Run history API → selected `Run` | Persisted run records | ✓ FLOWING |
 
 ## Behavioral Spot-Checks
 
 | Behavior | Command | Result | Status |
 |---|---|---|---|
-| Focused compare regressions | `npm run test --workspace=src/ui -- compareInvestigation CompareView CompareEntryPoints useWorkflowRun` | 4 files, 31 tests passed | ✓ PASS |
-| Full workspace tests | `make test` | All Go packages; Vitest 47 files, 226 tests passed | ✓ PASS |
-| Browser correction loop | `npm run e2e --workspace=src/ui -- compare` | 1 passed | ✓ PASS |
+| Focused component regression | `npm run test --workspace=src/ui -- CompareView` | 1 file, 20 tests passed | ✓ PASS |
+| Focused source-row backend tests | `go test ./src/backend/server ./src/backend/duckdb -run 'Test.*(SourceRows|Snapshot)' -count=1` | Passed | ✓ PASS |
 | UI lint/type checks | `npm run lint` | Passed | ✓ PASS |
-| Native application build | `make build` | Tauri release binary and Debian bundle built | ✓ PASS |
-
-## Probe Execution
-
-No phase-declared probe was found; not applicable.
+| Full backend and UI tests | `make test` | All Go packages; Vitest 47 files, 230 tests passed | ✓ PASS |
+| Real compare investigation | `npm run e2e --workspace=src/ui -- compare` | 1 passed; source values, Different, Cleared, unrelated rerun, and history assertions pass | ✓ PASS |
 
 ## Requirements Coverage
 
 | Requirement | Source plans | Status | Evidence |
 |---|---|---|---|
-| VIEW-01 | 26-02 | ✓ SATISFIED | Compare editor tests, build, and lossless save implementation. |
-| VIEW-02 | 26-01, 26-03, 26-04, 26-05, 26-07, 26-08, 26-09 | ✓ SATISFIED | Backend/API/UI tests, request ownership, context gate, full suite. |
-| VIEW-03 | 26-01, 26-03 | ✓ SATISFIED | Side-by-side CompareView rendering, highlighting, paging, focused tests, e2e. |
-| VIEW-04 | 26-01 | ✓ SATISFIED | Provenance-scoped source rows, reserved-column filtering, focused Go tests. |
-| VIEW-05 | 26-03 through 26-09 | ✓ SATISFIED | Edit/rerun loop, exact status, immutable history, unmatched/failed states, context invalidation, e2e. |
+| VIEW-01 | 26-02 | ✓ SATISFIED | CompareOptions tests, full UI suite, build/lint evidence, and lossless save implementation. |
+| VIEW-02 | 26-01, 26-03, 26-04, 26-05, 26-07, 26-08, 26-09, 26-10 | ✓ SATISFIED | Findings/filter/paging implementation, request ownership, context gate, full suite, and e2e. |
+| VIEW-03 | 26-01, 26-03, 26-10 | ✓ SATISFIED | Normalized real wire shape, Different/Tolerated tests, and e2e. |
+| VIEW-04 | 26-01, 26-10 | ✓ SATISFIED | Provenance-backed Go tests, component sourceRows regression, and fixture e2e. |
+| VIEW-05 | 26-03 through 26-10 | ✓ SATISFIED | Reducer, direct-origin gating, CTA, historical selection, and e2e. |
 
-All requirement IDs declared by PLAN frontmatter are accounted for in `REQUIREMENTS.md`; VIEW-01 through VIEW-05 are all covered, with no orphaned Phase 26 IDs.
+`REQUIREMENTS.md` still contains stale `[ ]` / `Gaps Found` markers for VIEW-01; implementation evidence satisfies the requirement, but the requirements document was not modified during verification.
 
 ## Decision Coverage
 
@@ -165,20 +164,22 @@ All requirement IDs declared by PLAN frontmatter are accounted for in `REQUIREME
 
 ## Test Quality Audit
 
-| Test area | Active | Skipped | Circular | Assertion level | Verdict |
-|---|---:|---:|---:|---|---|
-| Compare editor | 4 | 0 | 0 | Behavioral/value | PASS |
-| Compare workbench/helpers | active | 0 | 0 | Behavioral/value | PASS |
-| Entry points/history | active | 0 | 0 | Behavioral/value | PASS |
-| Investigation reducer/lifecycle | active | 0 | 0 | Behavioral transition/value | PASS |
-| Browser scenario | 1 | 0 | 0 | End-to-end behavioral | PASS |
-| Backend source rows | active | 0 | 0 | Integration/value | PASS |
+| Test File | Linked Requirement | Active | Skipped | Circular | Assertion Level | Verdict |
+|---|---|---:|---:|---:|---|---|
+| `CompareOptions.test.tsx` | VIEW-01 | 5 | 0 | 0 | Behavioral/value | PASS |
+| `CompareView.test.tsx` | VIEW-02/03/04/05 | 20 | 0 | 0 | Behavioral/value | PASS |
+| `CompareEntryPoints.test.tsx` | VIEW-02/05 | active | 0 | 0 | Behavioral/value | PASS |
+| `compareInvestigation.test.ts` | VIEW-02/05 | active | 0 | 0 | Behavioral transition/value | PASS |
+| `useWorkflowRun.test.ts` | VIEW-02/05 | active | 0 | 0 | Behavioral transition | PASS |
+| `compareFindings.test.ts` | VIEW-02/03/04 | active | 0 | 0 | Value-level wire normalization | PASS |
+| `compare.spec.ts` | VIEW-02/03/04/05 | 1 | 0 | 0 | Behavioral/value | PASS |
+| Backend source-row/catalog tests | VIEW-03/04 | active | 0 | 0 | Integration/value | PASS |
 
-Disabled requirement tests: 0. Circular test patterns: 0. Test-quality blockers: 0.
+Disabled requirement tests: 0. Circular patterns detected: 0. Test-quality blockers: 0.
 
 ## Anti-Patterns Found
 
-None. Debt-marker scan found no unreferenced `TBD`, `FIXME`, or `XXX` markers in phase implementation files. Placeholder attributes are normal form affordances, not stubs; no static-data or empty implementation stub was found.
+None. No unreferenced `TBD`, `FIXME`, or `XXX` markers were found. Placeholder text in form inputs is normal UI affordance, not an implementation stub.
 
 ## Human Verification Required
 
@@ -188,13 +189,13 @@ None. Debt-marker scan found no unreferenced `TBD`, `FIXME`, or `XXX` markers in
 
 **Expected:** The corrected result appears only after persisted findings exist, `Cleared` is shown for the originating finding, and the earlier run remains unchanged and readable.
 
-**Why human:** Playwright covers the web UI and sidecar, not the packaged native Tauri shell.
+**Why human:** Playwright covers the web UI and sidecar, not the packaged/native Tauri shell.
 
 ## Gaps Summary
 
-No automated gaps remain. The phase goal is achieved in code and automated checks; completion awaits the packaged/native Tauri walkthrough.
+No automated gaps remain. The phase is awaiting the native packaged-shell walkthrough; status is `human_needed` rather than `passed` until that user-facing verification is completed.
 
 ---
 
-_Verified: 2026-12-18T12:06:00Z_  
+_Verified: 2026-12-18T13:44:00Z_  
 _Verifier: Claude (gsd-verifier)_
