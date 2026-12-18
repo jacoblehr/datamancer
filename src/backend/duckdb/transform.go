@@ -290,7 +290,7 @@ func cellExpression(name string, column domain.Column, spec domain.TransformSpec
 			return "", fmt.Errorf("transform: invalid regex: %w", err)
 		}
 	}
-	if err := transform.ValidateOperation(spec.Op); err != nil {
+	if err := spec.Op.Validate(); err != nil {
 		return "", err
 	}
 	if spec.Op == domain.OpCast {

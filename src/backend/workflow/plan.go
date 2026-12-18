@@ -8,7 +8,6 @@ import (
 	"slices"
 
 	"datamancer/src/backend/domain"
-	"datamancer/src/backend/transform"
 )
 
 type PlannedStep struct {
@@ -107,7 +106,7 @@ func compile(wf *domain.Workflow, steps []domain.WorkflowStep) ([]PlannedStep, e
 		if err := json.Unmarshal(data, &spec); err != nil {
 			return nil, fmt.Errorf("step %q: invalid transform configuration: %w", step.Name, err)
 		}
-		if err := transform.ValidateOperation(spec.Op); err != nil {
+		if err := spec.Op.Validate(); err != nil {
 			return nil, fmt.Errorf("step %q: %w", step.Name, err)
 		}
 		if spec.Op == domain.OpJoin || spec.Op == domain.OpUnion || spec.Op == domain.OpCompare {

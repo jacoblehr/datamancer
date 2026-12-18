@@ -41,26 +41,6 @@ func CanEmpty(op domain.TransformOp) bool {
 	return true
 }
 
-// ValidateOperation rejects unknown operations even for empty datasets, where
-// the per-row execution loop would otherwise never discover the error.
-func ValidateOperation(op domain.TransformOp) error {
-	switch op {
-	case domain.OpTrim, domain.OpLowerCase, domain.OpUpperCase, domain.OpTitleCase,
-		domain.OpParseDate, domain.OpParseNumber, domain.OpParseCurrency, domain.OpParseJSON, domain.OpParseBoolean,
-		domain.OpExtractDomain, domain.OpExtractRegex, domain.OpSplit,
-		domain.OpReplace, domain.OpMapEnum, domain.OpFill,
-		domain.OpValidateEmail, domain.OpValidateURL, domain.OpValidateRegex,
-		domain.OpDerived, domain.OpFilterRows, domain.OpDedupRows, domain.OpSortRows, domain.OpSliceRows,
-		domain.OpSQL, domain.OpJoin, domain.OpUnion, domain.OpCompare, domain.OpReplaceFromInput,
-		domain.OpSelectColumns, domain.OpRenameColumns, domain.OpCast, domain.OpAggregate, domain.OpAssert:
-		return nil
-	case "":
-		return fmt.Errorf("transform: op is required")
-	default:
-		return fmt.Errorf("transform: unsupported operation %q", op)
-	}
-}
-
 // Cell applies a single-cell operation to a raw value, exactly as Apply does
 // for each targeted cell. A null stays null, except for fill_null, which
 // treats null and "" alike as blank. Other values are processed as their

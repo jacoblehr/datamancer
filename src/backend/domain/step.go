@@ -1,5 +1,7 @@
 package domain
 
+import "fmt"
+
 // TransformSpec describes a single column transformation operation.
 type TransformSpec struct {
 	// Column is the source column name (used for derived op and single-column transforms).
@@ -85,3 +87,23 @@ const (
 	// data-quality check is violated (params.check: unique|not_null|row_count).
 	OpAssert TransformOp = "assert"
 )
+
+// Validate rejects unknown operations even for empty datasets, where
+// the per-row execution loop would otherwise never discover the error.
+func (op TransformOp) Validate() error {
+	switch op {
+	case OpTrim, OpLowerCase, OpUpperCase, OpTitleCase,
+		OpParseDate, OpParseNumber, OpParseCurrency, OpParseJSON, OpParseBoolean,
+		OpExtractDomain, OpExtractRegex, OpSplit,
+		OpReplace, OpMapEnum, OpFill,
+		OpValidateEmail, OpValidateURL, OpValidateRegex,
+		OpDerived, OpFilterRows, OpDedupRows, OpSortRows, OpSliceRows,
+		OpSQL, OpJoin, OpUnion, OpCompare, OpReplaceFromInput,
+		OpSelectColumns, OpRenameColumns, OpCast, OpAggregate, OpAssert:
+		return nil
+	case "":
+		return fmt.Errorf("transform: op is required")
+	default:
+		return fmt.Errorf("transform: unsupported operation %q", op)
+	}
+}

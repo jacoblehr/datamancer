@@ -29,7 +29,7 @@ func Apply(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, erro
 		spec.Op == domain.OpDerived || spec.Op == domain.OpFilterRows || shapeOp(spec.Op) {
 		return nil, fmt.Errorf("transform: %s steps run only in DuckDB", spec.Op)
 	}
-	if err := transform.ValidateOperation(spec.Op); err != nil {
+	if err := spec.Op.Validate(); err != nil {
 		return nil, err
 	}
 
