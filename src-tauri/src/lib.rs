@@ -14,6 +14,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::invoke_backend,
             commands::get_backend_connection,
+            commands::open_recipe_file,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Datamancer");

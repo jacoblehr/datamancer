@@ -1,4 +1,5 @@
-import { api } from './index'
+import { invoke } from '@tauri-apps/api/core'
+import { api, toApiError } from './index'
 import type { Automation, AutomationEvent, AutomationJob, AutomationSettings, ColumnContract, ColumnMapping, ReplacementDraft, DatasetSource, FindingRow, FindingsResponse, InboxApproval, InputBinding, MaterializeResult, Run, SourceRowsResponse, StepCursor, Workflow, WorkflowStep } from '../types'
 
 function normalizeFindingRow(row: FindingRow): FindingRow {
@@ -160,6 +161,20 @@ export const workflowApi = {
   /** Export a dataset to a structured file/database target. */
   exportDatasetToSource(datasetId: string, target: DatasetSource): Promise<{ target: DatasetSource }> {
     return api('POST', '/export', { datasetId, target })
+  },
+
+  /** The workflow as recipe YAML, as written to its recipe file. */
+  async recipe(workflowId: string): Promise<string> {
+    return (await api<{ recipe: string }>('GET', `/workflows/${encodeURIComponent(workflowId)}/recipe`)).recipe
+  },
+
+  /** Open a workflow's recipe file in the system's default editor. */
+  async openRecipeFile(path: string): Promise<void> {
+    try {
+      await invoke('open_recipe_file', { path })
+    } catch (reason) {
+      throw toApiError(reason)
+    }
   },
 
   /** Import a YAML recipe with a new workflow ID. */

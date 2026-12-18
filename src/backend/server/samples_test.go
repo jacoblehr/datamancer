@@ -84,6 +84,11 @@ func TestInstallOrdersSampleRunsLikeTheWalkthrough(t *testing.T) {
 	// The run's recipe fingerprint matches the workflow until a step changes.
 	var current domain.Workflow
 	lifecycleRequest(t, s, http.MethodGet, "/workflows/"+wf.ID, nil, &current)
+	var shown struct{ Recipe string }
+	lifecycleRequest(t, s, http.MethodGet, "/workflows/"+wf.ID+"/recipe", nil, &shown)
+	if !strings.Contains(shown.Recipe, "version: workflow.v1") || !strings.Contains(shown.Recipe, "id: dedup") {
+		t.Fatalf("recipe text: %q", shown.Recipe)
+	}
 	if run.Provenance == nil || current.RecipeSHA256 == "" || run.Provenance.RecipeSHA256 != current.RecipeSHA256 {
 		t.Fatalf("recipe fingerprint: workflow %q, run %+v", current.RecipeSHA256, run.Provenance)
 	}

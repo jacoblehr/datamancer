@@ -31,6 +31,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /workflows", s.handleCreateWorkflow)
 	s.mux.HandleFunc("POST /workflows/import", s.handleImportWorkflow)
 	s.mux.HandleFunc("GET /workflows/{id}", s.handleGetWorkflow)
+	s.mux.HandleFunc("GET /workflows/{id}/recipe", s.handleGetWorkflowRecipe)
 	s.mux.HandleFunc("PUT /workflows/{id}", s.handleUpdateWorkflow)
 	s.mux.HandleFunc("GET /maintenance/disk", s.handleDiskUsage)
 	s.mux.HandleFunc("POST /maintenance/retention", s.handleRetention)

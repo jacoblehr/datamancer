@@ -1,5 +1,7 @@
-import { useState } from 'react'
-import { Check, Copy, Terminal } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Check, Copy, ExternalLink, Terminal } from 'lucide-react'
+import { workflowApi } from '../../api/workflow'
+import { errorMessage } from '../../lib/errors'
 import { useToast } from '../../components/ToastProvider'
 import { EXIT_CODES, headlessCommand } from './headlessCommand'
 import type { Dataset, Workflow } from '../../types'
@@ -27,6 +29,25 @@ export function RecipePanel({ workflow, primary, references, onCopied }: Props) 
   const [failOnDrift, setFailOnDrift] = useState(true)
   const [withReport, setWithReport] = useState(true)
   const [copied, setCopied] = useState(false)
+  const [recipeText, setRecipeText] = useState<string | null>(null)
+  // Refetch whenever the recipe changes (its fingerprint, or the save time for older backends).
+  const recipeVersion = workflow.recipeSha256 ?? workflow.updatedAt
+  useEffect(() => {
+    let cancelled = false
+    workflowApi.recipe(workflow.id)
+      .then((text) => { if (!cancelled) setRecipeText(text) })
+      .catch(() => { if (!cancelled) setRecipeText(null) })
+    return () => { cancelled = true }
+  }, [workflow.id, recipeVersion])
+
+  async function openInEditor() {
+    if (!recipePath) return
+    try {
+      await workflowApi.openRecipeFile(recipePath)
+    } catch (err) {
+      toast.error(errorMessage(err))
+    }
+  }
 
   const sourcePath = (d: Dataset | undefined, fallback: string) => d?.source?.filePath || fallback
   const command = headlessCommand({
@@ -63,11 +84,21 @@ export function RecipePanel({ workflow, primary, references, onCopied }: Props) 
               This file is the workflow. Changes in the app are saved to it, and changes made to it (in an editor, or
               from git) are what runs. Track it in version control to keep its history.
             </p>
+            <button type="button" className="btn-ghost px-2 py-0.5 text-xs" onClick={() => void openInEditor()}>
+              <ExternalLink size={12} aria-hidden /> Open in editor
+            </button>
           </>
         ) : (
           <p className="text-gray-400">This workflow is not in a project folder, so it has no recipe file.</p>
         )}
       </section>
+
+      {recipeText && (
+        <section className="space-y-2" aria-labelledby="recipe-text">
+          <h3 id="recipe-text" className="section-label">Recipe</h3>
+          <pre aria-label="Recipe YAML (read-only)" className="max-h-80 overflow-auto rounded-md border border-surface-border bg-surface p-2 font-mono text-xs leading-relaxed text-gray-200">{recipeText}</pre>
+        </section>
+      )}
 
       <section className="space-y-2" aria-labelledby="run-headless">
         <h3 id="run-headless" className="flex items-center gap-1.5 section-label">

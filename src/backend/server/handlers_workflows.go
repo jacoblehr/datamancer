@@ -126,6 +126,22 @@ func (s *Server) handleGetWorkflow(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, wf)
 }
 
+// handleGetWorkflowRecipe returns the workflow as recipe YAML, as written to
+// its recipe file, for the app to show read-only.
+func (s *Server) handleGetWorkflowRecipe(w http.ResponseWriter, r *http.Request) {
+	wf, err := s.store.GetWorkflow(r.PathValue("id"))
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	text, err := recipe.Encode(wf)
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"recipe": text})
+}
+
 func (s *Server) handleUpdateWorkflow(w http.ResponseWriter, r *http.Request) {
 	var patch struct {
 		Name           *string                 `json:"name"`

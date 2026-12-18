@@ -181,3 +181,29 @@ mod tests {
         }
     }
 }
+
+/// Open a workflow's recipe file in the system's default editor. Only existing
+/// `*.recipe.yaml` files are opened, so the frontend cannot launch arbitrary
+/// programs or documents through this command.
+#[tauri::command]
+pub fn open_recipe_file(path: String) -> Result<(), BackendError> {
+    let file = std::path::Path::new(&path);
+    if !path.ends_with(".recipe.yaml") || !file.is_file() {
+        return Err(BackendError::local("Only an existing recipe file can be opened"));
+    }
+    #[cfg(target_os = "windows")]
+    let mut command = {
+        let mut c = std::process::Command::new("cmd");
+        c.args(["/C", "start", ""]);
+        c
+    };
+    #[cfg(target_os = "macos")]
+    let mut command = std::process::Command::new("open");
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let mut command = std::process::Command::new("xdg-open");
+    command
+        .arg(file)
+        .spawn()
+        .map(|_| ())
+        .map_err(|err| BackendError::local(format!("Could not open the recipe file: {err}")))
+}
