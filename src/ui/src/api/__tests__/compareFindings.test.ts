@@ -25,7 +25,7 @@ describe('compare findings API', () => {
           customer_id: 'C-001', category: 'value_discrepancy', field_result: 'different', field: 'balance',
           expected: 'number:125', actual: 'number:150', delta: -25, tolerance: 0,
           row_count: 1, expected_row_ids: ['expected:1'], actual_row_ids: ['actual:1'],
-          expected_raw_key: '[\"C-001\"]', actual_raw_key: '[\"C-001\"]', expected_type: 'VARCHAR', actual_type: 'VARCHAR',
+          expected_raw_key: '["C-001"]', actual_raw_key: '["C-001"]', expected_type: 'VARCHAR', actual_type: 'VARCHAR',
         }], total: 1, offset: 0, limit: 100,
       },
     })
@@ -35,7 +35,7 @@ describe('compare findings API', () => {
     expect(row).toMatchObject({
       customer_id: 'C-001', fieldResult: 'different', rowCount: 1,
       expectedRowIds: ['expected:1'], actualRowIds: ['actual:1'],
-      expectedRawKey: '[\"C-001\"]', actualRawKey: '[\"C-001\"]',
+      expectedRawKey: '["C-001"]', actualRawKey: '["C-001"]',
       expectedType: 'VARCHAR', actualType: 'VARCHAR',
     })
     expect(row.field_result).toBe('different')
