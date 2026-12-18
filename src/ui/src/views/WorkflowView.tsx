@@ -30,6 +30,7 @@ import { errorMessage } from '../lib/errors'
 import { referenceInputIds } from './workflow/runInputs'
 import { useWorkflowInputs } from './workflow/useWorkflowInputs'
 import { useWorkflowRun } from './workflow/useWorkflowRun'
+import { investigationForContext } from './workflow/compareInvestigation'
 import { useCompareInvestigation } from './workflow/useCompareInvestigation'
 import { InputsSection, inputControlName } from './workflow/InputsSection'
 import { WorkflowInputChooser } from './workflow/WorkflowInputChooser'
@@ -112,7 +113,9 @@ export function WorkflowView({ workflowId }: Props) {
 
   const inputContext = JSON.stringify([workflowId, primaryId, referencePairs])
   const investigation = useCompareInvestigation(inputContext)
-  const { selectedCompareRun, originFinding, originRunId } = investigation
+  const investigationContextValid = investigation.inputContextKey === inputContext
+  const contextInvestigation = investigationForContext(investigation, inputContext)
+  const { selectedCompareRun, originFinding, originRunId } = contextInvestigation
 
   // Only compute what is on screen: the step editor shows the step's input instead.
   const view = useStepCursor(workflowId, steps, mode === 'transform' ? null : primaryId, referenceMap, cursor)
@@ -140,11 +143,11 @@ export function WorkflowView({ workflowId }: Props) {
   // ── Loading and resets ─────────────────────────────────────────────────
   useEffect(() => { loadWorkflow(workflowId) }, [workflowId, loadWorkflow])
   useEffect(() => {
-    if (!investigation.resetToDefault) return
+    if (!contextInvestigation.resetToDefault) return
     setMode('grid')
     setActiveStep(null)
     setCursor({ kind: 'input' })
-  }, [investigation.resetToDefault])
+  }, [contextInvestigation.resetToDefault])
   useEffect(() => { setDirty(workflowId, dirty) }, [workflowId, dirty, setDirty])
   // A removed step can't stay selected.
   useEffect(() => {
@@ -227,7 +230,7 @@ export function WorkflowView({ workflowId }: Props) {
       setActiveStep(step)
       setCursor({ kind: 'through', stepId: step.id })
       investigation.selectStep(step.id, run ?? lastRun)
-      const selectedRun = investigation.selectedCompareRun ?? run ?? lastRun
+      const selectedRun = contextInvestigation.selectedCompareRun ?? run ?? lastRun
       setMode(step.config.op === 'compare' && selectedRun?.status === 'succeeded' && selectedRun.compareSummaries?.[step.id] ? 'compare' : 'transform')
       mark('step')
     })
@@ -358,8 +361,8 @@ export function WorkflowView({ workflowId }: Props) {
           onImport={() => void importInputFile()} onSelect={inputs.setPrimary} />
       )
     }
-    if (mode === 'compare' && activeStep && (selectedCompareRun ?? run ?? lastRun)) {
-      const compareRun = selectedCompareRun ?? run ?? lastRun
+    if (mode === 'compare' && investigationContextValid && activeStep && selectedCompareRun) {
+      const compareRun = selectedCompareRun
       if (compareRun) return <CompareView run={compareRun} step={activeStep}
         originFinding={originFinding}
         originRunId={originRunId ?? undefined}
@@ -487,7 +490,7 @@ export function WorkflowView({ workflowId }: Props) {
         steps={steps}
         activeStepId={mode === 'transform' || cursor.kind === 'through' ? activeStep?.id ?? null : null}
         metrics={stepMetrics}
-        compareRun={selectedCompareRun ?? run ?? lastRun}
+        compareRun={investigationContextValid ? (selectedCompareRun ?? run ?? lastRun) : null}
         onOpenFindings={openFindings}
         onSelect={selectStep}
         onAdd={() => guard(() => mutate(addNewStep({ name: 'New step', config: {} })))}
@@ -559,7 +562,7 @@ export function WorkflowView({ workflowId }: Props) {
       right={inspector && <WorkflowInspector inspector={inspector} workflow={wf}
         primary={findDataset(primaryId)} referenceIds={referenceIds}
         references={referenceIds.map((id) => [id, findDataset(inputs.references[id])] as const)}
-        run={selectedCompareRun ?? run ?? lastRun} logs={runStream.logs} acceptWorkflow={acceptWorkflow}
+        run={investigationContextValid ? (selectedCompareRun ?? run ?? lastRun) : null} logs={runStream.logs} acceptWorkflow={acceptWorkflow}
         onOpenDataset={(id, title) => openTab({ id, type: 'dataset', resourceId: id, title })}
         onExportDataset={(id) => void exportDataset(id, `${wf.name}-output`)}
         onAutomatedRun={onAutomatedRun} onCopied={() => mark('headless')} onClose={() => setInspector(null)}

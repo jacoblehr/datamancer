@@ -35,6 +35,17 @@ export function initialInvestigationState(inputContextKey: string): Investigatio
   }
 }
 
+/**
+ * Render-time boundary for reducer-owned compare evidence. React effects update
+ * the reducer after paint, so a context mismatch must never expose the old
+ * selection to a render in the first place.
+ */
+export function investigationForContext(state: InvestigationState, inputContextKey: string): InvestigationState {
+  return state.inputContextKey === inputContextKey
+    ? state
+    : { ...initialInvestigationState(inputContextKey), resetToDefault: true }
+}
+
 export function investigationReducer(state: InvestigationState, action: InvestigationAction): InvestigationState {
   switch (action.type) {
     case 'NEW_TERMINAL_RUN': {
