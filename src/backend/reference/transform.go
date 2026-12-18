@@ -310,25 +310,7 @@ func applySortRows(ds *domain.RowSet, spec domain.TransformSpec) (*domain.RowSet
 //   - end (int): exclusive end index; -1 means EOF (default -1)
 //   - count (int): alternative to end — keep this many rows from start
 func applySliceRows(ds *domain.RowSet, spec domain.TransformSpec) (*domain.RowSet, error) {
-	start := int(transform.IntParam(spec.Params, "start", 0))
-	count := int(transform.IntParam(spec.Params, "count", -1))
-	end := int(transform.IntParam(spec.Params, "end", -1))
-	if count > 0 {
-		end = start + count
-	}
-	total := len(ds.Rows)
-	if start < 0 {
-		start = 0
-	}
-	if start > total {
-		start = total
-	}
-	if end < 0 || end > total {
-		end = total
-	}
-	if end < start {
-		end = start
-	}
+	start, end := transform.SliceBounds(spec.Params, int64(len(ds.Rows)))
 	return datasetFromRows(ds, copyRows(ds.Rows[start:end]), ds.Columns), nil
 }
 

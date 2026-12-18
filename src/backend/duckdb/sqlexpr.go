@@ -146,6 +146,8 @@ func CheckSQLExpression(expr string) (columns []string, err error) {
 	var raw any
 	p := &sqlExpressionParser
 	p.mu.Lock()
+	// json_serialize_sql requires a constant; the parser database has external
+	// access disabled and its configuration locked, and only parses this text.
 	scanErr := db.QueryRow("SELECT json_serialize_sql(" + quoteLiteral(query) + ")").Scan(&raw)
 	p.mu.Unlock()
 	if scanErr != nil {

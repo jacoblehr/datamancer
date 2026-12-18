@@ -214,10 +214,15 @@ func splitValue(value string, params map[string]any) any {
 	if sep == "" {
 		sep = ","
 	}
-	idx := int(IntParam(params, "index", 0))
-	parts := strings.Split(value, sep)
-	if idx >= 0 && idx < len(parts) {
-		return strings.TrimSpace(parts[idx])
+	idx := IntParam(params, "index", 0)
+	if idx < 0 || idx > int64(len(value)) {
+		return nil
+	}
+	for part := range strings.SplitSeq(value, sep) {
+		if idx == 0 {
+			return strings.TrimSpace(part)
+		}
+		idx--
 	}
 	return nil
 }
@@ -587,6 +592,21 @@ func IntParam(params map[string]any, key string, fallback int64) int64 {
 		}
 	}
 	return fallback
+}
+
+// SliceBounds returns a range within the available rows without adding an
+// unbounded count to the start or converting unvalidated input to an int.
+func SliceBounds(params map[string]any, total int64) (start, end int64) {
+	total = max(0, total)
+	start = min(total, max(0, IntParam(params, "start", 0)))
+	if count := IntParam(params, "count", -1); count > 0 {
+		return start, start + min(count, total-start)
+	}
+	end = IntParam(params, "end", -1)
+	if end < 0 {
+		end = total
+	}
+	return start, min(total, max(start, end))
 }
 
 // ── Row-level operations ──────────────────────────────────────────────────────

@@ -3,7 +3,6 @@ package importer
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -445,15 +444,11 @@ func decodeObject(item json.RawMessage) (map[string]json.RawMessage, []string, b
 }
 
 func openSQL(ctx context.Context, source domain.DatasetSource) (*RowStream, error) {
-	driverName, dsn, err := sqlDriverAndDSN(source)
-	if err != nil {
-		return nil, err
-	}
 	query, err := selectQuery(source)
 	if err != nil {
 		return nil, err
 	}
-	db, err := sql.Open(driverName, dsn)
+	db, err := openSQLiteImport(source)
 	if err != nil {
 		return nil, fmt.Errorf("importer/%s: open: %w", source.Type, err)
 	}

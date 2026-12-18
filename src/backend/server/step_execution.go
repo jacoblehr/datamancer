@@ -32,8 +32,10 @@ func (s *Server) sqlDataset(ctx context.Context, input *domain.Dataset, query, c
 		return nil, err
 	}
 	defer s.duckDB.DropView(context.Background(), view)
-	combinedMeta := make(map[string]string, len(input.Meta)+len(meta)+1)
-	maps.Copy(combinedMeta, input.Meta)
+	combinedMeta := maps.Clone(input.Meta)
+	if combinedMeta == nil {
+		combinedMeta = make(map[string]string)
+	}
 	maps.Copy(combinedMeta, meta)
 	// The cache key identifies this result alone; inheriting the input's would
 	// make the input's step resolve to this dataset.

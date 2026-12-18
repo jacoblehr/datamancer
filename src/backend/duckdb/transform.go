@@ -95,27 +95,7 @@ func transformSQL(path string, columns []domain.Column, spec domain.TransformSpe
 		}
 	}
 	if spec.Op == domain.OpSliceRows {
-		start, end := transform.IntParam(spec.Params, "start", 0), transform.IntParam(spec.Params, "end", -1)
-		count := transform.IntParam(spec.Params, "count", -1)
-		if start < 0 {
-			start = 0
-		}
-		if start > total {
-			start = total
-		}
-		if count > 0 {
-			if count > total-start {
-				end = total
-			} else {
-				end = start + count
-			}
-		}
-		if end < 0 || end > total {
-			end = total
-		}
-		if end < start {
-			end = start
-		}
+		start, end := transform.SliceBounds(spec.Params, total)
 		return fmt.Sprintf("SELECT * FROM %s LIMIT %d OFFSET %d", source, end-start, start), nil
 	}
 	switch spec.Op {

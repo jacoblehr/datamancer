@@ -3,36 +3,21 @@ package importer
 
 import (
 	"context"
-	"database/sql"
-	"datamancer/src/backend/sqlident"
 	"errors"
 	"fmt"
 	"strings"
 
 	"datamancer/src/backend/domain"
+	"datamancer/src/backend/sqlident"
 
 	_ "github.com/marcboeker/go-duckdb"
-	_ "modernc.org/sqlite"
 )
 
-func sqlDriverAndDSN(source domain.DatasetSource) (string, string, error) {
-	switch source.Type {
-	case domain.DatasetSourceSQLite:
-		dsn := source.DSN
-		if dsn == "" {
-			dsn = source.FilePath
-		}
-		if dsn == "" {
-			return "", "", fmt.Errorf("importer/sqlite: filePath or dsn is required")
-		}
-		return "sqlite", dsn, nil
-	default:
-		return "", "", fmt.Errorf("importer: unsupported SQL source %q", source.Type)
-	}
-}
-
+// validateSelectQuery gives a clear early error; the connection authorizer
+// (openSQLiteImport) is what actually prevents writes.
 func validateSelectQuery(q string) error {
-	if !strings.HasPrefix(strings.ToLower(strings.TrimSpace(q)), "select") {
+	lower := strings.ToLower(strings.TrimSpace(q))
+	if !strings.HasPrefix(lower, "select") && !strings.HasPrefix(lower, "with") {
 		return errors.New("query must be a SELECT statement")
 	}
 	return nil
@@ -71,11 +56,7 @@ func sourceMeta(source domain.DatasetSource) map[string]string {
 // ListTables opens a connection to the given SQL source and returns the names
 // of all user tables visible to that connection.
 func ListTables(ctx context.Context, source domain.DatasetSource) ([]string, error) {
-	driver, dsn, err := sqlDriverAndDSN(source)
-	if err != nil {
-		return nil, err
-	}
-	db, err := sql.Open(driver, dsn)
+	db, err := openSQLiteImport(source)
 	if err != nil {
 		return nil, fmt.Errorf("importer/%s: open: %w", source.Type, err)
 	}

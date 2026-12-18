@@ -50,10 +50,14 @@ describe('grid filter key properties', () => {
       const steps = gridToSteps({ col: { selected, condition: '' } }, null, 'asc')
       expect(steps).toHaveLength(1)
       const query = (steps[0].config.params as { query: string }).query
-      const listed = /IN \(((?:'(?:[^']|'')*'(?:, )?)*)\)/.exec(query)
-      const sqlValues = listed ? [...listed[1].matchAll(/'((?:[^']|'')*)'/g)].map((m) => m[1].replace(/''/g, "'")) : []
-      expect(sqlValues).toEqual(values.map(String))
-      expect(query.includes("= ''")).toBe(withBlank)
+      const column = `coalesce(CAST("col" AS VARCHAR), '')`
+      const clauses = []
+      if (values.length) {
+        const quoted = values.map((value) => `'${String(value).split("'").join("''")}'`)
+        clauses.push(`${column} IN (${quoted.join(', ')})`)
+      }
+      if (withBlank) clauses.push(`(${column} = '')`)
+      expect(query).toBe(`SELECT * FROM input\nWHERE ${clauses.length ? `(${clauses.join(' OR ')})` : 'false'}`)
     }), options)
   })
 })
