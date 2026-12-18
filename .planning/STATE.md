@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 current_phase: 26
 current_phase_name: Desktop Compare View and Investigation Loop
-status: executing
-stopped_at: Completed 26-09-PLAN.md
-last_updated: "2026-12-18T02:51:00.127Z"
+status: verifying
+stopped_at: Completed 26-10-PLAN.md
+last_updated: "2026-12-18T02:59:42.275Z"
 last_activity: 2026-12-17
 last_activity_desc: Phase 26 plan 03 completed
-state_head: 6ceacfe6c8b8c431075c2164eff39309edb813a1
+state_head: 2e54b8158cef2c2266ee6ea514b8c9bc1bd38643
 progress:
   total_phases: 4
   completed_phases: 2
   total_plans: 17
-  completed_plans: 16
+  completed_plans: 17
   percent: 50
 milestone_name: Compare
 milestone: null
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-16)
 
 Phase: 26 (Desktop Compare View and Investigation Loop) — READY TO EXECUTE
 Plan: 4 of 4
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-17 — Phase 26 plan 03 completed
 
 Progress: [█████░░░░░] 50%
@@ -59,6 +59,7 @@ Progress: [█████░░░░░] 50%
 | Phase 26 P07 | 6 min | 2 tasks | 7 files |
 | Phase 26 P08 | 13 min | 2 tasks | 9 files |
 | Phase 26 P09 | 6 min | 1 tasks | 5 files |
+| Phase 26 P10 | 13 min | 2 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -83,8 +84,8 @@ Removed: built-in AI assistant (providers, keychain, `generate --ai`), MySQL/Pos
 
 ## Session Continuity
 
-Last session: 2026-12-18T01:33:01.555Z
-Stopped at: Completed 26-09-PLAN.md
+Last session: 2026-12-18T02:59:41.944Z
+Stopped at: Completed 26-10-PLAN.md
 Resume file: None
 
 ## Decisions
@@ -108,3 +109,4 @@ Resume file: None
 - [Phase 26]: Compare findings/detail requests and run/binding cleanup are guarded by request generations and input-context ownership tokens.
 - [Phase 26]: Phase 26 plan 08: one pure reducer owns compare run, step, origin, pending rerun, and input-context transitions; origin status requires a direct previousRunId relationship and persisted succeeded evidence.
 - [Phase 26]: Plan 26-09: synchronous investigationForContext render gating prevents stale compare evidence while passive INPUT_CONTEXT_CHANGED remains reducer normalization.
+- [Phase 26]: Normalize snake_case findings metadata once at workflowApi.findings while preserving the backend contract and existing camelCase values.

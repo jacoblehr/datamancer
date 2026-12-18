@@ -49,8 +49,8 @@ Research: [.planning/research/SUMMARY.md](research/SUMMARY.md) (semantics defaul
 - [ ] **VIEW-01**: User can configure a compare step (inputs, keys, field mappings, tolerances) in the desktop app
   without editing YAML.
 - [x] **VIEW-02**: User sees the summary counts and can filter findings by category, field and key.
-- [ ] **VIEW-03**: User sees findings side by side with differing cells highlighted, paged from the backend.
-- [ ] **VIEW-04**: User can open a finding to see the original source rows from both inputs.
+- [x] **VIEW-03**: User sees findings side by side with differing cells highlighted, paged from the backend.
+- [x] **VIEW-04**: User can open a finding to see the original source rows from both inputs.
 - [x] **VIEW-05**: User can edit a mapping or step from a finding, rerun, and see whether the finding cleared; earlier
   runs stay unchanged.
 
@@ -112,8 +112,8 @@ Deferred to later milestones; each needs user evidence first.
 | FND-06 | Phase 25 | Complete |
 | VIEW-01 | Phase 26 | Gaps Found |
 | VIEW-02 | Phase 26 | Complete |
-| VIEW-03 | Phase 26 | Gaps Found |
-| VIEW-04 | Phase 26 | Gaps Found |
+| VIEW-03 | Phase 26 | Complete |
+| VIEW-04 | Phase 26 | Complete |
 | VIEW-05 | Phase 26 | Complete |
 | TRACE-01 | Phase 27 | Pending |
 | TRACE-02 | Phase 27 | Pending |

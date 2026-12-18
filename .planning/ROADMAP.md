@@ -78,7 +78,7 @@ Plans:
 - [x] 26-09-PLAN.md — Prevent stale compare evidence during input-context transitions
 
 **Wave 10** *(blocked on Wave 9 completion)*
-- [ ] 26-10-PLAN.md — Normalize backend findings metadata at the UI API boundary
+- [x] 26-10-PLAN.md — Normalize backend findings metadata at the UI API boundary
 **UI hint**: yes
 
 ### Phase 27: Value Trace, Benchmark, and Hardening
@@ -99,5 +99,5 @@ Plans:
 |-------|----------------|--------|-----------|
 | 24. Compare Contract and Core Engine | 4/4 | Complete    | 2026-12-16 |
 | 25. Findings, Reports, CI, and Backend Contracts | 3/3 | Complete    | 2026-12-17 |
-| 26. Desktop Compare View and Investigation Loop | 9/9 | In Progress | - |
+| 26. Desktop Compare View and Investigation Loop | 10/10 | In Progress | - |
 | 27. Value Trace, Benchmark, and Hardening | 0/TBD | Not started | - |
