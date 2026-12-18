@@ -55,7 +55,7 @@ func (s *Server) importDatasetLocked(ctx context.Context, source domain.DatasetS
 		}
 		defer s.duckDB.DropView(context.Background(), view) //nolint:errcheck
 		for column, kind := range s.duckDB.TemporalProvenance(ctx, view) {
-			ds.Meta["temporal:"+column] = kind
+			ds.Meta[domain.MetaTemporal+column] = kind
 		}
 		// Add the immutable source ordinal before capture. It is retained in the
 		// Parquet snapshot for compare lineage but hidden from the public schema.
@@ -100,7 +100,7 @@ func (s *Server) snapshotStream(ctx context.Context, ds *domain.Dataset, source 
 		if ds.Meta == nil {
 			ds.Meta = map[string]string{}
 		}
-		ds.Meta["temporal:"+column] = kind
+		ds.Meta[domain.MetaTemporal+column] = kind
 	}
 	projection, err := s.duckDB.TypedProjection(ctx, staged)
 	if err != nil {

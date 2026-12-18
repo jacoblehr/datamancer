@@ -38,6 +38,9 @@ const (
 	// MetaLineageBrokenBy names the operation after which rows no longer map
 	// one-to-one onto imported rows.
 	MetaLineageBrokenBy = "lineageBrokenBy"
+	// MetaTemporal prefixes a column name to record how the importer read its
+	// date/time values (for example "naive" for zone-less timestamps).
+	MetaTemporal = "temporal:"
 )
 
 // HasSourceOrdinal reports whether the snapshot carries source row ordinals.

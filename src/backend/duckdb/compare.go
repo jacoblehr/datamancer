@@ -243,8 +243,8 @@ func (s *Store) CompareRelation(expected, actual *domain.Dataset, spec domain.Tr
 		groupsE.WriteString(", e_k" + strconv.Itoa(i))
 		groupsA += ", a_k" + strconv.Itoa(i)
 	}
-	profileE := "SELECT " + groupsE.String() + ", count(*) AS row_count, list(expected_row_id ORDER BY expected_row_id) AS expected_row_ids, " + rawProfile("e", keys, true) + " FROM expected GROUP BY " + groupsE.String()
-	profileA := "SELECT " + groupsA + ", count(*) AS row_count, list(actual_row_id ORDER BY actual_row_id) AS actual_row_ids, " + rawProfile("a", keys, false) + " FROM actual GROUP BY " + groupsA
+	profileE := "SELECT " + groupsE.String() + ", count(*) AS row_count, list(expected_row_id ORDER BY expected_row_id) AS expected_row_ids, " + rawProfile(keys, true) + " FROM expected GROUP BY " + groupsE.String()
+	profileA := "SELECT " + groupsA + ", count(*) AS row_count, list(actual_row_id ORDER BY actual_row_id) AS actual_row_ids, " + rawProfile(keys, false) + " FROM actual GROUP BY " + groupsA
 	validE := validRows("expected", keys, "pe", true)
 	validA := validRows("actual", keys, "pa", false)
 	join := make([]string, len(keys))
@@ -267,11 +267,11 @@ func (s *Store) CompareRelation(expected, actual *domain.Dataset, spec domain.Tr
 		missing = append(missing, "j.key_"+strconv.Itoa(i)+" AS "+quoteIdent(k.expected))
 	}
 	missing = append(missing, rawKey("j", keys, true)+" AS expected_raw_key", rawKey("j", keys, false)+" AS actual_raw_key", "NULL AS field", "NULL AS expected", "NULL AS actual", "NULL AS expected_type", "NULL AS actual_type", "CAST(NULL AS DECIMAL(38,18)) AS delta", "CAST(NULL AS DECIMAL(38,18)) AS tolerance", "NULL AS reason", "NULL AS row_count", "list_value(j.expected_row_id) AS expected_row_ids", "CAST(NULL AS VARCHAR[]) AS actual_row_ids FROM joined j WHERE j.actual_row_id IS NULL")
-	invalidE := invalidGroup("expected", keys, "pe", true)
-	invalidA := invalidGroup("actual", keys, "pa", false)
-	branches := []string{invalidE, invalidA, strings.Join(missing, ", "), "SELECT 'unexpected', NULL, " + strings.Join(keySelect("j", keys), ", ") + ", " + rawKey("j", keys, true) + ", " + rawKey("j", keys, false) + ", NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, CAST(NULL AS VARCHAR[]), list_value(j.actual_row_id) FROM joined j WHERE j.expected_row_id IS NULL"}
+	invalidE := invalidGroup(keys, "pe", true)
+	invalidA := invalidGroup(keys, "pa", false)
+	branches := []string{invalidE, invalidA, strings.Join(missing, ", "), "SELECT 'unexpected', NULL, " + joinedKeys(keys) + ", " + rawKey("j", keys, true) + ", " + rawKey("j", keys, false) + ", NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, CAST(NULL AS VARCHAR[]), list_value(j.actual_row_id) FROM joined j WHERE j.expected_row_id IS NULL"}
 	if include, _ := spec.Params["include_matches"].(bool); include {
-		branches = append(branches, "SELECT 'match', NULL, "+strings.Join(keySelect("j", keys), ", ")+", "+rawKey("j", keys, true)+", "+rawKey("j", keys, false)+", NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, list_value(j.expected_row_id), list_value(j.actual_row_id) FROM joined j WHERE j.expected_row_id IS NOT NULL AND j.actual_row_id IS NOT NULL")
+		branches = append(branches, "SELECT 'match', NULL, "+joinedKeys(keys)+", "+rawKey("j", keys, true)+", "+rawKey("j", keys, false)+", NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, list_value(j.expected_row_id), list_value(j.actual_row_id) FROM joined j WHERE j.expected_row_id IS NOT NULL AND j.actual_row_id IS NOT NULL")
 	}
 	for i, f := range fields {
 		ev, av := "j."+quoteIdent("ef_"+strconv.Itoa(i)), "j."+quoteIdent("af_"+strconv.Itoa(i))
@@ -293,7 +293,7 @@ func (s *Store) CompareRelation(expected, actual *domain.Dataset, spec domain.Tr
 			r := "CAST(" + fmt.Sprintf("%g", f.relative) + " AS DECIMAL(38,18))"
 			tol = "CASE WHEN " + a + " >= " + r + " * abs(CAST(" + ev + " AS DECIMAL(38,18))) AND " + a + " >= " + r + " * abs(CAST(" + av + " AS DECIMAL(38,18))) THEN " + a + " WHEN abs(CAST(" + ev + " AS DECIMAL(38,18))) >= abs(CAST(" + av + " AS DECIMAL(38,18))) THEN " + r + " * abs(CAST(" + ev + " AS DECIMAL(38,18))) ELSE " + r + " * abs(CAST(" + av + " AS DECIMAL(38,18))) END"
 		}
-		branches = append(branches, "SELECT 'value_discrepancy', "+result+", "+strings.Join(keySelect("j", keys), ", ")+", "+rawKey("j", keys, true)+", "+rawKey("j", keys, false)+", "+quoteLiteral(f.expected)+", "+tagged(ev, typeName(expectedCols[f.expected]))+", "+tagged(av, typeName(actualCols[f.actual]))+", "+quoteLiteral(typeName(expectedCols[f.expected]))+", "+quoteLiteral(typeName(actualCols[f.actual]))+", "+delta+", "+tol+", NULL, NULL, list_value(j.expected_row_id), list_value(j.actual_row_id) FROM joined j WHERE j.expected_row_id IS NOT NULL AND j.actual_row_id IS NOT NULL AND ("+result+") IN ('tolerated','different')")
+		branches = append(branches, "SELECT 'value_discrepancy', "+result+", "+joinedKeys(keys)+", "+rawKey("j", keys, true)+", "+rawKey("j", keys, false)+", "+quoteLiteral(f.expected)+", "+tagged(ev, typeName(expectedCols[f.expected]))+", "+tagged(av, typeName(actualCols[f.actual]))+", "+quoteLiteral(typeName(expectedCols[f.expected]))+", "+quoteLiteral(typeName(actualCols[f.actual]))+", "+delta+", "+tol+", NULL, NULL, list_value(j.expected_row_id), list_value(j.actual_row_id) FROM joined j WHERE j.expected_row_id IS NOT NULL AND j.actual_row_id IS NOT NULL AND ("+result+") IN ('tolerated','different')")
 	}
 	columnNames := []string{"category", "field_result"}
 	for _, k := range keys {
@@ -457,8 +457,8 @@ func validateCompareTypes(expected, actual *domain.Dataset, field compareField, 
 	if !compatibleCompareTypes(ec, ac) {
 		return fmt.Errorf("compare: field %q has incompatible types %s and %s", field.expected, typeName(ec), typeName(ac))
 	}
-	naive := expected.Meta != nil && expected.Meta["temporal:"+field.expected] == "naive"
-	naive = naive || actual.Meta != nil && actual.Meta["temporal:"+field.actual] == "naive"
+	naive := expected.Meta[domain.MetaTemporal+field.expected] == "naive"
+	naive = naive || actual.Meta[domain.MetaTemporal+field.actual] == "naive"
 	naive = naive || strings.Contains(strings.ToUpper(ec.DBType), "TIMESTAMP") || strings.Contains(strings.ToUpper(ac.DBType), "TIMESTAMP")
 	if naive && field.timezone == "" {
 		return fmt.Errorf("compare: field %q contains a naive timestamp; declare a timezone policy", field.expected)
@@ -524,11 +524,11 @@ func fieldExpression(name, expression string) string {
 func tagged(expr, typ string) string {
 	return "CASE WHEN " + expr + " IS NULL THEN NULL ELSE " + quoteLiteral(typ) + " || ':' || CAST(" + expr + " AS VARCHAR) END"
 }
-func rawProfile(prefix string, keys []compareMapping, expected bool) string {
+func rawProfile(keys []compareMapping, expected bool) string {
 	parts := make([]string, len(keys))
-	rowID := "expected_row_id"
-	if prefix == "a" {
-		rowID = "actual_row_id"
+	prefix, rowID := "e", "expected_row_id"
+	if !expected {
+		prefix, rowID = "a", "actual_row_id"
 	}
 	for i := range keys {
 		parts[i] = "list(" + quoteIdent(prefix+"_raw_k"+strconv.Itoa(i)) + " ORDER BY " + quoteIdent(rowID) + ")[1] AS " + quoteIdent(prefix+"_raw_k"+strconv.Itoa(i))
@@ -560,12 +560,13 @@ func rawKey(alias string, keys []compareMapping, expected bool) string {
 	return "CAST(to_json(list_value(" + strings.Join(parts, ", ") + ")) AS VARCHAR)"
 }
 
-func keySelect(alias string, keys []compareMapping) []string {
+// joinedKeys selects the joined relation's normalized key columns.
+func joinedKeys(keys []compareMapping) string {
 	out := make([]string, len(keys))
 	for i := range keys {
 		out[i] = "j.key_" + strconv.Itoa(i)
 	}
-	return out
+	return strings.Join(out, ", ")
 }
 
 func keyAliasSide(expected bool, i int) string {
@@ -583,7 +584,7 @@ func nullAny(parts []string) string {
 	return strings.Join(out, " OR ")
 }
 
-func invalidGroup(side string, keys []compareMapping, alias string, expected bool) string {
+func invalidGroup(keys []compareMapping, alias string, expected bool) string {
 	parts := make([]string, len(keys))
 	for i := range keys {
 		parts[i] = alias + "." + quoteIdent(keyAliasSide(expected, i))
