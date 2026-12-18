@@ -3,9 +3,9 @@ phase: "26"
 slug: "desktop-compare-view-and-investigation-loop"
 # status lifecycle: draft (seeded by plan-phase) → validated (set by validate-phase §6)
 # audit-milestone §5.5 distinguishes NOT-VALIDATED (draft) from PARTIAL (validated + nyquist_compliant: false) (#2117)
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-12-17"
 ---
 
@@ -38,27 +38,22 @@ created: "2026-12-17"
 
 ## Per-Task Verification Map
 
-Filled by the planner per task. Requirement-level map from research:
+Commands replaced 2026-12-18 with the executed plans' real tests (planning-time map was TBD). Each was run green.
 
-| Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
-|---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| TBD | TBD | TBD | VIEW-01 | — | Unrendered params (e.g. `reference_steps`) round-trip unchanged | UI unit + e2e | `npm run test --workspace=src/ui -- CompareOptions` | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | VIEW-02 | — | N/A | UI unit/API | `npm run test --workspace=src/ui -- compareFindings` | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | VIEW-03 | — | Page size bounded (100) | UI unit + e2e | `npm run test --workspace=src/ui -- CompareView` | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | VIEW-04 | source-rows access | Run+step scoped; ids validated and bounded; reserved ordinal column hidden; reads run snapshots only | Go handler/integration | `go test ./src/backend/server -run 'Test.*SourceRows' -count=1` | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | VIEW-05 | — | Earlier runs immutable and still queryable | Go integration + Playwright | `npm run e2e --workspace=src/ui -- compare` | ❌ W0 | ⬜ pending |
+| Requirement | Plans | Test Type | Automated Command | Tests | Status |
+|-------------|-------|-----------|-------------------|------:|--------|
+| VIEW-01 | 26-02 | UI unit | `npm run test --workspace=src/ui -- CompareOptions` | 5 | ✅ green |
+| VIEW-02 | 26-01, 26-03, 26-07..09 | UI unit | `npm run test --workspace=src/ui -- compareFindings CompareView compareInvestigation useWorkflowRun` | 29 | ✅ green |
+| VIEW-03 | 26-01, 26-03 | UI unit + e2e | `npm run test --workspace=src/ui -- CompareView` · `npm run e2e --workspace=src/ui -- compare` | 18 + 1 | ✅ green |
+| VIEW-04 | 26-01 | Go handler/integration | `go test ./src/backend/server ./src/backend/duckdb -run 'Test.*(SourceRows\|Snapshot\|SourceRow)' -count=1` | 11 | ✅ green |
+| VIEW-05 | 26-03..09 | UI unit + e2e | `npm run test --workspace=src/ui -- CompareView CompareEntryPoints compareInvestigation` · `npm run e2e --workspace=src/ui -- compare` | 30 + 1 | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
----
 
 ## Wave 0 Requirements
 
-- [ ] Backend source-row handler/query tests: run scoping, raw expected/reference snapshots, ordinal parsing, reserved-column filtering, unknown IDs, duplicate cap, historical immutability
-- [ ] UI `CompareOptions` tests: exact params round-trip, automatic same-name fields, mapping/expression/tolerance editing, named-input save without preview
-- [ ] UI `CompareView` tests: summary/filter/paging/detail states and rerun status matching (Cleared / Still present / Changed)
-- [ ] Playwright compare fixture/spec: configure → run → open finding → edit mapping → rerun → cleared, prior run still available
-- Existing Vitest/Playwright/Go infrastructure is sufficient; no new framework
+All Wave 0 items exist and run green: source-row handler tests (`handlers_source_rows_test.go`, `snapshot_test.go`, `snapshot_bounds_test.go`), `CompareOptions.test.tsx`, `CompareView.test.tsx`, `CompareEntryPoints.test.tsx`, `compareInvestigation.test.ts`, `useWorkflowRun.test.ts`, and the Playwright `compare.spec.ts` with its test-only fixture.
 
 ---
 
@@ -72,11 +67,19 @@ Filled by the planner per task. Requirement-level map from research:
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 120s
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references
+- [x] No watch-mode flags
+- [x] Feedback latency < 120s
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** approved 2026-12-18 (/gsd:validate-phase)
+
+## Validation Audit 2026-12-18
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
