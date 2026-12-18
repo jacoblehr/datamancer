@@ -59,6 +59,23 @@ describe('compare investigation reducer', () => {
   })
 })
 
+describe('investigationForContext', () => {
+  it('returns only context-valid reducer state during an input change', async () => {
+    const { investigationForContext } = await import('./compareInvestigation')
+    expect(typeof investigationForContext).toBe('function')
+    if (typeof investigationForContext !== 'function') return
+    const selected = state({ selectedCompareRun: run('historical'), originFinding: finding, originRunId: 'origin', pendingRerun: { originRunId: 'origin', stepId: 'compare', inputContextKey: 'inputs-a' } })
+    expect(investigationForContext(selected, 'inputs-a')).toBe(selected)
+    const invalid = investigationForContext(selected, 'inputs-b')
+    expect(invalid.inputContextKey).toBe('inputs-b')
+    expect(invalid.selectedCompareRun).toBeNull()
+    expect(invalid.originFinding).toBeNull()
+    expect(invalid.originRunId).toBeNull()
+    expect(invalid.pendingRerun).toBeNull()
+    expect(invalid.resetToDefault).toBe(true)
+  })
+})
+
 describe('originStatusApplies', () => {
   it('requires the direct previous run, succeeded terminal state, and persisted compare evidence', () => {
     expect(originStatusApplies(run('rerun', { previousRunId: 'origin' }), 'origin', 'compare')).toBe(true)

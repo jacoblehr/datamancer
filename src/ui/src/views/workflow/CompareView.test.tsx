@@ -102,6 +102,26 @@ describe('CompareView', () => {
     expect(html).not.toContain('Run run-1')
   })
 
+  it('withholds stale findings in the render before passive input invalidation', async () => {
+    const { investigationForContext } = await import('./compareInvestigation')
+    expect(typeof investigationForContext).toBe('function')
+    if (typeof investigationForContext !== 'function') return
+    const invalid = investigationForContext({
+      selectedCompareRun: { ...run, id: 'old-run' },
+      selectedCompareStepId: 'compare',
+      originFinding: finding,
+      originRunId: 'origin-run',
+      inputContextKey: 'old-inputs',
+      pendingRerun: null,
+      resetToDefault: false,
+    }, 'new-inputs')
+    const html = renderToStaticMarkup(<CompareView run={invalid.selectedCompareRun} step={step} originFinding={invalid.originFinding} originRunId={invalid.originRunId ?? undefined} />)
+    expect(invalid.selectedCompareRun).toBeNull()
+    expect(html).not.toContain('Run old-run')
+    expect(html).not.toContain('balance')
+    expect(html).toContain('A successful compare run is required')
+  })
+
   it('renders the full-width compare workbench shell for an eligible run', () => {
     const html = renderToStaticMarkup(<CompareView run={run} step={step} onRunComparison={() => undefined} />)
     expect(html).toContain('Run comparison')
