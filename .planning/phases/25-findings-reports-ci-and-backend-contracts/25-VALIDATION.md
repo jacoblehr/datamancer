@@ -51,3 +51,11 @@ None required for the Phase 25 task sampling contract. Some assertions use focus
 - [x] `nyquist_compliant: true` set after verification.
 
 **Approval:** validated 2026-12-17
+
+## Validation Audit 2026-12-18
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
