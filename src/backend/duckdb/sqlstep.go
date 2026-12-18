@@ -99,7 +99,7 @@ func maskSQLNonIdentifiers(sqlText string) string {
 	var out strings.Builder
 	for i := 0; i < len(sqlText); {
 		switch {
-		case sqlText[i] == '\'' :
+		case sqlText[i] == '\'':
 			out.WriteByte(' ')
 			i++
 			for i < len(sqlText) {
