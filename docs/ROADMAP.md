@@ -28,6 +28,7 @@ representations, identify every declared discrepancy, export a report and save t
 
 - Finish native desktop validation and the [user pilot](MIGRATION-PILOT.md). Measure time to first verdict, setup friction, and recipe reuse during a second rehearsal.
 - Complete intermediate value tracing where the recorded rule and original rows do not explain a blocker. Compare selected findings against an eligible previous run today; full cross-run exception classification and grouping are not yet available.
+- Work through the [desktop UX backlog](frontend/ux-backlog.md). Fix the date text format first, because it makes Profile mistype parsed dates, then the stale run status after a recipe changes.
 
 In parallel, and required before a public release: run the [installed-app checks](RELEASE-CHECKS.md) on clean Linux
 x64, macOS ARM64 and Windows x64 machines, then ship unsigned beta builds to a small group. Watch five to ten people

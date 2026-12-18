@@ -136,3 +136,5 @@ Test locations mirror the component boundaries:
 - User journeys: [`src/ui/e2e`](../../src/ui/e2e), covering layout, sample setup, audit, assistance, scan drafts, fixes, CSP, and SQL-expression flows.
 
 When changing a view, start with its local tests and the relevant store/API tests; use the Playwright specs when the change affects navigation, importing, tab layout, or an end-to-end workflow.
+
+Open UX findings (defects, friction and proposed redesigns) are tracked in the [desktop UX backlog](ux-backlog.md).
