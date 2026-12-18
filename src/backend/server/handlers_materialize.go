@@ -43,7 +43,7 @@ type MaterializeResult struct {
 func (s *Server) handleMaterialize(w http.ResponseWriter, r *http.Request) {
 	wf, err := s.store.GetWorkflow(r.PathValue("id"))
 	if err != nil {
-		s.writeLookupError(w, err)
+		s.writeErr(w, err)
 		return
 	}
 	var req struct {
@@ -88,7 +88,7 @@ func (s *Server) handleMaterialize(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	result, err := s.materialize(ctx, wf, req.DatasetID, req.References, req.BeforeStepID, req.ThroughStepID)
 	if err != nil {
-		s.stepError(w, err)
+		s.writeInputErr(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, result)

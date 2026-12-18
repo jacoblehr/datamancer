@@ -26,18 +26,18 @@ func (s *Server) handleTransformPreview(w http.ResponseWriter, r *http.Request) 
 	}
 	ds, err := s.dataset(req.DatasetID)
 	if err != nil {
-		s.datasetError(w, err)
+		s.writeErr(w, err)
 		return
 	}
 	if err := materializationShape(ds, rows); err != nil {
-		s.datasetError(w, err)
+		s.writeErr(w, err)
 		return
 	}
 	// The real transform runs over the whole snapshot; only the first rows of
 	// input and result, and full-data counts, come back.
 	diff, err := s.duckDB.Preview(r.Context(), ds, req.Spec, s.datasetResolver(r.Context()), rows, maxGoValueBytes)
 	if err != nil {
-		s.queryError(w, err)
+		s.writeInputErr(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, diff)
@@ -60,12 +60,12 @@ func (s *Server) handleBind(w http.ResponseWriter, r *http.Request) {
 	}
 	wf, err := s.store.GetWorkflow(req.WorkflowID)
 	if err != nil {
-		s.writeLookupError(w, err)
+		s.writeErr(w, err)
 		return
 	}
 	ds, err := s.dataset(req.DatasetID)
 	if err != nil {
-		s.datasetError(w, err)
+		s.writeErr(w, err)
 		return
 	}
 	key := req.InputID
@@ -114,7 +114,7 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.exportDataset(r.Context(), req.DatasetID, target); err != nil {
-		s.datasetError(w, err)
+		s.writeErr(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"outputPath": target.FilePath, "target": target})

@@ -31,7 +31,7 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 	wfID := r.PathValue("id")
 	wf, err := s.store.GetWorkflow(wfID)
 	if err != nil {
-		s.writeLookupError(w, err)
+		s.writeErr(w, err)
 		return
 	}
 
@@ -69,7 +69,7 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleGetRun(w http.ResponseWriter, r *http.Request) {
 	run, err := s.store.GetRun(r.PathValue("id"))
 	if err != nil {
-		s.writeLookupError(w, err)
+		s.writeErr(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, run)
@@ -541,7 +541,7 @@ func (s *Server) handleCancelRun(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	run, err := s.store.GetRun(id)
 	if err != nil {
-		s.writeLookupError(w, err)
+		s.writeErr(w, err)
 		return
 	}
 	if run.Status != domain.RunStatusRunning {

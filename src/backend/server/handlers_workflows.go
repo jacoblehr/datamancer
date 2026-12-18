@@ -54,7 +54,7 @@ func (s *Server) handleImportWorkflow(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.ProjectID != "" {
 		if _, err := s.store.GetProject(req.ProjectID); err != nil {
-			s.writeLookupError(w, err)
+			s.writeErr(w, err)
 			return
 		}
 	}
@@ -115,7 +115,7 @@ func parseRecipe(text string) (*domain.Workflow, error) {
 func (s *Server) handleGetWorkflow(w http.ResponseWriter, r *http.Request) {
 	wf, err := s.store.GetWorkflow(r.PathValue("id"))
 	if err != nil {
-		s.writeLookupError(w, err)
+		s.writeErr(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, wf)
@@ -170,7 +170,7 @@ func (s *Server) handleSelectInputs(w http.ResponseWriter, r *http.Request) {
 	}
 	wf, err := s.store.SelectWorkflowInputs(r.Context(), r.PathValue("id"), selected)
 	if err != nil {
-		s.workflowEditError(w, err)
+		s.writeErr(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, wf)

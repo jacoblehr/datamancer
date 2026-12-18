@@ -280,7 +280,7 @@ func (s *Server) handleRetention(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		s.datasetError(w, err)
+		s.writeErr(w, err)
 		return
 	}
 	if req.Token == "" {
@@ -317,12 +317,12 @@ func (s *Server) handleBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.snapshotWork.TryLock() {
-		s.datasetError(w, errSnapshotBusy)
+		s.writeErr(w, errSnapshotBusy)
 		return
 	}
 	defer s.snapshotWork.Unlock()
 	if err := backup.Create(r.Context(), s.store.DB(), s.store.Dir(), dest); err != nil {
-		s.datasetError(w, err)
+		s.writeErr(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"path": dest})

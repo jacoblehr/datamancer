@@ -2,7 +2,6 @@ package server
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -10,6 +9,7 @@ import (
 
 	"datamancer/src/backend/domain"
 	"datamancer/src/backend/duckdb"
+	"datamancer/src/backend/store"
 )
 
 // handleGetFindings returns only the immutable findings snapshot owned by the
@@ -18,7 +18,7 @@ func (s *Server) handleGetFindings(w http.ResponseWriter, r *http.Request) {
 	runID, stepID := r.PathValue("id"), r.PathValue("stepId")
 	run, err := s.store.GetRun(runID)
 	if err != nil {
-		s.writeLookupError(w, err)
+		s.writeErr(w, err)
 		return
 	}
 	summary, ok := run.CompareSummaries[stepID]
@@ -38,12 +38,12 @@ func (s *Server) handleGetFindings(w http.ResponseWriter, r *http.Request) {
 	}
 	findings, err := s.dataset(summary.FindingsDataset)
 	if err != nil {
-		s.datasetError(w, err)
+		s.writeErr(w, err)
 		return
 	}
 	page, err := s.duckDB.QueryFindingsPage(r.Context(), findings.SnapshotPath, q, maxGoValueBytes)
 	if err != nil {
-		s.queryError(w, err)
+		s.writeInputErr(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"summary": summary, "page": page})
@@ -65,7 +65,7 @@ type sourceRowsResponse struct {
 func (s *Server) handleGetSourceRows(w http.ResponseWriter, r *http.Request) {
 	run, err := s.store.GetRun(r.PathValue("id"))
 	if err != nil {
-		s.writeLookupError(w, err)
+		s.writeErr(w, err)
 		return
 	}
 	stepID := r.PathValue("stepId")
@@ -80,7 +80,7 @@ func (s *Server) handleGetSourceRows(w http.ResponseWriter, r *http.Request) {
 	}
 	wf, err := s.store.GetWorkflow(run.WorkflowID)
 	if err != nil {
-		s.writeLookupError(w, err)
+		s.writeErr(w, err)
 		return
 	}
 	stepIndex := workflowStepIndex(wf, stepID)
@@ -90,11 +90,7 @@ func (s *Server) handleGetSourceRows(w http.ResponseWriter, r *http.Request) {
 	}
 	paths, err := s.sourceRowSnapshotPaths(r, run, &wf.Steps[stepIndex], ids)
 	if err != nil {
-		if errors.Is(err, errFindingsNotFound) {
-			writeError(w, http.StatusNotFound, err.Error())
-		} else {
-			s.writeLookupError(w, err)
-		}
+		s.writeErr(w, err)
 		return
 	}
 	response := sourceRowsResponse{Rows: make(map[string]domain.Row, len(ids)), Totals: map[string]int64{"expected": 0, "actual": 0}}
@@ -105,7 +101,7 @@ func (s *Server) handleGetSourceRows(w http.ResponseWriter, r *http.Request) {
 		}
 		found, total, err := s.duckDB.QuerySnapshotOrdinals(r.Context(), paths[side], ordinals, sourceRowsPerSideLimit, maxGoValueBytes)
 		if err != nil {
-			s.queryError(w, err)
+			s.writeInputErr(w, err)
 			return
 		}
 		response.Totals[side] = total
@@ -223,7 +219,7 @@ func (s *Server) sourceRowSnapshotPaths(r *http.Request, run *domain.Run, step *
 	return paths, nil
 }
 
-var errFindingsNotFound = fmt.Errorf("compare step findings not found")
+var errFindingsNotFound = fmt.Errorf("compare step findings %w", store.ErrNotFound)
 
 // findingsDataset is the findings snapshot a run's compare step produced.
 func (s *Server) findingsDataset(r *http.Request) (*domain.Dataset, error) {
@@ -250,16 +246,12 @@ func (s *Server) handleExportFindings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	findings, err := s.findingsDataset(r)
-	switch {
-	case errors.Is(err, errFindingsNotFound):
-		writeError(w, http.StatusNotFound, err.Error())
-		return
-	case err != nil:
-		s.writeLookupError(w, err)
+	if err != nil {
+		s.writeErr(w, err)
 		return
 	}
 	if err := s.exportFindings(r.Context(), findings, req.OutputPath); err != nil {
-		s.stepError(w, err)
+		s.writeInputErr(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"outputPath": req.OutputPath})

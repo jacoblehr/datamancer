@@ -17,7 +17,7 @@ import (
 func (s *Server) handleGetDataset(w http.ResponseWriter, r *http.Request) {
 	ds, err := s.dataset(r.PathValue("id"))
 	if err != nil {
-		s.datasetError(w, err)
+		s.writeErr(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, ds)
@@ -25,7 +25,7 @@ func (s *Server) handleGetDataset(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDeleteDataset(w http.ResponseWriter, r *http.Request) {
 	if !s.snapshotWork.TryLock() {
-		s.datasetError(w, errSnapshotBusy)
+		s.writeErr(w, errSnapshotBusy)
 		return
 	}
 	defer s.snapshotWork.Unlock()
@@ -62,7 +62,7 @@ func (s *Server) handleGetRows(w http.ResponseWriter, r *http.Request) {
 
 	rows, total, err := s.getDatasetPage(r.Context(), id, offset, limit)
 	if err != nil {
-		s.datasetError(w, err)
+		s.writeErr(w, err)
 		return
 	}
 
@@ -88,7 +88,7 @@ func (s *Server) handleQueryRows(w http.ResponseWriter, r *http.Request) {
 	}
 	meta, err := s.dataset(r.PathValue("id"))
 	if err != nil {
-		s.datasetError(w, err)
+		s.writeErr(w, err)
 		return
 	}
 	if meta.SnapshotPath == "" {
@@ -96,12 +96,12 @@ func (s *Server) handleQueryRows(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := materializationShape(meta, q.Limit); err != nil {
-		s.datasetError(w, err)
+		s.writeErr(w, err)
 		return
 	}
 	page, err := s.duckDB.QueryGridPage(r.Context(), meta.SnapshotPath, meta.Columns, q, maxGoValueBytes)
 	if err != nil {
-		s.queryError(w, err)
+		s.writeInputErr(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, page)
@@ -113,7 +113,7 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	p, err := s.profileDataset(r.Context(), id)
 	if err != nil {
-		s.datasetError(w, err)
+		s.writeErr(w, err)
 		return
 	}
 	if err := s.store.SaveProfile(p); err != nil {
@@ -127,7 +127,7 @@ func (s *Server) handleGetProfile(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	p, err := s.store.GetProfile(id)
 	if err != nil {
-		s.writeLookupError(w, err)
+		s.writeErr(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, p)

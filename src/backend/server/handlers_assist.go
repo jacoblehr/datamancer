@@ -16,12 +16,12 @@ func (s *Server) handleGenerateRecipe(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	ds, err := s.dataset(id)
 	if err != nil {
-		s.datasetError(w, err)
+		s.writeErr(w, err)
 		return
 	}
 	profile, err := s.profileDataset(r.Context(), id)
 	if err != nil {
-		s.datasetError(w, err)
+		s.writeErr(w, err)
 		return
 	}
 	draft, err := generate.FromInspect(InspectProfile(ds.Name, profile, false))
@@ -58,7 +58,7 @@ func (s *Server) handleCatalog(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleRunFix(w http.ResponseWriter, r *http.Request) {
 	run, err := s.store.GetRun(r.PathValue("id"))
 	if err != nil {
-		s.writeLookupError(w, err)
+		s.writeErr(w, err)
 		return
 	}
 	// The workflow only supplies step names; a deleted workflow still diagnoses.

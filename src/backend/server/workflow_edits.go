@@ -1,11 +1,9 @@
 package server
 
 import (
-	"errors"
 	"net/http"
 
 	"datamancer/src/backend/domain"
-	"datamancer/src/backend/store"
 )
 
 // workflowProblem is a validation failure in a transactional recipe edit.
@@ -16,18 +14,6 @@ type workflowProblem struct {
 
 func (p workflowProblem) Error() string { return p.message }
 
-func (s *Server) workflowEditError(w http.ResponseWriter, err error) {
-	var problem workflowProblem
-	switch {
-	case errors.As(err, &problem):
-		writeError(w, problem.status, problem.message)
-	case errors.Is(err, store.ErrNotFound):
-		s.writeLookupError(w, err)
-	default:
-		s.internalError(w, err)
-	}
-}
-
 // editRecipe runs a metadata-only edit after the handler has read and checked
 // the request body. A nil workflow means an error response was already written.
 func (s *Server) editRecipe(w http.ResponseWriter, r *http.Request, edit func(*domain.Workflow) error) *domain.Workflow {
@@ -35,7 +21,7 @@ func (s *Server) editRecipe(w http.ResponseWriter, r *http.Request, edit func(*d
 		return true, edit(wf)
 	})
 	if err != nil {
-		s.workflowEditError(w, err)
+		s.writeErr(w, err)
 		return nil
 	}
 	return wf

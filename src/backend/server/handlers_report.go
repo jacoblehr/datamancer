@@ -204,7 +204,7 @@ func (s *Server) compareReportData(run *domain.Run) []*report.CompareData {
 func (s *Server) handleRunReport(w http.ResponseWriter, r *http.Request) {
 	run, err := s.store.GetRun(r.PathValue("id"))
 	if err != nil {
-		s.writeLookupError(w, err)
+		s.writeErr(w, err)
 		return
 	}
 	var req struct {

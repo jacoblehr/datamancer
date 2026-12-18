@@ -185,16 +185,6 @@ func (s *Server) internalError(w http.ResponseWriter, err error) {
 	writeError(w, http.StatusInternalServerError, "internal server error")
 }
 
-// writeLookupError reports a missing record as 404 and any other storage
-// failure as a generic 500.
-func (s *Server) writeLookupError(w http.ResponseWriter, err error) {
-	if errors.Is(err, store.ErrNotFound) {
-		writeError(w, http.StatusNotFound, err.Error())
-		return
-	}
-	s.internalError(w, err)
-}
-
 const maxRequestBodyBytes = 4 << 20 // 4 MiB
 
 // readBody decodes a JSON request body into v.

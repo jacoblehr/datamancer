@@ -2,10 +2,8 @@ package server
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"maps"
-	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,7 +13,6 @@ import (
 	"datamancer/src/backend/domain"
 	"datamancer/src/backend/duckdb"
 	"datamancer/src/backend/importer"
-	"datamancer/src/backend/store"
 
 	"github.com/google/uuid"
 )
@@ -203,53 +200,4 @@ func (s *Server) persistDataset(ds *domain.Dataset) error {
 		return err
 	}
 	return nil
-}
-
-// queryError reports a failed preview or grid query over a snapshot: an
-// oversized page is 413, cancellation and time-outs map like other dataset
-// errors, and anything else (an invalid step, an unknown column) is 400.
-func (s *Server) queryError(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, duckdb.ErrPageTooLarge):
-		writeError(w, http.StatusRequestEntityTooLarge, "page exceeds 16 MiB of cell values; request fewer rows")
-	case errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded):
-		s.datasetError(w, err)
-	default:
-		writeError(w, http.StatusBadRequest, err.Error())
-	}
-}
-
-// stepError reports a failed step application: engine failures, limits and
-// cancellation map like other dataset errors; anything else is a problem with
-// the step itself (400).
-func (s *Server) stepError(w http.ResponseWriter, err error) {
-	if errors.Is(err, errDatasetExecution) || errors.Is(err, errMaterializationLimit) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		s.datasetError(w, err)
-		return
-	}
-	writeError(w, http.StatusBadRequest, err.Error())
-}
-
-func (s *Server) datasetError(w http.ResponseWriter, err error) {
-	if errors.Is(err, errSnapshotBusy) {
-		writeError(w, http.StatusConflict, err.Error())
-		return
-	}
-	if errors.Is(err, errMaterializationLimit) {
-		writeError(w, http.StatusRequestEntityTooLarge, err.Error())
-		return
-	}
-	if errors.Is(err, context.DeadlineExceeded) {
-		writeError(w, http.StatusGatewayTimeout, "operation exceeded its time budget")
-		return
-	}
-	if errors.Is(err, context.Canceled) {
-		writeError(w, http.StatusRequestTimeout, "operation cancelled")
-		return
-	}
-	if errors.Is(err, store.ErrDatasetNotFound) {
-		writeError(w, http.StatusNotFound, "dataset not found")
-		return
-	}
-	s.internalError(w, err)
 }
