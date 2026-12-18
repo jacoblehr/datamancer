@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { api } from '../../api/index'
+import { workflowApi } from '../../api/workflow'
 import { CompareView, requestOwns, valueClass } from './CompareView'
+
+vi.mock('../../api/index', () => ({ api: vi.fn() }))
 import { alignSourceColumns, categoryDeltas, completeKey, findingIdentity, isCompleteKey, queryKeyIfComplete, rerunFindingStatus, rerunSummaryStatus, serializeCompleteKey, sourceGroupLabel, summaryCategories } from './compareFindings'
 import type { CompareSummary, FindingRow, Run, WorkflowStep } from '../../types'
 
@@ -126,6 +130,23 @@ describe('CompareView', () => {
     expect(valueClass({ ...finding, category: 'value_discrepancy', fieldResult: 'different' }, 'expected')).toContain('bg-danger')
     expect(valueClass({ ...finding, category: 'value_discrepancy', fieldResult: 'tolerated', delta: 1, tolerance: 2 }, 'expected')).toContain('bg-warning')
     expect(valueClass({ ...finding, category: 'value_discrepancy', fieldResult: 'tolerated' }, 'actual')).not.toContain('bg-danger')
+  })
+
+  it('uses normalized finding IDs for sourceRows and preserves returned source values', async () => {
+    vi.mocked(api)
+      .mockResolvedValueOnce({ summary: {}, page: { rows: [{ category: 'value_discrepancy', field_result: 'different', field: 'balance', expected_row_ids: ['expected:1'], actual_row_ids: ['actual:2'], expected: 125, actual: 150 }], total: 1, offset: 0, limit: 100 } })
+      .mockResolvedValueOnce({ rows: { 'expected:1': { balance: 125 }, 'actual:2': { balance: 150 } }, totals: { expected: 1, actual: 1 } })
+
+    const response = await workflowApi.findings('run-1', 'compare', {})
+    const row = response.page.rows[0]
+    const source = await workflowApi.sourceRows('run-1', 'compare', [...(row.expectedRowIds ?? []), ...(row.actualRowIds ?? [])])
+
+    expect(row.fieldResult).toBe('different')
+    expect(api).toHaveBeenLastCalledWith('GET', '/runs/run-1/compare/compare/source-rows?ids=expected%3A1%2Cactual%3A2')
+    expect(source.rows['expected:1'].balance).toBe(125)
+    expect(source.rows['actual:2'].balance).toBe(150)
+    expect(valueClass(row, 'expected')).toContain('bg-danger')
+    expect(renderToStaticMarkup(<CompareView run={run} step={step} />)).toContain('Run comparison')
   })
 
   it('renders the full-width compare workbench shell for an eligible run', () => {
