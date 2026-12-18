@@ -40,17 +40,73 @@ func snapshotCheckError(err error) *CheckError {
 //   - unique: params.columns have no duplicate combinations (nulls count as values)
 //   - not_null: params.column is filled in at least params.minPercent % of rows (default 100)
 //   - row_count: the row count is within params.min and/or params.max
-func assertSQL(source string, byName map[string]domain.Column, spec domain.TransformSpec) (string, error) {
-	check, _ := spec.Params["check"].(string)
-	var violation, message string
-	switch check {
+//
+// assertCheck is a validated assert step.
+type assertCheck struct {
+	check      string   // unique, not_null or row_count
+	columns    []string // unique: the key columns
+	column     string   // not_null: the column
+	minPercent float64  // not_null: the required fill percentage
+	min, max   *int64   // row_count: the bounds; at least one is set
+}
+
+// parseAssert reads an assert step's params.
+func parseAssert(spec domain.TransformSpec) (assertCheck, error) {
+	a := assertCheck{}
+	a.check, _ = spec.Params["check"].(string)
+	switch a.check {
 	case "unique":
-		keys := stringList(spec.Params["columns"])
-		if len(keys) == 0 {
-			return "", fmt.Errorf("check unique: choose the key columns")
+		if a.columns = stringList(spec.Params["columns"]); len(a.columns) == 0 {
+			return a, fmt.Errorf("check unique: choose the key columns")
 		}
-		quoted := make([]string, len(keys))
-		for i, name := range keys {
+	case "not_null":
+		if a.column, _ = spec.Params["column"].(string); a.column == "" {
+			return a, fmt.Errorf("check not_null: choose a column")
+		}
+		var err error
+		if a.minPercent, err = percentParam(spec.Params["minPercent"], 100); err != nil {
+			return a, err
+		}
+	case "row_count":
+		for _, bound := range []struct {
+			name string
+			dst  **int64
+		}{{"min", &a.min}, {"max", &a.max}} {
+			v, ok, err := intLimit(spec.Params[bound.name], bound.name)
+			if err != nil {
+				return a, err
+			}
+			if ok {
+				*bound.dst = &v
+			}
+		}
+		if a.min == nil && a.max == nil {
+			return a, fmt.Errorf("check row_count: set min, max or both")
+		}
+	default:
+		return a, fmt.Errorf("check: choose unique, not_null or row_count (got %q)", a.check)
+	}
+	return a, nil
+}
+
+// assertSQL passes the data through unchanged, but executing it raises
+// "check failed: …" when the check is violated (DuckDB's error()). The check
+// is one uncorrelated subquery, evaluated once per execution.
+//
+// Checks (params.check):
+//   - unique: params.columns have no duplicate combinations (nulls count as values)
+//   - not_null: params.column is filled in at least params.minPercent % of rows (default 100)
+//   - row_count: the row count is within params.min and/or params.max
+func assertSQL(source string, byName map[string]domain.Column, spec domain.TransformSpec) (string, error) {
+	a, err := parseAssert(spec)
+	if err != nil {
+		return "", err
+	}
+	var violation, message string
+	switch a.check {
+	case "unique":
+		quoted := make([]string, len(a.columns))
+		for i, name := range a.columns {
 			if _, ok := byName[name]; !ok {
 				return "", fmt.Errorf("check unique: column %q not found", name)
 			}
@@ -60,44 +116,30 @@ func assertSQL(source string, byName map[string]domain.Column, spec domain.Trans
 		tuple := "row(" + strings.Join(quoted, ", ") + ")"
 		// Rows beyond the first of each key: the number of duplicates.
 		violation = fmt.Sprintf("(SELECT count(*) - count(DISTINCT %s) FROM %s)", tuple, source)
-		message = fmt.Sprintf("'%s' || %s || ' duplicate value(s) of %s'", checkFailedPrefix, violation, escapeLiteral(strings.Join(keys, ", "))) + " || ' (expected 0)'"
+		message = fmt.Sprintf("'%s' || %s || ' duplicate value(s) of %s'", checkFailedPrefix, violation, escapeLiteral(strings.Join(a.columns, ", "))) + " || ' (expected 0)'"
 		violation += " > 0"
 	case "not_null":
-		name, _ := spec.Params["column"].(string)
-		if _, ok := byName[name]; !ok {
-			return "", fmt.Errorf("check not_null: column %q not found", name)
+		if _, ok := byName[a.column]; !ok {
+			return "", fmt.Errorf("check not_null: column %q not found", a.column)
 		}
-		minPercent, err := percentParam(spec.Params["minPercent"], 100)
-		if err != nil {
-			return "", err
-		}
-		filled := fmt.Sprintf("(SELECT CASE WHEN count(*) = 0 THEN 100 ELSE 100.0 * count(%s) / count(*) END FROM %s)", quoteIdent(name), source)
-		violation = fmt.Sprintf("%s < %s", filled, strconv.FormatFloat(minPercent, 'f', -1, 64))
+		percent := strconv.FormatFloat(a.minPercent, 'f', -1, 64)
+		filled := fmt.Sprintf("(SELECT CASE WHEN count(*) = 0 THEN 100 ELSE 100.0 * count(%s) / count(*) END FROM %s)", quoteIdent(a.column), source)
+		violation = fmt.Sprintf("%s < %s", filled, percent)
 		message = fmt.Sprintf("'%s%s is ' || round(%s, 1) || '%% filled in, below the required %s%%'",
-			checkFailedPrefix, escapeLiteral(name), filled, strconv.FormatFloat(minPercent, 'f', -1, 64))
+			checkFailedPrefix, escapeLiteral(a.column), filled, percent)
 	case "row_count":
 		count := "(SELECT count(*) FROM " + source + ")"
-		var bounds []string
-		var expect []string
-		if v, ok, err := intLimit(spec.Params["min"], "min"); err != nil {
-			return "", err
-		} else if ok {
-			bounds = append(bounds, fmt.Sprintf("%s < %d", count, v))
-			expect = append(expect, fmt.Sprintf("at least %d", v))
+		var bounds, expect []string
+		if a.min != nil {
+			bounds = append(bounds, fmt.Sprintf("%s < %d", count, *a.min))
+			expect = append(expect, fmt.Sprintf("at least %d", *a.min))
 		}
-		if v, ok, err := intLimit(spec.Params["max"], "max"); err != nil {
-			return "", err
-		} else if ok {
-			bounds = append(bounds, fmt.Sprintf("%s > %d", count, v))
-			expect = append(expect, fmt.Sprintf("at most %d", v))
-		}
-		if len(bounds) == 0 {
-			return "", fmt.Errorf("check row_count: set min, max or both")
+		if a.max != nil {
+			bounds = append(bounds, fmt.Sprintf("%s > %d", count, *a.max))
+			expect = append(expect, fmt.Sprintf("at most %d", *a.max))
 		}
 		violation = strings.Join(bounds, " OR ")
 		message = fmt.Sprintf("'%s' || %s || ' rows, expected %s'", checkFailedPrefix, count, strings.Join(expect, " and "))
-	default:
-		return "", fmt.Errorf("check: choose unique, not_null or row_count (got %q)", check)
 	}
 	return fmt.Sprintf("SELECT * FROM %s WHERE CASE WHEN %s THEN error(%s) ELSE true END", source, violation, message), nil
 }

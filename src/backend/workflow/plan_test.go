@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"strings"
 	"testing"
 
 	"datamancer/src/backend/domain"
@@ -54,12 +55,12 @@ func TestJoinStepsNeedADatasetOrInput(t *testing.T) {
 	if _, err := Compile(step(map[string]any{"on": "k"})); err == nil {
 		t.Fatal("join without dataset or input compiled")
 	}
-	for _, params := range []map[string]any{{"dataset": "d"}, {"input": "prices"}, {"dataset": "d", "input": "prices"}} {
+	for _, params := range []map[string]any{{"dataset": "d", "on": "k"}, {"input": "prices", "on": "k"}, {"dataset": "d", "input": "prices", "on": "k"}} {
 		if _, err := Compile(step(params)); err != nil {
 			t.Fatalf("%v: %v", params, err)
 		}
 	}
-	wf := step(map[string]any{"input": "prices"})
+	wf := step(map[string]any{"input": "prices", "on": "k"})
 	wf.InputContracts = []domain.InputContract{{ID: "main"}, {ID: "prices"}}
 	if _, err := Compile(wf); err != nil {
 		t.Fatalf("primary plus reference input: %v", err)
@@ -70,5 +71,21 @@ func TestJoinStepsNeedADatasetOrInput(t *testing.T) {
 	}
 	if refs := ReferencedInputs(wf); !refs["prices"] || len(refs) != 1 {
 		t.Fatalf("referenced inputs: %v", refs)
+	}
+}
+
+func TestCompileRejectsStepsTheEngineWouldRefuse(t *testing.T) {
+	wf := func(config domain.StepConfig) *domain.Workflow {
+		return &domain.Workflow{Steps: []domain.WorkflowStep{
+			{ID: "trim", Name: "trim", Type: domain.StepTypeTransform, Enabled: true, Position: 0, Config: domain.StepConfig{"op": "trim", "column": "a"}},
+			{ID: "s", Name: "later", Type: domain.StepTypeTransform, Enabled: true, Position: 1, Config: config},
+		}}
+	}
+	if _, err := Compile(wf(domain.StepConfig{"op": "filter_rows", "params": map[string]any{"expression": "a > 1", "mode": "drop"}})); err == nil || !strings.Contains(err.Error(), `step "later"`) {
+		t.Fatalf("invalid later step compiled: %v", err)
+	}
+	// A step saved before it is configured is a no-op, not an error.
+	if _, err := Compile(wf(domain.StepConfig{"op": "sort_rows"})); err != nil {
+		t.Fatalf("blank sort step: %v", err)
 	}
 }

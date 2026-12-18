@@ -181,12 +181,12 @@ row_number() OVER (PARTITION BY %s ORDER BY %s %s) AS %s FROM indexed)
 SELECT %s FROM ranked WHERE %s = 1 ORDER BY %s`, index, source, orderColumn, partition, first, partition, orderColumn, direction, rank,
 			strings.Join(selected, ", "), rank, first), nil
 	}
-	targets := spec.Columns
-	if len(targets) == 0 && spec.Column != "" {
-		targets = []string{spec.Column}
+	if err := checkColumnStep(spec); err != nil {
+		return "", err
 	}
+	targets := spec.Columns
 	if len(targets) == 0 {
-		return "", fmt.Errorf("transform: column is required")
+		targets = []string{spec.Column}
 	}
 	replacements := map[string]string{}
 	var extraName, extraExpression string
@@ -278,21 +278,45 @@ SELECT %s FROM indexed ORDER BY %s %s, %s %s, %s %s, %s ASC`,
 		class, direction, number, direction, text, direction, index), nil
 }
 
+// checkColumnStep checks a column step (a cell operation or cast): it names
+// its column(s), and its params are ones the step can apply.
+func checkColumnStep(spec domain.TransformSpec) error {
+	if err := spec.Op.Validate(); err != nil {
+		return err
+	}
+	if len(spec.Columns) == 0 && spec.Column == "" {
+		return fmt.Errorf("transform: column is required")
+	}
+	switch spec.Op {
+	case domain.OpCast:
+		_, err := castSQLType(spec)
+		return err
+	case domain.OpExtractRegex, domain.OpValidateRegex:
+		if pattern := textParam(spec.Params, "pattern"); pattern != "" {
+			if _, err := regexp.Compile(pattern); err != nil {
+				return fmt.Errorf("transform: invalid regex: %w", err)
+			}
+		}
+	case domain.OpReplace:
+		if textParam(spec.Params, "from") != "" {
+			_, err := transform.ReplaceExact(spec.Params)
+			return err
+		}
+	case domain.OpParseNumber, domain.OpParseCurrency:
+		_, _, err := transform.DecimalScale(spec.Op, spec.Params)
+		return err
+	case domain.OpParseDate:
+		return transform.CheckDateParams(spec.Params)
+	}
+	return nil
+}
+
 // cellExpression computes a cell operation for one column. Go applies cell
 // operations to fmt.Sprint text, which equals DuckDB's VARCHAR cast for text,
 // integer and boolean columns, so those use native SQL. Floats, decimals,
 // dates and JSON print differently, and parse_date/parse_json have no native
 // equivalent: those call transform.Cell through a cell UDF.
 func cellExpression(name string, column domain.Column, spec domain.TransformSpec) (string, error) {
-	if pattern, _ := spec.Params["pattern"].(string); pattern != "" &&
-		(spec.Op == domain.OpExtractRegex || spec.Op == domain.OpValidateRegex) {
-		if _, err := regexp.Compile(pattern); err != nil {
-			return "", fmt.Errorf("transform: invalid regex: %w", err)
-		}
-	}
-	if err := spec.Op.Validate(); err != nil {
-		return "", err
-	}
 	if spec.Op == domain.OpCast {
 		return castExpression(name, column, spec)
 	}

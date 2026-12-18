@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -14,7 +15,6 @@ import (
 	"datamancer/src/backend/domain"
 	"datamancer/src/backend/duckdb"
 	"datamancer/src/backend/recipe"
-	"datamancer/src/backend/transform"
 	"datamancer/src/backend/workflow"
 )
 
@@ -124,6 +124,7 @@ func cleanYAMLError(err error) string {
 }
 
 func checkStep(report *Report, n int, step recipe.StepSpec, inputs map[string]bool) {
+	errorsBefore := len(report.Errors)
 	fail := func(field, format string, args ...any) {
 		report.Errors = append(report.Errors, Issue{Step: n, StepID: step.ID, Field: field, Message: fmt.Sprintf(format, args...)})
 	}
@@ -208,68 +209,44 @@ func checkStep(report *Report, n int, step recipe.StepSpec, inputs map[string]bo
 		}
 	}
 	switch op {
-	case "parse_date":
-		for _, key := range []string{"format", "outputFormat"} {
-			if format, ok := params[key].(string); ok && format != "" {
-				if _, err := transform.DateLayout(format, key == "format"); err != nil {
-					fail("params."+key, "%v", err)
-				}
-			}
-		}
-	case "join", "union":
+	case "join", "union", "compare":
 		input, _ := params["input"].(string)
 		dataset, _ := params["dataset"].(string)
 		switch {
-		case input == "" && dataset == "":
+		case input == "" && (dataset == "" || op == "compare"):
 			fail("params.input", "set params.input to the id of a declared reference input")
 		case input != "" && !inputs[input]:
 			fail("params.input", "input %q is not declared under inputs:", input)
 		}
-	case "compare":
-		validateCompare(params, inputs, fail)
 	case "replace_from_input":
 		if input, _ := params["input"].(string); input != "" && !inputs[input] {
 			fail("params.input", "input %q is not declared under inputs:", input)
 		}
-	case "filter_rows", "derived":
-		checkExpression(params, fail)
-	case "assert":
-		checkAssert(params, fail)
+	}
+	if len(report.Errors) == errorsBefore {
+		checkWithEngine(step, fail)
 	}
 }
 
-// validateCompare reports where a compare's own parameters break
-// domain.ParseCompareSpec, the definition the engine uses.
-func validateCompare(params map[string]any, inputs map[string]bool, fail func(field, format string, args ...any)) {
-	input, _ := params["input"].(string)
-	if input == "" {
-		fail("params.input", "set params.input to the id of a declared reference input")
-	} else if !inputs[input] {
-		fail("params.input", "input %q is not declared under inputs:", input)
+// checkWithEngine reports the engine's own objection to a step the catalog
+// found well formed (duckdb.CheckStep: the rules the step's compiler applies).
+func checkWithEngine(step recipe.StepSpec, fail func(field, format string, args ...any)) {
+	data, err := json.Marshal(step.Config)
+	if err != nil {
+		fail("", "%v", err)
+		return
 	}
-	if _, err := domain.ParseCompareSpec(params); err != nil {
+	var spec domain.TransformSpec
+	if err := json.Unmarshal(data, &spec); err != nil {
+		fail("", "invalid step: %v", err)
+		return
+	}
+	if err := duckdb.CheckStep(spec); err != nil {
 		var param *domain.ParamError
 		if errors.As(err, &param) {
 			fail("params."+param.Param, "%s", param.Message)
 		} else {
-			fail("params", "%v", err)
-		}
-	}
-}
-
-func checkAssert(params map[string]any, fail func(field, format string, args ...any)) {
-	switch params["check"] {
-	case "unique":
-		if !isStringList(params["columns"]) {
-			fail("params.columns", "check unique needs the key columns as a list")
-		}
-	case "not_null":
-		if !isNonEmptyString(params["column"]) {
-			fail("params.column", "check not_null needs a column")
-		}
-	case "row_count":
-		if params["min"] == nil && params["max"] == nil {
-			fail("params.min", "check row_count needs min and/or max")
+			fail("", "%v", err)
 		}
 	}
 }
@@ -361,15 +338,4 @@ func isStringList(v any) bool {
 		}
 	}
 	return true
-}
-
-// checkExpression validates params.expression as SQL.
-func checkExpression(params map[string]any, fail func(field, format string, args ...any)) {
-	expression, ok := params["expression"].(string)
-	if !ok || strings.TrimSpace(expression) == "" {
-		return
-	}
-	if _, err := duckdb.CheckSQLExpression(expression); err != nil {
-		fail("params.expression", "%v", err)
-	}
 }

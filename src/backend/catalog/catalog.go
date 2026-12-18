@@ -3,9 +3,11 @@
 // for the recipe, and a structural validator that reports errors per step.
 //
 // It exists so that tools and assistants can write recipes without guessing.
-// It adds no execution path: validation reuses recipe.Unmarshal and
-// workflow.Compile, and the catalog is tied to the engine by tests
-// (every operation the engine accepts has an entry, and vice versa).
+// It adds no execution path or step rules of its own beyond the published
+// parameter schema: each well-formed step is then checked by the engine
+// (duckdb.CheckStep) and the recipe by workflow.Compile, and tests tie the
+// catalog to the engine (every operation the engine accepts has an entry,
+// and vice versa).
 package catalog
 
 import (

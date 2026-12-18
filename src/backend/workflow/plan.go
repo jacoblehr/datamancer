@@ -1,5 +1,5 @@
-// Package workflow defines the supported, deterministic saved-step execution
-// model. Graph nodes remain experimental and must not be silently mixed into it.
+// Package workflow compiles a saved workflow into its deterministic plan: the
+// enabled transform steps in position order, each checked before any runs.
 package workflow
 
 import (
@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"datamancer/src/backend/domain"
+	"datamancer/src/backend/duckdb"
 )
 
 type PlannedStep struct {
@@ -15,7 +16,8 @@ type PlannedStep struct {
 	Spec domain.TransformSpec
 }
 
-// Compile validates the entire supported plan before any transform is applied.
+// Compile validates the entire supported plan before any transform is
+// applied: every enabled step must be one the engine accepts (duckdb.CheckStep).
 // Steps with equal positions keep their saved array order.
 func Compile(wf *domain.Workflow) ([]PlannedStep, error) {
 	return compile(wf, wf.OrderedSteps())
@@ -106,7 +108,7 @@ func compile(wf *domain.Workflow, steps []domain.WorkflowStep) ([]PlannedStep, e
 		if err := json.Unmarshal(data, &spec); err != nil {
 			return nil, fmt.Errorf("step %q: invalid transform configuration: %w", step.Name, err)
 		}
-		if err := spec.Op.Validate(); err != nil {
+		if err := duckdb.CheckStep(spec); err != nil {
 			return nil, fmt.Errorf("step %q: %w", step.Name, err)
 		}
 		if spec.Op == domain.OpJoin || spec.Op == domain.OpUnion || spec.Op == domain.OpCompare {
@@ -116,11 +118,6 @@ func compile(wf *domain.Workflow, steps []domain.WorkflowStep) ([]PlannedStep, e
 			// is the fixed dataset, also used for interactive previews.
 			if dataset == "" && input == "" {
 				return nil, fmt.Errorf("step %q: set params.dataset (a fixed dataset) or params.input (a run input)", step.Name)
-			}
-		}
-		if spec.Op == domain.OpCompare {
-			if _, err := domain.ParseCompareSpec(spec.Params); err != nil {
-				return nil, fmt.Errorf("step %q: %w", step.Name, err)
 			}
 		}
 		plan = append(plan, PlannedStep{Step: step, Spec: spec})

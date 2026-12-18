@@ -38,11 +38,8 @@ func combineSQL(left, right *domain.Dataset, spec domain.TransformSpec) (string,
 			") ORDER BY " + side + ", " + li, nil
 	}
 
-	keys := joinKeys(spec)
-	if len(keys) == 0 {
-		return "", fmt.Errorf("join: params.on needs at least one key column")
-	}
-	if _, err := joinMatches(spec); err != nil {
+	join, err := parseJoin(spec)
+	if err != nil {
 		return "", err
 	}
 	has := func(columns []domain.Column, name string) bool {
@@ -56,20 +53,12 @@ func combineSQL(left, right *domain.Dataset, spec domain.TransformSpec) (string,
 	}
 	isKey := map[string]bool{}
 	var conditions []string
-	for _, k := range keys {
+	for _, k := range join.keys {
 		if !has(left.Columns, k) || !has(right.Columns, k) {
 			return "", fmt.Errorf("join: key column %q must exist in both datasets", k)
 		}
 		isKey[k] = true
 		conditions = append(conditions, "l."+quoteIdent(k)+" = r."+quoteIdent(k))
-	}
-	how := "INNER"
-	switch spec.Params["how"] {
-	case nil, "", "inner":
-	case "left":
-		how = "LEFT"
-	default:
-		return "", fmt.Errorf("join: params.how must be \"inner\" or \"left\"")
 	}
 	selected := []string{}
 	taken := map[string]bool{}
@@ -92,7 +81,7 @@ func combineSQL(left, right *domain.Dataset, spec domain.TransformSpec) (string,
 		selected = append(selected, "r."+quoteIdent(c.Name)+" AS "+quoteIdent(name))
 	}
 	return "SELECT " + strings.Join(selected, ", ") + " FROM " +
-		"(SELECT *, row_number() OVER () AS " + li + " FROM " + lsrc + ") l " + how + " JOIN " +
+		"(SELECT *, row_number() OVER () AS " + li + " FROM " + lsrc + ") l " + join.how + " JOIN " +
 		"(SELECT *, row_number() OVER () AS " + ri + " FROM " + rsrc + ") r ON " + strings.Join(conditions, " AND ") +
 		" ORDER BY l." + li + ", r." + ri + " NULLS FIRST", nil
 }
@@ -130,32 +119,46 @@ const (
 	JoinMatchesMany = "many"
 )
 
-// joinMatches reads params.matches: "one" (the default) requires the
-// reference to be unique on the join keys; "many" keeps every match.
-func joinMatches(spec domain.TransformSpec) (string, error) {
-	switch value := spec.Params["matches"].(type) {
-	case nil:
-		return JoinMatchesOne, nil
-	case string:
-		switch value {
-		case "", JoinMatchesOne:
-			return JoinMatchesOne, nil
-		case JoinMatchesMany:
-			return JoinMatchesMany, nil
-		}
+// joinSpec is a validated join step.
+type joinSpec struct {
+	keys    []string
+	how     string // INNER or LEFT
+	matches string // JoinMatchesOne requires the reference to be unique on keys
+}
+
+// parseJoin reads a join's params.on, params.how ("inner", the default, or
+// "left") and params.matches ("one", the default, or "many").
+func parseJoin(spec domain.TransformSpec) (joinSpec, error) {
+	j := joinSpec{keys: joinKeys(spec), how: "INNER", matches: JoinMatchesOne}
+	if len(j.keys) == 0 {
+		return j, fmt.Errorf("join: params.on needs at least one key column")
 	}
-	return "", fmt.Errorf("join: params.matches must be %q or %q", JoinMatchesOne, JoinMatchesMany)
+	switch spec.Params["how"] {
+	case nil, "", "inner":
+	case "left":
+		j.how = "LEFT"
+	default:
+		return j, fmt.Errorf("join: params.how must be \"inner\" or \"left\"")
+	}
+	switch spec.Params["matches"] {
+	case nil, "", JoinMatchesOne:
+	case JoinMatchesMany:
+		j.matches = JoinMatchesMany
+	default:
+		return j, fmt.Errorf("join: params.matches must be %q or %q", JoinMatchesOne, JoinMatchesMany)
+	}
+	return j, nil
 }
 
 // checkJoinReference rejects a join whose reference repeats a (non-null) key
 // unless params.matches is "many": a repeated key would silently add a row
 // to the result for every extra match.
 func (s *Store) checkJoinReference(ctx context.Context, right *domain.Dataset, spec domain.TransformSpec) error {
-	matches, err := joinMatches(spec)
-	if err != nil || matches == JoinMatchesMany {
+	join, err := parseJoin(spec)
+	if err != nil || join.matches == JoinMatchesMany {
 		return err
 	}
-	keys := joinKeys(spec)
+	keys := join.keys
 	repeated, rows, example, err := s.RepeatedKeys(ctx, right.SnapshotPath, keys)
 	if err != nil {
 		return fmt.Errorf("join: check reference keys: %w", err)

@@ -2,6 +2,8 @@ package duckdb
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 
@@ -31,20 +33,33 @@ func stringList(value any) []string {
 	return out
 }
 
+// parseSelect reads select_columns' params.columns: at least one, each once.
+func parseSelect(spec domain.TransformSpec) ([]string, error) {
+	listed := stringList(spec.Params["columns"])
+	if len(listed) == 0 {
+		return nil, fmt.Errorf("select_columns: list at least one column")
+	}
+	seen := map[string]bool{}
+	for _, name := range listed {
+		if seen[name] {
+			return nil, fmt.Errorf("select_columns: column %q is listed twice", name)
+		}
+		seen[name] = true
+	}
+	return listed, nil
+}
+
 // selectColumnsSQL keeps the listed columns in the listed order (mode
 // "keep", the default) or drops them (mode "drop").
 func selectColumnsSQL(source string, columns []domain.Column, byName map[string]domain.Column, spec domain.TransformSpec) (string, error) {
-	listed := stringList(spec.Params["columns"])
-	if len(listed) == 0 {
-		return "", fmt.Errorf("select_columns: list at least one column")
+	listed, err := parseSelect(spec)
+	if err != nil {
+		return "", err
 	}
 	seen := map[string]bool{}
 	for _, name := range listed {
 		if _, ok := byName[name]; !ok {
 			return "", fmt.Errorf("select_columns: column %q not found", name)
-		}
-		if seen[name] {
-			return "", fmt.Errorf("select_columns: column %q is listed twice", name)
 		}
 		seen[name] = true
 	}
@@ -83,24 +98,35 @@ func selectColumnsSQL(source string, columns []domain.Column, byName map[string]
 	return "SELECT " + strings.Join(kept, ", ") + " FROM " + source, nil
 }
 
+// parseRename reads rename_columns' params.mapping {old: new}; every new
+// name is non-empty text.
+func parseRename(spec domain.TransformSpec) (map[string]string, error) {
+	mapping, _ := spec.Params["mapping"].(map[string]any)
+	if len(mapping) == 0 {
+		return nil, fmt.Errorf("rename_columns: give at least one old → new name")
+	}
+	renamed := make(map[string]string, len(mapping))
+	for _, old := range slices.Sorted(maps.Keys(mapping)) {
+		name, _ := mapping[old].(string)
+		if name = strings.TrimSpace(name); name == "" {
+			return nil, fmt.Errorf("rename_columns: new name for %q is empty", old)
+		}
+		renamed[old] = name
+	}
+	return renamed, nil
+}
+
 // renameColumnsSQL renames columns with params.mapping {old: new}, keeping
 // column order. The resulting names must be unique and non-empty.
 func renameColumnsSQL(source string, columns []domain.Column, byName map[string]domain.Column, spec domain.TransformSpec) (string, error) {
-	mapping, _ := spec.Params["mapping"].(map[string]any)
-	if len(mapping) == 0 {
-		return "", fmt.Errorf("rename_columns: give at least one old → new name")
+	renamed, err := parseRename(spec)
+	if err != nil {
+		return "", err
 	}
-	renamed := map[string]string{}
-	for old, value := range mapping {
-		name, _ := value.(string)
-		name = strings.TrimSpace(name)
+	for old := range renamed {
 		if _, ok := byName[old]; !ok {
 			return "", fmt.Errorf("rename_columns: column %q not found", old)
 		}
-		if name == "" {
-			return "", fmt.Errorf("rename_columns: new name for %q is empty", old)
-		}
-		renamed[old] = name
 	}
 	final := map[string]string{}
 	selected := make([]string, 0, len(columns))
@@ -126,14 +152,23 @@ var castTypes = map[string]string{
 	"date":    "DATE",
 }
 
+// castSQLType reads a cast step's params.type, one of domain.CastTypes.
+func castSQLType(spec domain.TransformSpec) (string, error) {
+	target, _ := spec.Params["type"].(string)
+	sqlType, ok := castTypes[target]
+	if !ok {
+		return "", fmt.Errorf("cast: type must be one of %s (got %q)", strings.Join(domain.CastTypes, ", "), target)
+	}
+	return sqlType, nil
+}
+
 // castExpression converts a column with TRY_CAST: values that cannot be
 // converted become null (and are reported as emptied by run metrics).
 // Text is trimmed first so " 42 " becomes 42.
 func castExpression(name string, column domain.Column, spec domain.TransformSpec) (string, error) {
-	target, _ := spec.Params["type"].(string)
-	sqlType, ok := castTypes[target]
-	if !ok {
-		return "", fmt.Errorf("cast: type must be one of string, integer, float, boolean, date (got %q)", target)
+	sqlType, err := castSQLType(spec)
+	if err != nil {
+		return "", err
 	}
 	value := quoteIdent(name)
 	if column.Type == domain.ColumnTypeString && sqlType != "VARCHAR" {
@@ -155,23 +190,29 @@ var aggregateFunctions = map[string]string{
 	"max":            "max(%s)",
 }
 
-// aggregateSQL groups rows by params.groupBy and computes
-// params.aggregations [{column, fn, as}]. count without a column counts rows.
-// With pivotBy, each aggregation's equals selects an explicit category,
-// keeping the output schema stable even when a category is absent.
-func aggregateSQL(source string, byName map[string]domain.Column, spec domain.TransformSpec) (string, error) {
-	groupBy := stringList(spec.Params["groupBy"])
-	pivotBy, _ := spec.Params["pivotBy"].(string)
-	if pivotBy != "" {
-		if _, ok := byName[pivotBy]; !ok {
-			return "", fmt.Errorf("aggregate: pivot column %q not found", pivotBy)
-		}
-	}
+// aggregation is one validated item of params.aggregations.
+type aggregation struct {
+	fn, column, as string
+	equals         string // the pivot category, with pivotBy
+}
+
+// aggregateSpec is a validated aggregate step.
+type aggregateSpec struct {
+	groupBy      []string
+	pivotBy      string
+	aggregations []aggregation
+}
+
+// parseAggregate reads params.groupBy, params.pivotBy and
+// params.aggregations [{column, fn, as, equals}]. Output names default to fn
+// or fn_column and must be unique (case-insensitively) with the group columns.
+func parseAggregate(spec domain.TransformSpec) (aggregateSpec, error) {
+	a := aggregateSpec{groupBy: stringList(spec.Params["groupBy"])}
+	a.pivotBy, _ = spec.Params["pivotBy"].(string)
 	items, _ := spec.Params["aggregations"].([]any)
 	if len(items) == 0 {
-		return "", fmt.Errorf("aggregate: add at least one aggregation")
+		return a, fmt.Errorf("aggregate: add at least one aggregation")
 	}
-	var selected, keys []string
 	names := map[string]bool{}
 	claim := func(name string) error {
 		if names[strings.ToLower(name)] {
@@ -180,58 +221,81 @@ func aggregateSQL(source string, byName map[string]domain.Column, spec domain.Tr
 		names[strings.ToLower(name)] = true
 		return nil
 	}
-	for _, name := range groupBy {
+	for _, name := range a.groupBy {
+		if err := claim(name); err != nil {
+			return a, err
+		}
+	}
+	for i, item := range items {
+		raw, _ := item.(map[string]any)
+		agg := aggregation{}
+		agg.fn, _ = raw["fn"].(string)
+		agg.column, _ = raw["column"].(string)
+		agg.as, _ = raw["as"].(string)
+		if _, ok := aggregateFunctions[agg.fn]; !ok {
+			return a, fmt.Errorf("aggregate %d: function must be one of %s", i+1, strings.Join(sortedKeys(aggregateFunctions), ", "))
+		}
+		if agg.column == "" && agg.fn != "count" {
+			return a, fmt.Errorf("aggregate %d: %s needs a column", i+1, agg.fn)
+		}
+		if strings.TrimSpace(agg.as) == "" {
+			if a.pivotBy != "" {
+				return a, fmt.Errorf("aggregate %d: name the pivot output column", i+1)
+			}
+			agg.as = agg.fn
+			if agg.column != "" {
+				agg.as = agg.fn + "_" + agg.column
+			}
+		}
+		if err := claim(agg.as); err != nil {
+			return a, err
+		}
+		if a.pivotBy != "" {
+			var ok bool
+			if agg.equals, ok = raw["equals"].(string); !ok {
+				return a, fmt.Errorf("aggregate %d: choose a pivot value (equals)", i+1)
+			}
+		}
+		a.aggregations = append(a.aggregations, agg)
+	}
+	return a, nil
+}
+
+// aggregateSQL groups rows by params.groupBy and computes
+// params.aggregations. count without a column counts rows. With pivotBy, each
+// aggregation's equals selects an explicit category, keeping the output
+// schema stable even when a category is absent.
+func aggregateSQL(source string, byName map[string]domain.Column, spec domain.TransformSpec) (string, error) {
+	a, err := parseAggregate(spec)
+	if err != nil {
+		return "", err
+	}
+	if a.pivotBy != "" {
+		if _, ok := byName[a.pivotBy]; !ok {
+			return "", fmt.Errorf("aggregate: pivot column %q not found", a.pivotBy)
+		}
+	}
+	var selected, keys []string
+	for _, name := range a.groupBy {
 		if _, ok := byName[name]; !ok {
 			return "", fmt.Errorf("aggregate: group column %q not found", name)
-		}
-		if err := claim(name); err != nil {
-			return "", err
 		}
 		keys = append(keys, quoteIdent(name))
 		selected = append(selected, quoteIdent(name))
 	}
-	for i, item := range items {
-		agg, _ := item.(map[string]any)
-		fn, _ := agg["fn"].(string)
-		column, _ := agg["column"].(string)
-		as, _ := agg["as"].(string)
-		pattern, ok := aggregateFunctions[fn]
-		if !ok {
-			return "", fmt.Errorf("aggregate %d: function must be one of %s", i+1, strings.Join(sortedKeys(aggregateFunctions), ", "))
-		}
+	for i, agg := range a.aggregations {
 		argument := "*"
-		if column != "" {
-			if _, ok := byName[column]; !ok {
-				return "", fmt.Errorf("aggregate %d: column %q not found", i+1, column)
+		if agg.column != "" {
+			if _, ok := byName[agg.column]; !ok {
+				return "", fmt.Errorf("aggregate %d: column %q not found", i+1, agg.column)
 			}
-			argument = quoteIdent(column)
-		} else if fn != "count" {
-			return "", fmt.Errorf("aggregate %d: %s needs a column", i+1, fn)
+			argument = quoteIdent(agg.column)
 		}
-		if strings.TrimSpace(as) == "" {
-			if pivotBy != "" {
-				return "", fmt.Errorf("aggregate %d: name the pivot output column", i+1)
-			}
-			as = fn
-			if column != "" {
-				as = fn + "_" + column
-			}
+		expr := fmt.Sprintf(aggregateFunctions[agg.fn], argument)
+		if a.pivotBy != "" {
+			expr += " FILTER (WHERE CAST(" + quoteIdent(a.pivotBy) + " AS VARCHAR) = " + quoteLiteral(agg.equals) + ")"
 		}
-		if err := claim(as); err != nil {
-			return "", err
-		}
-		if fn == "count_distinct" && argument == "*" {
-			return "", fmt.Errorf("aggregate %d: count_distinct needs a column", i+1)
-		}
-		expr := fmt.Sprintf(pattern, argument)
-		if pivotBy != "" {
-			value, ok := agg["equals"].(string)
-			if !ok {
-				return "", fmt.Errorf("aggregate %d: choose a pivot value (equals)", i+1)
-			}
-			expr += " FILTER (WHERE CAST(" + quoteIdent(pivotBy) + " AS VARCHAR) = " + quoteLiteral(value) + ")"
-		}
-		selected = append(selected, expr+" AS "+quoteIdent(as))
+		selected = append(selected, expr+" AS "+quoteIdent(agg.as))
 	}
 	query := "SELECT " + strings.Join(selected, ", ") + " FROM " + source
 	if len(keys) > 0 {

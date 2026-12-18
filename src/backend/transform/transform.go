@@ -344,6 +344,14 @@ func parseDate(value string, params map[string]any) (any, error) {
 	return nil, nil
 }
 
+// CheckDateParams reports parse_date params that no value could be parsed
+// with: a format or outputFormat that is not a date format, or an unknown
+// outputType.
+func CheckDateParams(params map[string]any) error {
+	_, err := parseDate("", params)
+	return err
+}
+
 // dateResult is parse_date's output for a parsed time: text in the out
 // layout when set, else a UTC timestamp or a date.
 func dateResult(t time.Time, out string, asTimestamp bool) any {
@@ -359,8 +367,8 @@ func dateResult(t time.Time, out string, asTimestamp bool) any {
 // parseDateValue is parse_date for a value that is already a date or
 // timestamp (a column the import typed): it is converted, not re-read as text.
 func parseDateValue(t time.Time, params map[string]any) (any, error) {
-	if _, err := parseDate("", params); err != nil {
-		return nil, err // report invalid parameters
+	if err := CheckDateParams(params); err != nil {
+		return nil, err
 	}
 	out := ""
 	if format := stringParam(params, "outputFormat", ""); format != "" {
