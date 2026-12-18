@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strings"
 
 	"datamancer/src/backend/duckdb"
 
@@ -215,6 +216,16 @@ func (s *Server) handleRunReport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "outputPath is required")
 		return
 	}
+	switch strings.ToLower(filepath.Ext(req.OutputPath)) {
+	case ".html", ".htm":
+	default:
+		writeError(w, http.StatusBadRequest, "report output must end in .html or .htm")
+		return
+	}
+	if err := s.checkOutsideSnapshots("", req.OutputPath); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	var html []byte
 	if req.Readiness {
 		var buf bytes.Buffer
@@ -227,9 +238,27 @@ func (s *Server) handleRunReport(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
-	if err := os.WriteFile(req.OutputPath, html, 0o644); err != nil {
+	if err := publishReport(req.OutputPath, html); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"outputPath": req.OutputPath})
+}
+
+// Atomically replace the chosen directory entry instead of writing through a
+// link to an existing file. Keep reports private by default.
+func publishReport(path string, contents []byte) error {
+	file, err := os.CreateTemp(filepath.Dir(path), ".datamancer-report-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	if _, err := file.Write(contents); err != nil {
+		file.Close()
+		return err
+	}
+	if err := file.Close(); err != nil {
+		return err
+	}
+	return publishExport(file.Name(), path, false)
 }

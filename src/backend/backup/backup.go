@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -38,21 +39,38 @@ func Create(ctx context.Context, db *sql.DB, dataDir, dest string) error {
 	if _, err := db.ExecContext(ctx, "VACUUM INTO ?", dbCopy); err != nil {
 		return fmt.Errorf("backup: copy database: %w", err)
 	}
-	partial := dest + ".partial"
-	file, err := os.OpenFile(partial, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
+	data, err := os.OpenRoot(dataDir)
 	if err != nil {
 		return err
 	}
-	defer os.Remove(partial)
+	defer data.Close()
+	staging, err := os.OpenRoot(tmpDir)
+	if err != nil {
+		return err
+	}
+	defer staging.Close()
+	file, err := os.CreateTemp(tmpDir, "archive-*.tmp")
+	if err != nil {
+		return err
+	}
+	partial := file.Name()
 	gz := gzip.NewWriter(file)
 	archive := tar.NewWriter(gz)
-	add := func(path, name string) error {
+	add := func(root *os.Root, name string) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		info, err := os.Stat(path)
+		src, err := root.Open(filepath.FromSlash(name))
 		if err != nil {
 			return err
+		}
+		defer src.Close()
+		info, err := src.Stat()
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("backup: %s is not a regular file", name)
 		}
 		header, err := tar.FileInfoHeader(info, "")
 		if err != nil {
@@ -62,29 +80,24 @@ func Create(ctx context.Context, db *sql.DB, dataDir, dest string) error {
 		if err := archive.WriteHeader(header); err != nil {
 			return err
 		}
-		src, err := os.Open(path)
-		if err != nil {
-			return err
-		}
-		defer src.Close()
 		_, err = io.Copy(archive, src)
 		return err
 	}
-	if err := add(dbCopy, DatabaseName); err != nil {
+	if err := add(staging, DatabaseName); err != nil {
 		file.Close()
 		return err
 	}
-	entries, err := os.ReadDir(filepath.Join(dataDir, "datasets"))
+	entries, err := fs.ReadDir(data.FS(), "datasets")
 	if err != nil && !os.IsNotExist(err) {
 		file.Close()
 		return err
 	}
 	for _, e := range entries {
 		// Snapshots are immutable once published; temporary files are skipped.
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".parquet") || strings.HasPrefix(e.Name(), ".") {
+		if !e.Type().IsRegular() || !archiveSnapshotName("datasets/"+e.Name()) || strings.HasPrefix(e.Name(), ".") {
 			continue
 		}
-		if err := add(filepath.Join(dataDir, "datasets", e.Name()), "datasets/"+e.Name()); err != nil {
+		if err := add(data, "datasets/"+e.Name()); err != nil {
 			file.Close()
 			return err
 		}
@@ -141,35 +154,48 @@ func Restore(archivePath, dataDir string) (err error) {
 		return err
 	}
 
-	if err := publishRestore(staging, dataDir); err != nil {
+	if err := publishRestore(dataDir); err != nil {
 		return fmt.Errorf("restore: publish: %w", err)
 	}
 	return nil
 }
 
-func publishRestore(staging, dataDir string) error {
-	marker := filepath.Join(staging, restorePublishMarker)
-	if err := os.WriteFile(marker, nil, 0600); err != nil {
+func publishRestore(dataDir string) error {
+	root, err := os.OpenRoot(dataDir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	marker := filepath.Join(restoreStagingName, restorePublishMarker)
+	if err := writeEntry(root, marker, strings.NewReader("")); err != nil {
 		return err
 	}
 	// A database is never visible before its snapshots are in place.
 	for _, name := range []string{"datasets", DatabaseName} {
-		if err := os.Rename(filepath.Join(staging, name), filepath.Join(dataDir, name)); err != nil {
+		if err := root.Rename(filepath.Join(restoreStagingName, name), name); err != nil {
 			return err
 		}
 	}
-	return os.Remove(marker) // commit
+	return root.Remove(marker) // commit
 }
 
 // CheckRestorePending prevents backend startup from writing to an interrupted
 // restore. The caller must hold the data directory's writer lock.
 func CheckRestorePending(dataDir string) error {
-	pending, err := restorePending(dataDir)
+	root, err := os.OpenRoot(dataDir)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	pending, err := restorePending(root)
 	if err != nil {
 		return err
 	}
 	if !pending {
-		if _, err := os.Lstat(filepath.Join(dataDir, restoreStagingName)); err != nil {
+		if _, err := root.Lstat(restoreStagingName); err != nil {
 			if os.IsNotExist(err) {
 				return nil
 			}
@@ -177,31 +203,51 @@ func CheckRestorePending(dataDir string) error {
 		}
 		// Without a marker, either staging never finished or publication
 		// committed and only staging cleanup was interrupted.
-		if _, err := os.Lstat(filepath.Join(dataDir, DatabaseName)); err == nil || !os.IsNotExist(err) {
+		if _, err := root.Lstat(DatabaseName); err == nil || !os.IsNotExist(err) {
 			return err
 		}
 	}
 	return fmt.Errorf("restore interrupted in %q; retry the restore before opening Datamancer", dataDir)
 }
 
-func restorePending(dataDir string) (bool, error) {
-	marker := filepath.Join(dataDir, restoreStagingName, restorePublishMarker)
-	_, err := os.Lstat(marker)
+func restorePending(root *os.Root) (bool, error) {
+	staging, err := root.Lstat(restoreStagingName)
 	if os.IsNotExist(err) {
 		return false, nil
 	}
-	return err == nil, err
+	if err != nil {
+		return false, err
+	}
+	if !staging.IsDir() {
+		return false, fmt.Errorf("restore staging must be a directory")
+	}
+	marker, err := root.Lstat(filepath.Join(restoreStagingName, restorePublishMarker))
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if !marker.Mode().IsRegular() {
+		return false, fmt.Errorf("restore marker must be a regular file")
+	}
+	return true, nil
 }
 
 // resetRestoreDestination only removes published paths if our marker is still
 // present. Rollback removes the database first and keeps the marker until
 // both paths are gone, so another interruption can be retried as well.
 func resetRestoreDestination(dataDir string) error {
-	entries, err := os.ReadDir(dataDir)
+	root, err := os.OpenRoot(dataDir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	entries, err := fs.ReadDir(root.FS(), ".")
 	if err != nil {
 		return fmt.Errorf("read destination: %w", err)
 	}
-	pending, err := restorePending(dataDir)
+	pending, err := restorePending(root)
 	if err != nil {
 		return err
 	}
@@ -214,14 +260,14 @@ func resetRestoreDestination(dataDir string) error {
 		return fmt.Errorf("%s is not empty; restore into a new directory", dataDir)
 	}
 	if pending {
-		if err := os.Remove(filepath.Join(dataDir, DatabaseName)); err != nil && !os.IsNotExist(err) {
+		if err := root.Remove(DatabaseName); err != nil && !os.IsNotExist(err) {
 			return err
 		}
-		if err := os.RemoveAll(filepath.Join(dataDir, "datasets")); err != nil {
+		if err := root.RemoveAll("datasets"); err != nil {
 			return err
 		}
 	}
-	return os.RemoveAll(filepath.Join(dataDir, restoreStagingName))
+	return root.RemoveAll(restoreStagingName)
 }
 
 // Verify checks an archive without restoring it: every entry is readable, the
@@ -253,7 +299,12 @@ func extract(archivePath, dir string) error {
 	}
 	defer gz.Close() //nolint:errcheck // the checksum is verified by reading, not by Close
 	archive := tar.NewReader(gz)
-	if err := os.MkdirAll(filepath.Join(dir, "datasets"), 0700); err != nil {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if err := root.Mkdir("datasets", 0700); err != nil {
 		return err
 	}
 	sawDatabase := false
@@ -265,13 +316,11 @@ func extract(archivePath, dir string) error {
 		if err != nil {
 			return fmt.Errorf("restore: archive is damaged or incomplete: %w", err)
 		}
-		name := filepath.FromSlash(header.Name)
-		valid := name == DatabaseName ||
-			(filepath.Dir(name) == "datasets" && strings.HasSuffix(name, ".parquet") && filepath.Base(name) == filepath.Base(header.Name))
-		if header.Typeflag != tar.TypeReg || !valid {
+		if header.Typeflag != tar.TypeReg || (header.Name != DatabaseName && !archiveSnapshotName(header.Name)) {
 			return fmt.Errorf("restore: unexpected archive entry %q", header.Name)
 		}
-		if err := writeEntry(filepath.Join(dir, name), archive); err != nil {
+		name := filepath.FromSlash(header.Name)
+		if err := writeEntry(root, name, archive); err != nil {
 			return fmt.Errorf("restore: archive is damaged or incomplete: %s: %w", header.Name, err)
 		}
 		sawDatabase = sawDatabase || name == DatabaseName
@@ -292,8 +341,14 @@ func extract(archivePath, dir string) error {
 	return nil
 }
 
-func writeEntry(path string, r io.Reader) error {
-	out, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+// Archive names use slash separators and contain only top-level snapshots.
+func archiveSnapshotName(name string) bool {
+	prefix, leaf, ok := strings.Cut(name, "/")
+	return ok && prefix == "datasets" && filepath.IsLocal(leaf) && !strings.ContainsAny(leaf, `/\:`) && strings.HasSuffix(leaf, ".parquet")
+}
+
+func writeEntry(root *os.Root, name string, r io.Reader) error {
+	out, err := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
 		return err
 	}
@@ -307,6 +362,11 @@ func writeEntry(path string, r io.Reader) error {
 // verifyDataDir checks an extracted data directory's database and that each
 // relative snapshot path it records exists.
 func verifyDataDir(dir string) error {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
 	db, err := sql.Open("sqlite", filepath.Join(dir, DatabaseName))
 	if err != nil {
 		return fmt.Errorf("restore: open database: %w", err)
@@ -334,7 +394,11 @@ func verifyDataDir(dir string) error {
 		if filepath.IsAbs(path) {
 			continue // outside the data directory; never archived
 		}
-		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(path))); err != nil {
+		path = filepath.ToSlash(path)
+		if !archiveSnapshotName(path) {
+			return fmt.Errorf("restore: dataset %s records an invalid relative snapshot path", id)
+		}
+		if info, err := root.Lstat(filepath.FromSlash(path)); err != nil || !info.Mode().IsRegular() {
 			missing = append(missing, id)
 		}
 	}

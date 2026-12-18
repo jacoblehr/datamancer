@@ -54,8 +54,10 @@ func defaultProjectRoot(name string) (string, error) {
 		if i > 1 {
 			dir = fmt.Sprintf("%s %d", dir, i)
 		}
-		if _, err := os.Stat(dir); os.IsNotExist(err) {
+		if _, err := os.Lstat(dir); os.IsNotExist(err) {
 			return dir, nil
+		} else if err != nil {
+			return "", err
 		}
 	}
 }
@@ -69,9 +71,24 @@ func prepareProjectRoot(p *domain.Project) error {
 	if info, err := os.Stat(p.Directory); err == nil && !info.IsDir() {
 		return fmt.Errorf("%w %s is a file", errProjectRoot, p.Directory)
 	}
-	for _, dir := range []string{p.WorkflowsDir(), p.DatasetsDir()} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(p.Directory, 0o755); err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(p.Directory)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	for _, dir := range []string{"workflows", "datasets"} {
+		if err := root.Mkdir(dir, 0o755); err != nil && !os.IsExist(err) {
 			return err
+		}
+		info, err := root.Lstat(dir)
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() {
+			return fmt.Errorf("%w: %s must be a directory, not a symlink or other file", errProjectRoot, dir)
 		}
 	}
 	return nil
@@ -108,7 +125,7 @@ func (s *Server) createProject(p *domain.Project) ([]*domain.Workflow, error) {
 	if err := s.store.SaveProject(p); err != nil {
 		return nil, err
 	}
-	files, err := store.RecipeFiles(p.WorkflowsDir())
+	files, err := store.RecipeFiles(p)
 	if err != nil {
 		return nil, err
 	}

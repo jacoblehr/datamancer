@@ -89,6 +89,55 @@ func TestProjectFolderHoldsRecipeFiles(t *testing.T) {
 	}
 }
 
+func TestWorkflowStorageFieldsAreServerOwned(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
+	var owner, other domain.Project
+	lifecycleRequest(t, s, http.MethodPost, "/projects", map[string]any{"directory": filepath.Join(dir, "owner")}, &owner)
+	lifecycleRequest(t, s, http.MethodPost, "/projects", map[string]any{"directory": filepath.Join(dir, "other")}, &other)
+	unrelated := filepath.Join(other.WorkflowsDir(), "unrelated.recipe.yaml")
+	var wf domain.Workflow
+	lifecycleRequest(t, s, http.MethodPost, "/workflows", map[string]any{
+		"name": "Original", "projectId": owner.ID, "recipePath": unrelated,
+	}, &wf)
+	path := filepath.Join(owner.WorkflowsDir(), "original.recipe.yaml")
+	if wf.RecipePath != path {
+		t.Fatalf("created recipe path = %q, want %q", wf.RecipePath, path)
+	}
+	lifecycleRequest(t, s, http.MethodPut, "/workflows/"+wf.ID, map[string]any{
+		"name": "Renamed", "recipePath": unrelated, "projectId": other.ID,
+	}, &wf)
+	if wf.RecipePath != path || wf.ProjectID != owner.ID || wf.Name != "Renamed" {
+		t.Fatalf("update changed storage identity or failed to rename: %+v", wf)
+	}
+	if _, err := os.Stat(unrelated); !os.IsNotExist(err) {
+		t.Fatalf("unexpected recipe at unowned path: %v", err)
+	}
+}
+
+func TestProjectRecipeScanSkipsSymlink(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
+	root := filepath.Join(dir, "project")
+	if err := os.MkdirAll(filepath.Join(root, "workflows"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(dir, "other.recipe.yaml")
+	if err := os.WriteFile(outside, []byte("version: workflow.v1\nname: Outside\nsteps: []\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, "workflows", "linked.recipe.yaml")); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	var project domain.Project
+	lifecycleRequest(t, s, http.MethodPost, "/projects", map[string]any{"directory": root}, &project)
+	var workflows []domain.Workflow
+	lifecycleRequest(t, s, http.MethodGet, "/projects/"+project.ID+"/workflows", nil, &workflows)
+	if len(workflows) != 0 {
+		t.Fatalf("unexpected adopted recipes: %+v", workflows)
+	}
+}
+
 // Opening a folder that already has recipes (a git clone) brings them in as
 // workflows, without rewriting the files.
 func TestProjectAdoptsRecipeFilesInItsFolder(t *testing.T) {

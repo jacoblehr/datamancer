@@ -254,7 +254,7 @@ func (s *Store) SaveWorkflow(wf *domain.Workflow) error {
 	if err := s.assignRecipePath(wf); err != nil {
 		return err
 	}
-	if err := writeRecipeFile(wf); err != nil {
+	if err := s.writeRecipeFile(s.db, wf); err != nil {
 		return err
 	}
 	return s.saveWorkflowRow(wf)
@@ -299,7 +299,7 @@ func (s *Store) GetWorkflow(id string) (*domain.Workflow, error) {
 	if err != nil {
 		return nil, err
 	}
-	return wf, applyRecipeFile(wf)
+	return wf, s.applyRecipeFile(s.db, wf)
 }
 
 // ListWorkflows returns all workflows ordered by updated_at descending.
@@ -337,7 +337,7 @@ func (s *Store) listWorkflows(query string, args ...any) ([]*domain.Workflow, er
 		return nil, err
 	}
 	for _, wf := range result {
-		if err := applyRecipeFile(wf); err != nil {
+		if err := s.applyRecipeFile(s.db, wf); err != nil {
 			wf.RecipeError = err.Error()
 		}
 	}
@@ -351,10 +351,17 @@ func (s *Store) DeleteWorkflow(id string) error {
 }
 
 func (s *Store) deleteWorkflow(id string, removeFile bool) error {
-	var path string
+	var recipeRoot *os.Root
+	var leaf string
 	if removeFile {
 		if wf, err := scanWorkflow(s.db.QueryRow(`SELECT data FROM workflows WHERE id = ?`, id), id); err == nil {
-			path = wf.RecipePath
+			recipeRoot, leaf, err = s.workflowRecipe(s.db, wf)
+			if err != nil && !os.IsNotExist(err) {
+				return err
+			}
+			if recipeRoot != nil {
+				defer recipeRoot.Close()
+			}
 		}
 	}
 	tx, err := s.db.Begin()
@@ -377,8 +384,8 @@ func (s *Store) deleteWorkflow(id string, removeFile bool) error {
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	if path != "" {
-		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+	if recipeRoot != nil {
+		if err := recipeRoot.Remove(leaf); err != nil && !os.IsNotExist(err) {
 			return err
 		}
 	}

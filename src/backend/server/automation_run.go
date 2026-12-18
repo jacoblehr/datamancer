@@ -72,7 +72,7 @@ func (s *Server) runAutomationFile(ctx context.Context, a *domain.Automation, wf
 	if err := s.store.RememberPrimaryInput(wf.ID, run.InputFiles[primaryInputKey(wf)]); err != nil {
 		log.Printf("automation %s: remember primary input: %v", wf.ID, err)
 	}
-	if err := s.publishInboxOutput(ctx, a.Folder, ev.Output, run); err != nil {
+	if err := s.publishInboxOutput(ctx, a, ev.Output, run); err != nil {
 		return fail(domain.AutomationFailed, err.Error())
 	}
 	ev.Status = domain.AutomationSucceeded
@@ -102,15 +102,30 @@ func (s *Server) importInboxInputs(ctx context.Context, wf *domain.Workflow, job
 	return files, nil
 }
 
-func (s *Server) publishInboxOutput(ctx context.Context, folder, out string, run *domain.Run) error {
+func (s *Server) publishInboxOutput(ctx context.Context, a *domain.Automation, out string, run *domain.Run) error {
 	if out == "" || run.OutputDatasetID == "" {
 		return nil
 	}
-	if err := validateInboxOutput(folder, out); err != nil {
+	if err := validateOutputTemplate(a.OutputPath); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+	dir := filepath.Dir(a.OutputPath)
+	if filepath.Dir(out) != dir || !filepath.IsLocal(filepath.Base(out)) {
+		return fmt.Errorf("expanded output must stay in the configured directory")
+	}
+	if err := validateInboxOutput(a.Folder, out); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("output: %w", err)
+	}
+	resolved, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return fmt.Errorf("output: %w", err)
+	}
+	out = filepath.Join(resolved, filepath.Base(out))
+	if err := validateInboxOutput(a.Folder, out); err != nil {
+		return err
 	}
 	if err := s.exportSnapshot(ctx, run.OutputDatasetID, domain.DatasetSource{Type: domain.DatasetSourceFile, FilePath: out}, true); err != nil {
 		return fmt.Errorf("output: %w", err)

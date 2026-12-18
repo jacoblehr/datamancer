@@ -1,7 +1,6 @@
 package server
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
@@ -29,13 +28,19 @@ func (s *Server) handleListWorkflows(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleCreateWorkflow(w http.ResponseWriter, r *http.Request) {
-	var wf domain.Workflow
-	if err := readBody(w, r, &wf); err != nil {
+	var req struct {
+		Name           string                 `json:"name"`
+		ProjectID      string                 `json:"projectId"`
+		Steps          []domain.WorkflowStep  `json:"steps"`
+		InputContracts []domain.InputContract `json:"inputContracts"`
+		SelectedInputs map[string]string      `json:"selectedInputs"`
+	}
+	if err := readBody(w, r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
-	wf.ID = uuid.New().String()
-	wf.Version = 1
+	wf := domain.Workflow{ID: uuid.New().String(), Version: 1, Name: req.Name, ProjectID: req.ProjectID,
+		Steps: req.Steps, InputContracts: req.InputContracts, SelectedInputs: req.SelectedInputs}
 	if err := s.store.SaveWorkflow(&wf); err != nil {
 		s.internalError(w, err)
 		return
@@ -122,14 +127,24 @@ func (s *Server) handleGetWorkflow(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleUpdateWorkflow(w http.ResponseWriter, r *http.Request) {
-	var patch json.RawMessage
+	var patch struct {
+		Name           *string                 `json:"name"`
+		Steps          *[]domain.WorkflowStep  `json:"steps"`
+		InputContracts *[]domain.InputContract `json:"inputContracts"`
+	}
 	if err := readBody(w, r, &patch); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
 	wf := s.editRecipe(w, r, func(wf *domain.Workflow) error {
-		if err := json.Unmarshal(patch, wf); err != nil {
-			return workflowProblem{http.StatusBadRequest, "invalid body"}
+		if patch.Name != nil {
+			wf.Name = *patch.Name
+		}
+		if patch.Steps != nil {
+			wf.Steps = *patch.Steps
+		}
+		if patch.InputContracts != nil {
+			wf.InputContracts = *patch.InputContracts
 		}
 		if err := validateWorkflowSteps(wf); err != nil {
 			return err

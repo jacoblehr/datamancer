@@ -128,6 +128,7 @@ A project is a folder you choose (or one Datamancer makes under `~/Datamancer`).
 - `datasets/`: the project's data files. Import dialogs open here.
 
 Choosing a folder that already has recipes in `workflows/`, such as a git clone, opens them as the project's workflows.
+Datamancer ignores symlinked recipe files; `workflows/` and `datasets/` must be real directories.
 Removing a project from Datamancer deletes its run history but leaves the folder alone. Datamancer's own copies of imported
 data (Parquet snapshots) and its run records stay in its data directory (`~/.datamancer`).
 
@@ -135,8 +136,8 @@ data (Parquet snapshots) and its run records stay in its data directory (`~/.dat
 
 In a workflow, open **Automate**, choose an inbox folder and a filename pattern such as `incoming-*.{csv,json,parquet}`.
 Files already in the folder are skipped. A file runs once it has not changed for three seconds; write elsewhere and
-rename into the inbox for a reliable hand-off. Output can go to a separate directory with `{input}` or a date in the
-name, and an existing file is never replaced. **Inbox jobs** lets you retry an attempt or approve a column mapping.
+rename into the inbox for a reliable hand-off. Output goes to a fixed directory outside the inbox. Use `{input}` or a
+date placeholder in the filename, not the directory. An existing file is never replaced. **Inbox jobs** lets you retry an attempt or approve a column mapping.
 
 ![Workflow automation panel with settings for a watched inbox, file matching, and output](docs/screenshots/automation.png)
 

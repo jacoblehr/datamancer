@@ -1,8 +1,10 @@
 package store
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -10,6 +12,7 @@ import (
 
 	"datamancer/src/backend/domain"
 	"datamancer/src/backend/recipe"
+	"github.com/google/uuid"
 )
 
 // A project workflow is a recipe file, <root>/workflows/<name>.recipe.yaml.
@@ -23,8 +26,8 @@ const recipeSuffix = ".recipe.yaml"
 
 var nonSlug = regexp.MustCompile(`[^a-z0-9]+`)
 
-// recipeFileFor picks an unused file name in dir for a workflow name.
-func recipeFileFor(dir, name string) string {
+// recipeFileFor picks an unused leaf in the opened workflows directory.
+func recipeFileFor(root *os.Root, name string) (string, error) {
 	base := strings.Trim(nonSlug.ReplaceAllString(strings.ToLower(name), "-"), "-")
 	if base == "" {
 		base = "workflow"
@@ -34,11 +37,58 @@ func recipeFileFor(dir, name string) string {
 		if i > 1 {
 			file = fmt.Sprintf("%s-%d", base, i)
 		}
-		path := filepath.Join(dir, file+recipeSuffix)
-		if _, err := os.Stat(path); os.IsNotExist(err) {
-			return path
+		leaf := file + recipeSuffix
+		if _, err := root.Lstat(leaf); os.IsNotExist(err) {
+			return leaf, nil
+		} else if err != nil {
+			return "", err
 		}
 	}
+}
+
+// openWorkflows keeps operations rooted in the explicitly selected project and
+// refuses a workflows directory redirected through a symlink.
+func openWorkflows(p *domain.Project, create bool) (*os.Root, error) {
+	project, err := os.OpenRoot(p.Directory)
+	if err != nil {
+		return nil, err
+	}
+	defer project.Close()
+	if create {
+		if err := project.Mkdir("workflows", 0o755); err != nil && !os.IsExist(err) {
+			return nil, err
+		}
+	}
+	info, err := project.Lstat("workflows")
+	if err != nil {
+		return nil, err
+	}
+	if !info.IsDir() {
+		return nil, fmt.Errorf("project workflows must be a directory, not a symlink or other file")
+	}
+	return project.OpenRoot("workflows")
+}
+
+type recipeQueryer interface {
+	QueryRow(string, ...any) *sql.Row
+}
+
+// workflowRecipe checks the recorded path against its owning project, then
+// supplies a rooted handle and a single filename for subsequent operations.
+func (s *Store) workflowRecipe(q recipeQueryer, wf *domain.Workflow) (*os.Root, string, error) {
+	if wf.RecipePath == "" {
+		return nil, "", nil
+	}
+	p, err := s.scanProject(q.QueryRow(`SELECT data FROM projects WHERE id = ?`, wf.ProjectID))
+	if err != nil {
+		return nil, "", err
+	}
+	leaf, err := filepath.Rel(p.WorkflowsDir(), wf.RecipePath)
+	if p.Directory == "" || err != nil || !filepath.IsLocal(leaf) || filepath.Base(leaf) != leaf || !strings.HasSuffix(leaf, recipeSuffix) {
+		return nil, "", fmt.Errorf("workflow recipe must be a .recipe.yaml file in the project's workflows directory")
+	}
+	root, err := openWorkflows(p, false)
+	return root, leaf, err
 }
 
 // assignRecipePath gives a new project workflow its recipe file.
@@ -56,28 +106,36 @@ func (s *Store) assignRecipePath(wf *domain.Workflow) error {
 	if project.Directory == "" {
 		return nil
 	}
-	dir := project.WorkflowsDir()
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	root, err := openWorkflows(project, true)
+	if err != nil {
 		return err
 	}
-	wf.RecipePath = recipeFileFor(dir, wf.Name)
+	defer root.Close()
+	leaf, err := recipeFileFor(root, wf.Name)
+	if err != nil {
+		return err
+	}
+	wf.RecipePath = filepath.Join(project.WorkflowsDir(), leaf)
 	return nil
 }
 
 // writeRecipeFile replaces the workflow's recipe file atomically.
-func writeRecipeFile(wf *domain.Workflow) error {
-	if wf.RecipePath == "" {
-		return nil
+func (s *Store) writeRecipeFile(q recipeQueryer, wf *domain.Workflow) error {
+	root, leaf, err := s.workflowRecipe(q, wf)
+	if err != nil || root == nil {
+		return err
 	}
+	defer root.Close()
 	text, err := recipe.Encode(wf)
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(wf.RecipePath), ".recipe-*.tmp")
+	name := ".recipe-" + uuid.NewString() + ".tmp"
+	tmp, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		return err
 	}
-	defer os.Remove(tmp.Name())
+	defer root.Remove(name)
 	if _, err := tmp.WriteString(text); err != nil {
 		tmp.Close()
 		return err
@@ -85,20 +143,26 @@ func writeRecipeFile(wf *domain.Workflow) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	if err := os.Chmod(tmp.Name(), 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), wf.RecipePath)
+	return root.Rename(name, leaf)
 }
 
 // applyRecipeFile replaces wf's definition with its recipe file. Captured
 // fingerprints and column roles, which a recipe does not hold, carry over by
 // input ID and column name.
-func applyRecipeFile(wf *domain.Workflow) error {
-	if wf.RecipePath == "" {
-		return nil
+func (s *Store) applyRecipeFile(q recipeQueryer, wf *domain.Workflow) error {
+	root, leaf, err := s.workflowRecipe(q, wf)
+	if err != nil || root == nil {
+		return err
 	}
-	text, err := os.ReadFile(wf.RecipePath)
+	defer root.Close()
+	info, err := root.Lstat(leaf)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("workflow recipe must be a regular file")
+	}
+	text, err := root.ReadFile(leaf)
 	if err != nil {
 		return fmt.Errorf("recipe file %s: %w", wf.RecipePath, err)
 	}
@@ -139,25 +203,27 @@ func applyRecipeFile(wf *domain.Workflow) error {
 // workflow is next edited in the app.
 func (s *Store) AdoptRecipeFile(projectID, path string) (*domain.Workflow, error) {
 	wf := &domain.Workflow{ProjectID: projectID, RecipePath: path, Version: 1}
-	if err := applyRecipeFile(wf); err != nil {
+	if err := s.applyRecipeFile(s.db, wf); err != nil {
 		return nil, err
 	}
 	return wf, s.saveWorkflowRow(wf)
 }
 
-// RecipeFiles lists the recipe files in dir.
-func RecipeFiles(dir string) ([]string, error) {
-	entries, err := os.ReadDir(dir)
-	if os.IsNotExist(err) {
-		return nil, nil
+// RecipeFiles lists regular recipe files in the project's workflows directory.
+func RecipeFiles(project *domain.Project) ([]string, error) {
+	root, err := openWorkflows(project, false)
+	if err != nil {
+		return nil, err
 	}
+	defer root.Close()
+	entries, err := fs.ReadDir(root.FS(), ".")
 	if err != nil {
 		return nil, err
 	}
 	var paths []string
 	for _, e := range entries {
-		if !e.IsDir() && strings.HasSuffix(e.Name(), recipeSuffix) {
-			paths = append(paths, filepath.Join(dir, e.Name()))
+		if e.Type().IsRegular() && strings.HasSuffix(e.Name(), recipeSuffix) {
+			paths = append(paths, filepath.Join(project.WorkflowsDir(), e.Name()))
 		}
 	}
 	return paths, nil

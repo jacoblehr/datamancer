@@ -15,6 +15,27 @@ import (
 	"datamancer/src/backend/events"
 )
 
+func TestPublishReportReplacesOnlyTheChosenEntry(t *testing.T) {
+	dir := t.TempDir()
+	original := filepath.Join(dir, "original.txt")
+	chosen := filepath.Join(dir, "report.html")
+	if err := os.WriteFile(original, []byte("keep this"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(original, chosen); err != nil {
+		t.Skipf("hard links unavailable: %v", err)
+	}
+	if err := publishReport(chosen, []byte("report contents")); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(original); err != nil || string(got) != "keep this" {
+		t.Fatalf("original = %q: %v", got, err)
+	}
+	if got, err := os.ReadFile(chosen); err != nil || string(got) != "report contents" {
+		t.Fatalf("report = %q: %v", got, err)
+	}
+}
+
 func TestCompareReportUsesAuthoritativeDuplicateGroupTotals(t *testing.T) {
 	st := openTestStore(t)
 	s := newTestServer(t, st, events.New())

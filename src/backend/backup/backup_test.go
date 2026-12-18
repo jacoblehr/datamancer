@@ -153,6 +153,9 @@ func TestInterruptedRestoreCanBeRetried(t *testing.T) {
 		t.Run(checkpoint, func(t *testing.T) {
 			dest := t.TempDir()
 			staging := filepath.Join(dest, restoreStagingName)
+			if err := os.Mkdir(staging, 0700); err != nil {
+				t.Fatal(err)
+			}
 			if err := extract(archive, staging); err != nil {
 				t.Fatal(err)
 			}
@@ -195,6 +198,9 @@ func TestRestoreRecoveryRequiresWriterLock(t *testing.T) {
 	}
 	defer lock.Close()
 	staging := filepath.Join(dest, restoreStagingName)
+	if err := os.Mkdir(staging, 0700); err != nil {
+		t.Fatal(err)
+	}
 	if err := extract(archive, staging); err != nil {
 		t.Fatal(err)
 	}
@@ -293,6 +299,7 @@ func TestRestoreRejectsMissingSnapshotsAndCorruptDatabase(t *testing.T) {
 		"missing snapshot": {map[string][]byte{DatabaseName: db}, "missing 1 dataset snapshot"},
 		"corrupt database": {map[string][]byte{DatabaseName: []byte("not a database")}, "database"},
 		"no database":      {map[string][]byte{"datasets/x.parquet": []byte("x")}, "has no datamancer.db"},
+		"nested snapshot":  {map[string][]byte{"datasets/subfolder/x.parquet": []byte("x")}, "unexpected archive entry"},
 		"unexpected entry": {map[string][]byte{"../escape": []byte("x")}, "unexpected archive entry"},
 	}
 	for name, tc := range cases {

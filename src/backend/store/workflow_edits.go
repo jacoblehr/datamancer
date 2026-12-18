@@ -53,10 +53,11 @@ func (s *Store) mutateWorkflow(ctx context.Context, id string, versioned bool, e
 	if err != nil {
 		return nil, err
 	}
-	if err := applyRecipeFile(wf); err != nil {
+	if err := s.applyRecipeFile(tx, wf); err != nil {
 		return nil, err // edits apply to the file as it is now; fix it first
 	}
 	version, createdAt := wf.Version, wf.CreatedAt
+	projectID, recipePath := wf.ProjectID, wf.RecipePath
 	changed, err := edit(wf)
 	if err != nil {
 		return nil, err
@@ -65,12 +66,13 @@ func (s *Store) mutateWorkflow(ctx context.Context, id string, versioned bool, e
 		return wf, nil
 	}
 	wf.ID, wf.Version, wf.CreatedAt = id, version, createdAt
+	wf.ProjectID, wf.RecipePath = projectID, recipePath
 	if versioned {
 		wf.Version++
 	}
 	wf.UpdatedAt = time.Now()
 	if versioned {
-		if err := writeRecipeFile(wf); err != nil {
+		if err := s.writeRecipeFile(tx, wf); err != nil {
 			return nil, err
 		}
 	}
@@ -78,10 +80,10 @@ func (s *Store) mutateWorkflow(ctx context.Context, id string, versioned bool, e
 	if err != nil {
 		return nil, err
 	}
-	projectID := sql.NullString{String: wf.ProjectID, Valid: wf.ProjectID != ""}
+	owner := sql.NullString{String: wf.ProjectID, Valid: wf.ProjectID != ""}
 	if _, err := tx.ExecContext(ctx, `UPDATE workflows
 		SET project_id = ?, name = ?, version = ?, data = ?, updated_at = ? WHERE id = ?`,
-		projectID, wf.Name, wf.Version, string(data), sortable(wf.UpdatedAt), id); err != nil {
+		owner, wf.Name, wf.Version, string(data), sortable(wf.UpdatedAt), id); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {

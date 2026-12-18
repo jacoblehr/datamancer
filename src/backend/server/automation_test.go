@@ -13,6 +13,29 @@ import (
 	"datamancer/src/backend/domain"
 )
 
+func TestInboxOutputKeepsFixedDirectory(t *testing.T) {
+	dir := t.TempDir()
+	inbox := filepath.Join(dir, "inbox")
+	if err := os.Mkdir(inbox, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, path string
+		allowed    bool
+	}{
+		{"static output directory", filepath.Join(dir, "output", "{input}-{yyyy-mm-dd}.csv"), true},
+		{"template cannot choose directory", filepath.Join(dir, "{input}", "output.csv"), false},
+		{"nested inbox directory", filepath.Join(inbox, "output", "report.csv"), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := validateAutomation(&domain.Automation{Folder: inbox, OutputPath: tc.path})
+			if (err == nil) != tc.allowed {
+				t.Fatalf("allowed = %v, want %v (%v)", err == nil, tc.allowed, err)
+			}
+		})
+	}
+}
+
 // A watched folder runs new files through the workflow once each, writes the
 // output, and ignores files that were there before it was turned on.
 func TestWatchedFolderRunsNewFiles(t *testing.T) {

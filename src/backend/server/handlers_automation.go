@@ -197,8 +197,8 @@ func validateAutomation(a *domain.Automation) error {
 	if a.OutputPath == "" {
 		return nil
 	}
-	if !filepath.IsAbs(a.OutputPath) {
-		return fmt.Errorf("output file must be an absolute path")
+	if err := validateOutputTemplate(a.OutputPath); err != nil {
+		return err
 	}
 	if err := validateInboxOutput(a.Folder, a.OutputPath); err != nil {
 		return err
@@ -209,6 +209,17 @@ func validateAutomation(a *domain.Automation) error {
 	default:
 		return fmt.Errorf("output file must end in .csv, .xlsx or .parquet")
 	}
+}
+
+func validateOutputTemplate(path string) error {
+	if !filepath.IsAbs(path) || !filepath.IsLocal(filepath.Base(path)) {
+		return fmt.Errorf("output must be an absolute file path")
+	}
+	dir := filepath.Dir(path)
+	if ExpandOutputTemplate(dir, "input.csv", time.Now()) != dir {
+		return fmt.Errorf("output placeholders are only allowed in the filename")
+	}
+	return nil
 }
 
 // Keep output out of the inbox so it cannot overwrite an input or trigger a loop.
@@ -222,7 +233,8 @@ func validateInboxOutput(folder, output string) error {
 	}
 	a, aErr := os.Stat(dir)
 	b, bErr := os.Stat(folder)
-	if dir == folder || (aErr == nil && bErr == nil && os.SameFile(a, b)) {
+	relative, err := filepath.Rel(folder, dir)
+	if (err == nil && filepath.IsLocal(relative)) || (aErr == nil && bErr == nil && os.SameFile(a, b)) {
 		return fmt.Errorf("choose an output directory separate from the inbox")
 	}
 	return nil
