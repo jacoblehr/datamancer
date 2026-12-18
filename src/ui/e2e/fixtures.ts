@@ -39,6 +39,25 @@ export async function installCompareFixture(backend: Backend): Promise<{ project
   return { projectId: project.id, workflowId: workflow.id }
 }
 
+/** Installs the Step Lab replace-from-input lesson with both inputs selected. */
+export async function installReplaceFromInputFixture(backend: Backend): Promise<{ projectId: string; workflowId: string }> {
+  const headers = { Authorization: `Bearer ${backend.token}`, 'Content-Type': 'application/json' }
+  const base = `http://127.0.0.1:${backend.port}`
+  async function request<T>(path: string, body: unknown): Promise<T> {
+    const response = await fetch(`${base}${path}`, { method: 'POST', headers, body: JSON.stringify(body) })
+    if (!response.ok) throw new Error(`fixture request ${path} failed: ${response.status} ${await response.text()}`)
+    return await response.json() as T
+  }
+  const lab = join(repoRoot, 'examples/step-lab')
+  const project = await request<{ id: string }>('/projects', { name: 'Reviewed product labels (e2e)' })
+  const products = await request<{ id: string }>('/import', { projectId: project.id, source: { type: 'file', filePath: join(lab, 'products.csv') } })
+  const approved = await request<{ id: string }>('/import', { projectId: project.id, source: { type: 'file', filePath: join(lab, 'approved.csv') } })
+  const workflow = await request<{ id: string }>('/workflows/import', { projectId: project.id, filePath: join(lab, 'replace-from-input.recipe.yaml') })
+  const selected = await fetch(`${base}/workflows/${workflow.id}/inputs`, { method: 'PUT', headers, body: JSON.stringify({ inputs: { _primary: products.id, approved: approved.id } }) })
+  if (!selected.ok) throw new Error(`fixture input selection failed: ${selected.status} ${await selected.text()}`)
+  return { projectId: project.id, workflowId: workflow.id }
+}
+
 let binary: string | null = null
 
 /** Builds the backend once per Playwright worker. */

@@ -1,5 +1,5 @@
 import { resolve } from 'node:path'
-import { expect, installCompareFixture, test } from './fixtures'
+import { expect, installCompareFixture, installReplaceFromInputFixture, test } from './fixtures'
 
 // Regenerates the README screenshots in docs/screenshots:
 //   UPDATE_SCREENSHOTS=1 npm run e2e --workspace=src/ui -- screenshots
@@ -63,4 +63,18 @@ test('README comparison finding', async ({ page, backend }) => {
   await expect(finding).toContainText('150')
   await expect(finding).toContainText('Different')
   await page.screenshot({ path: docs('compare-finding.png'), animations: 'disabled' })
+})
+
+test('README replace from input', async ({ page, backend }) => {
+  await installReplaceFromInputFixture(backend)
+  await page.goto('/')
+  const name = 'Reviewed product labels (e2e)'
+  await page.getByText(name, { exact: true }).click()
+  await page.getByRole('button', { name: 'Apply reviewed product labels by SKU', exact: true }).click()
+  await page.getByRole('button', { name: /^1 Apply only the reviewed labels/ }).click()
+  await expect(page.getByRole('heading', { name: 'Replace from input' })).toBeVisible()
+  await page.getByRole('button', { name: 'Preview replacement', exact: true }).click()
+  await expect(page.getByText('1 row would change across the full snapshot.')).toBeVisible()
+  await expect(page.getByText('Short bolt')).toBeVisible()
+  await page.screenshot({ path: docs('replace-from-input.png'), animations: 'disabled' })
 })

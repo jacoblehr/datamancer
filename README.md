@@ -73,6 +73,15 @@ Select a step and choose **Preview** to see exactly what changes. Here, one Trim
 
 ![Trim step with customer, email, and region selected and a before-and-after preview of changed rows](docs/screenshots/step-preview.png)
 
+#### Replace values from a reviewed list
+
+Add a step and choose **Replace from input** under **Cleanup** to apply reviewed values from a second dataset by an
+exact key. The preview counts every row that would change before you save; blank, duplicate, or unmatched keys stop
+the step instead of guessing. Try it with the [Step Lab lesson](examples/step-lab/replace-from-input.recipe.yaml), or
+see [repeatable fixes](docs/REPEATABLE-FIXES.md).
+
+![Replace from input step matching products to reviewed labels by SKU, with one row changed in the preview](docs/screenshots/replace-from-input.png)
+
 ## Features
 
 | Area | Available today |
@@ -87,10 +96,11 @@ Select a step and choose **Preview** to see exactly what changes. Here, one Trim
 | **Export** | CSV, XLSX, Parquet, or a SQLite table (replace, append or upsert by key). Existing output files are never overwritten by automation. Headless runs can also write an OpenLineage event. |
 | **Automate** | Watch an inbox folder and run each new, settled file. For schedules, run the workflow's recipe file from cron, Task Scheduler or CI. |
 
-**Steps:** trim, case, find/replace, fill blanks, map values; parse dates, numbers, currency, booleans and JSON;
+**Steps:** trim, case, find/replace (anywhere in a cell or whole-cell only), fill blanks, map values, replace from a
+reviewed input by key; parse dates, numbers, currency, booleans and JSON;
 extract and validate; filter, deduplicate, sort, slice, select, rename, cast; join and union; group and pivot;
 typed [SQL expressions](docs/guides/expressions.md) and a sandboxed SQL step; and quality checks.
-For individual fixes, add [ordinary transform steps](docs/KEYED-CORRECTIONS.md) such as whole-cell Replace.
+Each fix is its own step; see [repeatable fixes](docs/REPEATABLE-FIXES.md).
 
 ## Projects are folders
 
