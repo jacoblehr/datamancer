@@ -313,9 +313,9 @@ func applySortRows(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Datas
 //   - end (int): exclusive end index; -1 means EOF (default -1)
 //   - count (int): alternative to end — keep this many rows from start
 func applySliceRows(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, error) {
-	start := intParam(spec.Params, "start", 0)
-	count := intParam(spec.Params, "count", -1)
-	end := intParam(spec.Params, "end", -1)
+	start := int(transform.IntParam(spec.Params, "start", 0))
+	count := int(transform.IntParam(spec.Params, "count", -1))
+	end := int(transform.IntParam(spec.Params, "end", -1))
 	if count > 0 {
 		end = start + count
 	}
@@ -379,20 +379,4 @@ func dedupRowKey(row domain.Row, columns []string) (string, error) {
 	}
 	encoded, err := json.Marshal(values)
 	return string(encoded), err
-}
-
-func intParam(params map[string]any, key string, fallback int) int {
-	switch v := params[key].(type) {
-	case int:
-		return v
-	case int64:
-		return int(v)
-	case float64:
-		return int(v)
-	case string:
-		if i, err := strconv.Atoi(v); err == nil {
-			return i
-		}
-	}
-	return fallback
 }

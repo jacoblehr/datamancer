@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 
 	"datamancer/src/backend/domain"
@@ -96,8 +95,8 @@ func transformSQL(path string, columns []domain.Column, spec domain.TransformSpe
 		}
 	}
 	if spec.Op == domain.OpSliceRows {
-		start, end := intParam(spec.Params, "start", 0), intParam(spec.Params, "end", -1)
-		count := intParam(spec.Params, "count", -1)
+		start, end := transform.IntParam(spec.Params, "start", 0), transform.IntParam(spec.Params, "end", -1)
+		count := transform.IntParam(spec.Params, "count", -1)
 		if start < 0 {
 			start = 0
 		}
@@ -503,7 +502,7 @@ func splitSQL(value string, params map[string]any) string {
 	if sep == "" {
 		sep = ","
 	}
-	index := intParam(params, "index", 0)
+	index := transform.IntParam(params, "index", 0)
 	if index < 0 {
 		return "CAST(NULL AS VARCHAR)"
 	}
@@ -523,22 +522,4 @@ func regexSQL(value string, op domain.TransformOp, pattern string) (string, erro
 	}
 	// Empty values pass through; otherwise null unless the pattern matches.
 	return "CASE WHEN " + value + " = '' OR regexp_matches(" + value + ", " + quoteLiteral(pattern) + ") THEN " + value + " END", nil
-}
-
-func intParam(params map[string]any, key string, fallback int64) int64 {
-	switch value := params[key].(type) {
-	case int:
-		return int64(value)
-	case int64:
-		return value
-	case float64:
-		if value >= -float64(1<<63) && value < float64(1<<63) {
-			return int64(value)
-		}
-	case string:
-		if parsed, err := strconv.ParseInt(value, 10, 64); err == nil {
-			return parsed
-		}
-	}
-	return fallback
 }

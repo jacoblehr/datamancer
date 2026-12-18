@@ -234,7 +234,7 @@ func splitValue(value string, params map[string]any) any {
 	if sep == "" {
 		sep = ","
 	}
-	idx := intParam(params, "index", 0)
+	idx := int(IntParam(params, "index", 0))
 	parts := strings.Split(value, sep)
 	if idx >= 0 && idx < len(parts) {
 		return strings.TrimSpace(parts[idx])
@@ -580,17 +580,22 @@ func toTitleCase(s string) string {
 	return strings.Join(words, " ")
 }
 
-func intParam(params map[string]any, key string, fallback int) int {
-	switch v := params[key].(type) {
+// IntParam reads an integer step parameter written by JSON (float64), YAML
+// (int) or a form (string); anything else, including a float outside the
+// int64 range, yields fallback.
+func IntParam(params map[string]any, key string, fallback int64) int64 {
+	switch value := params[key].(type) {
 	case int:
-		return v
+		return int64(value)
 	case int64:
-		return int(v)
+		return value
 	case float64:
-		return int(v)
+		if value >= -float64(1<<63) && value < float64(1<<63) {
+			return int64(value)
+		}
 	case string:
-		if i, err := strconv.Atoi(v); err == nil {
-			return i
+		if parsed, err := strconv.ParseInt(value, 10, 64); err == nil {
+			return parsed
 		}
 	}
 	return fallback
