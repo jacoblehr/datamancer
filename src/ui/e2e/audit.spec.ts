@@ -58,6 +58,8 @@ for (const { width, height, theme } of [
 
     await activate(page.getByRole('button', { name: /^1 Trim whitespace/ }))
     await expect(page.getByRole('button', { name: 'Done', exact: true })).toBeVisible()
+    // A saved step shows its own operation; the picker opens on request.
+    await activate(page.getByRole('button', { name: 'Change operation…' }))
     await activate(page.getByRole('button', { name: 'Rows', exact: true }))
     const expression = page.getByRole('textbox', { name: 'Filter expression' })
     await expect(expression).toBeVisible()
