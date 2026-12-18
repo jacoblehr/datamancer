@@ -70,6 +70,41 @@ func issueStrings(issues []Issue) []string {
 	return out
 }
 
+func TestCompareValidationRejectsReservedAdapterColumnNames(t *testing.T) {
+	reserved := []string{"fieldResult", "rowCount"}
+	for _, name := range reserved {
+		t.Run("key "+name, func(t *testing.T) {
+			report := Validate(compareRecipe(map[string]any{
+				"input": "reference",
+				"keys":  []any{map[string]any{"expected": name, "actual": "id"}},
+			}))
+			text := strings.Join(issueStrings(report.Errors), "\n")
+			if report.Valid || !strings.Contains(text, "reserved") || !strings.Contains(text, name) {
+				t.Fatalf("expected reserved-name error for %q: %+v", name, report.Errors)
+			}
+		})
+
+		t.Run("field "+name, func(t *testing.T) {
+			report := Validate(compareRecipe(map[string]any{
+				"input":  "reference",
+				"keys":   []any{map[string]any{"expected": "id", "actual": "id"}},
+				"fields": []any{map[string]any{"expected": name, "actual": "value"}},
+			}))
+			text := strings.Join(issueStrings(report.Errors), "\n")
+			if report.Valid || !strings.Contains(text, "reserved") || !strings.Contains(text, name) {
+				t.Fatalf("expected reserved-name error for %q: %+v", name, report.Errors)
+			}
+		})
+	}
+
+	if report := Validate(compareRecipe(map[string]any{
+		"input": "reference",
+		"keys":  []any{map[string]any{"expected": "customer_id", "actual": "id"}},
+	})); !report.Valid {
+		t.Fatalf("normal key unexpectedly rejected: %+v", report.Errors)
+	}
+}
+
 func TestCompareCatalogContract(t *testing.T) {
 	step, ok := ByOp("compare")
 	if !ok || len(step.Params) < 5 {
