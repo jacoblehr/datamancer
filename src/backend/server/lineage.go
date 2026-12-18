@@ -112,11 +112,9 @@ func (s *Server) LineageEvent(ctx context.Context, result *HeadlessResult, input
 		} else if abs, err := filepath.Abs(result.Output); err == nil {
 			output.Name = abs
 		}
-		for _, artifact := range run.Artifacts {
-			if id, _ := artifact.Meta["datasetId"].(string); id != "" {
-				if meta, err := s.bindingDataset(ctx, id); err == nil {
-					output.Facets = schemaFacet(meta.Columns)
-				}
+		if run.OutputDatasetID != "" {
+			if meta, err := s.bindingDataset(ctx, run.OutputDatasetID); err == nil {
+				output.Facets = schemaFacet(meta.Columns)
 			}
 		}
 		output.OutputFacets = map[string]any{"outputStatistics": map[string]any{

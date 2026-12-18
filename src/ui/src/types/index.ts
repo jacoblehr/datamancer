@@ -488,26 +488,6 @@ export type RunPhase =
   | 'analyze'
   | 'publish'
 
-export type ArtifactType =
-  | 'table'
-  | 'column'
-  | 'chart'
-  | 'analysis'
-  | 'diff'
-  | 'file'
-  | 'logs'
-
-export interface Artifact {
-  id: string
-  runId: string
-  stepId: string
-  type: ArtifactType
-  name: string
-  path?: string
-  createdAt: string
-  meta?: Record<string, unknown>
-}
-
 export interface RunMetrics {
   rowsIn: number
   rowsOut: number
@@ -533,7 +513,8 @@ export interface Run {
   provenance?: { recipeSha256: string; engine: string; snapshots?: Record<string, string> }
   replayedFrom?: string
   checkFailure?: { stepId: string; stepName: string; check: string; summary: string; snapshotId: string }
-  artifacts?: Artifact[]
+  /** The snapshot a successful run published. */
+  outputDatasetId?: string
   metrics: RunMetrics
   error?: string
   startedAt: string

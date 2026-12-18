@@ -97,10 +97,10 @@ steps:
 		lifecycleRequest(t, desktop, http.MethodGet, "/runs/"+started.ID, nil, &desktopRun)
 		return desktopRun.Status != domain.RunStatusRunning && desktopRun.Status != domain.RunStatusPending
 	})
-	if desktopRun.Status != domain.RunStatusSucceeded || len(desktopRun.Artifacts) != 1 {
+	if desktopRun.Status != domain.RunStatusSucceeded || desktopRun.OutputDatasetID == "" {
 		t.Fatalf("desktop compare run failed: %+v", desktopRun)
 	}
-	desktopRows := lifecycleRows(t, desktop, desktopRun.Artifacts[0].Meta["datasetId"].(string)).Rows
+	desktopRows := lifecycleRows(t, desktop, desktopRun.OutputDatasetID).Rows
 
 	firstOut := filepath.Join(dir, "headless-1.csv")
 	firstHeadless, err := headless.RunHeadlessInputs(t.Context(), recipe, map[string]string{"": expectedPath, "actual": actualPath}, firstOut, HeadlessOptions{})
@@ -112,8 +112,8 @@ steps:
 	if err != nil {
 		t.Fatal(err)
 	}
-	headlessRows := lifecycleRows(t, headless, firstHeadless.Run.Artifacts[0].Meta["datasetId"].(string)).Rows
-	secondRows := lifecycleRows(t, headless, secondHeadless.Run.Artifacts[0].Meta["datasetId"].(string)).Rows
+	headlessRows := lifecycleRows(t, headless, firstHeadless.Run.OutputDatasetID).Rows
+	secondRows := lifecycleRows(t, headless, secondHeadless.Run.OutputDatasetID).Rows
 
 	desktopRows = normalizeParityRows(desktopRows)
 	headlessRows = normalizeParityRows(headlessRows)

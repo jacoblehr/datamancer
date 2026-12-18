@@ -139,10 +139,10 @@ func TestRunAndPreviewReuseSnapshotsWithoutChangingOrigin(t *testing.T) {
 	runOutput := func(id string) string {
 		t.Helper()
 		run := replayRun(t, s, wf.ID, "main", id, nil)
-		if run.Status != domain.RunStatusSucceeded || len(run.Artifacts) != 1 {
+		if run.Status != domain.RunStatusSucceeded || run.OutputDatasetID == "" {
 			t.Fatalf("run failed: status=%s error=%s", run.Status, run.Error)
 		}
-		return run.Artifacts[0].Meta["datasetId"].(string)
+		return run.OutputDatasetID
 	}
 	load := func(id string) *domain.Dataset {
 		t.Helper()

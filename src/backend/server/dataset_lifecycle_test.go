@@ -225,10 +225,10 @@ func TestRunOutputSurvivesCacheEvictionAndRestart(t *testing.T) {
 	if err := s.executeRun(context.Background(), run, wf); err != nil {
 		t.Fatal(err)
 	}
-	if len(run.Artifacts) != 1 {
-		t.Fatalf("artifacts: %+v", run.Artifacts)
+	if run.OutputDatasetID == "" {
+		t.Fatalf("no output: %+v", run)
 	}
-	outputID := run.Artifacts[0].Meta["datasetId"].(string)
+	outputID := run.OutputDatasetID
 	for i := 0; i <= maxDatasetCacheSize; i++ {
 		s.cacheDataset(&domain.Dataset{ID: fmt.Sprintf("evict-%d", i)})
 	}

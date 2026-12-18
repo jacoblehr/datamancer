@@ -24,7 +24,6 @@ type Event struct {
 // RunProgressPayload is the payload for run.progress events.
 type RunProgressPayload struct {
 	RunID         string `json:"runId"`
-	NodeID        string `json:"nodeId,omitempty"`
 	Phase         string `json:"phase,omitempty"`
 	RowsProcessed int64  `json:"rowsProcessed,omitempty"`
 	TotalRows     int64  `json:"totalRows,omitempty"`

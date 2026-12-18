@@ -112,7 +112,7 @@ func TestRecurringFileReplayWithReviewedHeadersAndRestart(t *testing.T) {
 		t.Fatalf("renamed amount must require a decision: %+v", proposed)
 	}
 	blocked := replayRun(t, s, wf.ID, "main", next.ID, nil)
-	if blocked.Status != domain.RunStatusFailed || len(blocked.Artifacts) != 0 {
+	if blocked.Status != domain.RunStatusFailed || blocked.OutputDatasetID != "" {
 		t.Fatalf("unreviewed drift should fail without output: %+v", blocked)
 	}
 	for i := range proposed.ColumnMappings {
@@ -159,7 +159,7 @@ func TestRecurringFileReplayWithReviewedHeadersAndRestart(t *testing.T) {
 		if run.Status != domain.RunStatusSucceeded || run.Binding == nil || run.Binding.DatasetID != next.ID {
 			t.Fatalf("approved replay: %+v", run)
 		}
-		outputID := run.Artifacts[0].Meta["datasetId"].(string)
+		outputID := run.OutputDatasetID
 		path := filepath.Join(dir, "actual.csv")
 		lifecycleRequest(t, s, http.MethodPost, "/export", map[string]any{"datasetId": outputID, "outputPath": path}, nil)
 		got, _ := os.ReadFile(path)
@@ -217,7 +217,7 @@ func TestReplayRejectsUnsafeInputsAndUnsupportedPlans(t *testing.T) {
 				want = "unsupported type"
 			}
 			run := replayRun(t, s, wf.ID, key, input.ID, approval)
-			if run.Status != domain.RunStatusFailed || len(run.Artifacts) != 0 || !strings.Contains(run.Error, want) {
+			if run.Status != domain.RunStatusFailed || run.OutputDatasetID != "" || !strings.Contains(run.Error, want) {
 				t.Fatalf("unsafe run should fail with %q: %+v", want, run)
 			}
 		})

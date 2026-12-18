@@ -62,7 +62,7 @@ func TestGarbageCollectionKeepsHistoryAndRecentCache(t *testing.T) {
 		t.Fatalf("gc result: %+v", result)
 	}
 	for _, run := range runs {
-		if !exists(run.InputDatasetID) || !exists(run.Artifacts[0].Meta["datasetId"].(string)) {
+		if !exists(run.InputDatasetID) || !exists(run.OutputDatasetID) {
 			t.Fatalf("run history lost for %s", run.ID)
 		}
 	}

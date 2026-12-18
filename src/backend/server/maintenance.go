@@ -79,11 +79,7 @@ func retainedDatasets(workflows []*domain.Workflow, runs []*domain.Run, keepRece
 				keep[ref.Binding.DatasetID] = true
 			}
 		}
-		for _, artifact := range run.Artifacts {
-			if id, ok := artifact.Meta["datasetId"].(string); ok {
-				keep[id] = true
-			}
-		}
+		keep[run.OutputDatasetID] = true
 		// Compare findings are authoritative evidence, not merely the latest
 		// pipeline output. Keep them for successful and failed historical runs.
 		for _, summary := range run.CompareSummaries {

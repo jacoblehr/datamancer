@@ -103,7 +103,7 @@ func TestRunUsesCompleteTransformSpec(t *testing.T) {
 	if err := s.executeRun(context.Background(), run, wf); err != nil {
 		t.Fatal(err)
 	}
-	outputID := run.Artifacts[0].Meta["datasetId"].(string)
+	outputID := run.OutputDatasetID
 	got := lifecycleRows(t, s, outputID)
 	if got.Rows[0]["name"] != "Alice" || got.Rows[0]["upper_name"] != "ALICE" {
 		t.Fatalf("run ignored full transform spec: %+v", got.Rows)
@@ -129,7 +129,7 @@ func TestIdentityRunDoesNotOverwriteInput(t *testing.T) {
 	if err := s.executeRun(context.Background(), run, wf); err != nil {
 		t.Fatal(err)
 	}
-	outputID := run.Artifacts[0].Meta["datasetId"].(string)
+	outputID := run.OutputDatasetID
 	if outputID == ds.ID {
 		t.Fatal("identity run reused input ID")
 	}
@@ -165,10 +165,10 @@ func TestScheduledRunPublishesDurableOutput(t *testing.T) {
 		lifecycleRequest(t, s, http.MethodGet, "/runs/"+started.ID, nil, &finished)
 		return finished.Status == domain.RunStatusSucceeded || finished.Status == domain.RunStatusFailed
 	})
-	if finished.Status != domain.RunStatusSucceeded || finished.Metrics.RowsOut != 3 || len(finished.Artifacts) != 1 {
+	if finished.Status != domain.RunStatusSucceeded || finished.Metrics.RowsOut != 3 || finished.OutputDatasetID == "" {
 		t.Fatalf("scheduled run: %+v", finished)
 	}
-	id := finished.Artifacts[0].Meta["datasetId"].(string)
+	id := finished.OutputDatasetID
 	if _, err := s.store.GetDataset(id); err != nil {
 		t.Fatalf("scheduled output was not persisted: %v", err)
 	}

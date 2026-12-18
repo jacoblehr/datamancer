@@ -71,7 +71,7 @@ steps:
 			t.Fatal(err)
 		}
 		if replayed.Status == domain.RunStatusSucceeded {
-			id, _ := replayed.Artifacts[0].Meta["datasetId"].(string)
+			id := replayed.OutputDatasetID
 			path := filepath.Join(dir, "replay.csv")
 			if err := restored.exportDataset(t.Context(), id, domain.DatasetSource{Type: domain.DatasetSourceFile, FilePath: path}); err != nil {
 				t.Fatal(err)

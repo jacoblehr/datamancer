@@ -111,7 +111,6 @@ func (s *Server) handleSchedulerStateChange(job *scheduler.Job) {
 	payload := map[string]any{
 		"runId":      job.RunID,
 		"workflowId": job.WorkflowID,
-		"nodeId":     job.NodeID,
 		"state":      string(job.State),
 	}
 	switch job.State {
@@ -128,14 +127,12 @@ func (s *Server) handleSchedulerStateChange(job *scheduler.Job) {
 		s.publishRunEvent(job.RunID, "run.failed", payload)
 		s.publishRunEvent(job.RunID, "run.progress", events.RunProgressPayload{
 			RunID:   job.RunID,
-			NodeID:  job.NodeID,
 			Phase:   string(job.State),
 			Message: msg,
 		})
 	case scheduler.JobStateCancelled:
 		s.publishRunEvent(job.RunID, "run.progress", events.RunProgressPayload{
 			RunID:   job.RunID,
-			NodeID:  job.NodeID,
 			Phase:   string(job.State),
 			Message: "run cancelled",
 		})

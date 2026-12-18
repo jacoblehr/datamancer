@@ -87,11 +87,11 @@ func TestReplaceFromInputRunAndReplay(t *testing.T) {
 	}
 	checkOutput := func(run domain.Run, filename, want string) {
 		t.Helper()
-		if run.Status != domain.RunStatusSucceeded || len(run.Artifacts) != 1 {
+		if run.Status != domain.RunStatusSucceeded || run.OutputDatasetID == "" {
 			t.Fatalf("run: %+v", run)
 		}
 		path := filepath.Join(dir, filename)
-		lifecycleRequest(t, desktop, http.MethodPost, "/export", map[string]any{"datasetId": run.Artifacts[0].Meta["datasetId"], "outputPath": path}, nil)
+		lifecycleRequest(t, desktop, http.MethodPost, "/export", map[string]any{"datasetId": run.OutputDatasetID, "outputPath": path}, nil)
 		if got := read(path); got != want {
 			t.Fatalf("output %q, want %q", got, want)
 		}
@@ -113,7 +113,7 @@ func TestReplaceFromInputRunAndReplay(t *testing.T) {
 	if replayed.ReplayedFrom != firstRun.ID || replayed.ReferenceInputs["fix"].DatasetID != firstRun.ReferenceInputs["fix"].DatasetID {
 		t.Fatalf("replay reference changed: %+v", replayed.ReferenceInputs)
 	}
-	if rejected := runWith(bad.ID); rejected.Status != domain.RunStatusFailed || len(rejected.Artifacts) != 0 || len(rejected.StepDatasetIDs) != 0 || !strings.Contains(rejected.Error, "1 keys with no match") {
+	if rejected := runWith(bad.ID); rejected.Status != domain.RunStatusFailed || rejected.OutputDatasetID != "" || len(rejected.StepDatasetIDs) != 0 || !strings.Contains(rejected.Error, "1 keys with no match") {
 		t.Fatalf("bad run: %+v", rejected)
 	}
 
@@ -128,7 +128,7 @@ func TestReplaceFromInputRunAndReplay(t *testing.T) {
 	}
 	inputPaths["fix"] = filepath.Join(dir, "bad.csv")
 	result, err := cli.RunHeadlessInputs(t.Context(), yaml, inputPaths, out, HeadlessOptions{})
-	if err == nil || !strings.Contains(err.Error(), "1 keys with no match") || len(result.Run.Artifacts) != 0 || read(out) != firstWant {
+	if err == nil || !strings.Contains(err.Error(), "1 keys with no match") || result.Run.OutputDatasetID != "" || read(out) != firstWant {
 		t.Fatalf("rejection did not preserve accepted export: %v", err)
 	}
 	delete(inputPaths, "fix")

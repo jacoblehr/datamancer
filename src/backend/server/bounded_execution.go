@@ -14,6 +14,7 @@ import (
 	"datamancer/src/backend/domain"
 	"datamancer/src/backend/duckdb"
 	"datamancer/src/backend/store"
+
 	"github.com/google/uuid"
 )
 

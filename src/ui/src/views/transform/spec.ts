@@ -49,7 +49,7 @@ export function pairsFromParams(params: unknown): EnumPair[] {
  * The params each operation reads: the step catalog's params (checked by a Go
  * contract test) plus `dataset`, the fixed-dataset form of join and union.
  */
-const OP_PARAMS: Record<TransformOp, readonly string[]> = {
+export const OP_PARAMS: Record<TransformOp, readonly string[]> = {
   trim: [],
   lowercase: [],
   uppercase: [],

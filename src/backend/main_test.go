@@ -140,7 +140,7 @@ steps:
 		t.Fatalf("expected two rejected runs and a successful baseline, got %+v", runs)
 	}
 	for _, rejected := range runs[:2] {
-		if rejected.Status != domain.RunStatusFailed || rejected.PreviousRunID != runs[2].ID || len(rejected.Drift) == 0 || len(rejected.Artifacts) != 0 || len(rejected.StepDatasetIDs) != 0 {
+		if rejected.Status != domain.RunStatusFailed || rejected.PreviousRunID != runs[2].ID || len(rejected.Drift) == 0 || rejected.OutputDatasetID != "" || len(rejected.StepDatasetIDs) != 0 {
 			t.Fatalf("rejection was not recorded before execution against the original baseline: %+v", rejected)
 		}
 	}

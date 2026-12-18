@@ -89,7 +89,7 @@ func TestSchedulerStateChangesPublishAndPersistRunEvents(t *testing.T) {
 	runID := "run-events"
 	job, err := sched.Submit(scheduler.QueueLocalTransform, func(_ context.Context) error {
 		return nil
-	}, scheduler.WithIDs(runID, "wf-events", "node-events"))
+	}, scheduler.WithIDs(runID, "wf-events"))
 	if err != nil {
 		t.Fatalf("Submit: %v", err)
 	}

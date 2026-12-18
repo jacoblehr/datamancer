@@ -86,11 +86,11 @@ steps:
 			lifecycleRequest(t, desktop, http.MethodGet, "/runs/"+started.ID, nil, &completed)
 			return completed.Status != domain.RunStatusRunning && completed.Status != domain.RunStatusPending
 		})
-		if completed.Status != domain.RunStatusSucceeded || len(completed.Artifacts) != 1 {
+		if completed.Status != domain.RunStatusSucceeded || completed.OutputDatasetID == "" {
 			t.Fatalf("%s: desktop run failed: %+v", month.name, completed)
 		}
 		desktopOut := filepath.Join(dir, month.name+"-desktop.csv")
-		lifecycleRequest(t, desktop, http.MethodPost, "/export", map[string]any{"datasetId": completed.Artifacts[0].Meta["datasetId"], "outputPath": desktopOut}, nil)
+		lifecycleRequest(t, desktop, http.MethodPost, "/export", map[string]any{"datasetId": completed.OutputDatasetID, "outputPath": desktopOut}, nil)
 		cliOut := filepath.Join(dir, month.name+"-headless.csv")
 		result, err := headless.RunHeadlessInputs(t.Context(), yaml, map[string]string{"": ordersFile, "prices": pricesFile}, cliOut, HeadlessOptions{})
 		if err != nil {
@@ -120,7 +120,7 @@ steps:
 		t.Fatalf("restored history lost the original run or its reference input: %+v", history)
 	}
 	restoredOut := filepath.Join(dir, "restored-jan.csv")
-	lifecycleRequest(t, restored, http.MethodPost, "/export", map[string]any{"datasetId": history[1].Artifacts[0].Meta["datasetId"], "outputPath": restoredOut}, nil)
+	lifecycleRequest(t, restored, http.MethodPost, "/export", map[string]any{"datasetId": history[1].OutputDatasetID, "outputPath": restoredOut}, nil)
 	if !bytes.Equal(read(restoredOut), read(filepath.Join(dir, "jan-desktop.csv"))) {
 		t.Fatal("historical export changed after restore")
 	}

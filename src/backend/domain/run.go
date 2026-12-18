@@ -12,8 +12,10 @@ type Run struct {
 	Binding      *InputBinding     `json:"binding,omitempty"` // Revalidated against the captured input before execution.
 	Provenance   *RunProvenance    `json:"provenance,omitempty"`
 	ReplayedFrom string            `json:"replayedFrom,omitempty"`
-	Artifacts    []Artifact        `json:"artifacts,omitempty"`
 	Metrics      RunMetrics        `json:"metrics"`
+	// OutputDatasetID is the snapshot a successful run published; failed
+	// and rejected runs publish nothing.
+	OutputDatasetID string `json:"outputDatasetId,omitempty"`
 	// InputDatasetID is the canonical (bound) input the steps ran on.
 	InputDatasetID string `json:"inputDatasetId,omitempty"`
 	// InputStats describes the canonical input, for drift checks.

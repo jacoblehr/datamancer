@@ -45,7 +45,7 @@ func TestRunWithReferenceInput(t *testing.T) {
 		if r.Status != domain.RunStatusSucceeded {
 			t.Fatalf("run failed: %s", r.Error)
 		}
-		page := lifecycleRows(t, s, r.Artifacts[0].Meta["datasetId"].(string))
+		page := lifecycleRows(t, s, r.OutputDatasetID)
 		var parts []string
 		for _, row := range page.Rows {
 			parts = append(parts, row["sku"].(string)+"="+strings.TrimSpace(toText(row["price"])))

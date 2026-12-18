@@ -18,7 +18,7 @@ func TestBusyInboxDoesNotBlockLaterPolls(t *testing.T) {
 		close(occupied)
 		<-ctx.Done()
 		return ctx.Err()
-	}, scheduler.WithIDs("hold-transform-lane", "", ""))
+	}, scheduler.WithIDs("hold-transform-lane", ""))
 	if err != nil {
 		t.Fatal(err)
 	}

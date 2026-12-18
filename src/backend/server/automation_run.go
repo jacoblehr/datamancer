@@ -106,7 +106,7 @@ func (s *Server) executeInboxRun(ctx context.Context, run *domain.Run, wf *domai
 	// Use the app's scheduler for the same progress events and resource limits.
 	job, err := s.sched.SubmitContext(ctx, scheduler.QueueLocalTransform, func(jobCtx context.Context) error {
 		return s.executeRunWithOptions(jobCtx, run, wf, options)
-	}, scheduler.WithIDs(run.ID, wf.ID, ""))
+	}, scheduler.WithIDs(run.ID, wf.ID))
 	if err == nil {
 		err = job.Wait()
 	}
@@ -123,7 +123,7 @@ func (s *Server) executeInboxRun(ctx context.Context, run *domain.Run, wf *domai
 }
 
 func (s *Server) publishInboxOutput(ctx context.Context, folder, out string, run *domain.Run) error {
-	if out == "" || len(run.Artifacts) == 0 {
+	if out == "" || run.OutputDatasetID == "" {
 		return nil
 	}
 	if err := validateInboxOutput(folder, out); err != nil {
@@ -132,8 +132,7 @@ func (s *Server) publishInboxOutput(ctx context.Context, folder, out string, run
 	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
 		return fmt.Errorf("output: %w", err)
 	}
-	outputID, _ := run.Artifacts[0].Meta["datasetId"].(string)
-	if err := s.exportSnapshot(ctx, outputID, domain.DatasetSource{Type: domain.DatasetSourceFile, FilePath: out}, true); err != nil {
+	if err := s.exportSnapshot(ctx, run.OutputDatasetID, domain.DatasetSource{Type: domain.DatasetSourceFile, FilePath: out}, true); err != nil {
 		return fmt.Errorf("output: %w", err)
 	}
 	return nil

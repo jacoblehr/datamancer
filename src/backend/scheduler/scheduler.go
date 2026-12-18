@@ -47,7 +47,6 @@ type Job struct {
 	Class      QueueClass
 	RunID      string // associated Run ID
 	WorkflowID string
-	NodeID     string
 	State      JobState
 	Err        error
 	QueuedAt   time.Time
@@ -94,12 +93,11 @@ func (j *Job) snapshot() *Job {
 // JobOption configures a job.
 type JobOption func(*Job)
 
-// WithIDs attaches run/workflow/node IDs to the job.
-func WithIDs(runID, workflowID, nodeID string) JobOption {
+// WithIDs attaches run and workflow IDs to the job.
+func WithIDs(runID, workflowID string) JobOption {
 	return func(j *Job) {
 		j.RunID = runID
 		j.WorkflowID = workflowID
-		j.NodeID = nodeID
 	}
 }
 

@@ -67,11 +67,9 @@ func (s *Server) RunReport(run *domain.Run, output string) ([]byte, error) {
 		}
 		data.Inputs = append(data.Inputs, input)
 	}
-	for _, artifact := range run.Artifacts {
-		if id, ok := artifact.Meta["datasetId"].(string); ok {
-			if ds, err := s.store.GetDataset(id); err == nil {
-				data.Columns = ds.Columns
-			}
+	if run.OutputDatasetID != "" {
+		if ds, err := s.store.GetDataset(run.OutputDatasetID); err == nil {
+			data.Columns = ds.Columns
 		}
 	}
 	var buf bytes.Buffer

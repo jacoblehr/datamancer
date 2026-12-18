@@ -5,8 +5,8 @@ import "time"
 // Row is a single data row — a map of column name → value.
 type Row = map[string]any
 
-// Dataset is an immutable snapshot of tabular data at a point in the DAG.
-// Large datasets are stored on disk; small/preview datasets keep rows in memory.
+// Dataset is an immutable table. Persisted datasets live in a Parquet
+// snapshot and carry no Rows; Rows holds only bounded preview pages.
 type Dataset struct {
 	ID        string    `json:"id"`
 	Name      string    `json:"name"`
@@ -28,15 +28,6 @@ type Dataset struct {
 	// copied through derived snapshots so post-binding validation sees the same
 	// source policy as the importer.
 	Meta map[string]string `json:"meta,omitempty"`
-}
-
-// Page returns a slice of rows for pagination.
-func (d *Dataset) Page(offset, limit int) []Row {
-	if offset >= len(d.Rows) {
-		return nil
-	}
-	end := min(offset+limit, len(d.Rows))
-	return d.Rows[offset:end]
 }
 
 // Column describes a column's structure and basic statistics.

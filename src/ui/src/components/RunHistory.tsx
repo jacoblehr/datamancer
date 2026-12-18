@@ -21,11 +21,6 @@ interface Props {
   onOpenFindings?: (run: Run, stepId: string) => void
 }
 
-function outputDatasetId(run: Run): string | undefined {
-  const id = run.artifacts?.[0]?.meta?.datasetId
-  return typeof id === 'string' ? id : undefined
-}
-
 function mappingSummary(run: Run): { label: string; details: string } {
   const refs = Object.entries(run.referenceInputs ?? {})
   const bindings = [run.binding, ...refs.map(([, ref]) => ref.binding)]
@@ -117,7 +112,7 @@ export function RunHistory({ workflowId, refreshKey, onOpenDataset, onExportData
     <ol className="space-y-2">
       {runs.map((run) => {
         const previous = previousById.get(run.id)
-        const output = outputDatasetId(run)
+        const output = run.outputDatasetId
         const refs = Object.entries(run.referenceInputs ?? {})
         const drift = run.drift ?? []
         const mapping = mappingSummary(run)

@@ -67,7 +67,7 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 		func(ctx context.Context) error {
 			return s.executeRunWithOptions(ctx, run, wf, runOptions{referenceBindings: req.ReferenceBindings})
 		},
-		scheduler.WithIDs(run.ID, wf.ID, ""),
+		scheduler.WithIDs(run.ID, wf.ID),
 	); err != nil {
 		s.recordFailure(run, "could not schedule the run: "+err.Error())
 		s.internalError(w, err)
@@ -217,15 +217,7 @@ func (s *Server) runWorkflow(ctx context.Context, run *domain.Run, wf *domain.Wo
 		RowsOut:  current.RowCount,
 		Duration: finish.Sub(started),
 	}
-	// Surface the output dataset ID via artifacts.
-	run.Artifacts = append(run.Artifacts, domain.Artifact{
-		ID:        uuid.New().String(),
-		RunID:     run.ID,
-		Type:      domain.ArtifactTypeTable,
-		Name:      current.Name,
-		CreatedAt: finish,
-		Meta:      map[string]any{"datasetId": current.ID},
-	})
+	run.OutputDatasetID = current.ID
 	return s.store.SaveRun(run)
 }
 

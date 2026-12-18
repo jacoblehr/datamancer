@@ -22,7 +22,7 @@ func TestUITypesMatchDomainStructs(t *testing.T) {
 	}
 	structs := map[string]reflect.Type{}
 	for _, v := range []any{
-		Artifact{}, DiffSummary{}, ColumnDiff{}, Automation{}, AutomationEvent{}, AutomationJob{}, InputBinding{}, ColumnMapping{},
+		DiffSummary{}, ColumnDiff{}, Automation{}, AutomationEvent{}, AutomationJob{}, InputBinding{}, ColumnMapping{},
 		DriftWarning{}, BindingProfile{}, ReplacementSpec{}, Dataset{}, Column{}, DatasetSource{}, FileImportOptions{}, Issue{},
 		SuggestedFix{}, Profile{}, TopValue{}, StringLengthStats{}, ColumnProfile{}, DetectedPattern{}, DistributionBin{}, Project{},
 		Run{}, RunProvenance{}, RunCheckFailure{}, RunReferenceInput{}, RunMetrics{}, StepMetrics{}, TransformSpec{}, Workflow{},

@@ -134,7 +134,7 @@ func TestCancelByRun(t *testing.T) {
 		close(started)
 		<-ctx.Done()
 		return ctx.Err()
-	}, WithIDs("run-abc", "wf-1", ""))
+	}, WithIDs("run-abc", "wf-1"))
 	if err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
@@ -243,15 +243,15 @@ func TestQueuedJobFinishesOnParentCancellationWithoutWaitingForSlot(t *testing.T
 func TestWithIDsSetsJobID(t *testing.T) {
 	s := New()
 	job, err := s.Submit(QueueAnalysis, func(_ context.Context) error { return nil },
-		WithIDs("my-run", "my-wf", "my-node"))
+		WithIDs("my-run", "my-wf"))
 	if err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
 	if job.ID != "job_my-run" {
 		t.Errorf("job.ID = %q, want job_my-run", job.ID)
 	}
-	if job.RunID != "my-run" || job.WorkflowID != "my-wf" || job.NodeID != "my-node" {
-		t.Errorf("IDs not set correctly: run=%q wf=%q node=%q", job.RunID, job.WorkflowID, job.NodeID)
+	if job.RunID != "my-run" || job.WorkflowID != "my-wf" {
+		t.Errorf("IDs not set correctly: run=%q wf=%q", job.RunID, job.WorkflowID)
 	}
 }
 

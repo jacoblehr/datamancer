@@ -127,10 +127,10 @@ func (s *Server) RunHeadlessInputs(ctx context.Context, recipeYAML string, input
 	if err := s.executeRunWithOptions(ctx, run, wf, runOptions{failOnDrift: options.FailOnDrift}); err != nil {
 		return &HeadlessResult{Run: run}, err
 	}
-	if len(run.Artifacts) == 0 {
+	outputID := run.OutputDatasetID
+	if outputID == "" {
 		return &HeadlessResult{Run: run}, fmt.Errorf("run produced no output")
 	}
-	outputID, _ := run.Artifacts[0].Meta["datasetId"].(string)
 	if options.Target != nil {
 		if err := s.exportDataset(ctx, outputID, *options.Target); err != nil {
 			return &HeadlessResult{Run: run}, fmt.Errorf("export table %q: %w", options.Target.Table, err)

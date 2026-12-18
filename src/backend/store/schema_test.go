@@ -49,6 +49,46 @@ func TestOpenRefusesOtherSchemaVersions(t *testing.T) {
 	}
 }
 
+func TestOpenUpgradesThePreviousSchemaVersion(t *testing.T) {
+	if SchemaVersion != 7 {
+		t.Fatal("this test covers the 6 to 7 upgrade; replace it with one for the new upgradeFromPrevious")
+	}
+	path := filepath.Join(t.TempDir(), "metadata.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy := map[string]string{
+		"published": `{"id":"published","workflowId":"wf","artifacts":[{"type":"table","meta":{"datasetId":"out-1"}}]}`,
+		"failed":    `{"id":"failed","workflowId":"wf"}`,
+	}
+	for id, data := range legacy {
+		if _, err := s.db.Exec(`INSERT INTO runs (id, workflow_id, status, data, started_at) VALUES (?, 'wf', 'succeeded', ?, '')`, id, data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.db.Exec(`PRAGMA user_version = 6`); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+
+	s, err = Open(path)
+	if err != nil {
+		t.Fatalf("upgrade: %v", err)
+	}
+	defer s.Close()
+	for id, want := range map[string]string{"published": "out-1", "failed": ""} {
+		run, err := s.GetRun(id)
+		if err != nil || run.OutputDatasetID != want {
+			t.Fatalf("%s: output = %q, err = %v; want %q", id, run.OutputDatasetID, err, want)
+		}
+	}
+	var data string
+	if err := s.db.QueryRow(`SELECT data FROM runs WHERE id = 'published'`).Scan(&data); err != nil || strings.Contains(data, "artifacts") {
+		t.Fatalf("legacy field kept: %s, %v", data, err)
+	}
+}
+
 func TestRunHistoryCursorUsesIndex(t *testing.T) {
 	s, err := Open(filepath.Join(t.TempDir(), "metadata.db"))
 	if err != nil {

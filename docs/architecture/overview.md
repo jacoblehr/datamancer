@@ -58,7 +58,7 @@ The WebSocket hook in `src/ui/src/hooks/useBackendEvents.ts` obtains the current
 
 The main backend boundaries are:
 
-- `src/backend/domain/` — persisted and exchanged concepts such as datasets, workflows, steps, runs, contracts, bindings, issues, and artifacts.
+- `src/backend/domain/` — persisted and exchanged concepts such as datasets, workflows, steps, runs, contracts, bindings, issues, and preview diffs.
 - `src/backend/importer/` — file and database input handling, producing snapshot-backed datasets.
 - `src/backend/duckdb/` — disk-backed query, profiling, preview, expression, transform, and snapshot operations.
 - `src/backend/transform/` — operation validation for the workflow compiler and scalar functions shared with DuckDB.
@@ -83,7 +83,7 @@ Each data directory has one SQLite metadata database and a collection of immutab
   ...                          # backup and restore working files as applicable
 ```
 
-`src/backend/store/store.go` persists projects, workflows, runs, execution events, profiles, datasets, automations, and automation jobs. SQLite is opened with a single connection, WAL mode, and a versioned schema (versions 5 and 6 drop the retired report-template and workflow-version tables). Existing data directories are migrated on open, and cursor queries can seek by start time without sorting the workflow’s history.
+`src/backend/store/store.go` persists projects, workflows, runs, execution events, profiles, datasets, automations, and automation jobs. SQLite is opened with a single connection, WAL mode, and a versioned schema (`store.SchemaVersion`). A database one version behind is upgraded in place on open; any other version is refused rather than partially read, and cursor queries can seek by start time without sorting the workflow’s history.
 
 A project is a folder chosen when it is created (default `~/Datamancer/<name>`, or `DATAMANCER_PROJECTS_DIR`). Its `workflows/` folder holds one `*.recipe.yaml` per workflow and `datasets/` the user's data files. `src/backend/store/recipe_files.go` treats the recipe file as the workflow's definition: saves write it atomically, reads apply it over the database record, and an unreadable file stops the workflow from opening or running. The database keeps runtime state beside it (ID, project, revision, remembered inputs, captured fingerprints and column roles). Snapshots and run records stay in the data directory.
 

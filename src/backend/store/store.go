@@ -110,10 +110,22 @@ func (s *Store) decodeDataset(data string) (*domain.Dataset, error) {
 	return &ds, nil
 }
 
-// SchemaVersion identifies the metadata schema. There are no upgrades: a
-// database from any other version is refused rather than partially read.
-// Bump it whenever schema changes.
-const SchemaVersion = 6
+// SchemaVersion identifies the metadata schema. Bump it whenever the schema
+// or a stored record's shape changes. A database stamped with the previous
+// version is upgraded in place by upgradeFromPrevious; any other version is
+// refused rather than partially read.
+const SchemaVersion = 7
+
+// upgradeFromPrevious rewrites a SchemaVersion-1 database. Replace it (do not
+// append) when bumping SchemaVersion.
+var upgradeFromPrevious = []string{
+	// Version 7 stores a run's published snapshot as outputDatasetId instead
+	// of inside a one-element artifacts list.
+	`UPDATE runs SET data = json_remove(
+		CASE WHEN json_extract(data, '$.artifacts[0].meta.datasetId') IS NULL THEN data
+		ELSE json_set(data, '$.outputDatasetId', json_extract(data, '$.artifacts[0].meta.datasetId')) END,
+		'$.artifacts')`,
+}
 
 // ErrUnsupportedSchema means the data directory was written by a different
 // Datamancer version.
@@ -207,21 +219,26 @@ func (s *Store) initSchema() error {
 	if err := s.db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'table'`).Scan(&tables); err != nil {
 		return fmt.Errorf("inspect schema: %w", err)
 	}
+	statements, step := schema, "create schema"
 	if tables > 0 {
-		if version != SchemaVersion {
+		switch version {
+		case SchemaVersion:
+			return nil
+		case SchemaVersion - 1:
+			statements, step = upgradeFromPrevious, "upgrade schema"
+		default:
 			return fmt.Errorf("%w: %s has version %d, this build uses %d; move the data directory aside to start fresh",
 				ErrUnsupportedSchema, s.dbPath, version, SchemaVersion)
 		}
-		return nil
 	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback() //nolint:errcheck
-	for _, stmt := range schema {
+	for _, stmt := range statements {
 		if _, err := tx.Exec(stmt); err != nil {
-			return fmt.Errorf("create schema: %w", err)
+			return fmt.Errorf("%s: %w", step, err)
 		}
 	}
 	return commitSchema(tx)

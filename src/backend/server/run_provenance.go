@@ -81,7 +81,7 @@ func (s *Server) handleReplayRun(w http.ResponseWriter, r *http.Request) {
 	accepted := *run
 	if _, err := s.sched.Submit(scheduler.QueueLocalTransform, func(ctx context.Context) error {
 		return s.executeRunWithOptions(ctx, run, wf, runOptions{referenceBindings: refs})
-	}, scheduler.WithIDs(run.ID, wf.ID, "")); err != nil {
+	}, scheduler.WithIDs(run.ID, wf.ID)); err != nil {
 		s.recordFailure(run, err.Error())
 		s.internalError(w, err)
 		return

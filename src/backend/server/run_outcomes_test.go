@@ -76,11 +76,11 @@ func TestRunOutcomesAreRecorded(t *testing.T) {
 				t.Fatalf("check failure = %+v", stored.CheckFailure)
 			}
 			if tc.wantStatus == domain.RunStatusSucceeded {
-				if stored.Metrics.RowsIn != 3 || stored.Metrics.RowsOut != 3 || len(stored.Artifacts) != 1 || len(stored.StepDatasetIDs) != 1 {
+				if stored.Metrics.RowsIn != 3 || stored.Metrics.RowsOut != 3 || stored.OutputDatasetID == "" || len(stored.StepDatasetIDs) != 1 {
 					t.Fatalf("succeeded run: %+v", stored)
 				}
-			} else if len(stored.Artifacts) != 0 {
-				t.Fatalf("failed run published output: %+v", stored.Artifacts)
+			} else if stored.OutputDatasetID != "" {
+				t.Fatalf("failed run published output %q", stored.OutputDatasetID)
 			}
 		})
 	}
