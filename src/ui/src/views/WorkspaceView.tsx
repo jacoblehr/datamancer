@@ -513,7 +513,7 @@ function TabButton({
       <button
         type="button"
         aria-label={`Close ${tab.title}`}
-        className={`mr-1 flex h-5 w-5 flex-none items-center justify-center rounded transition-opacity hover:bg-surface-overlay focus-visible:opacity-100 group-hover:opacity-100 ${active ? 'opacity-100' : 'opacity-0'}`}
+        className={`mr-1 flex h-5 w-5 flex-none self-center items-center justify-center rounded transition-opacity hover:bg-surface-overlay focus-visible:opacity-100 group-hover:opacity-100 ${active ? 'opacity-100' : 'opacity-0'}`}
         onClick={(e) => { e.stopPropagation(); onClose() }}
       >
         <X size={10} aria-hidden />

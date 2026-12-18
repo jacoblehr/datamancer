@@ -15,7 +15,13 @@ test('the command palette can open project resources with the sidebar collapsed'
 
   await search.fill('price-list.csv')
   await palette.getByRole('option', { name: /^price-list\.csv / }).click()
-  await expect(page.getByRole('tab', { name: 'price-list.csv', selected: true })).toBeVisible()
+  const tab = page.getByRole('tab', { name: 'price-list.csv', selected: true })
+  await expect(tab).toBeVisible()
+
+  // The close button is centred on the tab, not pinned to its top edge.
+  const tabBox = (await tab.boundingBox())!
+  const closeBox = (await page.getByRole('button', { name: 'Close price-list.csv' }).boundingBox())!
+  expect(Math.abs((closeBox.y + closeBox.height / 2) - (tabBox.y + tabBox.height / 2))).toBeLessThan(1.5)
 })
 
 test('a step added blank is removed again if the user leaves it unconfigured', async ({ page, backend }) => {
