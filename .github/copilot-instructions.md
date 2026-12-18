@@ -33,6 +33,9 @@ make lint                        # tsc, oxlint, go vet, staticcheck
   memory.
 - Steps compile to DuckDB SQL; cell operations without a native SQL form run through one shared Go implementation
   (`transform.Cell`) called as a DuckDB UDF.
+- A step's params are read by one parser per operation, shared by its SQL compiler and `duckdb.CheckStep`, which
+  `workflow.Compile` and the recipe validator call. Put a new param rule in that parser, never beside it; compare's
+  is `domain.ParseCompareSpec`.
 - Runs execute one at a time on the scheduler; the runner records every outcome (success, failure, cancellation).
 - Pass dependencies explicitly; no global state. Never return `err.Error()` from internal failures to HTTP clients —
   use `internalError`.
