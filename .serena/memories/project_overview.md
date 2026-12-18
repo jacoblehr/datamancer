@@ -1,1 +1,0 @@
-Datamancer is a local-first data workbench for recurring data workflows. Architecture: React/TypeScript UI in src/ui, Go backend in src/backend, Tauri/Rust shell in src-tauri. Core model is workflow -> steps -> results backed by an async DAG. UI should keep backend calls in src/ui/src/api and avoid raw invoke calls in components.
