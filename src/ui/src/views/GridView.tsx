@@ -47,9 +47,11 @@ interface Props {
   onMakeSteps?: (steps: StepDraft[]) => void | Promise<void>
   /** Render search and the grid's controls into this element (the surrounding view's bar) instead of a row of their own. */
   toolbarSlot?: HTMLElement | null
+  /** Show the inspected column in the full Profile view; the grid keeps a short summary. */
+  onOpenProfile?: () => void
 }
 
-export function GridView({ datasetId, onExport, exportHeading, compact = false, onApplyFix, onMakeSteps, toolbarSlot }: Props) {
+export function GridView({ datasetId, onExport, exportHeading, compact = false, onApplyFix, onMakeSteps, toolbarSlot, onOpenProfile }: Props) {
   const dataset = useDatasetStore((s) => s.datasets[datasetId])
   const profile = useDatasetStore((s) => s.profiles[datasetId])
   const loadProfile = useDatasetStore((s) => s.loadProfile)
@@ -438,6 +440,8 @@ export function GridView({ datasetId, onExport, exportHeading, compact = false, 
             issues={profile?.issues.filter((issue) => issue.column === activeColProfile.name)}
             onApplyFix={onApplyFix}
             onClose={() => inspectColumn(datasetId, null)}
+            summary
+            onOpenProfile={onOpenProfile}
           />
         </aside>
       )}

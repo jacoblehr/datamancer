@@ -89,11 +89,6 @@ export function StepStack({ steps, activeStepId, onSelect, onToggle, onRemove, o
             {enabledCount} enabled of {sorted.length}
           </p>
         </div>
-        {onAdd && (
-          <button className="icon-btn" onClick={onAdd} title="Add step" aria-label="Add step">
-            <Plus size={15} aria-hidden />
-          </button>
-        )}
       </div>
       {sorted.length === 0 && (
         <div className="rounded-lg border border-dashed border-surface-border bg-surface/50 px-3 py-6 text-center">
@@ -158,7 +153,7 @@ export function StepStack({ steps, activeStepId, onSelect, onToggle, onRemove, o
           ))}
         </div>
       )}
-      {onAdd && (
+      {onAdd && sorted.length > 0 && (
         <button
           className="mt-2 w-full rounded-md border border-dashed border-surface-border py-1.5 text-xs text-gray-500 transition-colors hover:border-brand/40 hover:bg-surface-raised hover:text-gray-300"
           onClick={onAdd}

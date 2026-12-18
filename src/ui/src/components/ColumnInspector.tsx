@@ -19,12 +19,16 @@ interface Props {
   issues?: Issue[]
   onClose?: () => void
   onApplyFix?: (spec: TransformSpec) => void
+  /** Only the essentials (nulls, uniqueness, issues and their fixes), beside the grid. */
+  summary?: boolean
+  /** Shown with summary: open the column in the full Profile view. */
+  onOpenProfile?: () => void
 }
 
 /**
  * Right-panel inspector for a single column's profile data.
  */
-export function ColumnInspector({ profile, issues, onClose, onApplyFix }: Props) {
+export function ColumnInspector({ profile, issues, onClose, onApplyFix, summary = false, onOpenProfile }: Props) {
   const ct = useChartTheme()
   const isNumeric = profile.inferredType === 'integer' || profile.inferredType === 'float'
   const isString = profile.inferredType === 'string'
@@ -72,6 +76,7 @@ export function ColumnInspector({ profile, issues, onClose, onApplyFix }: Props)
         {/* Stats grid */}
         <div className="grid grid-cols-2 gap-2">
           <Stat label="Unique rate" value={`${(profile.uniqueRate * 100).toFixed(1)}%`} />
+          {!summary && <>
           {/* Alphabetical min and max of text (e.g. emails) say nothing useful. */}
           {!isString && profile.min !== undefined && <Stat label="Min" value={String(profile.min)} />}
           {!isString && profile.max !== undefined && <Stat label="Max" value={String(profile.max)} />}
@@ -82,10 +87,17 @@ export function ColumnInspector({ profile, issues, onClose, onApplyFix }: Props)
           {profile.q3 !== undefined && <Stat label="Q3 (75%)" value={profile.q3.toFixed(3)} />}
           {profile.p5 !== undefined && <Stat label="P5" value={profile.p5.toFixed(3)} />}
           {profile.p95 !== undefined && <Stat label="P95" value={profile.p95.toFixed(3)} />}
+          </>}
         </div>
 
+        {summary && onOpenProfile && (
+          <button type="button" className="btn-ghost w-full border border-surface-border text-xs" onClick={onOpenProfile}>
+            <BarChart3 size={12} aria-hidden /> Distribution and patterns in Profile
+          </button>
+        )}
+
         {/* String length stats */}
-        {isString && profile.stringLengthStats && (
+        {!summary && isString && profile.stringLengthStats && (
           <section>
             <h3 className="section-label mb-2">String Length</h3>
             <div className="grid grid-cols-4 gap-1.5">
@@ -98,7 +110,7 @@ export function ColumnInspector({ profile, issues, onClose, onApplyFix }: Props)
         )}
 
         {/* Distribution */}
-        {profile.distribution && profile.distribution.length > 0 && (
+        {!summary && profile.distribution && profile.distribution.length > 0 && (
           <section>
             <h3 className="section-label mb-2 inline-flex items-center gap-2">
               <BarChart3 size={14} aria-hidden />
@@ -155,7 +167,7 @@ export function ColumnInspector({ profile, issues, onClose, onApplyFix }: Props)
         )}
 
         {/* Top values; for text the distribution above already lists the same values. */}
-        {profile.topValues && profile.topValues.length > 0 && (isNumeric || !profile.distribution?.length) && (
+        {!summary && profile.topValues && profile.topValues.length > 0 && (isNumeric || !profile.distribution?.length) && (
           <section>
             <h3 className="section-label mb-2">Top Values</h3>
             <div className="space-y-1">
@@ -178,7 +190,7 @@ export function ColumnInspector({ profile, issues, onClose, onApplyFix }: Props)
         )}
 
         {/* Detected patterns */}
-        {profile.patterns && profile.patterns.length > 0 && (
+        {!summary && profile.patterns && profile.patterns.length > 0 && (
           <section>
             <h3 className="section-label mb-2">
               Patterns

@@ -349,9 +349,6 @@ export function WorkspaceView({ projectId, initialTab, onBack, onOpenSample }: P
               )}
             </div>
           )}
-          <button className="icon-btn my-auto ml-1 h-7 w-7 flex-none" onClick={handleNewWorkflow} title="New workflow" aria-label="New workflow">
-            <Plus size={14} aria-hidden />
-          </button>
         </div>
 
         <div className="flex flex-none items-center gap-1 px-2">
@@ -417,7 +414,6 @@ export function WorkspaceView({ projectId, initialTab, onBack, onOpenSample }: P
               <EmptyWorkspace
                 projectId={projectId}
                 onOpenWorkflow={(wf) => openTab({ id: wf.id, type: 'workflow', resourceId: wf.id, title: wf.name })}
-                onNewWorkflow={handleNewWorkflow}
                 onImportDataset={handleImportDataset}
                 onConnectSQL={() => setConnectDialogOpen(true)}
               />
@@ -535,13 +531,11 @@ function TabButton({
 function EmptyWorkspace({
   projectId,
   onOpenWorkflow,
-  onNewWorkflow,
   onImportDataset,
   onConnectSQL,
 }: {
   projectId: string
   onOpenWorkflow: (workflow: WorkflowHealth) => void
-  onNewWorkflow: () => void
   onImportDataset: () => void
   onConnectSQL: () => void
 }) {
@@ -560,9 +554,6 @@ function EmptyWorkspace({
             <h2 className="text-sm font-semibold text-gray-100">Project overview</h2>
             <p className="text-xs text-gray-400">See each workflow’s latest run. Open a workflow to inspect its results or run it on another dataset.</p>
           </div>
-          <button className="btn-primary px-3 py-1.5 text-xs" onClick={onNewWorkflow}>
-            <Layers size={14} aria-hidden /> New workflow
-          </button>
           <button className="btn-ghost border border-surface-border px-3 py-1.5 text-xs" onClick={onImportDataset}>
             <UploadCloud size={14} className="text-info" aria-hidden /> Import dataset
           </button>
@@ -574,7 +565,7 @@ function EmptyWorkspace({
           <div className="panel-soft mt-6 py-10 text-center">
             <Layers size={24} className="mx-auto mb-2 text-gray-500" aria-hidden />
             <p className="text-sm text-gray-300">No workflows yet</p>
-            <p className="mt-1 text-xs text-gray-400">Create one, or open a dataset from the sidebar and choose “New workflow from this data”.</p>
+            <p className="mt-1 text-xs text-gray-400">Use New workflow at the top, or open a dataset from the sidebar and choose “New workflow from this data”.</p>
           </div>
         )}
         {workflows.length > 0 && (

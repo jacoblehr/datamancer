@@ -501,7 +501,7 @@ export function WorkflowView({ workflowId }: Props) {
       body = <ProfileView datasetId={displayDatasetId} onNavigateToTransform={handleApplyFix} />
     } else {
       body = <GridView datasetId={displayDatasetId} compact toolbarSlot={gridToolsSlot}
-        exportHeading={describeCursor(cursor, steps)} onExport={(format) => void exportDataset(displayDatasetId, wf.name, format)} onApplyFix={handleApplyFix} onMakeSteps={insertStepsAtCursor} />
+        exportHeading={describeCursor(cursor, steps)} onExport={(format) => void exportDataset(displayDatasetId, wf.name, format)} onApplyFix={handleApplyFix} onMakeSteps={insertStepsAtCursor} onOpenProfile={() => showView('profile')} />
     }
     return (
       <div className="flex h-full min-h-0 flex-col">
