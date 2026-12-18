@@ -1,11 +1,7 @@
-// Package duckdb wraps DuckDB for tabular data storage.
-//
-// DuckDB holds all imported tables, intermediate transform results,
-// preview snapshots, and diff tables. Table names follow stable conventions:
-//
-//	tbl_artifact_<artifact_id>   – main imported/committed table
-//	preview_<run_id>             – lazy preview (first N rows)
-//	diff_<run_id>                – diff table against prior version
+// Package duckdb is the execution engine. Every dataset is an immutable
+// Parquet snapshot; steps compile to SQL over read_parquet relations, and
+// results are written out as new snapshots. The database itself holds only
+// short-lived views and staging tables, spilled to the store's temp directory.
 package duckdb
 
 import (

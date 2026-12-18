@@ -411,3 +411,14 @@ func TestCompareIncludeMatchesIsAnOutputOnlyOption(t *testing.T) {
 		t.Fatal("include_matches did not only control match rows")
 	}
 }
+
+func TestEveryPortableCastTypeHasASQLType(t *testing.T) {
+	if len(castTypes) != len(domain.CastTypes) {
+		t.Fatalf("castTypes = %v, domain.CastTypes = %v", castTypes, domain.CastTypes)
+	}
+	for _, name := range domain.CastTypes {
+		if castTypes[name] == "" {
+			t.Errorf("cast type %q has no SQL type", name)
+		}
+	}
+}

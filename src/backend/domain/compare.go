@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// Compare finding categories. CompareCategories lists them in gate order.
+// Compare finding categories; CompareCategories lists them in gate order.
 const (
 	CompareValueDiscrepancy = "value_discrepancy"
 	CompareMissing          = "missing"
