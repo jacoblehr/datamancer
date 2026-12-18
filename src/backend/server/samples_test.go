@@ -77,8 +77,23 @@ func TestInstallOrdersSampleRunsLikeTheWalkthrough(t *testing.T) {
 	if overview.Datasets != 5 || len(overview.Workflows) != 1 || overview.Workflows[0].LastRun == nil {
 		t.Fatalf("overview: %+v", overview)
 	}
-	if last := overview.Workflows[0].LastRun; last.Status != domain.RunStatusSucceeded || last.RowsOut != 30 || last.Emptied == 0 || last.Input != "orders-2025-01.csv" {
+	if last := overview.Workflows[0].LastRun; last.Status != domain.RunStatusSucceeded || last.RowsOut != 30 || last.Emptied == 0 || last.Input != "orders-2025-01.csv" || last.RecipeChanged {
 		t.Fatalf("last run: %+v", last)
+	}
+
+	// The run's recipe fingerprint matches the workflow until a step changes.
+	var current domain.Workflow
+	lifecycleRequest(t, s, http.MethodGet, "/workflows/"+wf.ID, nil, &current)
+	if run.Provenance == nil || current.RecipeSHA256 == "" || run.Provenance.RecipeSHA256 != current.RecipeSHA256 {
+		t.Fatalf("recipe fingerprint: workflow %q, run %+v", current.RecipeSHA256, run.Provenance)
+	}
+	lifecycleRequest(t, s, http.MethodPut, "/workflows/"+wf.ID+"/steps/dedup", map[string]any{"name": "Drop repeated orders"}, &current)
+	if current.RecipeSHA256 == run.Provenance.RecipeSHA256 {
+		t.Fatal("an edited workflow kept the run's recipe fingerprint")
+	}
+	lifecycleRequest(t, s, http.MethodGet, "/projects/"+installed.Project.ID+"/overview", nil, &overview)
+	if !overview.Workflows[0].LastRun.RecipeChanged {
+		t.Fatalf("overview after edit: %+v", overview.Workflows[0].LastRun)
 	}
 	var all []ProjectOverview
 	lifecycleRequest(t, s, http.MethodGet, "/projects/overview", nil, &all)

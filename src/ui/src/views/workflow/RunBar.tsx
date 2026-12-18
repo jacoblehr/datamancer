@@ -37,6 +37,12 @@ export function RunStatusBadge({ status, blocked = false }: { status: Run['statu
 
 export const INITIAL_HISTORY_LIMIT = 50
 
+/** Whether a run executed an earlier recipe than the workflow's current one. */
+export function ranEarlierRecipe(run: Run, recipeSha256: string | undefined): boolean {
+  const ran = run.provenance?.recipeSha256
+  return Boolean(ran && recipeSha256 && ran !== recipeSha256)
+}
+
 export function compareEligible(run: Run, stepIds: string[]): boolean {
   return stepIds.some((stepId) => hasCompareEvidence(run, stepId))
 }
@@ -49,10 +55,12 @@ interface Props {
   onOpenFindings?: (stepId: string) => void
   /** Cancel the run while it is pending or running. */
   onCancel?: () => void
+  /** The workflow has been edited since this run, so its outcome may not hold. */
+  recipeChanged?: boolean
 }
 
 /** One-line status of the latest run, below the data view. */
-export function RunBar({ run, onOpenDetails, compareStepIds = [], onOpenFindings, onCancel }: Props) {
+export function RunBar({ run, onOpenDetails, compareStepIds = [], onOpenFindings, onCancel, recipeChanged = false }: Props) {
   const drift = run.drift?.length ?? 0
   const emptied = emptiedValues(run)
   const blockedStep = blockingCompareStep(run)
@@ -61,6 +69,7 @@ export function RunBar({ run, onOpenDetails, compareStepIds = [], onOpenFindings
   return (
     <div className="flex h-10 items-center gap-3 border-t border-surface-border bg-surface-raised/80 px-4 text-xs min-w-0" role="status">
       <RunStatusBadge status={run.status} blocked={Boolean(blockedStep)} />
+      {recipeChanged && <RecipeChangedNote />}
       {blockedStep && (
         <span className="inline-flex items-center gap-2 whitespace-nowrap text-gray-300">
           {blockers.toLocaleString()} finding{blockers === 1 ? '' : 's'} held back the output
@@ -109,5 +118,14 @@ export function RunBar({ run, onOpenDetails, compareStepIds = [], onOpenFindings
         Details
       </button>
     </div>
+  )
+}
+
+/** Marks a run whose recipe has since been edited. */
+export function RecipeChangedNote() {
+  return (
+    <span className="inline-flex items-center gap-1 whitespace-nowrap text-warning" title="Run again to see the outcome of the current steps">
+      <AlertTriangle size={12} aria-hidden /> Recipe changed since this run
+    </span>
   )
 }

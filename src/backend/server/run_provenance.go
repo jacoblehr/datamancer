@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"crypto/sha256"
 	"fmt"
 	"net/http"
 	"os"
@@ -46,7 +45,7 @@ func captureRunProvenance(run *domain.Run, wf *domain.Workflow) error {
 		return fmt.Errorf("capture run recipe: %w", err)
 	}
 	p := &domain.RunProvenance{WorkflowName: wf.Name, Recipe: text,
-		RecipeSHA256: fmt.Sprintf("%x", sha256.Sum256([]byte(text))), Engine: engineBuild,
+		RecipeSHA256: recipe.TextFingerprint(text), Engine: engineBuild,
 		Snapshots: make(map[string]string)}
 	if run.Binding != nil && run.Binding.DatasetID != "" {
 		p.Snapshots[primaryInputKey(wf)] = run.Binding.DatasetID
@@ -84,7 +83,7 @@ func (s *Server) handleReplayRun(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) prepareReplay(original *domain.Run) (*domain.Workflow, *domain.Run, map[string]domain.InputBinding, error) {
 	p := original.Provenance
-	if p == nil || p.Recipe == "" || fmt.Sprintf("%x", sha256.Sum256([]byte(p.Recipe))) != p.RecipeSHA256 {
+	if p == nil || p.Recipe == "" || recipe.TextFingerprint(p.Recipe) != p.RecipeSHA256 {
 		return nil, nil, nil, fmt.Errorf("replay unavailable: the original recipe is missing or invalid")
 	}
 	if original.Status != domain.RunStatusSucceeded && original.Status != domain.RunStatusFailed {

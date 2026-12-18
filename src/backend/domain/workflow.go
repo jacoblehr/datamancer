@@ -25,9 +25,12 @@ type Workflow struct {
 	RecipePath string `json:"recipePath,omitempty"`
 	// RecipeError reports a recipe file that could not be read when workflows
 	// are listed; the workflow then shows its last saved copy.
-	RecipeError string    `json:"recipeError,omitempty"`
-	CreatedAt   time.Time `json:"createdAt"`
-	UpdatedAt   time.Time `json:"updatedAt"`
+	RecipeError string `json:"recipeError,omitempty"`
+	// RecipeSHA256 is the current recipe's fingerprint, set on responses so
+	// the app can tell when a run's provenance no longer matches the recipe.
+	RecipeSHA256 string    `json:"recipeSha256,omitempty"`
+	CreatedAt    time.Time `json:"createdAt"`
+	UpdatedAt    time.Time `json:"updatedAt"`
 }
 
 // OrderedSteps returns a shallow copy sorted by position, keeping saved array

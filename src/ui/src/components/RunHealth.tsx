@@ -24,6 +24,11 @@ export function RunHealth({ run, compact = false }: { run?: RunBrief; compact?: 
         {icon}
         {label} {formatRelativeTime(run.startedAt)}
       </span>
+      {run.recipeChanged && (
+        <span className="inline-flex items-center gap-1 text-warning" title="The workflow has been edited since this run">
+          <AlertTriangle size={11} aria-hidden /> Recipe changed since this run
+        </span>
+      )}
       {run.drift > 0 && (
         <span className="inline-flex items-center gap-1 text-warning" title="Input changes detected since the previous run">
           <AlertTriangle size={11} aria-hidden /> {run.drift} change{run.drift === 1 ? '' : 's'}

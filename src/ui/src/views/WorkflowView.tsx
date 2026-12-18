@@ -40,7 +40,7 @@ import { CursorBar } from './workflow/CursorBar'
 import { CentreMessage } from './workflow/CentreMessage'
 import { ResultButton } from './workflow/ResultButton'
 import { UnsavedChangesNotice } from './workflow/UnsavedChangesNotice'
-import { RunBar } from './workflow/RunBar'
+import { RunBar, ranEarlierRecipe } from './workflow/RunBar'
 import { ScanDraft } from './workflow/ScanDraft'
 import { coveredKeys } from './workflow/scanDraft'
 import { StepEditorPane } from './workflow/StepEditorPane'
@@ -654,7 +654,7 @@ export function WorkflowView({ workflowId }: Props) {
               <button type="button" className="icon-btn ml-auto h-6 w-6" onClick={dismissRunError} aria-label="Dismiss"><X size={12} aria-hidden /></button>
             </div>
           )}
-          {run && <RunBar run={run} compareStepIds={compareStepIds} onOpenFindings={(stepId) => openFindings(run, stepId)} onOpenDetails={() => setInspector('runs')}
+          {run && <RunBar run={run} recipeChanged={ranEarlierRecipe(run, wf.recipeSha256)} compareStepIds={compareStepIds} onOpenFindings={(stepId) => openFindings(run, stepId)} onOpenDetails={() => setInspector('runs')}
             onCancel={() => workflowApi.cancelRun(run.id).catch((err: unknown) => toast.error(errorMessage(err)))} />}
         </>
       ) : null}

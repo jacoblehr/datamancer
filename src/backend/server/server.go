@@ -19,6 +19,7 @@ import (
 	"datamancer/src/backend/domain"
 	"datamancer/src/backend/duckdb"
 	"datamancer/src/backend/events"
+	"datamancer/src/backend/recipe"
 	"datamancer/src/backend/scheduler"
 	"datamancer/src/backend/store"
 )
@@ -160,7 +161,23 @@ func (s *Server) Close() error {
 // writeJSON marshals v to JSON, then writes the response.
 // Marshalling first ensures encoding errors don't produce a partial response
 // body with an already-committed 200 status line.
+// fingerprintWorkflows sets each workflow's current recipe fingerprint, so
+// every workflow response can be compared with its runs' provenance.
+func fingerprintWorkflows(v any) {
+	switch t := v.(type) {
+	case *domain.Workflow:
+		if t != nil {
+			t.RecipeSHA256 = recipe.Fingerprint(t)
+		}
+	case []*domain.Workflow:
+		for _, wf := range t {
+			fingerprintWorkflows(wf)
+		}
+	}
+}
+
 func writeJSON(w http.ResponseWriter, status int, v any) {
+	fingerprintWorkflows(v)
 	b, err := json.Marshal(v)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")

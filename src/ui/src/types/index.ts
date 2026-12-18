@@ -271,6 +271,8 @@ export interface Workflow {
   recipePath?: string
   /** Why the recipe file could not be read, when listed. */
   recipeError?: string
+  /** Fingerprint of the current recipe; a run whose provenance differs ran an earlier recipe. */
+  recipeSha256?: string
   createdAt: string
   updatedAt: string
 }
@@ -647,6 +649,8 @@ export interface RunBrief {
   input?: string
   /** Failed only because a compare gate held back output: the comparison found blockers. */
   blocked?: boolean
+  /** The workflow has been edited since this run. */
+  recipeChanged?: boolean
 }
 
 export interface WorkflowHealth {

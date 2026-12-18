@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"datamancer/src/backend/domain"
+	"datamancer/src/backend/recipe"
 )
 
 // RunBrief is the latest run of a workflow, for overviews.
@@ -23,6 +24,9 @@ type RunBrief struct {
 	// Blocked marks a failed run whose compare gate held back output: the
 	// comparison completed and found blockers, which is a result, not a crash.
 	Blocked bool `json:"blocked,omitempty"`
+	// RecipeChanged marks a run of an earlier recipe: the workflow has been
+	// edited since, so its outcome may not hold for the current steps.
+	RecipeChanged bool `json:"recipeChanged,omitempty"`
 }
 
 // WorkflowHealth is one workflow in a project overview.
@@ -71,6 +75,9 @@ func (s *Server) runBrief(run *domain.Run, wf *domain.Workflow) *RunBrief {
 	brief := &RunBrief{ID: run.ID, Status: run.Status, StartedAt: run.StartedAt, RowsOut: run.Metrics.RowsOut, Drift: len(run.Drift), Error: run.Error}
 	if run.Status == domain.RunStatusFailed && run.CheckFailure != nil {
 		brief.Blocked = run.CompareSummaries[run.CheckFailure.StepID].GateFailed
+	}
+	if run.Provenance != nil && run.Provenance.RecipeSHA256 != "" {
+		brief.RecipeChanged = run.Provenance.RecipeSHA256 != recipe.Fingerprint(wf)
 	}
 	for _, m := range run.StepMetrics {
 		brief.Emptied += m.EmptiedValues()
