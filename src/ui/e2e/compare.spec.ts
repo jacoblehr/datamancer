@@ -30,7 +30,12 @@ test('compare investigation: open finding, correct mapping, rerun, and observe c
   await expect(page.getByRole('heading', { name: 'Run comparison' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Different' })).toBeVisible()
   await page.getByRole('row').filter({ hasText: 'balance' }).first().click()
+  const sourceDrawer = page.locator('div.fixed.inset-y-0.right-0')
   await expect(page.getByText('Original source rows')).toBeVisible()
+  await expect(sourceDrawer).toContainText('12500')
+  await expect(sourceDrawer).toContainText('150.00')
+  await expect(page.getByRole('row').filter({ hasText: 'balance' }).first().getByText('Different', { exact: true })).toBeVisible()
+  await expect(page.getByText('Source rows could not be loaded', { exact: true })).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Edit field mapping' }).click()
   await expect(page.getByText('Compare inputs')).toBeVisible()
