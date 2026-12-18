@@ -6,14 +6,16 @@ test('run history pages from the last run shown and polls only the active run', 
   await page.getByRole('button', { name: 'Open sample' }).first().click()
   await expect(page.getByText(/^Rows 1-39 of 39/)).toBeVisible()
 
-  const runs = Array.from({ length: 22 }, (_, index) => ({
-    id: `history-${22 - index}`,
+  // One more page than the 50-run first page, so paging is exercised.
+  const total = 52
+  const runs = Array.from({ length: total }, (_, index) => ({
+    id: `history-${total - index}`,
     workflowId: 'sample',
     status: index === 0 ? 'pending' : 'succeeded',
     phase: 'publish',
     inputFiles: {},
-    metrics: { rowsIn: 22 - index, rowsOut: 22 - index, rowsChanged: 0, duration: 0, cacheHits: 0 },
-    startedAt: new Date(Date.UTC(2026, 0, 22 - index)).toISOString(),
+    metrics: { rowsIn: total - index, rowsOut: total - index, rowsChanged: 0, duration: 0, cacheHits: 0 },
+    startedAt: new Date(Date.UTC(2026, 0, total - index)).toISOString(),
   }))
   const requests: string[] = []
   await page.exposeFunction('recordRunRequest', (path: string) => { requests.push(path) })
@@ -45,15 +47,15 @@ test('run history pages from the last run shown and polls only the active run', 
 
   await page.getByRole('button', { name: 'Runs', exact: true }).click()
   const history = page.getByRole('region', { name: 'History', exact: true })
-  await expect(history.getByRole('listitem')).toHaveCount(20)
-  await expect(history.getByText('22 rows in → 22 out')).toBeVisible()
-  await expect(history.getByRole('button', { name: 'Compare with previous' })).toHaveCount(19)
-  await history.getByRole('button', { name: 'Load older runs' }).click()
-  await expect(history.getByRole('listitem')).toHaveCount(22)
-  await expect(history.getByRole('button', { name: 'Compare with previous' })).toHaveCount(21)
+  await expect(history.getByRole('listitem')).toHaveCount(50)
+  await expect(history.getByText('52 rows in → 52 out')).toBeVisible()
+  await expect(history.getByRole('button', { name: 'Compare with previous' })).toHaveCount(49)
+  await history.getByRole('button', { name: /^Show older runs/ }).click()
+  await expect(history.getByRole('listitem')).toHaveCount(52)
+  await expect(history.getByRole('button', { name: 'Compare with previous' })).toHaveCount(51)
   await expect(history.getByText('1 rows in → 1 out', { exact: true })).toBeVisible()
-  await expect(history.getByRole('button', { name: 'Load older runs' })).toHaveCount(0)
-  expect(requests).toContain('/runs/history-22')
+  await expect(history.getByRole('button', { name: /^Show older runs/ })).toHaveCount(0)
+  expect(requests).toContain('/runs/history-52')
   const pageQueries = requests.filter((path) => path.startsWith('/workflows/')).map((path) => path.split('?')[1])
-  expect(new Set(pageQueries)).toEqual(new Set(['limit=21', 'limit=21&before=history-3']))
+  expect(new Set(pageQueries)).toEqual(new Set(['limit=51', 'limit=51&before=history-3']))
 })
