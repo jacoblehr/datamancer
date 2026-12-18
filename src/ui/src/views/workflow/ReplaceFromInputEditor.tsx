@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { workflowApi } from '../../api/workflow'
 import { useDatasetStore } from '../../store/datasetStore'
-import type { CorrectionDraft, Dataset, Workflow, WorkflowStep } from '../../types'
+import type { ReplacementDraft, Dataset, Workflow, WorkflowStep } from '../../types'
 import { GridView } from '../GridView'
 import { DatasetSelect } from './InputsSection'
-import { nextCorrectionInput, suggestCorrectionFields, type CorrectionFields } from './correctionFields'
+import { nextReplacementInput, suggestReplacementFields, type ReplacementFields } from './replacementFields'
 import { errorMessage } from '../../lib/errors'
 
 type Props = {
@@ -31,13 +31,13 @@ function Field({ label, value, names, onChange }: {
   </label>
 }
 
-export function CorrectionsEditor({ workflow, step, primaryId, input, references, projectDatasets, onSave, onCancel }: Props) {
+export function ReplaceFromInputEditor({ workflow, step, primaryId, input, references, projectDatasets, onSave, onCancel }: Props) {
   const { datasets, loadDataset, rememberDataset } = useDatasetStore()
-  const saved = step.config.op === 'replace_from_input' ? step.config as CorrectionDraft['config'] : undefined
+  const saved = step.config.op === 'replace_from_input' ? step.config as ReplacementDraft['config'] : undefined
   const contracts = workflow.inputContracts ?? []
-  const name = saved?.params?.input ?? nextCorrectionInput([...contracts.map((c) => c.id), ...Object.keys(references)])
+  const name = saved?.params?.input ?? nextReplacementInput([...contracts.map((c) => c.id), ...Object.keys(references)])
   const [referenceId, setReferenceId] = useState(() => references[name] ?? workflow.selectedInputs?.[name] ?? '')
-  const [overrides, setOverrides] = useState<Partial<CorrectionFields>>(() => saved ? {
+  const [overrides, setOverrides] = useState<Partial<ReplacementFields>>(() => saved ? {
     key: saved.params?.key, target: saved.column, value: saved.params?.value,
   } : {})
   const [busy, setBusy] = useState(false)
@@ -53,10 +53,10 @@ export function CorrectionsEditor({ workflow, step, primaryId, input, references
     ...(reference?.columns ?? []).filter((c) => c.type === 'string').map((c) => c.name),
     ...(contract?.schema ?? []).filter((c) => c.type === 'string').map((c) => c.name),
   ])]
-  const fields = { ...suggestCorrectionFields(mainColumns, refColumns), ...overrides }
+  const fields = { ...suggestReplacementFields(mainColumns, refColumns), ...overrides }
   const suggestedTargets = fields.key && refColumns.includes(fields.key)
     ? mainColumns.filter((c) => c !== fields.key && refColumns.includes(c)) : []
-  const draft: CorrectionDraft = {
+  const draft: ReplacementDraft = {
     stepId: step.id,
     config: { op: 'replace_from_input', column: fields.target, params: { input: name, key: fields.key, value: fields.value } },
   }
@@ -66,7 +66,7 @@ export function CorrectionsEditor({ workflow, step, primaryId, input, references
   const ready = !!reference && mainColumns.includes(fields.key) && refColumns.includes(fields.key)
     && mainColumns.includes(fields.target) && fields.target !== fields.key && refColumns.includes(fields.value)
 
-  function update(field: keyof CorrectionFields, value: string) {
+  function update(field: keyof ReplacementFields, value: string) {
     setOverrides({ ...overrides, [field]: value })
     setPreview(null)
     setError(null)
@@ -77,10 +77,10 @@ export function CorrectionsEditor({ workflow, step, primaryId, input, references
     setError(null)
     setPreview(null)
     try {
-      const result = await workflowApi.previewCorrection(workflow.id, primaryId, boundReferences, draft)
-      if (result.correctionRowsChanged == null) throw new Error('The correction preview did not return a change count.')
+      const result = await workflowApi.previewReplacement(workflow.id, primaryId, boundReferences, draft)
+      if (result.replacementRowsChanged == null) throw new Error('The replacement preview did not return a change count.')
       rememberDataset(result.dataset)
-      setPreview({ key: previewKey, id: result.dataset.id, changed: result.correctionRowsChanged })
+      setPreview({ key: previewKey, id: result.dataset.id, changed: result.replacementRowsChanged })
     } catch (err) {
       setError(errorMessage(err))
     } finally {
@@ -92,7 +92,7 @@ export function CorrectionsEditor({ workflow, step, primaryId, input, references
     setBusy(true)
     setError(null)
     try {
-      const updated = await workflowApi.saveCorrection(workflow.id, referenceId, draft)
+      const updated = await workflowApi.saveReplacement(workflow.id, referenceId, draft)
       onSave(updated, name, referenceId)
     } catch (err) {
       setError(errorMessage(err))
@@ -109,7 +109,7 @@ export function CorrectionsEditor({ workflow, step, primaryId, input, references
       <div className="grid gap-2 sm:grid-cols-2">
         <div className="space-y-1 text-xs">
           <span>Reference dataset ({name})</span>
-          <DatasetSelect value={referenceId} datasets={projectDatasets} loaded={datasets} label={`Corrections dataset (${name})`} onChange={(id) => {
+          <DatasetSelect value={referenceId} datasets={projectDatasets} loaded={datasets} label={`Reference dataset (${name})`} onChange={(id) => {
             setReferenceId(id); setOverrides({}); setPreview(null); setError(null)
           }} />
         </div>

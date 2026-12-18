@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canPreviewForm, makeSpec, pairsFromParams, savedColumns, stepConfigFromSpec } from './spec'
+import { canPreviewForm, makeSpec, pairsFromParams, paramsFor, savedColumns, stepConfigFromSpec } from './spec'
 import type { TransformOp, TransformSpec } from '../../types'
 
 const draft = { params: {}, columns: [], outputColumn: '', enumPairs: [], aggregations: [] }
@@ -88,5 +88,14 @@ describe('stepConfigFromSpec', () => {
     expect(stepConfigFromSpec(spec({ op: 'sort_rows', params: { column: 'a' } }), ['a'])).toEqual({ columns: [], column: '', op: 'sort_rows', params: { column: 'a' } })
     expect(stepConfigFromSpec(spec({ op: 'dedup_rows', params: {} }), ['k'])).toEqual({ columns: ['k'], column: '', op: 'dedup_rows', params: {} })
     expect(stepConfigFromSpec(spec({ op: 'derived', outputColumn: 'd', params: { expression: 'x' } }), ['a'])).toEqual({ columns: [], column: '', op: 'derived', params: { expression: 'x' }, outputColumn: 'd' })
+  })
+})
+
+describe('paramsFor', () => {
+  it('drops params the next operation does not read, including a same-named param with another meaning', () => {
+    expect(paramsFor('fill_null', { from: 'a', to: 'b', value: '?' })).toEqual({ value: '?' })
+    expect(paramsFor('replace', { mode: 'drop', from: 'a' })).toEqual({ mode: 'drop', from: 'a' })
+    expect(paramsFor('trim', { mode: 'exact', from: 'a' })).toEqual({})
+    expect(paramsFor('join', { input: 'prices', dataset: 'ds-1', query: 'x' })).toEqual({ input: 'prices', dataset: 'ds-1' })
   })
 })

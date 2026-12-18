@@ -1,7 +1,7 @@
 # Repeatable data fixes
 
-Add each fix as its own operation in the workflow. The step editor's **Cleanup** group lists the individual operations;
-there is no Corrections step to add. Each operation can be previewed, disabled, or reordered independently.
+Add each fix as its own operation in the workflow. The step editor's **Cleanup** group lists the individual operations.
+Each operation can be previewed, disabled, or reordered independently.
 The source data is never edited.
 
 | Fix | Operation | Recipe fields in addition to `op` |
@@ -37,9 +37,6 @@ For a lookup table of reviewed values, add **Replace from input** (`replace_from
 reference dataset, shared key, target column, and replacement column. Preview the result before saving. This operation
 replaces one target column; add a separate step for a different target or a different transformation.
 
-Existing recipes using `apply_corrections` are read as `replace_from_input`. When updating YAML by hand, change `op`;
-the input, key, and replacement parameters stay the same.
-
 ### Example
 
 `customers.csv`:
@@ -61,22 +58,22 @@ C-01,New label
 
 ```yaml
 version: workflow.v1
-name: Correct customer label
+name: Replace customer labels
 inputs:
   - id: main
-  - id: corrections
+  - id: reviewed
     required: true
 steps:
   - id: correct-label
-    name: Correct label
+    name: Replace label
     op: replace_from_input
     column: label
-    params: {input: corrections, key: customer_id, value: replacement}
+    params: {input: reviewed, key: customer_id, value: replacement}
 ```
 
 ```bash
 datamancer-backend run --recipe correct-label.recipe.yaml \
-  --input customers.csv --input corrections=reviewed.csv \
+  --input customers.csv --input reviewed=reviewed.csv \
   --out corrected.csv --data-dir ./datamancer-data
 ```
 
@@ -88,4 +85,4 @@ C-02,East
 C-01,New label
 ```
 
-Keys match exactly: no trimming, case folding or type coercion. A correction key must be nonblank, appear only once in the correction table, and match exactly one main row. Unrelated main rows pass through unchanged, even if their keys repeat. Replacement values must be non-null text; clearing a field or changing the key is not supported. A rejected run leaves an existing export unchanged.
+Keys match exactly: no trimming, case folding or type coercion. A replacement key must be nonblank, appear only once in the reference input, and match exactly one main row. Unrelated main rows pass through unchanged, even if their keys repeat. Replacement values must be non-null text; clearing a field or changing the key is not supported. A rejected run leaves an existing export unchanged.

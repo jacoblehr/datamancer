@@ -18,9 +18,10 @@ type Automation struct {
 	// FailOnDrift rejects drifting inputs before export, like the CLI flag.
 	FailOnDrift bool `json:"failOnDrift,omitempty"`
 
-	// Processed maps each file already run (path) to its version key, so a
-	// file runs once unless it is replaced.
-	Processed map[string]string `json:"processed,omitempty"`
+	// Baseline maps each file already in the inbox when it was configured
+	// (path) to its version key. Those versions are skipped unless the user
+	// asked to run existing files; a replaced file runs. Jobs track the rest.
+	Baseline  map[string]string `json:"baseline,omitempty"`
 	LastCheck time.Time         `json:"lastCheck"`
 	// History lists recent automated runs, newest first.
 	History []AutomationEvent `json:"history,omitempty"`

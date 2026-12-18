@@ -201,161 +201,183 @@ func BooleanTextNoOp(op domain.TransformOp) bool {
 	return op == domain.OpTrim || op == domain.OpLowerCase
 }
 
-func applyOp(op domain.TransformOp, value string, params map[string]interface{}) (interface{}, error) {
+// ReplaceExact reports whether a replace step matches whole cells
+// (params.mode "exact") rather than every occurrence ("substring", the
+// default). Any other mode is an error, so a typo is not silently ignored.
+func ReplaceExact(params map[string]any) (bool, error) {
+	switch mode, _ := params["mode"].(string); mode {
+	case "", "substring":
+		return false, nil
+	case "exact":
+		return true, nil
+	default:
+		return false, fmt.Errorf("replace: mode must be substring or exact (got %q)", mode)
+	}
+}
+
+func applyOp(op domain.TransformOp, value string, params map[string]any) (any, error) {
 	switch op {
 	case domain.OpTrim:
 		return strings.TrimSpace(value), nil
-
 	case domain.OpLowerCase:
 		return strings.ToLower(value), nil
-
 	case domain.OpUpperCase:
 		return strings.ToUpper(value), nil
-
 	case domain.OpTitleCase:
 		return toTitleCase(value), nil
-
 	case domain.OpReplace:
-		from, _ := params["from"].(string)
-		if from == "" {
-			return value, nil
-		}
-		to, _ := params["to"].(string)
-		if params["mode"] == "exact" {
-			if value == from {
-				return to, nil
-			}
-			return value, nil
-		}
-		return strings.ReplaceAll(value, from, to), nil
-
+		return replaceValue(value, params)
 	case domain.OpFill:
 		if value == "" {
 			fill, _ := params["value"].(string)
 			return fill, nil
 		}
 		return value, nil
-
 	case domain.OpExtractDomain:
 		if idx := strings.Index(value, "@"); idx >= 0 {
 			return value[idx+1:], nil
 		}
 		return nil, nil
-
 	case domain.OpExtractRegex:
-		pattern, _ := params["pattern"].(string)
-		if pattern == "" {
-			return value, nil
-		}
-		re, err := regexp.Compile(pattern)
-		if err != nil {
-			return nil, fmt.Errorf("invalid regex: %w", err)
-		}
-		match := re.FindString(value)
-		if match == "" {
-			return nil, nil
-		}
-		return match, nil
-
+		return extractRegex(value, params)
 	case domain.OpSplit:
-		sep, _ := params["sep"].(string)
-		if sep == "" {
-			sep = ","
-		}
-		idx := intParam(params, "index", 0)
-		parts := strings.Split(value, sep)
-		if idx >= 0 && idx < len(parts) {
-			return strings.TrimSpace(parts[idx]), nil
-		}
-		return nil, nil
-
+		return splitValue(value, params), nil
 	case domain.OpMapEnum:
-		mapping, ok := params["mapping"].(map[string]interface{})
-		if !ok {
-			return value, nil
-		}
-		if mapped, ok := mapping[value]; ok {
-			return fmt.Sprint(mapped), nil
-		}
-		return value, nil
-
+		return mapEnumValue(value, params), nil
 	case domain.OpValidateEmail:
-		reEmail := regexp.MustCompile(`^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$`)
-		if value == "" {
-			return nil, nil
-		}
-		if reEmail.MatchString(value) {
-			return value, nil
-		}
-		return nil, nil // mark invalid as null; consumers can filter
-
+		return nullUnless(value != "" && emailPattern.MatchString(value), value), nil
 	case domain.OpParseBoolean:
-		switch strings.ToLower(strings.TrimSpace(value)) {
-		case "true", "yes", "1", "on":
-			return true, nil
-		case "false", "no", "0", "off":
-			return false, nil
-		}
-		return nil, nil
-
+		return parseBoolean(value), nil
 	case domain.OpParseJSON:
-		if value == "" {
-			return nil, nil
-		}
-		var parsed interface{}
-		if err := json.Unmarshal([]byte(value), &parsed); err != nil {
-			return nil, nil // treat un-parseable JSON as null
-		}
-		// If a key path is specified, extract a nested field.
-		if key, ok := params["key"].(string); ok && key != "" {
-			if m, ok := parsed.(map[string]interface{}); ok {
-				return fmt.Sprint(m[key]), nil
-			}
-			return nil, nil
-		}
-		// Re-serialise to normalised JSON string.
-		out, _ := json.Marshal(parsed)
-		return string(out), nil
-
+		return parseJSONValue(value, params), nil
 	case domain.OpValidateURL:
-		if value == "" || !urlPattern.MatchString(value) {
-			return nil, nil
-		}
-		return value, nil
-
+		return nullUnless(value != "" && urlPattern.MatchString(value), value), nil
 	case domain.OpValidateRegex:
-		pattern, _ := params["pattern"].(string)
-		if pattern == "" || value == "" {
-			return value, nil
-		}
-		re, err := regexp.Compile(pattern)
-		if err != nil {
-			return nil, fmt.Errorf("invalid pattern: %w", err)
-		}
-		if re.MatchString(value) {
-			return value, nil
-		}
-		return nil, nil
-
+		return validateRegex(value, params)
 	case domain.OpParseDate:
 		return parseDate(value, params)
-
 	case domain.OpParseNumber, domain.OpParseCurrency:
-		scale, exact, err := DecimalScale(op, params)
-		if err != nil {
-			return nil, err
-		}
-		if op == domain.OpParseCurrency {
-			value = stripCurrency(value)
-		}
-		if exact {
-			return parseDecimal(value, scale), nil
-		}
-		return parseNumber(value), nil
-
+		return parseNumeric(op, value, params)
 	default:
 		return value, nil
 	}
+}
+
+// nullUnless returns value when keep is true and nil (an empty cell) otherwise.
+func nullUnless(keep bool, value string) any {
+	if keep {
+		return value
+	}
+	return nil
+}
+
+func replaceValue(value string, params map[string]any) (any, error) {
+	from, _ := params["from"].(string)
+	if from == "" {
+		return value, nil
+	}
+	to, _ := params["to"].(string)
+	exact, err := ReplaceExact(params)
+	if err != nil {
+		return nil, err
+	}
+	if !exact {
+		return strings.ReplaceAll(value, from, to), nil
+	}
+	if value == from {
+		return to, nil
+	}
+	return value, nil
+}
+
+func extractRegex(value string, params map[string]any) (any, error) {
+	pattern, _ := params["pattern"].(string)
+	if pattern == "" {
+		return value, nil
+	}
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		return nil, fmt.Errorf("invalid regex: %w", err)
+	}
+	match := re.FindString(value)
+	return nullUnless(match != "", match), nil
+}
+
+func validateRegex(value string, params map[string]any) (any, error) {
+	pattern, _ := params["pattern"].(string)
+	if pattern == "" || value == "" {
+		return value, nil
+	}
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		return nil, fmt.Errorf("invalid pattern: %w", err)
+	}
+	return nullUnless(re.MatchString(value), value), nil
+}
+
+func splitValue(value string, params map[string]any) any {
+	sep, _ := params["sep"].(string)
+	if sep == "" {
+		sep = ","
+	}
+	idx := intParam(params, "index", 0)
+	parts := strings.Split(value, sep)
+	if idx >= 0 && idx < len(parts) {
+		return strings.TrimSpace(parts[idx])
+	}
+	return nil
+}
+
+func mapEnumValue(value string, params map[string]any) any {
+	mapping, _ := params["mapping"].(map[string]any)
+	if mapped, ok := mapping[value]; ok {
+		return fmt.Sprint(mapped)
+	}
+	return value
+}
+
+func parseBoolean(value string) any {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "true", "yes", "1", "on":
+		return true
+	case "false", "no", "0", "off":
+		return false
+	}
+	return nil
+}
+
+// parseJSONValue re-serialises JSON to a normalised string, or extracts the
+// top-level params.key. Unparseable JSON is an empty cell.
+func parseJSONValue(value string, params map[string]any) any {
+	if value == "" {
+		return nil
+	}
+	var parsed any
+	if err := json.Unmarshal([]byte(value), &parsed); err != nil {
+		return nil
+	}
+	if key, ok := params["key"].(string); ok && key != "" {
+		if m, ok := parsed.(map[string]any); ok {
+			return fmt.Sprint(m[key])
+		}
+		return nil
+	}
+	out, _ := json.Marshal(parsed)
+	return string(out)
+}
+
+func parseNumeric(op domain.TransformOp, value string, params map[string]any) (any, error) {
+	scale, exact, err := DecimalScale(op, params)
+	if err != nil {
+		return nil, err
+	}
+	if op == domain.OpParseCurrency {
+		value = stripCurrency(value)
+	}
+	if exact {
+		return parseDecimal(value, scale), nil
+	}
+	return parseNumber(value), nil
 }
 
 // unambiguousDateLayouts are read when parse_date has no format. Each one says
@@ -931,6 +953,11 @@ var numberPattern = regexp.MustCompile(NumberPattern)
 const URLPattern = `^(?i:https?)://([^\x00-\x20\x7f\p{Z}/?#@]+@)?(\[[0-9A-Fa-f:.]+\]|[^\x00-\x20\x7f\p{Z}/?#@:\[\]]+)(:[0-9]{1,5})?([/?#][^\x00-\x20\x7f\p{Z}]*)?$`
 
 var urlPattern = regexp.MustCompile(URLPattern)
+
+// EmailPattern defines validate_email (shared with duckdb.TransformSQL).
+const EmailPattern = `^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$`
+
+var emailPattern = regexp.MustCompile(EmailPattern)
 
 // Sort classes, in ascending order.
 const (

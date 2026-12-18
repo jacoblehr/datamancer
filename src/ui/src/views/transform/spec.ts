@@ -45,6 +45,56 @@ export function pairsFromParams(params: unknown): EnumPair[] {
   return pairs.length > 0 ? pairs : [{ from: '', to: '' }]
 }
 
+/**
+ * The params each operation reads: the step catalog's params (checked by a Go
+ * contract test) plus `dataset`, the fixed-dataset form of join and union.
+ */
+export const OP_PARAMS: Record<TransformOp, readonly string[]> = {
+  trim: [],
+  lowercase: [],
+  uppercase: [],
+  titlecase: [],
+  replace: ['from', 'to', 'mode'],
+  fill_null: ['value'],
+  map_enum: ['mapping'],
+  parse_date: ['format', 'outputType', 'outputFormat'],
+  parse_number: ['scale'],
+  parse_currency: ['scale'],
+  parse_boolean: [],
+  parse_json: ['key'],
+  extract_domain: [],
+  extract_regex: ['pattern'],
+  split: ['sep', 'index'],
+  validate_email: [],
+  validate_url: [],
+  validate_regex: ['pattern'],
+  derived: ['expression'],
+  cast: ['type'],
+  filter_rows: ['expression', 'mode'],
+  dedup_rows: ['columns', 'keep'],
+  sort_rows: ['column', 'direction'],
+  slice_rows: ['start', 'end', 'count'],
+  select_columns: ['columns', 'mode'],
+  rename_columns: ['mapping'],
+  aggregate: ['groupBy', 'aggregations', 'pivotBy'],
+  join: ['input', 'on', 'how', 'matches', 'dataset'],
+  union: ['input', 'dataset'],
+  compare: ['input', 'keys', 'fields', 'ignore', 'reference_steps', 'include_matches', 'fail_on'],
+  replace_from_input: ['input', 'key', 'value'],
+  assert: ['check', 'columns', 'column', 'minPercent', 'min', 'max'],
+  sql: ['query'],
+}
+
+/**
+ * Keeps only the form params that `op` reads, so switching operation doesn't
+ * carry values whose meaning differs (select_columns `mode: drop` is not a
+ * replace mode) or that the new operation ignores.
+ */
+export function paramsFor(op: TransformOp, params: Record<string, string>): Record<string, string> {
+  const known = OP_PARAMS[op]
+  return Object.fromEntries(Object.entries(params).filter(([key]) => known.includes(key)))
+}
+
 export function needsParam(op: TransformOp, param: string): boolean {
   const paramMap: Record<string, string[]> = {
     extract_regex: ['pattern'],

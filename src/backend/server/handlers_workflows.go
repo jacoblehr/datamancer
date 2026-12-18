@@ -283,7 +283,7 @@ func (s *Server) handleUpdateStep(w http.ResponseWriter, r *http.Request) {
 }
 
 func validateWorkflowSteps(wf *domain.Workflow) error {
-	if err := domain.ValidateCorrections(wf); err != nil {
+	if err := domain.ValidateReplacements(wf); err != nil {
 		return workflowProblem{http.StatusBadRequest, err.Error()}
 	}
 	return nil
@@ -296,18 +296,18 @@ func workflowStepIndex(wf *domain.Workflow, stepID string) int {
 func (s *Server) handleRemoveStep(w http.ResponseWriter, r *http.Request) {
 	stepID := r.PathValue("stepId")
 	wf := s.editRecipe(w, r, func(wf *domain.Workflow) error {
-		var correctionInput string
+		var replacementInput string
 		wf.Steps = slices.DeleteFunc(wf.Steps, func(step domain.WorkflowStep) bool {
 			if step.ID != stepID {
 				return false
 			}
 			if step.Config["op"] == string(domain.OpReplaceFromInput) {
 				params, _ := step.Config["params"].(map[string]any)
-				correctionInput, _ = params["input"].(string)
+				replacementInput, _ = params["input"].(string)
 			}
 			return true
 		})
-		removeUnusedCorrectionInput(wf, correctionInput)
+		removeUnusedReplacementInput(wf, replacementInput)
 		return nil
 	})
 	if wf != nil {

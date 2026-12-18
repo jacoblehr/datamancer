@@ -6,31 +6,31 @@ import (
 	"strings"
 )
 
-var correctionInputName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]*$`)
+var replacementInputName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]*$`)
 
-// CorrectionSpec is the portable, one-field correction configuration.
-type CorrectionSpec struct {
+// ReplacementSpec is the portable, one-field replace_from_input configuration.
+type ReplacementSpec struct {
 	Input, Key, Target, Value string
 }
 
-func ParseCorrectionSpec(spec TransformSpec) (CorrectionSpec, error) {
+func ParseReplacementSpec(spec TransformSpec) (ReplacementSpec, error) {
 	input, _ := spec.Params["input"].(string)
 	key, _ := spec.Params["key"].(string)
 	value, _ := spec.Params["value"].(string)
-	if len(spec.Params) != 3 || !correctionInputName.MatchString(input) {
-		return CorrectionSpec{}, fmt.Errorf("replace_from_input: set only params.input (a declared name), params.key and params.value")
+	if len(spec.Params) != 3 || !replacementInputName.MatchString(input) {
+		return ReplacementSpec{}, fmt.Errorf("replace_from_input: set only params.input (a declared name), params.key and params.value")
 	}
 	if strings.TrimSpace(key) == "" || strings.TrimSpace(value) == "" || strings.TrimSpace(spec.Column) == "" || len(spec.Columns) != 0 || spec.OutputColumn != "" {
-		return CorrectionSpec{}, fmt.Errorf("replace_from_input: choose one shared key, one target column and one replacement column")
+		return ReplacementSpec{}, fmt.Errorf("replace_from_input: choose one shared key, one target column and one replacement column")
 	}
 	if strings.EqualFold(key, spec.Column) {
-		return CorrectionSpec{}, fmt.Errorf("replace_from_input: the target column cannot be the key")
+		return ReplacementSpec{}, fmt.Errorf("replace_from_input: the target column cannot be the key")
 	}
-	return CorrectionSpec{Input: input, Key: key, Target: spec.Column, Value: value}, nil
+	return ReplacementSpec{Input: input, Key: key, Target: spec.Column, Value: value}, nil
 }
 
-// CorrectionInputNames lists the symbolic inputs declared for corrections.
-func CorrectionInputNames(wf *Workflow) map[string]bool {
+// ReplacementInputNames lists the symbolic inputs read by replace_from_input steps.
+func ReplacementInputNames(wf *Workflow) map[string]bool {
 	names := map[string]bool{}
 	for _, step := range wf.Steps {
 		if step.Config["op"] == string(OpReplaceFromInput) {
@@ -43,21 +43,21 @@ func CorrectionInputNames(wf *Workflow) map[string]bool {
 	return names
 }
 
-// ValidateCorrections checks all saved corrections steps, including disabled
+// ValidateReplacements checks all saved replacement steps, including disabled
 // steps, so a portable recipe cannot contain fixed snapshot IDs or paths.
-func ValidateCorrections(wf *Workflow) error {
+func ValidateReplacements(wf *Workflow) error {
 	for _, step := range wf.Steps {
 		if step.Config["op"] != string(OpReplaceFromInput) {
 			continue
 		}
-		if err := validateCorrectionStep(step, wf.InputContracts); err != nil {
+		if err := validateReplacementStep(step, wf.InputContracts); err != nil {
 			return fmt.Errorf("step %q: %w", step.Name, err)
 		}
 	}
 	return nil
 }
 
-func validateCorrectionStep(step WorkflowStep, contracts []InputContract) error {
+func validateReplacementStep(step WorkflowStep, contracts []InputContract) error {
 	if step.Type != StepTypeTransform {
 		return fmt.Errorf("replace_from_input: requires a transform step")
 	}
@@ -70,7 +70,7 @@ func validateCorrectionStep(step WorkflowStep, contracts []InputContract) error 
 	}
 	column, _ := step.Config["column"].(string)
 	params, _ := step.Config["params"].(map[string]any)
-	cfg, err := ParseCorrectionSpec(TransformSpec{Column: column, Params: params})
+	cfg, err := ParseReplacementSpec(TransformSpec{Column: column, Params: params})
 	if err != nil {
 		return err
 	}

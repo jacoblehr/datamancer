@@ -10,13 +10,13 @@ import (
 
 // Matches the Unicode White_Space set (including tabs and non-breaking spaces).
 // It is only used to reject blank keys, never to normalize the match key.
-const blankCorrectionKey = `^[\x{0009}-\x{000D}\x{0020}\x{0085}\x{00A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}]*$`
+const blankReplacementKey = `^[\x{0009}-\x{000D}\x{0020}\x{0085}\x{00A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}]*$`
 
-// CorrectionsRelation validates the entire correction set against the immutable
+// ReplacementRelation validates the entire replacement input against the immutable
 // sources before returning any result relation. Changed is the full-snapshot
 // count of values actually replaced (including null -> text, excluding no-ops).
-func (s *Store) CorrectionsRelation(ctx context.Context, main, ref *domain.Dataset, spec domain.TransformSpec) (query string, changed int64, err error) {
-	c, err := domain.ParseCorrectionSpec(spec)
+func (s *Store) ReplacementRelation(ctx context.Context, main, ref *domain.Dataset, spec domain.TransformSpec) (query string, changed int64, err error) {
+	c, err := domain.ParseReplacementSpec(spec)
 	if err != nil {
 		return "", 0, err
 	}
@@ -26,15 +26,15 @@ func (s *Store) CorrectionsRelation(ctx context.Context, main, ref *domain.Datas
 	for _, check := range []struct {
 		ds           *domain.Dataset
 		column, role string
-	}{{main, c.Key, "main key"}, {ref, c.Key, "correction key"}, {main, c.Target, "target"}, {ref, c.Value, "replacement"}} {
+	}{{main, c.Key, "main key"}, {ref, c.Key, "replacement key"}, {main, c.Target, "target"}, {ref, c.Value, "replacement"}} {
 		if !textColumn(check.ds.Columns, check.column) {
 			return "", 0, fmt.Errorf("replace_from_input: %s column %q must exist and be text", check.role, check.column)
 		}
 	}
-	if changed, err = s.validateCorrectionRows(ctx, main.SnapshotPath, ref.SnapshotPath, c); err != nil {
+	if changed, err = s.validateReplacementRows(ctx, main.SnapshotPath, ref.SnapshotPath, c); err != nil {
 		return "", 0, err
 	}
-	return correctionResultSQL(main, ref, c), changed, nil
+	return replacementResultSQL(main, ref, c), changed, nil
 }
 
 func textColumn(cols []domain.Column, name string) bool {
@@ -46,7 +46,7 @@ func textColumn(cols []domain.Column, name string) bool {
 	return false
 }
 
-func (s *Store) validateCorrectionRows(ctx context.Context, main, ref string, c domain.CorrectionSpec) (int64, error) {
+func (s *Store) validateReplacementRows(ctx context.Context, main, ref string, c domain.ReplacementSpec) (int64, error) {
 	key, value, target := quoteIdent(c.Key), quoteIdent(c.Value), quoteIdent(c.Target)
 	// BLOB equality compares the exact UTF-8 bytes regardless of text collation.
 	query := fmt.Sprintf(`WITH fix AS (
@@ -62,7 +62,7 @@ func (s *Store) validateCorrectionRows(ctx context.Context, main, ref string, c 
 		coalesce(sum(fix.nulls), 0), count(*) FILTER (WHERE targets.n IS NULL AND fix.blank = 0),
 		count(*) FILTER (WHERE targets.n > 1 AND fix.blank = 0),
 		count(*) FILTER (WHERE targets.n = 1 AND targets.old IS DISTINCT FROM fix.replacement)
-	FROM fix LEFT JOIN targets USING (k)`, key, value, quoteLiteral(blankCorrectionKey), SnapshotSource(ref), target, SnapshotSource(main))
+	FROM fix LEFT JOIN targets USING (k)`, key, value, quoteLiteral(blankReplacementKey), SnapshotSource(ref), target, SnapshotSource(main))
 	var blank, duplicates, nulls, missing, multiple, changed int64
 	if err := s.db.QueryRowContext(ctx, query).Scan(&blank, &duplicates, &nulls, &missing, &multiple, &changed); err != nil {
 		if ctx.Err() != nil {
@@ -71,12 +71,12 @@ func (s *Store) validateCorrectionRows(ctx context.Context, main, ref string, c 
 		return 0, fmt.Errorf("replace_from_input: could not validate the snapshots")
 	}
 	if blank+duplicates+nulls+missing+multiple != 0 {
-		return 0, fmt.Errorf("replace_from_input: invalid corrections (%d blank or null key rows, %d duplicate keys, %d null replacement rows, %d keys with no match, %d keys with multiple matches)", blank, duplicates, nulls, missing, multiple)
+		return 0, fmt.Errorf("replace_from_input: invalid replacement rows (%d blank or null key rows, %d duplicate keys, %d null replacement rows, %d keys with no match, %d keys with multiple matches)", blank, duplicates, nulls, missing, multiple)
 	}
 	return changed, nil
 }
 
-func correctionResultSQL(main, ref *domain.Dataset, c domain.CorrectionSpec) string {
+func replacementResultSQL(main, ref *domain.Dataset, c domain.ReplacementSpec) string {
 	pos := quoteIdent(internalName(main.Columns, "__datamancer_position"))
 	key, value := quoteIdent(c.Key), quoteIdent(c.Value)
 	columns := make([]string, 0, len(main.Columns))

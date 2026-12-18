@@ -114,3 +114,23 @@ func TestCompareCatalogContract(t *testing.T) {
 		t.Fatal("category vocabulary not documented")
 	}
 }
+
+func TestCompareFailOnIsADocumentedParam(t *testing.T) {
+	keys := []any{map[string]any{"expected": "id", "actual": "id"}}
+	for _, failOn := range []any{[]any{}, []any{"missing", "duplicate_key"}} {
+		report := Validate(compareRecipe(map[string]any{"input": "reference", "keys": keys, "fail_on": failOn}))
+		if !report.Valid {
+			t.Fatalf("fail_on %v rejected: %+v", failOn, report.Errors)
+		}
+		for _, w := range report.Warnings {
+			if strings.Contains(w.Field, "fail_on") {
+				t.Fatalf("fail_on %v warned: %+v", failOn, w)
+			}
+		}
+	}
+	for _, failOn := range []any{[]any{"not_a_category"}, "missing"} {
+		if report := Validate(compareRecipe(map[string]any{"input": "reference", "keys": keys, "fail_on": failOn})); report.Valid {
+			t.Fatalf("fail_on %v accepted", failOn)
+		}
+	}
+}

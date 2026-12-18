@@ -103,7 +103,7 @@ export const useTabStore = create<TabState>()(
         activeTabId: state.activeTabId,
         sessions: state.sessions,
       }),
-      // Version 1 kept one global tab list without a project; start fresh.
+      // Persisted tabs from any other version are discarded, not upgraded.
       migrate: () => ({ projectId: null, tabs: [], activeTabId: null, sessions: {} }),
     },
   ),

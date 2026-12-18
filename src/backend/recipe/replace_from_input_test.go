@@ -5,14 +5,14 @@ import (
 	"testing"
 )
 
-func TestCorrectionRecipeRequiresPortableDeclaredInput(t *testing.T) {
+func TestReplacementRecipeRequiresPortableDeclaredInput(t *testing.T) {
 	const yaml = `version: workflow.v1
-name: Corrections
+name: Replacements
 inputs: [{id: main}, {id: fixes}]
 steps:
   - id: fix
     type: transform
-    name: Correct label
+    name: Replace label
     op: replace_from_input
     column: label
     params: {input: fixes, key: id, value: replacement}
@@ -27,14 +27,6 @@ steps:
 	}
 	if _, err := Unmarshal(encoded); err != nil {
 		t.Fatal(err)
-	}
-	legacy, err := Unmarshal(strings.Replace(yaml, "op: replace_from_input", "op: apply_corrections", 1))
-	if err != nil {
-		t.Fatal(err)
-	}
-	migrated, err := Marshal(legacy)
-	if err != nil || migrated != encoded {
-		t.Fatalf("legacy recipe did not round-trip as replace_from_input: %v\n%s", err, migrated)
 	}
 	for _, tc := range []struct{ from, to, want string }{
 		{"input: fixes", "input: other", "must be declared"},

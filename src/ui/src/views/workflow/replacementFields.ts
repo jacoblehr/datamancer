@@ -1,7 +1,7 @@
-export interface CorrectionFields { key: string; target: string; value: string }
+export interface ReplacementFields { key: string; target: string; value: string }
 
 /** Prefill when the headers give us one clear mapping; never choose by position. */
-export function suggestCorrectionFields(main: string[], reference: string[]): CorrectionFields {
+export function suggestReplacementFields(main: string[], reference: string[]): ReplacementFields {
   const shared = main.filter((name) => reference.includes(name))
   const keyNames = shared.filter((name) => /^(id|key)$|_id$/i.test(name))
   const key = keyNames.length === 1 ? keyNames[0] : shared.length === 1 ? shared[0] : ''
@@ -13,8 +13,8 @@ export function suggestCorrectionFields(main: string[], reference: string[]): Co
   return { key, target, value }
 }
 
-export function nextCorrectionInput(used: string[]): string {
-  let name = 'corrections'
-  for (let i = 2; used.includes(name); i++) name = `corrections-${i}`
+export function nextReplacementInput(used: string[]): string {
+  let name = 'replacements'
+  for (let i = 2; used.includes(name); i++) name = `replacements-${i}`
   return name
 }

@@ -427,7 +427,6 @@ func goUpper(value string) string {
 }
 
 func cellSQL(value string, spec domain.TransformSpec) (string, error) {
-	text := func(key string) string { result, _ := spec.Params[key].(string); return result }
 	switch spec.Op {
 	case domain.OpTrim:
 		return unicodeTrim(value), nil
@@ -435,35 +434,16 @@ func cellSQL(value string, spec domain.TransformSpec) (string, error) {
 		return "lower(" + value + ")", nil
 	case domain.OpUpperCase:
 		return goUpper(value), nil
+	case domain.OpTitleCase:
+		return titleCaseSQL(value), nil
 	case domain.OpReplace:
-		if text("from") == "" {
-			return value, nil
-		}
-		from, to := quoteLiteral(text("from")), quoteLiteral(text("to"))
-		if text("mode") == "exact" {
-			return "CASE WHEN encode(" + value + ") = encode(" + from + ") THEN " + to + " ELSE " + value + " END", nil
-		}
-		return "replace(" + value + ", " + from + ", " + to + ")", nil
+		return replaceSQL(value, spec.Params)
 	case domain.OpFill:
-		return "CASE WHEN " + value + " = '' THEN " + quoteLiteral(text("value")) + " ELSE " + value + " END", nil
+		return "CASE WHEN " + value + " = '' THEN " + quoteLiteral(textParam(spec.Params, "value")) + " ELSE " + value + " END", nil
 	case domain.OpMapEnum:
-		mapping, ok := spec.Params["mapping"].(map[string]any)
-		if !ok || len(mapping) == 0 {
-			return value, nil
-		}
-		keys := []string{}
-		for key := range mapping {
-			keys = append(keys, key)
-		}
-		sort.Strings(keys)
-		expression := "CASE " + value
-		for _, key := range keys {
-			expression += " WHEN " + quoteLiteral(key) + " THEN " + quoteLiteral(fmt.Sprint(mapping[key]))
-		}
-		return expression + " ELSE " + value + " END", nil
+		return mapEnumSQL(value, spec.Params), nil
 	case domain.OpValidateEmail:
-		pattern := `^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$`
-		return "CASE WHEN regexp_full_match(" + value + ", " + quoteLiteral(pattern) + ") THEN " + value + " ELSE NULL END", nil
+		return "CASE WHEN regexp_full_match(" + value + ", " + quoteLiteral(transform.EmailPattern) + ") THEN " + value + " ELSE NULL END", nil
 	case domain.OpExtractDomain:
 		return "CASE WHEN strpos(" + value + ", '@') > 0 THEN substr(" + value + ", strpos(" + value + ", '@') + 1) ELSE NULL END", nil
 	case domain.OpParseNumber:
@@ -472,41 +452,90 @@ func cellSQL(value string, spec domain.TransformSpec) (string, error) {
 		return parseNumberSQL(currencyStripSQL(value)), nil
 	case domain.OpValidateURL:
 		return "CASE WHEN regexp_full_match(" + value + ", " + quoteLiteral(transform.URLPattern) + ") THEN " + value + " END", nil
-	case domain.OpTitleCase:
-		// strings.Fields, then upper-case each word's first rune and lower-case
-		// the rest, joined by single spaces.
-		words := "regexp_split_to_array(" + unicodeTrim(value) + ", " + quoteLiteral(goSpaceClass+"+") + ")"
-		return "array_to_string(list_transform(" + words + ", word -> " + goUpper("substr(word, 1, 1)") + " || lower(substr(word, 2))), ' ')", nil
 	case domain.OpSplit:
-		sep := text("sep")
-		if sep == "" {
-			sep = ","
-		}
-		index := intParam(spec.Params, "index", 0)
-		if index < 0 {
-			return "CAST(NULL AS VARCHAR)", nil
-		}
-		return unicodeTrim(fmt.Sprintf("string_split(%s, %s)[%d]", value, quoteLiteral(sep), index+1)), nil
+		return splitSQL(value, spec.Params), nil
 	case domain.OpExtractRegex, domain.OpValidateRegex:
-		pattern := text("pattern")
-		if pattern == "" {
-			return value, nil
-		}
-		if _, err := regexp.Compile(pattern); err != nil {
-			return "", fmt.Errorf("transform: invalid regex: %w", err)
-		}
-		if spec.Op == domain.OpExtractRegex {
-			// Leftmost match; an empty match is null.
-			return "nullif(regexp_extract(" + value + ", " + quoteLiteral(pattern) + "), '')", nil
-		}
-		// Empty values pass through; otherwise null unless the pattern matches.
-		return "CASE WHEN " + value + " = '' OR regexp_matches(" + value + ", " + quoteLiteral(pattern) + ") THEN " + value + " END", nil
+		return regexSQL(value, spec.Op, textParam(spec.Params, "pattern"))
 	case domain.OpParseBoolean:
 		normalized := "lower(" + unicodeTrim(value) + ")"
 		return "CASE WHEN " + normalized + " IN ('true','yes','1','on') THEN TRUE WHEN " + normalized + " IN ('false','no','0','off') THEN FALSE ELSE NULL END", nil
 	default:
 		return "", ErrUnsupportedTransform
 	}
+}
+
+func textParam(params map[string]any, key string) string {
+	text, _ := params[key].(string)
+	return text
+}
+
+// titleCaseSQL matches strings.Fields, then upper-cases each word's first
+// rune and lower-cases the rest, joined by single spaces.
+func titleCaseSQL(value string) string {
+	words := "regexp_split_to_array(" + unicodeTrim(value) + ", " + quoteLiteral(goSpaceClass+"+") + ")"
+	return "array_to_string(list_transform(" + words + ", word -> " + goUpper("substr(word, 1, 1)") + " || lower(substr(word, 2))), ' ')"
+}
+
+func replaceSQL(value string, params map[string]any) (string, error) {
+	if textParam(params, "from") == "" {
+		return value, nil
+	}
+	exact, err := transform.ReplaceExact(params)
+	if err != nil {
+		return "", err
+	}
+	from, to := quoteLiteral(textParam(params, "from")), quoteLiteral(textParam(params, "to"))
+	if exact {
+		// encode compares bytes, so collation cannot make unequal text match.
+		return "CASE WHEN encode(" + value + ") = encode(" + from + ") THEN " + to + " ELSE " + value + " END", nil
+	}
+	return "replace(" + value + ", " + from + ", " + to + ")", nil
+}
+
+func mapEnumSQL(value string, params map[string]any) string {
+	mapping, ok := params["mapping"].(map[string]any)
+	if !ok || len(mapping) == 0 {
+		return value
+	}
+	keys := make([]string, 0, len(mapping))
+	for key := range mapping {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	var expression strings.Builder
+	expression.WriteString("CASE " + value)
+	for _, key := range keys {
+		expression.WriteString(" WHEN " + quoteLiteral(key) + " THEN " + quoteLiteral(fmt.Sprint(mapping[key])))
+	}
+	expression.WriteString(" ELSE " + value + " END")
+	return expression.String()
+}
+
+func splitSQL(value string, params map[string]any) string {
+	sep := textParam(params, "sep")
+	if sep == "" {
+		sep = ","
+	}
+	index := intParam(params, "index", 0)
+	if index < 0 {
+		return "CAST(NULL AS VARCHAR)"
+	}
+	return unicodeTrim(fmt.Sprintf("string_split(%s, %s)[%d]", value, quoteLiteral(sep), index+1))
+}
+
+func regexSQL(value string, op domain.TransformOp, pattern string) (string, error) {
+	if pattern == "" {
+		return value, nil
+	}
+	if _, err := regexp.Compile(pattern); err != nil {
+		return "", fmt.Errorf("transform: invalid regex: %w", err)
+	}
+	if op == domain.OpExtractRegex {
+		// Leftmost match; an empty match is null.
+		return "nullif(regexp_extract(" + value + ", " + quoteLiteral(pattern) + "), '')", nil
+	}
+	// Empty values pass through; otherwise null unless the pattern matches.
+	return "CASE WHEN " + value + " = '' OR regexp_matches(" + value + ", " + quoteLiteral(pattern) + ") THEN " + value + " END", nil
 }
 
 func intParam(params map[string]any, key string, fallback int64) int64 {

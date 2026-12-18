@@ -8,7 +8,7 @@ Six short recipes isolate capabilities that can be hard to spot in a longer work
 | --- | --- | --- |
 | [Text cleanup and extraction](text.recipe.yaml) | `vendors.csv` | Whitespace and case normalization, regex and URL validation, splitting SKU prefixes, extracting numeric suffixes without losing leading zeros, and extracting domains from email addresses. `V-02`'s invalid fields go blank; the row stays. |
 | [Parsing and shaping](types.recipe.yaml) | `survey.csv` | Rename vendor headers, parse numbers and booleans, extract a JSON key, select columns, sort, and then take a slice. `S-03` keeps its ID but the unparseable fields are blank. The sort runs **before** the slice. |
-| [Reviewed corrections](corrections.recipe.yaml) | `products.csv` | Bind `approved.csv` as `approved`. Replace one text field by exact key and leave the other rows untouched. Binding `ambiguous.csv` instead fails with exit `1` and publishes nothing. |
+| [Replace from a reviewed input](replace-from-input.recipe.yaml) | `products.csv` | Bind `approved.csv` as `approved`. Replace one text field by exact key and leave the other rows untouched. Binding `ambiguous.csv` instead fails with exit `1` and publishes nothing. |
 | [Stable pivot and row check](pivot.recipe.yaml) | `tickets.csv` | Count explicit priority buckets per team. `low_tickets` stays in the output with zeros even though no input row has that priority. The sample expects two team rows; the one-team case fails with check exit `3`. |
 | [Scalar SQL expression tour](expressions.recipe.yaml) | `invoices.csv` | Filter invoice rows and derive review columns from text, numbers, dates and missing values. `INV-01` has two complete packs and three leftover units; `INV-02` keeps blank division results, and `INV-03` stays visible even when parsing fails. |
 | [Window query in a SQL step](rank.recipe.yaml) | `tickets.csv` | Find the top two tickets per team with `row_number() OVER (...)`. Explicit priority ordering and a ticket-ID tie breaker keep the result stable. Window functions belong in a SQL step, not in a scalar expression. |
@@ -28,12 +28,12 @@ datamancer-backend run --recipe "$lab/expressions.recipe.yaml" \
   --input "$lab/invoices.csv" --out "$work/expressions.csv" --data-dir "$work/data"
 
 # Or run all lesson cases in scratch data directories.
-for lesson in text types corrections pivot expressions rank; do
+for lesson in text types replace-from-input pivot expressions rank; do
   datamancer-backend test --recipe "$lab/$lesson.recipe.yaml" --cases "$lab/cases/$lesson" || break
 done
 ```
 
-For the corrections recipe, pass `--input "$lab/products.csv" --input "approved=$lab/approved.csv"`. The [case folders](cases/) show complete expected CSVs, including intentional blanks, and two failures that must not publish output. The Go suite runs all the lesson cases and checks that the full example collection covers the step catalog.
+For the replace-from-input recipe, pass `--input "$lab/products.csv" --input "approved=$lab/approved.csv"`. The [case folders](cases/) show complete expected CSVs, including intentional blanks, and two failures that must not publish output. The Go suite runs all the lesson cases and checks that the full example collection covers the step catalog.
 
 The pivot's failure fixture contains tickets for only one team. Don't rely on its row-count check to reject a header-only CSV: in the CLI walkthrough, a completely empty import produced an empty export instead.
 
@@ -48,7 +48,7 @@ The pivot's failure fixture contains tickets for only one team. Don't rely on it
 | `cast` | [Stock reorder report](../sample-inventory/reorder.recipe.yaml) |
 | `rename_columns`, `parse_number`, `parse_boolean`, `parse_json`, `select_columns`, `sort_rows`, `slice_rows` | [Parsing and shaping lab](types.recipe.yaml) |
 | `union`, `assert` (unique and fill rate) | [Support response triage](../sample-support/triage.recipe.yaml); [pivot lab](pivot.recipe.yaml) shows row-count bounds |
-| `replace_from_input` | [Corrections lab](corrections.recipe.yaml) and [keyed corrections guide](../../docs/KEYED-CORRECTIONS.md) |
+| `replace_from_input` | [Replace-from-input lab](replace-from-input.recipe.yaml) and [repeatable fixes guide](../../docs/REPEATABLE-FIXES.md) |
 | `derived`, `filter_rows` | [Expression tour](expressions.recipe.yaml) and [line totals](../line-totals.recipe.yaml) |
 | `sql` | [Window query lab](rank.recipe.yaml) |
 

@@ -77,9 +77,9 @@ type StepSpec struct {
 }
 
 // Marshal encodes a workflow as a YAML recipe string, refusing invalid
-// correction steps.
+// replacement steps.
 func Marshal(wf *domain.Workflow) (string, error) {
-	if err := domain.ValidateCorrections(wf); err != nil {
+	if err := domain.ValidateReplacements(wf); err != nil {
 		return "", err
 	}
 	return Encode(wf)
@@ -124,14 +124,14 @@ func Encode(wf *domain.Workflow) (string, error) {
 }
 
 // Unmarshal decodes a YAML recipe string into a Workflow, refusing invalid
-// correction steps. The workflow's ID, Version, CreatedAt, and UpdatedAt are
+// replacement steps. The workflow's ID, Version, CreatedAt, and UpdatedAt are
 // left as zero values — callers should populate them from the metadata store.
 func Unmarshal(yamlStr string) (*domain.Workflow, error) {
 	wf, err := Decode(yamlStr)
 	if err != nil {
 		return nil, err
 	}
-	if err := domain.ValidateCorrections(wf); err != nil {
+	if err := domain.ValidateReplacements(wf); err != nil {
 		return nil, err
 	}
 	return wf, nil
@@ -191,9 +191,6 @@ func tidyConfig(config map[string]interface{}) map[string]interface{} {
 	out := make(map[string]interface{}, len(config))
 	for k, v := range config {
 		out[k] = v
-	}
-	if out["op"] == "apply_corrections" {
-		out["op"] = string(domain.OpReplaceFromInput)
 	}
 	if columns, ok := out["columns"].([]interface{}); ok && len(columns) > 0 {
 		delete(out, "column")

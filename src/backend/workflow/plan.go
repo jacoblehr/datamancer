@@ -70,7 +70,7 @@ func CompilePreview(wf *domain.Workflow, before, through string) ([]PlannedStep,
 }
 
 func compile(wf *domain.Workflow, steps []domain.WorkflowStep) ([]PlannedStep, error) {
-	if err := domain.ValidateCorrections(wf); err != nil {
+	if err := domain.ValidateReplacements(wf); err != nil {
 		return nil, err
 	}
 	refs := DeclaredReferenceInputs(wf)
@@ -129,21 +129,21 @@ func ReferencedInputs(wf *domain.Workflow) map[string]bool {
 	return referenceInputs(wf, false)
 }
 
-// DeclaredReferenceInputs also classifies disabled correction references, so
-// toggling a correction off doesn't turn its contract into a primary input.
+// DeclaredReferenceInputs also classifies disabled replacement references, so
+// toggling a replacement step off doesn't turn its contract into a primary input.
 func DeclaredReferenceInputs(wf *domain.Workflow) map[string]bool {
 	return referenceInputs(wf, true)
 }
 
-func referenceInputs(wf *domain.Workflow, includeDisabledCorrections bool) map[string]bool {
+func referenceInputs(wf *domain.Workflow, includeDisabledReplacements bool) map[string]bool {
 	refs := map[string]bool{}
 	for _, step := range wf.Steps {
 		op, _ := step.Config["op"].(string)
-		correction := op == string(domain.OpReplaceFromInput)
-		if step.Type != domain.StepTypeTransform || (!step.Enabled && !(includeDisabledCorrections && correction)) {
+		replacement := op == string(domain.OpReplaceFromInput)
+		if step.Type != domain.StepTypeTransform || (!step.Enabled && !(includeDisabledReplacements && replacement)) {
 			continue
 		}
-		if op != string(domain.OpJoin) && op != string(domain.OpUnion) && op != string(domain.OpCompare) && !correction {
+		if op != string(domain.OpJoin) && op != string(domain.OpUnion) && op != string(domain.OpCompare) && !replacement {
 			continue
 		}
 		if params, ok := step.Config["params"].(map[string]any); ok {

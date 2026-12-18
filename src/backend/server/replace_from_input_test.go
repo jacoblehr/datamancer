@@ -38,17 +38,17 @@ func TestReplaceFromInputRunAndReplay(t *testing.T) {
 		before[ds.SnapshotPath] = read(ds.SnapshotPath)
 	}
 	wf := domain.Workflow{}
-	lifecycleRequest(t, desktop, http.MethodPost, "/workflows", map[string]string{"name": "Correct labels"}, &wf)
+	lifecycleRequest(t, desktop, http.MethodPost, "/workflows", map[string]string{"name": "Replace labels"}, &wf)
 	base := "/workflows/" + wf.ID
 	var blank domain.WorkflowStep
 	lifecycleRequest(t, desktop, http.MethodPost, base+"/steps", map[string]any{"type": "transform", "name": "New step", "config": map[string]any{}}, &blank)
 	config := map[string]any{"op": "replace_from_input", "column": "label", "params": map[string]string{"input": "fix", "key": "id", "value": "replacement"}}
 	previewBody := func(referenceID string) map[string]any {
-		return map[string]any{"datasetId": main.ID, "references": map[string]string{"fix": referenceID}, "draftCorrection": map[string]any{"stepId": blank.ID, "config": config}}
+		return map[string]any{"datasetId": main.ID, "references": map[string]string{"fix": referenceID}, "draftReplacement": map[string]any{"stepId": blank.ID, "config": config}}
 	}
 	for _, reference := range []domain.Dataset{first, second} {
 		preview := materializeAt(t, desktop, wf.ID, previewBody(reference.ID))
-		if preview.CorrectionRowsChanged == nil || *preview.CorrectionRowsChanged != 1 || preview.Dataset.RowCount != 3 {
+		if preview.ReplacementRowsChanged == nil || *preview.ReplacementRowsChanged != 1 || preview.Dataset.RowCount != 3 {
 			t.Fatalf("preview: %+v", preview)
 		}
 	}
@@ -67,9 +67,9 @@ func TestReplaceFromInputRunAndReplay(t *testing.T) {
 			t.Fatalf("failed preview status %d: %s", res.Code, res.Body)
 		}
 	}
-	lifecycleRequest(t, desktop, http.MethodPost, base+"/corrections", map[string]any{"stepId": blank.ID, "referenceId": first.ID, "config": config}, &wf)
+	lifecycleRequest(t, desktop, http.MethodPost, base+"/replacements", map[string]any{"stepId": blank.ID, "referenceId": first.ID, "config": config}, &wf)
 	if len(wf.Steps) != 1 || wf.Steps[0].ID != blank.ID || len(wf.InputContracts) != 1 || wf.SelectedInputs["fix"] != first.ID {
-		t.Fatalf("quick-add saved %+v", wf)
+		t.Fatalf("saved replacement step: %+v", wf)
 	}
 	wait := func(run domain.Run) domain.Run {
 		t.Helper()
@@ -135,16 +135,16 @@ func TestReplaceFromInputRunAndReplay(t *testing.T) {
 	if _, err := cli.RunHeadlessInputs(t.Context(), yaml, inputPaths, out, HeadlessOptions{}); err == nil || !strings.Contains(err.Error(), "was not provided") {
 		t.Fatalf("missing reference: %v", err)
 	}
-	// A second quick-add is a separate editable step with its own reference.
+	// Saving without a stepId appends a separate editable step with its own reference.
 	otherConfig := map[string]any{"op": "replace_from_input", "column": "label", "params": map[string]string{"input": "other-fix", "key": "id", "value": "replacement"}}
-	lifecycleRequest(t, desktop, http.MethodPost, base+"/corrections", map[string]any{"referenceId": second.ID, "config": otherConfig}, &wf)
+	lifecycleRequest(t, desktop, http.MethodPost, base+"/replacements", map[string]any{"referenceId": second.ID, "config": otherConfig}, &wf)
 	if len(wf.Steps) != 2 || wf.SelectedInputs["other-fix"] != second.ID || wf.SelectedInputs["fix"] != second.ID {
-		t.Fatalf("second quick-add replaced existing selection or step: %+v", wf)
+		t.Fatalf("second replacement step replaced existing selection or step: %+v", wf)
 	}
 	lifecycleRequest(t, desktop, http.MethodDelete, base+"/steps/"+wf.Steps[1].ID, nil, nil)
 	lifecycleRequest(t, desktop, http.MethodGet, base, nil, &wf)
 	if len(wf.Steps) != 1 || hasInputContract(&wf, "other-fix") || wf.SelectedInputs["fix"] != second.ID {
-		t.Fatalf("removing an independent correction changed another step: %+v", wf)
+		t.Fatalf("removing an independent replacement step changed another step: %+v", wf)
 	}
 	for path, want := range before {
 		if read(path) != want {
@@ -155,5 +155,26 @@ func TestReplaceFromInputRunAndReplay(t *testing.T) {
 		if read(filepath.Join(dir, file)) != want {
 			t.Fatalf("source file changed: %s", file)
 		}
+	}
+}
+
+func TestReplaceFromInputDraftNamesOnlyUnnamedSteps(t *testing.T) {
+	config := domain.StepConfig{"op": "replace_from_input", "column": "label", "params": map[string]any{"input": "fix", "key": "id", "value": "replacement"}}
+	for _, tc := range []struct{ name, want string }{
+		{"New step", "Replace label from input"},
+		{"", "Replace label from input"},
+		{"Fix vendor labels", "Fix vendor labels"},
+	} {
+		wf := &domain.Workflow{Steps: []domain.WorkflowStep{{ID: "s", Type: domain.StepTypeTransform, Name: tc.name, Enabled: true, Config: domain.StepConfig{}}}}
+		if _, err := applyReplacementDraft(wf, replacementDraft{StepID: "s", Config: config}, false); err != nil {
+			t.Fatal(err)
+		}
+		if wf.Steps[0].Name != tc.want {
+			t.Errorf("name %q became %q, want %q", tc.name, wf.Steps[0].Name, tc.want)
+		}
+	}
+	wf := &domain.Workflow{Steps: []domain.WorkflowStep{{ID: "s", Type: domain.StepTypeTransform, Config: domain.StepConfig{"op": "trim", "column": "label"}}}}
+	if _, err := applyReplacementDraft(wf, replacementDraft{StepID: "s", Config: config}, false); err == nil {
+		t.Fatal("a draft replaced a configured step of another operation")
 	}
 }

@@ -15,7 +15,7 @@ import { CompareOptions } from './transform/CompareOptions'
 import { columnTypeMeta } from '../components/ColumnType'
 import { TransformPreview } from './transform/TransformPreview'
 import { useTransformPreview } from './transform/useTransformPreview'
-import { canPreviewForm, isRowOp, stepConfigFromSpec, makeSpec, picksColumns, readForm, type Aggregation } from './transform/spec'
+import { canPreviewForm, isRowOp, stepConfigFromSpec, makeSpec, paramsFor, picksColumns, readForm, type Aggregation } from './transform/spec'
 
 interface Props {
   /** The data as it arrives at this step (output of every earlier enabled step). */
@@ -122,13 +122,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
       setForm(readForm({ op: next }))
       return
     }
-    editForm(({ op, params }) => {
-      if (next !== op && (next === 'replace' || op === 'replace')) {
-        const { mode: _, ...rest } = params
-        return { op: next, params: rest }
-      }
-      return { op: next, params }
-    })
+    editForm(({ params }) => ({ op: next, params: paramsFor(next, params) }))
   }
 
   function toggleColumn(name: string, checked: boolean) {
@@ -481,7 +475,7 @@ function operationHint(op: TransformOp) {
     join: 'Add columns from another dataset by matching a key column.',
     union: 'Append the rows of another dataset.',
     compare: 'Compare the current data with another input.',
-    replace_from_input: 'Replace values by key from a corrections input.',
+    replace_from_input: 'Replace values by key from a replacement input.',
     select_columns: 'Keep only some columns (in the order you pick them), or drop some.',
     rename_columns: 'Give columns new names; the column order stays the same.',
     cast: 'Convert columns to another type.',

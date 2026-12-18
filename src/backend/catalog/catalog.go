@@ -281,9 +281,10 @@ func Steps() []Step {
 				{Name: "ignore", Type: "string[]", Description: "Expected/reference columns excluded from automatic comparison."},
 				{Name: "reference_steps", Type: "object[]", Description: "Bounded ordered single-input transforms applied only to the reference."},
 				{Name: "include_matches", Type: "boolean", Description: "Include matched records as match rows; summary counts are unchanged."},
+				{Name: "fail_on", Type: "string[]", Enum: []string{"value_discrepancy", "missing", "unexpected", "duplicate_key", "tolerated", "match"}, Description: "Categories that reject the run (default: value_discrepancy, missing, unexpected, duplicate_key). Use [] to make findings advisory."},
 			},
 			Example: example("compare", "reconcile-customers", map[string]any{"params": map[string]any{
-				"input": "replacement", "keys": []any{map[string]any{"expected": "customer_id", "actual": "external_id"}},
+				"input": "reference", "keys": []any{map[string]any{"expected": "customer_id", "actual": "external_id"}},
 				"fields": []any{map[string]any{"expected": "full_name", "actual": "full_name"}},
 			}}),
 			Notes: []string{
@@ -296,14 +297,14 @@ func Steps() []Step {
 			Op: domain.OpReplaceFromInput, Category: "cleaning", Summary: "Replace values in one text column using a named reference input matched by exact text key.",
 			Target: TargetColumn,
 			Params: []Param{
-				text("input", "ID of the declared corrections input (an `inputs:` entry).", true),
-				text("key", "Column shared with the corrections input that identifies each row.", true),
-				text("value", "Column of the corrections input holding the replacement text.", true),
+				text("input", "ID of the declared replacement input (an `inputs:` entry).", true),
+				text("key", "Column shared with the replacement input that identifies each row.", true),
+				text("value", "Column of the replacement input holding the replacement text.", true),
 			},
-			Example: example("replace_from_input", "fix-label", map[string]any{"column": "label", "params": map[string]any{"input": "corrections", "key": "customer_id", "value": "replacement"}}),
+			Example: example("replace_from_input", "fix-label", map[string]any{"column": "label", "params": map[string]any{"input": "reviewed", "key": "customer_id", "value": "replacement"}}),
 			Notes: []string{
 				"Set only op, column and params: no outputColumn or columns, and exactly the three params above.",
-				"Declare the corrections input once under inputs:. See docs/KEYED-CORRECTIONS.md.",
+				"Declare the replacement input once under inputs:. See docs/REPEATABLE-FIXES.md.",
 			},
 		},
 		{

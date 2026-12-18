@@ -168,7 +168,7 @@ func TestCompareTypedNullAndEmptyString(t *testing.T) {
 	expected := compareSnapshotOf(t, s, "typed_null_expected", `SELECT * FROM (VALUES (1, CAST(NULL AS VARCHAR)), (2, CAST(NULL AS VARCHAR))) v(id, value)`)
 	actual := compareSnapshotOf(t, s, "typed_null_actual", `SELECT * FROM (VALUES (1, CAST(NULL AS VARCHAR)), (2, '')) v(id, value)`)
 	spec := domain.TransformSpec{Op: domain.OpCompare, Params: map[string]any{
-		"keys": []any{map[string]any{"expected": "id", "actual": "id"}},
+		"keys":   []any{map[string]any{"expected": "id", "actual": "id"}},
 		"fields": []any{map[string]any{"expected": "value", "actual": "value"}},
 	}}
 	query, err := s.CompareRelation(expected, actual, spec)
@@ -199,7 +199,7 @@ func TestCompareExactDecimals(t *testing.T) {
 	expected := compareSnapshotOf(t, s, "exact_decimal_expected", `SELECT * FROM (VALUES (1, CAST('10.10' AS DECIMAL(20,2))), (2, CAST('12345678901234.56' AS DECIMAL(20,2)))) v(id, amount)`)
 	actual := compareSnapshotOf(t, s, "exact_decimal_actual", `SELECT * FROM (VALUES (1, CAST('10.1' AS DECIMAL(20,1))), (2, CAST('12345678901234.57' AS DECIMAL(20,2)))) v(id, amount)`)
 	spec := domain.TransformSpec{Op: domain.OpCompare, Params: map[string]any{
-		"keys": []any{map[string]any{"expected": "id", "actual": "id"}},
+		"keys":   []any{map[string]any{"expected": "id", "actual": "id"}},
 		"fields": []any{map[string]any{"expected": "amount", "actual": "amount"}},
 	}}
 	query, err := s.CompareRelation(expected, actual, spec)
@@ -223,7 +223,7 @@ func TestCompareIDsStayText(t *testing.T) {
 	expected := compareSnapshotOf(t, s, "text_id_expected", `SELECT * FROM (VALUES ('007', 'same')) v(id, value)`)
 	actual := compareSnapshotOf(t, s, "text_id_actual", `SELECT * FROM (VALUES ('7', 'same')) v(id, value)`)
 	spec := domain.TransformSpec{Op: domain.OpCompare, Params: map[string]any{
-		"keys": []any{map[string]any{"expected": "id", "actual": "id"}},
+		"keys":   []any{map[string]any{"expected": "id", "actual": "id"}},
 		"fields": []any{map[string]any{"expected": "value", "actual": "value"}},
 	}}
 	query, err := s.CompareRelation(expected, actual, spec)
@@ -247,7 +247,7 @@ func TestCompareCalendarDates(t *testing.T) {
 	expected := compareSnapshotOf(t, s, "calendar_date_expected", `SELECT * FROM (VALUES (1, DATE '2024-01-01'), (2, DATE '2024-01-02')) v(id, day)`)
 	actual := compareSnapshotOf(t, s, "calendar_date_actual", `SELECT * FROM (VALUES (1, DATE '2024-01-01'), (2, DATE '2024-01-03')) v(id, day)`)
 	spec := domain.TransformSpec{Op: domain.OpCompare, Params: map[string]any{
-		"keys": []any{map[string]any{"expected": "id", "actual": "id"}},
+		"keys":   []any{map[string]any{"expected": "id", "actual": "id"}},
 		"fields": []any{map[string]any{"expected": "day", "actual": "day"}},
 	}}
 	query, err := s.CompareRelation(expected, actual, spec)

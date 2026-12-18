@@ -225,11 +225,11 @@ export interface MaterializeResult {
   total: number
   /** The input was mapped through the workflow's input contract first. */
   bound: boolean
-  /** Full-snapshot count when this cursor ends on an replace_from_input step. */
-  correctionRowsChanged?: number
+  /** Full-snapshot count when this cursor ends on a replace_from_input step. */
+  replacementRowsChanged?: number
 }
 
-export interface CorrectionDraft {
+export interface ReplacementDraft {
   stepId?: string
   config: {
     op: 'replace_from_input'

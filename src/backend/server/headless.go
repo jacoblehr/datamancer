@@ -88,17 +88,17 @@ func (s *Server) RunHeadlessInputs(ctx context.Context, recipeYAML string, input
 	}
 	wf.ID = RecipeWorkflowID(wf.Name)
 	primaryKey := primaryInputKey(wf)
-	correctionInputs := domain.CorrectionInputNames(wf)
+	replacementInputs := domain.ReplacementInputNames(wf)
 	if existing, err := s.store.GetWorkflow(wf.ID); err == nil {
 		wf.CreatedAt, wf.Version = existing.CreatedAt, existing.Version+1
-		reuseHeadlessContracts(wf, existing.InputContracts, primaryKey, inputPaths, correctionInputs)
+		reuseHeadlessContracts(wf, existing.InputContracts, primaryKey, inputPaths, replacementInputs)
 	}
 	// Inputs without columns are normally captured from the first file.
-	// Corrections keep even an empty declaration and validate the chosen text
+	// Replacement inputs keep even an empty declaration and validate the chosen text
 	// fields on each bound snapshot, just like the desktop runner.
 	var declared []domain.InputContract
 	for _, contract := range wf.InputContracts {
-		if len(contract.Schema) > 0 || correctionInputs[contract.ID] {
+		if len(contract.Schema) > 0 || replacementInputs[contract.ID] {
 			declared = append(declared, contract)
 		}
 	}
@@ -158,9 +158,9 @@ func (s *Server) RunHeadlessInputs(ctx context.Context, recipeYAML string, input
 
 // reuseHeadlessContracts keeps captured schemas for recipe declarations without
 // columns and for an undeclared primary supplied under the same input key.
-func reuseHeadlessContracts(wf *domain.Workflow, captured []domain.InputContract, primaryKey string, inputPaths map[string]string, correctionInputs map[string]bool) {
+func reuseHeadlessContracts(wf *domain.Workflow, captured []domain.InputContract, primaryKey string, inputPaths map[string]string, replacementInputs map[string]bool) {
 	for i, contract := range wf.InputContracts {
-		if len(contract.Schema) > 0 || correctionInputs[contract.ID] {
+		if len(contract.Schema) > 0 || replacementInputs[contract.ID] {
 			continue
 		}
 		for _, previous := range captured {

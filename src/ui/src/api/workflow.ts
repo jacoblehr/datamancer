@@ -1,5 +1,5 @@
 import { api } from './index'
-import type { Automation, AutomationEvent, AutomationJob, AutomationSettings, ColumnContract, ColumnMapping, CorrectionDraft, DatasetSource, FindingRow, FindingsResponse, InboxApproval, InputBinding, MaterializeResult, Run, SourceRowsResponse, StepCursor, Workflow, WorkflowStep } from '../types'
+import type { Automation, AutomationEvent, AutomationJob, AutomationSettings, ColumnContract, ColumnMapping, ReplacementDraft, DatasetSource, FindingRow, FindingsResponse, InboxApproval, InputBinding, MaterializeResult, Run, SourceRowsResponse, StepCursor, Workflow, WorkflowStep } from '../types'
 
 function normalizeFindingRow(row: FindingRow): FindingRow {
   const normalized = { ...row }
@@ -84,12 +84,12 @@ export const workflowApi = {
     })
   },
 
-  previewCorrection(workflowId: string, datasetId: string, references: Record<string, string>, draftCorrection: CorrectionDraft): Promise<MaterializeResult> {
-    return api('POST', `/workflows/${workflowId}/materialize`, { datasetId, references, draftCorrection })
+  previewReplacement(workflowId: string, datasetId: string, references: Record<string, string>, draftReplacement: ReplacementDraft): Promise<MaterializeResult> {
+    return api('POST', `/workflows/${workflowId}/materialize`, { datasetId, references, draftReplacement })
   },
 
-  saveCorrection(workflowId: string, referenceId: string, draft: CorrectionDraft): Promise<Workflow> {
-    return api('POST', `/workflows/${workflowId}/corrections`, { referenceId, ...draft })
+  saveReplacement(workflowId: string, referenceId: string, draft: ReplacementDraft): Promise<Workflow> {
+    return api('POST', `/workflows/${workflowId}/replacements`, { referenceId, ...draft })
   },
 
   /** Remember the datasets selected for the workflow's inputs (not a recipe change). */

@@ -15,7 +15,6 @@ import { WorkflowInspector } from './workflow/WorkflowInspector'
 import { useStepMutations } from './workflow/useStepMutations'
 import type { Inspector, PanelMode, ViewMode } from './workflow/workbenchModes'
 import { ProfileView } from './ProfileView'
-import { TransformView } from './TransformView'
 import { CompareView } from './workflow/CompareView'
 import { GridView } from './GridView'
 import { BindingReview } from '../components/BindingReview'
@@ -41,7 +40,7 @@ import { UnsavedChangesNotice } from './workflow/UnsavedChangesNotice'
 import { RunBar } from './workflow/RunBar'
 import { ScanDraft } from './workflow/ScanDraft'
 import { coveredKeys } from './workflow/scanDraft'
-import { CorrectionsEditor } from './workflow/CorrectionsEditor'
+import { StepEditorPane } from './workflow/StepEditorPane'
 import { StepTogglePreview } from './workflow/StepTogglePreview'
 import { SampleChecklist } from './workflow/SampleChecklist'
 import { useSampleChecklist } from './workflow/useSampleChecklist'
@@ -396,39 +395,34 @@ export function WorkflowView({ workflowId }: Props) {
     const barDataset = bar.datasetId ? datasets[bar.datasetId] ?? null : null
     let body: React.ReactNode = null
     if (mode === 'transform' && activeStep) {
-      body = stepInput.datasetId ? (
-        <TransformView
+      body = (
+        <StepEditorPane
           key={activeStep.id}
-          datasetId={stepInput.datasetId}
+          workflow={wf}
           step={activeStep}
+          stepInput={stepInput}
+          primaryId={primaryId}
+          references={referenceMap}
+          projectDatasets={projectDatasets}
+          findDataset={findDataset}
           onUpdateStep={async (patch) => {
             await updateStep(workflowId, activeStep.id, patch)
             setActiveStep((current) => current?.id === activeStep.id ? { ...current, ...patch } : current)
           }}
           onSpecChange={(spec) => { pendingSpecRef.current = spec }}
           onDirtyChange={onDirtyChange}
-          renderReplaceFromInput={!activeStep.config.op || activeStep.config.op === 'replace_from_input' ? () => (
-            barDataset && !stepInput.loading ? <CorrectionsEditor
-              workflow={wf}
-              step={activeStep}
-              primaryId={primaryId}
-              input={barDataset}
-              references={referenceMap}
-              projectDatasets={projectDatasets}
-              onSave={(updated, inputName, referenceId) => {
-                acceptWorkflow(updated)
-                inputs.setReference(inputName, referenceId)
-                const saved = updated.steps.find((s) => s.id === activeStep.id)
-                setActiveStep(saved ?? null)
-                setCursor(saved ? { kind: 'through', stepId: saved.id } : { kind: 'end' })
-                setMode('grid')
-                toast.success('Replacement step saved')
-              }}
-              onCancel={() => showCursor({ kind: 'end' })}
-            /> : <CentreMessage loading={stepInput.loading} error={stepInput.error} />
-          ) : undefined}
+          onReplacementSaved={(updated, inputName, referenceId) => {
+            acceptWorkflow(updated)
+            inputs.setReference(inputName, referenceId)
+            const saved = updated.steps.find((s) => s.id === activeStep.id)
+            setActiveStep(saved ?? null)
+            setCursor(saved ? { kind: 'through', stepId: saved.id } : { kind: 'end' })
+            setMode('grid')
+            toast.success('Replacement step saved')
+          }}
+          onCancel={() => showCursor({ kind: 'end' })}
         />
-      ) : <CentreMessage loading={stepInput.loading} error={stepInput.error} />
+      )
     } else if (!displayDatasetId) {
       body = <CentreMessage loading={view.loading} error={view.error} />
     } else if (mode === 'profile') {

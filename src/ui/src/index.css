@@ -129,6 +129,11 @@
   .btn-danger {
     @apply btn bg-danger/20 hover:bg-danger/30 text-danger;
   }
+  /* A neutral action beside a primary one, e.g. Preview or Cancel. */
+  .btn-secondary {
+    @apply btn border border-surface-border bg-surface-raised text-gray-200 hover:bg-surface-overlay hover:text-gray-100
+      active:translate-y-px disabled:opacity-40;
+  }
   /* A secondary action worth noticing, e.g. Suggest steps. */
   .btn-accent {
     @apply btn border border-brand/40 bg-brand/15 text-brand hover:bg-brand/25 active:translate-y-px disabled:opacity-50;

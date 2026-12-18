@@ -44,7 +44,7 @@ func (s *Server) observeInboxJobs(a *domain.Automation, files []automation.File,
 	seen := make(map[string]bool, len(files))
 	var ready []*domain.AutomationJob
 	for _, file := range files {
-		if a.Processed[file.Path] == file.Key { // settings baseline or legacy processed version
+		if a.Baseline[file.Path] == file.Key {
 			continue
 		}
 		id := inboxJobID(a.WorkflowID, file.Path, file.Key)

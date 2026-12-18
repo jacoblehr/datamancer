@@ -110,9 +110,9 @@ func (s *Store) decodeDataset(data string) (*domain.Dataset, error) {
 	return &ds, nil
 }
 
-// SchemaVersion identifies the metadata schema. Older versions are upgraded
-// by the additive steps in migrations; databases from any other version
-// (newer, or pre-versioning) are refused rather than partially read.
+// SchemaVersion identifies the metadata schema. There are no upgrades: a
+// database from any other version is refused rather than partially read.
+// Bump it whenever schema changes.
 const SchemaVersion = 6
 
 // ErrUnsupportedSchema means the data directory was written by a different
@@ -175,16 +175,6 @@ var schema = []string{
 	`CREATE INDEX idx_events_run ON execution_events(run_id)`,
 }
 
-// workflowVersionsTable is created by migration 1 and dropped by migration 5,
-// when in-app version history was removed (recipes are versioned in git).
-const workflowVersionsTable = `CREATE TABLE workflow_versions (
-		workflow_id TEXT NOT NULL,
-		version     INTEGER NOT NULL,
-		data        TEXT NOT NULL,
-		saved_at    TEXT NOT NULL,
-		PRIMARY KEY (workflow_id, version)
-	)`
-
 // automationsTable holds each workflow's watched-folder / schedule settings.
 const automationsTable = `CREATE TABLE automations (
 		workflow_id TEXT PRIMARY KEY,
@@ -203,32 +193,12 @@ const automationJobsTable = `CREATE TABLE automation_jobs (
 const automationJobsActivityIndex = `CREATE INDEX idx_automation_jobs_activity
 	ON automation_jobs(workflow_id, updated_at DESC, id)`
 
-// reportTemplatesTable is created by migration 2 and dropped by migration 4,
-// when saved snapshot-report templates were removed.
-const reportTemplatesTable = `CREATE TABLE report_templates (
-	id TEXT PRIMARY KEY, title TEXT NOT NULL, counts INTEGER NOT NULL,
-	missing INTEGER NOT NULL, sample_rows INTEGER NOT NULL
-)`
-
 // SQLite appends rowid in ascending order to the index key, matching the
 // tie-breaker in the workflow run list and its cursor.
 const runHistoryIndex = `CREATE INDEX idx_runs_workflow_started ON runs(workflow_id, started_at DESC)`
 
-// migrations[v] upgrades a database from version v to v+1. An upgraded
-// database has the same schema as a fresh one.
-var migrations = map[int][]string{
-	1: {workflowVersionsTable, automationsTable,
-		// The current state of each workflow becomes its first recorded version.
-		`INSERT INTO workflow_versions (workflow_id, version, data, saved_at)
-		 SELECT id, version, data, updated_at FROM workflows`},
-	2: {automationJobsTable, automationJobsActivityIndex, reportTemplatesTable},
-	3: {runHistoryIndex, `DROP INDEX idx_runs_workflow`},
-	4: {`DROP TABLE IF EXISTS report_templates`},
-	5: {`DROP TABLE IF EXISTS workflow_versions`},
-}
-
-// initSchema creates the schema in an empty database, upgrades an older one,
-// or verifies that an existing one was created with SchemaVersion.
+// initSchema creates the schema in an empty database or verifies that an
+// existing one was created with SchemaVersion.
 func (s *Store) initSchema() error {
 	var version, tables int
 	if err := s.db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
@@ -238,9 +208,6 @@ func (s *Store) initSchema() error {
 		return fmt.Errorf("inspect schema: %w", err)
 	}
 	if tables > 0 {
-		if version >= 1 && version < SchemaVersion {
-			return s.migrate(version)
-		}
 		if version != SchemaVersion {
 			return fmt.Errorf("%w: %s has version %d, this build uses %d; move the data directory aside to start fresh",
 				ErrUnsupportedSchema, s.dbPath, version, SchemaVersion)
@@ -255,24 +222,6 @@ func (s *Store) initSchema() error {
 	for _, stmt := range schema {
 		if _, err := tx.Exec(stmt); err != nil {
 			return fmt.Errorf("create schema: %w", err)
-		}
-	}
-	return commitSchema(tx)
-}
-
-// migrate upgrades the schema from version `from` to SchemaVersion in one
-// transaction.
-func (s *Store) migrate(from int) error {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback() //nolint:errcheck
-	for v := from; v < SchemaVersion; v++ {
-		for _, stmt := range migrations[v] {
-			if _, err := tx.Exec(stmt); err != nil {
-				return fmt.Errorf("upgrade schema from version %d: %w", v, err)
-			}
 		}
 	}
 	return commitSchema(tx)

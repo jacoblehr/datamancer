@@ -7,7 +7,7 @@ import (
 	"datamancer/src/backend/domain"
 )
 
-func TestCorrectionsRelation(t *testing.T) {
+func TestReplacementRelation(t *testing.T) {
 	s := openTestStore(t)
 	ctx := t.Context()
 	main := snapshotOf(t, s, "main_data", `SELECT * FROM (VALUES
@@ -15,7 +15,7 @@ func TestCorrectionsRelation(t *testing.T) {
 		('dup', 'one', 94), ('dup', 'two', 95), (NULL, 'no key', 96)) v(id, label, n)`)
 	spec := domain.TransformSpec{Op: domain.OpReplaceFromInput, Column: "label", Params: map[string]any{"input": "fix", "key": "id", "value": "replacement"}}
 	ref := snapshotOf(t, s, "valid", `SELECT * FROM (VALUES ('a', 'new'), (' a', 'spaced'), ('b', 'filled')) v(id, replacement)`)
-	query, changed, err := s.CorrectionsRelation(ctx, main, ref, spec)
+	query, changed, err := s.ReplacementRelation(ctx, main, ref, spec)
 	if err != nil || changed != 2 {
 		t.Fatalf("changes %d: %v", changed, err)
 	}
@@ -39,18 +39,18 @@ func TestCorrectionsRelation(t *testing.T) {
 		{"blank", `VALUES (' ' || chr(9), 'valid'), ('', 'valid'), (NULL::VARCHAR, 'valid')`, "3 blank or null key rows"},
 		{"multiple", `VALUES ('dup', 'replacement')`, "1 keys with multiple matches"},
 		{"nullable", `VALUES ('a', NULL::VARCHAR)`, "1 null replacement rows"},
-		{"type_key", `VALUES (1, 'x')`, "correction key column"},
+		{"type_key", `VALUES (1, 'x')`, "replacement key column"},
 		{"type_replacement", `VALUES ('a', 1)`, "replacement column"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			input := snapshotOf(t, s, tc.name, "SELECT * FROM ("+tc.sql+") v(id, replacement)")
-			query, changed, err := s.CorrectionsRelation(ctx, main, input, spec)
+			query, changed, err := s.ReplacementRelation(ctx, main, input, spec)
 			if err == nil || !strings.Contains(err.Error(), tc.reason) || strings.Contains(err.Error(), "secret-key") || strings.Contains(err.Error(), "sensitive-value") || query != "" || changed != 0 {
 				t.Fatalf("query=%q, changed=%d, err=%v (want %q)", query, changed, err, tc.reason)
 			}
 		})
 	}
-	if query, _, err := s.CorrectionsRelation(ctx, main, nil, spec); err == nil || query != "" {
-		t.Fatalf("unbound correction reference: %q, %v", query, err)
+	if query, _, err := s.ReplacementRelation(ctx, main, nil, spec); err == nil || query != "" {
+		t.Fatalf("unbound replacement reference: %q, %v", query, err)
 	}
 }

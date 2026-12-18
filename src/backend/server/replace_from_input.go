@@ -11,30 +11,31 @@ import (
 	"github.com/google/uuid"
 )
 
-const correctionChangesMeta = "correctionRowsChanged"
+const replacementChangesMeta = "replacementRowsChanged"
 
-type correctionDraft struct {
+type replacementDraft struct {
 	StepID string            `json:"stepId,omitempty"`
 	Config domain.StepConfig `json:"config"`
 }
 
-// handleSaveCorrection saves the configured step, named contract and selected
-// reference together. No incomplete placeholder step is written by quick-add.
-func (s *Server) handleSaveCorrection(w http.ResponseWriter, r *http.Request) {
+// handleSaveReplacement saves the configured replace_from_input step, its named
+// contract and the selected reference together. A draft with a stepId fills
+// that blank or existing step; one without appends a new step.
+func (s *Server) handleSaveReplacement(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		correctionDraft
+		replacementDraft
 		ReferenceID string `json:"referenceId"`
 	}
 	if err := readBody(w, r, &req); err != nil || req.ReferenceID == "" {
-		writeError(w, http.StatusBadRequest, "select a correction dataset")
+		writeError(w, http.StatusBadRequest, "select a replacement dataset")
 		return
 	}
 	if _, err := s.store.GetDataset(req.ReferenceID); err != nil {
-		writeError(w, http.StatusBadRequest, "correction dataset not found")
+		writeError(w, http.StatusBadRequest, "replacement dataset not found")
 		return
 	}
 	wf := s.editRecipe(w, r, func(wf *domain.Workflow) error {
-		if _, err := applyCorrectionDraft(wf, req.correctionDraft, false); err != nil {
+		if _, err := applyReplacementDraft(wf, req.replacementDraft, false); err != nil {
 			return workflowProblem{http.StatusBadRequest, err.Error()}
 		}
 		if wf.SelectedInputs == nil {
@@ -50,16 +51,16 @@ func (s *Server) handleSaveCorrection(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// applyCorrectionDraft edits only the request's workflow copy. New steps are
-// previewed at the end; an existing correction is previewed in place.
-func applyCorrectionDraft(wf *domain.Workflow, draft correctionDraft, preview bool) (string, error) {
+// applyReplacementDraft edits only the request's workflow copy. New steps are
+// previewed at the end; an existing replacement step is previewed in place.
+func applyReplacementDraft(wf *domain.Workflow, draft replacementDraft, preview bool) (string, error) {
 	if draft.Config["op"] != string(domain.OpReplaceFromInput) {
-		return "", fmt.Errorf("draft must be an replace_from_input step")
+		return "", fmt.Errorf("draft must be a %s step", domain.OpReplaceFromInput)
 	}
 	params, _ := draft.Config["params"].(map[string]any)
 	input, _ := params["input"].(string)
 	if input == primaryInputKey(wf) {
-		return "", fmt.Errorf("choose a separate named correction input")
+		return "", fmt.Errorf("choose a separate named replacement input")
 	}
 	if !hasInputContract(wf, input) {
 		wf.InputContracts = append(wf.InputContracts, domain.InputContract{ID: input, Name: input, Required: true})
@@ -71,8 +72,9 @@ func applyCorrectionDraft(wf *domain.Workflow, draft correctionDraft, preview bo
 			}
 			switch step.Config["op"] {
 			case nil, "":
-				target, _ := draft.Config["column"].(string)
-				wf.Steps[i].Name = "Replace " + target + " from input"
+				if step.Name == "" || step.Name == "New step" {
+					wf.Steps[i].Name = replaceFromInputName(draft)
+				}
 			case string(domain.OpReplaceFromInput):
 				oldParams, _ := step.Config["params"].(map[string]any)
 				if oldParams["input"] != input {
@@ -85,23 +87,27 @@ func applyCorrectionDraft(wf *domain.Workflow, draft correctionDraft, preview bo
 			if preview {
 				wf.Steps[i].Enabled = true
 			}
-			return step.ID, domain.ValidateCorrections(wf)
+			return step.ID, domain.ValidateReplacements(wf)
 		}
-		return "", fmt.Errorf("correction step not found")
+		return "", fmt.Errorf("replacement step not found")
 	}
 	id := uuid.NewString()
 	position := 0
 	for _, step := range wf.Steps {
 		position = max(position, step.Position+1)
 	}
-	target, _ := draft.Config["column"].(string)
-	wf.Steps = append(wf.Steps, domain.WorkflowStep{ID: id, Type: domain.StepTypeTransform, Name: "Correct " + target, Enabled: true, Position: position, Config: draft.Config})
-	return id, domain.ValidateCorrections(wf)
+	wf.Steps = append(wf.Steps, domain.WorkflowStep{ID: id, Type: domain.StepTypeTransform, Name: replaceFromInputName(draft), Enabled: true, Position: position, Config: draft.Config})
+	return id, domain.ValidateReplacements(wf)
 }
 
-// A removed correction's now-unreferenced contract must not be mistaken
+func replaceFromInputName(draft replacementDraft) string {
+	target, _ := draft.Config["column"].(string)
+	return "Replace " + target + " from input"
+}
+
+// A removed replacement step's now-unreferenced contract must not be mistaken
 // for a second primary input. Leave references shared by other steps alone.
-func removeUnusedCorrectionInput(wf *domain.Workflow, name string) {
+func removeUnusedReplacementInput(wf *domain.Workflow, name string) {
 	if name == "" {
 		return
 	}
@@ -124,21 +130,21 @@ func hasInputContract(wf *domain.Workflow, name string) bool {
 	return false
 }
 
-func (s *Server) applyCorrections(ctx context.Context, input *domain.Dataset, spec domain.TransformSpec, cacheID string, meta map[string]string) (*domain.Dataset, error) {
+func (s *Server) applyReplacement(ctx context.Context, input *domain.Dataset, spec domain.TransformSpec, cacheID string, meta map[string]string) (*domain.Dataset, error) {
 	if spec.BoundReferenceID == "" {
-		return nil, fmt.Errorf("replace_from_input: select a dataset for the named correction input")
+		return nil, fmt.Errorf("replace_from_input: select a dataset for the named replacement input")
 	}
 	reference, err := s.bindingDataset(ctx, spec.BoundReferenceID)
 	if err != nil {
 		return nil, fmt.Errorf("replace_from_input: the bound reference snapshot is unavailable")
 	}
-	query, changed, err := s.duckDB.CorrectionsRelation(ctx, input, reference, spec)
+	query, changed, err := s.duckDB.ReplacementRelation(ctx, input, reference, spec)
 	if err != nil {
 		return nil, err
 	}
 	if meta == nil {
 		meta = map[string]string{}
 	}
-	meta[correctionChangesMeta] = strconv.FormatInt(changed, 10)
+	meta[replacementChangesMeta] = strconv.FormatInt(changed, 10)
 	return s.sqlDataset(ctx, input, query, cacheID, meta)
 }

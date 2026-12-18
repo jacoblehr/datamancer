@@ -144,10 +144,6 @@ func checkStep(report *Report, n int, step recipe.StepSpec, inputs map[string]bo
 		}
 	}
 	op, _ := step.Config["op"].(string)
-	if op == "apply_corrections" {
-		warn("op", "apply_corrections was renamed to replace_from_input; update the recipe when editing it")
-		op = string(domain.OpReplaceFromInput)
-	}
 	if op == "" {
 		fail("op", "op is required")
 		return
@@ -205,7 +201,7 @@ func checkStep(report *Report, n int, step recipe.StepSpec, inputs map[string]bo
 			fail("params."+p.Name, "%s", msg)
 		}
 	}
-	if op != "replace_from_input" {
+	if op != string(domain.OpReplaceFromInput) {
 		for name := range params {
 			if _, ok := known[name]; !ok && len(entry.Params) > 0 {
 				warn("params."+name, "not a parameter of %s (expected: %s)", op, paramNames(entry))
@@ -461,6 +457,20 @@ func checkParam(p Param, value any) string {
 		}
 	case "string[]":
 		if text, ok := value.(string); ok && p.Name == "on" && text != "" {
+			return ""
+		}
+		if len(p.Enum) > 0 {
+			// A list of choices may be empty (for example fail_on: [] makes
+			// compare findings advisory).
+			list, ok := value.([]any)
+			if !ok {
+				return fmt.Sprintf("%s must be a list", p.Name)
+			}
+			for _, item := range list {
+				if text, _ := item.(string); !slices.Contains(p.Enum, text) {
+					return fmt.Sprintf("%s items must be one of %s (got %v)", p.Name, strings.Join(p.Enum, ", "), item)
+				}
+			}
 			return ""
 		}
 		if !isStringList(value) {

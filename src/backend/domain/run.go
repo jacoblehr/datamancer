@@ -40,7 +40,7 @@ type Run struct {
 }
 
 // RunProvenance is immutable evidence for a run. Missing provenance means
-// the run predates capture, not that the latest recipe was used.
+// capture failed, not that the latest recipe was used.
 type RunProvenance struct {
 	Recipe       string `json:"recipe"`
 	RecipeSHA256 string `json:"recipeSha256"`

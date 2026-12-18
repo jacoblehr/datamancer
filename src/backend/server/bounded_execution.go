@@ -124,7 +124,7 @@ func (s *Server) applyDatasetTransform(ctx context.Context, input *domain.Datase
 		meta["lineageBrokenBy"] = string(spec.Op)
 	}
 	if spec.Op == domain.OpReplaceFromInput {
-		return s.applyCorrections(ctx, &source, spec, key, meta)
+		return s.applyReplacement(ctx, &source, spec, key, meta)
 	}
 	if spec.Op == domain.OpCompare {
 		return s.applyCompare(ctx, &source, spec, projectID, producedBy, key, meta)

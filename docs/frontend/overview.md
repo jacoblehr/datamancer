@@ -58,7 +58,7 @@ Its primary areas are:
 
 - **Pipeline/navigation:** [`StepStack.tsx`](../../src/ui/src/components/StepStack.tsx), workflow inputs, cursor bar, and run controls.
 - **Data modes:** [`GridView.tsx`](../../src/ui/src/views/GridView.tsx) and [`ProfileView.tsx`](../../src/ui/src/views/ProfileView.tsx), which includes the distribution charts.
-- **Editing:** [`TransformView.tsx`](../../src/ui/src/views/TransformView.tsx), corrections editing, and step preview helpers under [`views/transform`](../../src/ui/src/views/transform).
+- **Editing:** [`TransformView.tsx`](../../src/ui/src/views/TransformView.tsx), replace-from-input editing, and step preview helpers under [`views/transform`](../../src/ui/src/views/transform).
 - **Inspection and operations:** workflow inspector, binding review, run history/summary, automation panels, and sample checklist components.
 - **Panel layout:** [`Layout.tsx`](../../src/ui/src/components/Layout.tsx) provides the reusable top-bar/left-center-right/bottom resizable workbench frame.
 

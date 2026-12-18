@@ -314,3 +314,10 @@ func TestBindingSQLCastsToDeclaredString(t *testing.T) {
 		t.Fatalf("bound: %s %s %s", account, amount, types)
 	}
 }
+
+func TestReplaceSQLRejectsUnknownMode(t *testing.T) {
+	spec := domain.TransformSpec{Op: domain.OpReplace, Column: "label", Params: map[string]any{"from": "ha", "to": "HA", "mode": "whole"}}
+	if _, err := cellSQL(`"label"`, spec); err == nil || !strings.Contains(err.Error(), "substring or exact") {
+		t.Fatalf("unknown mode: err = %v", err)
+	}
+}

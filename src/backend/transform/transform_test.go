@@ -187,3 +187,16 @@ func TestParseDateConvertsTypedValues(t *testing.T) {
 		t.Errorf("outputFormat: %v %v", got, err)
 	}
 }
+
+func TestReplaceRejectsUnknownMode(t *testing.T) {
+	ds := dataset([]domain.Column{{Name: "label", Type: domain.ColumnTypeString}}, []domain.Row{{"label": "ha"}})
+	for mode, want := range map[string]string{"": "HA", "substring": "HA", "exact": "HA"} {
+		out, err := Apply(ds, domain.TransformSpec{Column: "label", Op: domain.OpReplace, Params: map[string]any{"from": "ha", "to": "HA", "mode": mode}})
+		if err != nil || out.Rows[0]["label"] != want {
+			t.Errorf("mode %q: got %v, %v", mode, out, err)
+		}
+	}
+	if _, err := Apply(ds, domain.TransformSpec{Column: "label", Op: domain.OpReplace, Params: map[string]any{"from": "ha", "to": "HA", "mode": "Exact"}}); err == nil || !strings.Contains(err.Error(), "substring or exact") {
+		t.Fatalf("unknown mode: err = %v", err)
+	}
+}

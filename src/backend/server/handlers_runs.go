@@ -273,9 +273,6 @@ var compareGateCategories = []string{"value_discrepancy", "missing", "unexpected
 func compareFailOn(spec domain.TransformSpec) ([]string, error) {
 	value, present := spec.Params["fail_on"]
 	if !present {
-		value, present = spec.Params["failOn"]
-	}
-	if !present {
 		return []string{"value_discrepancy", "missing", "unexpected", "duplicate_key"}, nil
 	}
 	var raw []string
@@ -292,10 +289,6 @@ func compareFailOn(spec domain.TransformSpec) ([]string, error) {
 				return nil, fmt.Errorf("fail_on categories must be strings")
 			}
 			raw = append(raw, category)
-		}
-	case string:
-		if strings.TrimSpace(values) != "" {
-			raw = strings.Split(values, ",")
 		}
 	case nil:
 	default:
@@ -593,11 +586,11 @@ func (s *Server) recordInputDrift(ctx context.Context, run *domain.Run, wf *doma
 		run.PreviousRunID = previous.ID
 		run.Drift = binding.ApplyDriftPolicies(binding.CompareStats(previous.InputStats, stats), contract(primaryInputKey(wf)))
 	}
-	correctionInputs := domain.CorrectionInputNames(wf)
+	replacementInputs := domain.ReplacementInputNames(wf)
 	for _, key := range slices.Sorted(maps.Keys(references)) {
-		// Correction values belong to the bound snapshot, not statistics or
+		// Replacement values belong to the bound snapshot, not statistics or
 		// drift logs that may expose literal replacements or key values.
-		if correctionInputs[key] {
+		if replacementInputs[key] {
 			continue
 		}
 		dataset, ref := references[key], run.ReferenceInputs[key]

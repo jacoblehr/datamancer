@@ -27,7 +27,7 @@ func (s *Server) automationStatus(a *domain.Automation, now time.Time) Automatio
 	}
 	if files, err := automation.List(a.Folder, a.Pattern); err == nil {
 		for _, file := range files {
-			if a.Processed[file.Path] == file.Key {
+			if a.Baseline[file.Path] == file.Key {
 				continue
 			}
 			job, err := s.store.GetAutomationJob(a.WorkflowID, inboxJobID(a.WorkflowID, file.Path, file.Key))
@@ -85,18 +85,18 @@ func (req automationSettings) apply(id string, existing *domain.Automation, now 
 		return nil, err
 	}
 	if existing != nil {
-		a.History, a.Processed, a.LastCheck = existing.History, existing.Processed, existing.LastCheck
+		a.History, a.Baseline, a.LastCheck = existing.History, existing.Baseline, existing.LastCheck
 	}
 	if existing == nil || existing.Folder != a.Folder || existing.Pattern != a.Pattern {
 		// Don't rerun past exports unless explicitly requested for the new inbox.
-		a.Processed = map[string]string{}
+		a.Baseline = map[string]string{}
 		if !req.RunExisting {
 			files, err := automation.List(a.Folder, a.Pattern)
 			if err != nil {
 				return nil, fmt.Errorf("cannot read folder: %w", err)
 			}
 			for _, file := range files {
-				a.Processed[file.Path] = file.Key
+				a.Baseline[file.Path] = file.Key
 			}
 		}
 	}

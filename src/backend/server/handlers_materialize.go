@@ -31,9 +31,9 @@ type MaterializeResult struct {
 	Total   int `json:"total"`
 	// Bound reports whether the input was mapped through the workflow's input
 	// contract (column renames and aliases) before the steps ran.
-	Bound                 bool                   `json:"bound"`
-	CorrectionRowsChanged *int64                 `json:"correctionRowsChanged,omitempty"`
-	CompareSummary        *domain.CompareSummary `json:"compareSummary,omitempty"`
+	Bound                  bool                   `json:"bound"`
+	ReplacementRowsChanged *int64                 `json:"replacementRowsChanged,omitempty"`
+	CompareSummary         *domain.CompareSummary `json:"compareSummary,omitempty"`
 }
 
 // handleMaterialize returns the dataset a workflow produces from an input at
@@ -47,12 +47,12 @@ func (s *Server) handleMaterialize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		DatasetID       string            `json:"datasetId"`
-		References      map[string]string `json:"references,omitempty"`
-		BeforeStepID    string            `json:"beforeStepId,omitempty"`
-		ThroughStepID   string            `json:"throughStepId,omitempty"`
-		ToggleStepID    string            `json:"toggleStepId,omitempty"`
-		DraftCorrection *correctionDraft  `json:"draftCorrection,omitempty"`
+		DatasetID        string            `json:"datasetId"`
+		References       map[string]string `json:"references,omitempty"`
+		BeforeStepID     string            `json:"beforeStepId,omitempty"`
+		ThroughStepID    string            `json:"throughStepId,omitempty"`
+		ToggleStepID     string            `json:"toggleStepId,omitempty"`
+		DraftReplacement *replacementDraft `json:"draftReplacement,omitempty"`
 	}
 	if err := readBody(w, r, &req); err != nil || req.DatasetID == "" {
 		writeError(w, http.StatusBadRequest, "datasetId is required")
@@ -71,12 +71,12 @@ func (s *Server) handleMaterialize(w http.ResponseWriter, r *http.Request) {
 		// Operate on the loaded copy; previewing never changes the saved recipe.
 		wf.Steps[i].Enabled = !wf.Steps[i].Enabled
 	}
-	if req.DraftCorrection != nil {
+	if req.DraftReplacement != nil {
 		if req.ToggleStepID != "" || req.BeforeStepID != "" || req.ThroughStepID != "" {
-			writeError(w, http.StatusBadRequest, "a draft correction sets its own preview cursor")
+			writeError(w, http.StatusBadRequest, "a draft replacement sets its own preview cursor")
 			return
 		}
-		req.ThroughStepID, err = applyCorrectionDraft(wf, *req.DraftCorrection, true)
+		req.ThroughStepID, err = applyReplacementDraft(wf, *req.DraftReplacement, true)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
@@ -152,24 +152,24 @@ func (s *Server) materialize(ctx context.Context, wf *domain.Workflow, datasetID
 		result.Applied++
 	}
 	result.Dataset = datasetSummary(current)
-	if changed, err := strconv.ParseInt(current.Meta[correctionChangesMeta], 10, 64); err == nil && result.Applied > 0 {
-		result.CorrectionRowsChanged = &changed
+	if changed, err := strconv.ParseInt(current.Meta[replacementChangesMeta], 10, 64); err == nil && result.Applied > 0 {
+		result.ReplacementRowsChanged = &changed
 	}
 	return result, nil
 }
 
 // previewReferences binds each selected reference dataset to its contract. A
-// reference that an replace_from_input step reads must bind cleanly, as must
+// reference that a replace_from_input step reads must bind cleanly, as must
 // the primary input when it has a contract.
 func (s *Server) previewReferences(ctx context.Context, wf *domain.Workflow, plan []workflow.PlannedStep, primaryBound bool, references map[string]string) (map[string]*domain.Dataset, error) {
-	correctionRefs := map[string]bool{}
+	replacementRefs := map[string]bool{}
 	for _, step := range plan {
 		if step.Spec.Op == domain.OpReplaceFromInput {
 			name, _ := step.Spec.Params["input"].(string)
-			correctionRefs[name] = true
+			replacementRefs[name] = true
 		}
 	}
-	if len(correctionRefs) > 0 && !primaryBound && hasInputContract(wf, primaryInputKey(wf)) {
+	if len(replacementRefs) > 0 && !primaryBound && hasInputContract(wf, primaryInputKey(wf)) {
 		return nil, fmt.Errorf("replace_from_input: review the primary input schema before previewing")
 	}
 	refs := map[string]*domain.Dataset{}
@@ -185,7 +185,7 @@ func (s *Server) previewReferences(ctx context.Context, wf *domain.Workflow, pla
 		if refs[key], refBound, err = s.previewBind(ctx, wf, ref, key); err != nil {
 			return nil, fmt.Errorf("reference input %q: %w", key, err)
 		}
-		if correctionRefs[key] && !refBound {
+		if replacementRefs[key] && !refBound {
 			return nil, fmt.Errorf("replace_from_input: reference input %q does not match its contract; review the selected dataset", key)
 		}
 	}
