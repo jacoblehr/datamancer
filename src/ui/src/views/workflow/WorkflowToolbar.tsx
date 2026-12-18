@@ -29,6 +29,8 @@ export function WorkflowToolbar({ name, mode, inspector, running, bindingBusy, r
   onInspectorChange: (inspector: Inspector | null) => void
   onRun: () => void
 }) {
+  // The step editor shows data (the step's input and preview), so Data stays selected.
+  const shownView: PanelMode = mode === 'transform' ? 'grid' : mode
   const [editingName, setEditingName] = useState(false)
   const [nameValue, setNameValue] = useState(name)
   useEffect(() => { setNameValue(name) }, [name])
@@ -79,9 +81,9 @@ export function WorkflowToolbar({ name, mode, inspector, running, bindingBusy, r
             <button
               key={m}
               role="tab"
-              aria-selected={mode === m}
+              aria-selected={shownView === m}
               onClick={() => onShowView(m)}
-              className={mode === m ? 'tab-item-active' : 'tab-item-inactive'}
+              className={shownView === m ? 'tab-item-active' : 'tab-item-inactive'}
               aria-label={label}
               title={`${label} (Ctrl+${i + 1})`}
             >

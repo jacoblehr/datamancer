@@ -520,8 +520,9 @@ export function WorkflowView({ workflowId }: Props) {
           toolsRef={setGridToolsSlot}
           stepAction={stepAction}
           actions={displayDatasetId && barDataset && mode === 'grid' && <>
-            {currentInput && wf.projectId && cursor.kind === 'input' && compareStepIds.length === 0 &&
-              <button type="button" className="btn-ghost text-xs" onClick={() => setCompareSetupOpen(true)}>Compare with…</button>}
+            {currentInput && wf.projectId && compareStepIds.length === 0 &&
+              <button type="button" className="btn-ghost text-xs" onClick={() => setCompareSetupOpen(true)}
+                title={`Compare ${currentInput.name} with another export`}>Compare with…</button>}
             <ScanDraft key={`scan-${displayDatasetId}`} datasetId={displayDatasetId} existing={existingStepKeys} onAdd={insertStepsAtCursor} />
           </>}
         />
@@ -604,15 +605,17 @@ export function WorkflowView({ workflowId }: Props) {
   )
 
   const projectId = wf.projectId
+  // "Compare with…" compares the workflow's input (a saved dataset), from any point.
+  const compareLegacy = currentInput
   return (
     <>
-    {compareSetupOpen && currentInput && projectId && <CompareSetup onClose={() => setCompareSetupOpen(false)}
-      existing={{ legacy: currentInput, choices: projectDatasets.filter((dataset) => dataset.id !== currentInput.id),
-        useDataset: async (id) => draftAgainst(projectId, currentInput, await loadDataset(id)) }}
+    {compareSetupOpen && compareLegacy && projectId && <CompareSetup onClose={() => setCompareSetupOpen(false)}
+      existing={{ legacy: compareLegacy, choices: projectDatasets.filter((dataset) => dataset.id !== compareLegacy.id),
+        useDataset: async (id) => draftAgainst(projectId, compareLegacy, await loadDataset(id)) }}
       onPrepare={async (_, path) => {
         const replacement = await importFile(path, projectId)
         addProjectDataset(replacement)
-        return draftAgainst(projectId, currentInput, replacement)
+        return draftAgainst(projectId, compareLegacy, replacement)
       }} />}
     {inputImport && (
       <FileImportOptions key={inputImport.path} path={inputImport.path}
