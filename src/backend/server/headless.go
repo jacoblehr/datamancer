@@ -51,7 +51,7 @@ func IsFindingGate(err error) bool {
 	return errors.As(err, &gate)
 }
 
-// HeadlessResult is the outcome of RunHeadless.
+// HeadlessResult is the outcome of RunHeadlessInputs.
 type HeadlessResult struct {
 	Run    *domain.Run
 	Output string
@@ -65,17 +65,12 @@ func RecipeWorkflowID(name string) string {
 	return "recipe-" + hex.EncodeToString(sum[:8])
 }
 
-// RunHeadless runs a YAML recipe on one input file and exports the result,
-// synchronously, with the same engine and binding rules as the desktop app.
-// The recipe's explicit contracts and steps replace the stored workflow's;
-// declarations without columns and the implicit primary reuse captured schemas.
-// Errors wrapping
-// ErrBindingNotReady mean the input needs a mapping decision.
-func (s *Server) RunHeadless(ctx context.Context, recipeYAML, inputPath, outputPath string) (*HeadlessResult, error) {
-	return s.RunHeadlessInputs(ctx, recipeYAML, map[string]string{"": inputPath}, outputPath, HeadlessOptions{})
-}
-
-// RunHeadlessInputs is RunHeadless with several inputs, keyed by recipe input
+// RunHeadlessInputs runs a YAML recipe synchronously and exports the result,
+// with the same engine and binding rules as the desktop app. The recipe's
+// explicit contracts and steps replace the stored workflow's; declarations
+// without columns and the implicit primary reuse captured schemas. Errors
+// wrapping ErrBindingNotReady mean an input needs a mapping decision.
+// Inputs are keyed by recipe input
 // ID; the key "" means the primary input. With FailOnDrift, ErrInputDrift is
 // returned alongside the recorded attempt, and outputPath is left untouched.
 func (s *Server) RunHeadlessInputs(ctx context.Context, recipeYAML string, inputPaths map[string]string, outputPath string, options HeadlessOptions) (*HeadlessResult, error) {

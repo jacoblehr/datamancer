@@ -216,19 +216,6 @@ func (s *Scheduler) GetJob(jobID string) (*Job, bool) {
 	return j.snapshot(), true
 }
 
-// ActiveJobs returns all non-terminal jobs.
-func (s *Scheduler) ActiveJobs() []*Job {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	var result []*Job
-	for _, j := range s.jobs {
-		if j.State == JobStateQueued || j.State == JobStateRunning {
-			result = append(result, j.snapshot())
-		}
-	}
-	return result
-}
-
 func (s *Scheduler) transitionJob(j *Job, update func()) {
 	s.mu.Lock()
 	update()

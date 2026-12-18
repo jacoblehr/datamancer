@@ -181,44 +181,32 @@ func (s *Server) getDatasetSummary(id string) (domain.Dataset, bool) {
 	return datasetSummary(ds), true
 }
 
+// getDatasetPage reads one page straight from the dataset's immutable
+// snapshot, so evicting a shared view cannot invalidate an in-flight read.
+// The shape and byte budgets refuse oversized pages before rows reach Go.
 func (s *Server) getDatasetPage(ctx context.Context, id string, offset, limit int) ([]domain.Row, int64, error) {
 	meta, err := s.bindingDataset(ctx, id)
 	if err != nil {
 		return nil, 0, err
 	}
-	// Read immutable files directly: eviction of a shared view cannot invalidate
-	// an in-flight query or make undo return a metadata-only empty table.
-	if meta.SnapshotPath != "" {
-		if err := materializationShape(meta, limit); err != nil {
-			return nil, 0, err
-		}
-		size, err := s.duckDB.SnapshotPageValueBytes(ctx, meta.SnapshotPath, meta.Columns, offset, limit)
-		if err != nil {
-			return nil, 0, err
-		}
-		if size > maxGoValueBytes {
-			return nil, 0, fmt.Errorf("%w: page exceeds 16 MiB; request fewer rows", errMaterializationLimit)
-		}
-		rows, err := s.duckDB.PageSnapshotRows(ctx, meta.SnapshotPath, offset, limit)
-		if err != nil {
-			return nil, 0, err
-		}
-		if err := materializedBytes(rows); err != nil {
-			return nil, 0, err
-		}
-		return rows, meta.RowCount, nil
+	if err := materializationShape(meta, limit); err != nil {
+		return nil, 0, err
 	}
-	s.datasetMu.RLock()
-	defer s.datasetMu.RUnlock()
-	ds, ok := s.datasets[id]
-	if !ok {
-		return nil, 0, store.ErrDatasetNotFound
+	size, err := s.duckDB.SnapshotPageValueBytes(ctx, meta.SnapshotPath, meta.Columns, offset, limit)
+	if err != nil {
+		return nil, 0, err
 	}
-	rows := ds.Page(offset, limit)
+	if size > maxGoValueBytes {
+		return nil, 0, fmt.Errorf("%w: page exceeds 16 MiB; request fewer rows", errMaterializationLimit)
+	}
+	rows, err := s.duckDB.PageSnapshotRows(ctx, meta.SnapshotPath, offset, limit)
+	if err != nil {
+		return nil, 0, err
+	}
 	if err := materializedBytes(rows); err != nil {
 		return nil, 0, err
 	}
-	return copyRows(rows), ds.RowCount, nil
+	return rows, meta.RowCount, nil
 }
 
 func datasetSummary(ds *domain.Dataset) domain.Dataset {

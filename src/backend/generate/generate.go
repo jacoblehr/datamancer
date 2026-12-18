@@ -165,25 +165,3 @@ func FromInspect(result *domain.InspectResult) (*Draft, error) {
 	draft.Validation = catalog.Validate(draft.Recipe)
 	return draft, nil
 }
-
-// StepsOf lists a valid recipe's steps as items, so clients can show and add
-// steps from any recipe (a draft or a model's refinement) the same way.
-// Config is the step as the workflow editor saves it.
-func StepsOf(text string) ([]Item, error) {
-	wf, err := recipe.Unmarshal(text)
-	if err != nil {
-		return nil, err
-	}
-	items := []Item{}
-	for _, step := range wf.Steps {
-		config := maps.Clone(map[string]any(step.Config))
-		op, _ := config["op"].(string)
-		column, _ := config["column"].(string)
-		name := step.Name
-		if name == "" {
-			name = op
-		}
-		items = append(items, Item{Name: name, Column: column, Op: op, Config: config, Disabled: !step.Enabled})
-	}
-	return items, nil
-}

@@ -176,12 +176,12 @@ func TestMaintenanceDefersWhileImportPublishesSnapshot(t *testing.T) {
 	var preview cleanupPlan
 	lifecycleRequest(t, s, http.MethodPost, "/maintenance/retention", map[string]any{"keepRecent": 2}, &preview)
 	lifecycleRequest(t, s, http.MethodPost, "/maintenance/retention", map[string]any{"keepRecent": 2, "token": preview.Token}, nil)
-	page, err := s.loadDataset(t.Context(), got.ds.ID, 1)
+	rows, _, err := s.getDatasetPage(t.Context(), got.ds.ID, 0, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(page.Rows) != 1 || page.Rows[0]["name"] != "Ada" {
-		t.Fatalf("snapshot was not readable after cleanup: %+v", page.Rows)
+	if len(rows) != 1 || rows[0]["name"] != "Ada" {
+		t.Fatalf("snapshot was not readable after cleanup: %+v", rows)
 	}
 }
 

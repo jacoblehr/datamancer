@@ -273,35 +273,6 @@ func TestGetJob(t *testing.T) {
 	}
 }
 
-func TestActiveJobsExcludesTerminal(t *testing.T) {
-	s := New()
-	done := make(chan struct{})
-	blocked := make(chan struct{})
-	// A job that blocks.
-	s.Submit(QueueAnalysis, func(_ context.Context) error { //nolint:errcheck
-		<-blocked
-		return nil
-	})
-	// A job that completes instantly.
-	s.Submit(QueueAnalysis, func(_ context.Context) error { //nolint:errcheck
-		close(done)
-		return nil
-	})
-	select {
-	case <-done:
-	case <-time.After(2 * time.Second):
-		t.Fatal("instant job did not finish")
-	}
-	// The completed job should not appear in ActiveJobs.
-	active := s.ActiveJobs()
-	for _, j := range active {
-		if j.State == JobStateDone || j.State == JobStateFailed || j.State == JobStateCancelled {
-			t.Errorf("ActiveJobs includes terminal job %s (state=%s)", j.ID, j.State)
-		}
-	}
-	close(blocked)
-}
-
 func TestOnStateChangeCallback(t *testing.T) {
 	s := New()
 	var mu sync.Mutex

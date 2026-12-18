@@ -50,24 +50,6 @@ func MatchPattern(pattern, name string) (bool, error) {
 	return filepath.Match(pattern, name)
 }
 
-// Scan lists the files in folder that match pattern and are not in
-// processed (path → Key), oldest first. Files modified within settle of now
-// are skipped as possibly still being written.
-func Scan(folder, pattern string, processed map[string]string, settle time.Duration, now time.Time) ([]File, error) {
-	all, err := List(folder, pattern)
-	if err != nil {
-		return nil, err
-	}
-	var fresh []File
-	for _, f := range all {
-		if processed[f.Path] == f.Key || now.Sub(f.ModTime) < settle {
-			continue
-		}
-		fresh = append(fresh, f)
-	}
-	return fresh, nil
-}
-
 // List returns every file in folder matching pattern, oldest first.
 func List(folder, pattern string) ([]File, error) {
 	entries, err := os.ReadDir(folder)

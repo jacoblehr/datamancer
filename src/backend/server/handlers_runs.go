@@ -85,11 +85,6 @@ func (s *Server) handleGetRun(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, run)
 }
 
-// executeRun runs the workflow steps sequentially and updates the run record.
-func (s *Server) executeRun(ctx context.Context, run *domain.Run, wf *domain.Workflow) error {
-	return s.executeRunWithOptions(ctx, run, wf, runOptions{})
-}
-
 type runOptions struct {
 	failOnDrift       bool
 	snapshotsOnly     bool

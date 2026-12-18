@@ -75,7 +75,7 @@ func TestLargeCleanupAndExportsNeverRequireGoMaterialization(t *testing.T) {
 	dir := t.TempDir()
 	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
 	ds := largeCSV(t, s, dir)
-	if _, err := s.loadDataset(t.Context(), ds.ID, 0); err == nil {
+	if _, _, err := s.getDatasetPage(t.Context(), ds.ID, 0, 0); !errors.Is(err, errMaterializationLimit) {
 		t.Fatal("unbounded Go loads must be refused")
 	}
 	var committed domain.Dataset

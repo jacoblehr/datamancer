@@ -190,37 +190,6 @@ func (s *Server) captureSnapshot(ctx context.Context, ds *domain.Dataset, view s
 	return nil
 }
 
-// loadDataset reads the first limit rows of a dataset's snapshot into Go, for
-// previews. Reads are bounded: limit must be positive, and the shape and value
-// budgets reject oversized pages before they are loaded.
-func (s *Server) loadDataset(ctx context.Context, id string, limit int) (*domain.Dataset, error) {
-	if limit <= 0 {
-		return nil, fmt.Errorf("loadDataset requires a positive row limit")
-	}
-	meta, err := s.bindingDataset(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	ds := datasetSummary(meta)
-	if err := materializationShape(&ds, limit); err != nil {
-		return nil, err
-	}
-	size, err := s.duckDB.SnapshotValueBytes(ctx, ds.SnapshotPath, ds.Columns, limit)
-	if err != nil {
-		return nil, err
-	}
-	if size > maxGoValueBytes {
-		return nil, fmt.Errorf("%w: more than 16 MiB of cell values", errMaterializationLimit)
-	}
-	loaded, err := s.duckDB.LoadSnapshotRows(ctx, ds.SnapshotPath, limit)
-	if err != nil {
-		return nil, err
-	}
-	ds.Rows = loaded.Rows
-	ds.RowCount = int64(len(ds.Rows))
-	return &ds, nil
-}
-
 // persistDataset saves a dataset's metadata and caches it. It must succeed
 // before a commit or run is reported as successful.
 func (s *Server) persistDataset(ds *domain.Dataset) error {

@@ -42,13 +42,6 @@ func (s *Server) RunAutomations(ctx context.Context, interval time.Duration) {
 	}
 }
 
-// CheckAutomations performs one poll and waits for the checks it starts.
-func (s *Server) CheckAutomations(ctx context.Context, now time.Time) {
-	var active sync.WaitGroup
-	s.startAutomationChecks(ctx, now, &active)
-	active.Wait()
-}
-
 func (s *Server) startAutomationChecks(ctx context.Context, now time.Time, active *sync.WaitGroup) {
 	ids, err := s.store.ListAutomationIDs(ctx)
 	if err != nil {

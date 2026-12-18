@@ -21,9 +21,6 @@ import (
 const (
 	producedByMeta = "producedBy"
 	producedByRun  = "run"
-	// keepRunsPerWorkflow is how many latest runs per workflow keep their
-	// intermediate results (the step cache).
-	keepRunsPerWorkflow = 2
 	// orphanTempAge protects snapshots still being written.
 	orphanTempAge = time.Hour
 )
@@ -52,18 +49,6 @@ type cleanupPlan struct {
 }
 
 var errCleanupChanged = errors.New("cleanup candidates changed; preview them again before deleting")
-
-// collectGarbage deletes run-produced datasets no longer needed, and files in
-// the snapshot directory no dataset references.
-//
-// Kept: every imported dataset and interactive commit; every run's input and
-// output (run history); intermediates of each workflow's latest
-// keepRunsPerWorkflow runs (the step cache). Deleted: other run-produced
-// datasets, step-preview datasets older than previewKeepAge, and orphaned snapshot files (e.g. left by a crash).
-func (s *Server) collectGarbage(ctx context.Context) (GCResult, error) {
-	_, result, err := s.cleanup(ctx, keepRunsPerWorkflow, false, "")
-	return result, err
-}
 
 // retainedDatasets returns the IDs of datasets cleanup must keep: every
 // workflow's selected inputs; each run's inputs, references, provenance
@@ -178,6 +163,15 @@ func (s *Server) buildCleanupPlan(ctx context.Context, keepRecent int) (cleanupP
 	return plan, nil
 }
 
+// cleanup deletes run-produced datasets no longer needed, and files in the
+// snapshot directory no dataset references. With preview it only plans the
+// deletion; otherwise token must match the plan being applied.
+//
+// Kept: every imported dataset and interactive commit; every run's input and
+// output (run history); intermediates of each workflow's latest keepRecent
+// runs (the step cache). Deleted: other run-produced datasets, step-preview
+// datasets older than previewKeepAge, and orphaned snapshot files (e.g. left
+// by a crash).
 func (s *Server) cleanup(ctx context.Context, keepRecent int, preview bool, token string) (cleanupPlan, GCResult, error) {
 	var result GCResult
 	if !s.snapshotWork.TryLock() {
