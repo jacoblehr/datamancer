@@ -90,7 +90,7 @@ describe('CompareView', () => {
   })
   it('does not attribute a later unrelated run to an old originating finding', () => {
     const html = renderToStaticMarkup(<CompareView run={{ ...run, id: 'later', previousRunId: 'different-run' }} step={step} originFinding={finding} originRunId="origin-run" />)
-    expect(html).toContain('Compared with the previous run')
+    expect(html).toContain('First run, nothing to compare against')
     expect(html).not.toContain('Cleared')
     expect(html).not.toContain('Still present')
     expect(html).not.toContain('Changed')
