@@ -1,4 +1,20 @@
-import type { InputBinding, Run } from '../types'
+import type { CompareSummary, InputBinding, Run } from '../types'
+
+/**
+ * The compare step whose gate held back this run's output, if any. Such a run
+ * is recorded as failed, but the comparison completed and found blockers: that
+ * is the verification's result, not a crash, so it is shown as one.
+ */
+export function blockingCompareStep(run: Run | null | undefined): string | null {
+  const stepId = run?.status === 'failed' ? run.checkFailure?.stepId : undefined
+  return stepId && run?.compareSummaries?.[stepId]?.gateFailed ? stepId : null
+}
+
+/** Findings that count against a migration: everything except tolerated differences. */
+export function blockingFindingCount(summary: CompareSummary): number {
+  return Math.max(0, summary.discrepant - summary.tolerated) + summary.missing + summary.unexpected
+    + summary.expectedDuplicateKeys + summary.actualDuplicateKeys
+}
 
 export function hasCompareEvidence(run: Run | null | undefined, stepId: string): boolean {
   return Boolean(run && ['succeeded', 'failed', 'cancelled'].includes(run.status) && run.compareSummaries?.[stepId])

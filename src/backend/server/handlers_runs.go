@@ -323,6 +323,12 @@ func (s *Server) stepMetrics(ctx context.Context, planned workflow.PlannedStep, 
 		return domain.StepMetrics{}, nil, err
 	}
 	m := domain.StepMetrics{StepID: planned.Step.ID, Name: planned.Step.Name, Op: string(planned.Spec.Op), RowsIn: before.RowCount, RowsOut: after.RowCount}
+	// Compare and aggregate build a new table (findings, groups), so their rows
+	// are not the input rows: an equal row count is a coincidence, and their
+	// nulls (an absent side, an empty group) were never values a step emptied.
+	if planned.Spec.Op == domain.OpCompare || planned.Spec.Op == domain.OpAggregate {
+		return m, afterNulls, nil
+	}
 	// Row-removing steps lower null counts; only value-level steps (same rows)
 	// can turn values empty, so compare counts only when rows are unchanged.
 	// Steps that keep every row in place are counted row by row, so values a

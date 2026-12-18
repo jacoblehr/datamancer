@@ -1,5 +1,5 @@
-import { AlertTriangle, CheckCircle2, Loader2, XCircle } from 'lucide-react'
-import { hasCompareEvidence, verificationVerdict } from '../../lib/verification'
+import { AlertTriangle, CheckCircle2, Loader2, ShieldAlert, XCircle } from 'lucide-react'
+import { blockingCompareStep, blockingFindingCount, hasCompareEvidence, verificationVerdict } from '../../lib/verification'
 import type { Run } from '../../types'
 import { EmptiedBadge } from './EmptiedBadge'
 
@@ -17,7 +17,14 @@ function emptiedValues(run: Run): number {
   )
 }
 
-export function RunStatusBadge({ status }: { status: Run['status'] }) {
+/**
+ * A run's outcome. `blocked` marks a failed run whose compare gate held back
+ * output: the verification worked and found blockers, so it is not shown as a crash.
+ */
+export function RunStatusBadge({ status, blocked = false }: { status: Run['status']; blocked?: boolean }) {
+  if (blocked) {
+    return <span className="badge-warning gap-1 text-xs whitespace-nowrap"><ShieldAlert size={12} aria-hidden /> Verified with blockers</span>
+  }
   if (status === 'succeeded') {
     return <span className="badge-success gap-1 text-xs"><CheckCircle2 size={12} aria-hidden /> Succeeded</span>
   }
@@ -48,9 +55,18 @@ interface Props {
 export function RunBar({ run, onOpenDetails, compareStepIds = [], onOpenFindings, onCancel }: Props) {
   const drift = run.drift?.length ?? 0
   const emptied = emptiedValues(run)
+  const blockedStep = blockingCompareStep(run)
+  const blockedSummary = blockedStep ? run.compareSummaries?.[blockedStep] : undefined
+  const blockers = blockedSummary ? blockingFindingCount(blockedSummary) : 0
   return (
     <div className="flex h-10 items-center gap-3 border-t border-surface-border bg-surface-raised/80 px-4 text-xs min-w-0" role="status">
-      <RunStatusBadge status={run.status} />
+      <RunStatusBadge status={run.status} blocked={Boolean(blockedStep)} />
+      {blockedStep && (
+        <span className="inline-flex items-center gap-2 whitespace-nowrap text-gray-300">
+          {blockers.toLocaleString()} finding{blockers === 1 ? '' : 's'} held back the output
+          {onOpenFindings && <button type="button" className="text-brand hover:underline" onClick={() => onOpenFindings(blockedStep)}>Open findings</button>}
+        </span>
+      )}
       {run.status === 'succeeded' && (
         <>
           <span className="tabular-nums text-gray-400 whitespace-nowrap">
@@ -71,7 +87,7 @@ export function RunBar({ run, onOpenDetails, compareStepIds = [], onOpenFindings
           )}
         </>
       )}
-      {compareStepIds.filter((id) => hasCompareEvidence(run, id)).map((id) => (
+      {compareStepIds.filter((id) => id !== blockedStep && hasCompareEvidence(run, id)).map((id) => (
         <span key={id} className="inline-flex items-center gap-2 whitespace-nowrap">
           {verificationVerdict(run, id)}
           {onOpenFindings && <button type="button" className="text-brand hover:underline" onClick={() => onOpenFindings(id)}>Open findings</button>}
@@ -86,7 +102,7 @@ export function RunBar({ run, onOpenDetails, compareStepIds = [], onOpenFindings
       {run.status === 'running' && onCancel && (
         <button type="button" className="btn-ghost px-2 py-0.5 text-xs flex-none" onClick={onCancel}>Cancel run</button>
       )}
-      {(run.status === 'failed' || run.status === 'cancelled') && (
+      {(run.status === 'failed' || run.status === 'cancelled') && !blockedStep && (
         <span className="truncate text-danger" title={run.error}>{run.error || `Run ${run.status}`}</span>
       )}
       <button type="button" className="btn-ghost ml-auto px-2 py-0.5 text-xs flex-none" onClick={onOpenDetails}>

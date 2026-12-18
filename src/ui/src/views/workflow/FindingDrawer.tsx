@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ChevronRight, RefreshCw, X } from 'lucide-react'
 import { Dialog } from '../../components/Dialog'
 import type { FindingRow, SourceRow, SourceRowsResponse, WorkflowStep } from '../../types'
-import { alignSourceColumns, categoryLabel } from './compareFindings'
+import { alignSourceColumns, categoryLabel, pairSourceColumns, untagged, type ColumnPair } from './compareFindings'
 
 export function displayValue(value: unknown): string { return value == null ? 'Absent' : String(value) }
 
@@ -20,19 +20,29 @@ export function sideRows(ids: string[] | undefined, source: SourceRowsResponse):
   return (ids ?? []).flatMap((id) => source.rows[id] ? [{ id, row: source.rows[id] }] : [])
 }
 
-/** One expected record against one actual record, aligned by column. */
-function PairedRecord({ expected, actual, field }: { expected?: SourceRow; actual?: SourceRow; field?: string }) {
+/** A source cell: its value, or a quiet dash when that record has no such column. */
+function SourceCell({ row, column, differs }: { row?: SourceRow; column?: string; differs: boolean }) {
+  if (!row || !column) return <div role="cell" className="p-2 text-gray-500" aria-label="Not in this record">—</div>
+  return <div role="cell" className={`break-words p-2 ${differs ? 'bg-danger/10 text-danger' : 'text-gray-200'}`}>{displayValue(row[column])}</div>
+}
+
+/**
+ * One legacy record against one replacement record, lined up by the compare
+ * step's key and field mapping. Only mapped pairs present in both records are
+ * judged; a column only one side has is shown plainly, not as a difference.
+ */
+function PairedRecord({ expected, actual, pairs, focus }: { expected?: SourceRow; actual?: SourceRow; pairs?: ColumnPair[]; focus?: ColumnPair }) {
+  const header = (label: string, row?: SourceRow) => <div role="columnheader" className="p-2">{label}{!row && <span className="ml-1 font-normal text-danger">(no record)</span>}</div>
   return <div role="table" aria-label="Expected and actual source rows">
     <div role="row" className="grid grid-cols-[minmax(120px,1fr)_1fr_1fr] border-b border-surface-border text-xs font-semibold text-gray-300">
-      <div role="columnheader" className="p-2">Column</div><div role="columnheader" className="p-2">Expected</div><div role="columnheader" className="p-2">Actual</div>
+      <div role="columnheader" className="p-2">Column</div>{header('Legacy', expected)}{header('Replacement', actual)}
     </div>
-    {alignSourceColumns(expected, actual, field ? [field] : []).map((column) => {
-      const differs = !same(expected?.[column], actual?.[column])
-      const cell = `break-words p-2 ${differs ? 'bg-danger/10 text-danger' : 'text-gray-200'}`
-      return <div role="row" key={column} className="grid grid-cols-[minmax(120px,1fr)_1fr_1fr] border-b border-surface-border/50 text-xs">
-        <div role="rowheader" className="p-2 font-mono text-gray-400">{column}</div>
-        <div role="cell" className={cell}>{displayValue(expected?.[column])}</div>
-        <div role="cell" className={cell}>{displayValue(actual?.[column])}</div>
+    {pairSourceColumns(expected, actual, pairs, focus).map((line) => {
+      const differs = line.compared && !same(expected?.[line.expectedColumn ?? ''], actual?.[line.actualColumn ?? ''])
+      return <div role="row" key={`${line.expectedColumn ?? ''}|${line.actualColumn ?? ''}`} className="grid grid-cols-[minmax(120px,1fr)_1fr_1fr] border-b border-surface-border/50 text-xs">
+        <div role="rowheader" className={`p-2 font-mono ${line.compared ? 'text-gray-300' : 'text-gray-500'}`}>{line.label}</div>
+        <SourceCell row={expected} column={line.expectedColumn} differs={differs} />
+        <SourceCell row={actual} column={line.actualColumn} differs={differs} />
       </div>
     })}
   </div>
@@ -56,24 +66,36 @@ function SideGroup({ label, rows, total, field }: { label: string; rows: Array<{
 }
 
 /** All returned source rows for a finding: one aligned pair, or every row of a bounded duplicate group. */
-export function SourceRecords({ finding, source }: { finding: FindingRow; source: SourceRowsResponse }) {
+export function SourceRecords({ finding, source, pairs }: { finding: FindingRow; source: SourceRowsResponse; pairs?: ColumnPair[] }) {
   const expected = sideRows(finding.expectedRowIds, source)
   const actual = sideRows(finding.actualRowIds, source)
   const group = (finding.expectedRowIds?.length ?? 0) > 1 || (finding.actualRowIds?.length ?? 0) > 1
   const omitted = source.omitted?.length ?? 0
   return <>
     {group
-      ? <><SideGroup label="Expected" rows={expected} total={source.totals?.expected ?? expected.length} field={finding.field} /><SideGroup label="Actual" rows={actual} total={source.totals?.actual ?? actual.length} field={finding.field} /></>
-      : <PairedRecord expected={expected[0]?.row} actual={actual[0]?.row} field={finding.field} />}
+      ? <><SideGroup label="Legacy" rows={expected} total={source.totals?.expected ?? expected.length} field={finding.field} /><SideGroup label="Replacement" rows={actual} total={source.totals?.actual ?? actual.length} field={finding.field} /></>
+      : <PairedRecord expected={expected[0]?.row} actual={actual[0]?.row} pairs={pairs} focus={focusPair(finding, source, pairs)} />}
     {omitted > 0 && <p className="mt-3 text-xs text-warning">Showing a bounded duplicate group; {omitted.toLocaleString()} source rows omitted.</p>}
   </>
+}
+
+/** The mapped pair the finding is about, from the recorded rule or the step's mapping. */
+function focusPair(finding: FindingRow, source: SourceRowsResponse, pairs?: ColumnPair[]): ColumnPair | undefined {
+  if (source.trace) return { expected: source.trace.expectedColumn, actual: source.trace.actualColumn }
+  return finding.field ? pairs?.find((pair) => pair.expected === finding.field) : undefined
+}
+
+/** A compared value as people read it, with its engine type only when the two sides' types differ. */
+function comparedValue(value: FindingRow['expected'], type: string | undefined, otherType: string | undefined) {
+  const shown = displayValue(untagged(value, type))
+  return type && otherType && type !== otherType && value != null ? <>{shown} <span className="text-gray-500">({type})</span></> : shown
 }
 
 function RecordedRule({ trace, finding }: { trace: NonNullable<SourceRowsResponse['trace']>; finding: FindingRow }) {
   return <section aria-label="Recorded comparison rule" className="mb-4 space-y-2 rounded border border-surface-border p-3 text-xs">
     <h3 className="font-semibold text-gray-100">Recorded comparison rule</h3>
-    <p>Legacy <code>{trace.expectedExpression || trace.expectedColumn}</code> → <code>{displayValue(finding.expected)}</code></p>
-    <p>Replacement <code>{trace.actualExpression || trace.actualColumn}</code> → <code>{displayValue(finding.actual)}</code></p>
+    <p>Legacy <code>{trace.expectedExpression || trace.expectedColumn}</code> → <code>{comparedValue(finding.expected, finding.expectedType, finding.actualType)}</code></p>
+    <p>Replacement <code>{trace.actualExpression || trace.actualColumn}</code> → <code>{comparedValue(finding.actual, finding.actualType, finding.expectedType)}</code></p>
     <p>{trace.absolute || trace.relative ? `Tolerance: absolute ${trace.absolute}, relative ${trace.relative}` : 'Exact comparison'} · {finding.fieldResult === 'tolerated' ? 'Tolerated' : 'Different'}</p>
     <p className="text-gray-400">Original records are shown below. Intermediate transformation values are not available here.</p>
   </section>
@@ -85,6 +107,8 @@ interface DrawerProps {
   trend?: 'New' | 'Persistent' | null
   loading: boolean
   goToSteps: WorkflowStep[]
+  /** The compare step's key and field mapping, used to line up source records. */
+  pairs?: ColumnPair[]
   onClose: () => void
   onRetry: () => void
   onEditField?: (field?: string, finding?: FindingRow) => void
@@ -93,7 +117,7 @@ interface DrawerProps {
 }
 
 /** The selected finding's source evidence, as a focus-trapped right-side dialog. */
-export function FindingDrawer({ finding, source, trend, loading, goToSteps, onClose, onRetry, onEditField, onEditKey, onGoToStep }: DrawerProps) {
+export function FindingDrawer({ finding, source, trend, loading, goToSteps, pairs, onClose, onRetry, onEditField, onEditKey, onGoToStep }: DrawerProps) {
   const [choosingStep, setChoosingStep] = useState(false)
   return <Dialog open onClose={onClose} title="Original source rows" placement="right"
     titleClassName="px-4 pr-12 pt-4 font-semibold text-gray-100"
@@ -103,7 +127,7 @@ export function FindingDrawer({ finding, source, trend, loading, goToSteps, onCl
     {loading && <div role="status" className="p-4 text-xs text-info">Loading source rows…</div>}
     {source && <div className="min-h-0 flex-1 overflow-auto p-4">
       {source.trace && <RecordedRule trace={source.trace} finding={finding} />}
-      <SourceRecords finding={finding} source={source} />
+      <SourceRecords finding={finding} source={source} pairs={pairs} />
     </div>}
     {!loading && !source && <div role="alert" className="flex-1 p-4 text-xs text-danger">Source rows could not be loaded. Retry to view the recorded input snapshot.</div>}
     {choosingStep && <div className="border-t border-surface-border p-3">
@@ -121,7 +145,7 @@ export function FindingDrawer({ finding, source, trend, loading, goToSteps, onCl
         title={goToSteps.length === 0 ? 'No earlier steps in this workflow' : undefined} onClick={() => setChoosingStep(!choosingStep)}>
         Go to step… <ChevronRight size={12} aria-hidden className={choosingStep ? 'rotate-90' : ''} />
       </button>}
-      <button type="button" className="btn-ghost ml-auto text-xs" onClick={onRetry}><RefreshCw size={12} aria-hidden /> Retry</button>
+      {!loading && !source && <button type="button" className="btn-ghost ml-auto text-xs" onClick={onRetry}><RefreshCw size={12} aria-hidden /> Retry</button>}
     </div>
   </Dialog>
 }

@@ -20,6 +20,9 @@ type RunBrief struct {
 	Error     string           `json:"error,omitempty"`
 	// Input is the name of the primary input dataset (or file).
 	Input string `json:"input,omitempty"`
+	// Blocked marks a failed run whose compare gate held back output: the
+	// comparison completed and found blockers, which is a result, not a crash.
+	Blocked bool `json:"blocked,omitempty"`
 }
 
 // WorkflowHealth is one workflow in a project overview.
@@ -66,6 +69,9 @@ func (s *Server) projectOverview(ctx context.Context, projectID string) (Project
 
 func (s *Server) runBrief(run *domain.Run, wf *domain.Workflow) *RunBrief {
 	brief := &RunBrief{ID: run.ID, Status: run.Status, StartedAt: run.StartedAt, RowsOut: run.Metrics.RowsOut, Drift: len(run.Drift), Error: run.Error}
+	if run.Status == domain.RunStatusFailed && run.CheckFailure != nil {
+		brief.Blocked = run.CompareSummaries[run.CheckFailure.StepID].GateFailed
+	}
 	for _, m := range run.StepMetrics {
 		brief.Emptied += m.EmptiedValues()
 	}

@@ -3,6 +3,7 @@ import { RunSummary } from '../../components/RunSummary'
 import { EmptiedBadge } from './EmptiedBadge'
 import { RunHistory } from '../../components/RunHistory'
 import { RunStatusBadge, formatDuration } from './RunBar'
+import { blockingCompareStep } from '../../lib/verification'
 import { opLabel } from './stepText'
 import type { Run } from '../../types'
 
@@ -19,6 +20,7 @@ interface Props {
 /** Latest run in detail (drift, what each step did, log), then the run history. */
 export function RunsPanel({ workflowId, run, logs, onOpenDataset, onExportDataset, compareStepIds, onOpenFindings }: Props) {
   const logsEnd = useRef<HTMLDivElement>(null)
+  const blocked = Boolean(blockingCompareStep(run))
   useEffect(() => { logsEnd.current?.scrollIntoView({ block: 'nearest' }) }, [logs.length])
   return (
     <div className="space-y-4 p-3">
@@ -26,10 +28,13 @@ export function RunsPanel({ workflowId, run, logs, onOpenDataset, onExportDatase
         <section aria-labelledby="latest-run" className="space-y-2">
           <h3 id="latest-run" className="section-label">Latest run</h3>
           <div className="flex items-center gap-2 text-xs">
-            <RunStatusBadge status={run.status} />
+            <RunStatusBadge status={run.status} blocked={blocked} />
             {run.status === 'succeeded' && <span className="text-gray-400">{formatDuration(run.metrics.duration)}</span>}
           </div>
-          {run.status === 'failed' && run.error && (
+          {blocked && (
+            <p className="text-xs text-gray-400">The comparison found blockers, so no output was published. Findings and source rows are kept.</p>
+          )}
+          {run.status === 'failed' && run.error && !blocked && (
             <p className="rounded border border-danger/30 bg-danger/10 px-2 py-1.5 text-xs text-danger break-words">{run.error}</p>
           )}
           <div className="rounded-lg border border-surface-border">

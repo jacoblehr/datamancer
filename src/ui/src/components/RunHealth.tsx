@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, Circle, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Circle, ShieldAlert, XCircle } from 'lucide-react'
 import { formatRelativeTime } from '../lib/format'
 import type { RunBrief } from '../types'
 
@@ -12,12 +12,17 @@ export function RunHealth({ run, compact = false }: { run?: RunBrief; compact?: 
     )
   }
   const ok = run.status === 'succeeded'
-  const failed = run.status === 'failed'
+  const blocked = run.status === 'failed' && Boolean(run.blocked)
+  const failed = run.status === 'failed' && !blocked
+  const [tone, icon, label] = ok ? ['text-success', <CheckCircle2 key="i" size={11} aria-hidden />, 'Ran']
+    : blocked ? ['text-warning', <ShieldAlert key="i" size={11} aria-hidden />, 'Found blockers']
+    : failed ? ['text-danger', <XCircle key="i" size={11} aria-hidden />, 'Failed']
+    : ['text-gray-400', <Circle key="i" size={11} aria-hidden />, run.status]
   return (
     <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-      <span className={`inline-flex items-center gap-1 ${ok ? 'text-success' : failed ? 'text-danger' : 'text-gray-400'}`} title={run.error}>
-        {ok ? <CheckCircle2 size={11} aria-hidden /> : failed ? <XCircle size={11} aria-hidden /> : <Circle size={11} aria-hidden />}
-        {ok ? 'Ran' : failed ? 'Failed' : run.status} {formatRelativeTime(run.startedAt)}
+      <span className={`inline-flex items-center gap-1 ${tone}`} title={blocked ? 'The comparison completed and held back output' : run.error}>
+        {icon}
+        {label} {formatRelativeTime(run.startedAt)}
       </span>
       {run.drift > 0 && (
         <span className="inline-flex items-center gap-1 text-warning" title="Input changes detected since the previous run">

@@ -645,6 +645,8 @@ export interface RunBrief {
   emptied: number
   error?: string
   input?: string
+  /** Failed only because a compare gate held back output: the comparison found blockers. */
+  blocked?: boolean
 }
 
 export interface WorkflowHealth {

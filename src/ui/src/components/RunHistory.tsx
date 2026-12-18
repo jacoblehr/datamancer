@@ -10,6 +10,7 @@ import { workflowApi } from '../api/workflow'
 import type { Run } from '../types'
 import { errorMessage } from '../lib/errors'
 import { compareEligible, INITIAL_HISTORY_LIMIT } from '../views/workflow/RunBar'
+import { blockingCompareStep } from '../lib/verification'
 
 interface Props {
   workflowId: string
@@ -117,11 +118,12 @@ export function RunHistory({ workflowId, refreshKey, onOpenDataset, onExportData
         const drift = run.drift ?? []
         const mapping = mappingSummary(run)
         const started = new Date(run.startedAt)
-        const statusClass = { succeeded: 'text-success', failed: 'text-danger' }[run.status as 'succeeded' | 'failed'] ?? 'text-gray-400'
+        const blocked = Boolean(blockingCompareStep(run))
+        const statusClass = blocked ? 'text-warning' : { succeeded: 'text-success', failed: 'text-danger' }[run.status as 'succeeded' | 'failed'] ?? 'text-gray-400'
         return (
           <li key={run.id} className="rounded-lg border border-surface-border bg-surface/50 p-2.5 text-xs">
             <div className="flex items-center gap-2">
-              <span className={`capitalize ${statusClass}`}>{run.status}</span>
+              <span className={blocked ? statusClass : `capitalize ${statusClass}`}>{blocked ? 'Verified with blockers' : run.status}</span>
               <time className="ml-auto tabular-nums text-gray-400" dateTime={run.startedAt}>{started.toLocaleString()}</time>
             </div>
             {run.status === 'succeeded' && (
@@ -132,7 +134,8 @@ export function RunHistory({ workflowId, refreshKey, onOpenDataset, onExportData
             )}
             {run.replayedFrom && <p className="mt-1 text-gray-400">Replay of <code>{run.replayedFrom}</code></p>}
             {!run.provenance && run.status !== 'running' && <p className="mt-1 text-gray-400">Run provenance is unavailable.</p>}
-            {run.checkFailure && <CheckFailureDetails run={run} onOpen={onOpenDataset} />}
+            {blocked && <p className="mt-1 text-gray-400">The comparison found blockers; output was held back.</p>}
+            {run.checkFailure && !blocked && <CheckFailureDetails run={run} onOpen={onOpenDataset} />}
             {run.status === 'failed' && !run.checkFailure && run.error && <p className="mt-1 text-gray-400 line-clamp-2" title={run.error}>{run.error}</p>}
             {run.status === 'failed' && !run.checkFailure && <div className="mt-1 text-xs"><FixSuggestions run={run} /></div>}
             {drift.length > 0 && (
