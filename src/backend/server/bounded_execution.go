@@ -82,8 +82,8 @@ func (s *Server) sqlDataset(ctx context.Context, input *domain.Dataset, query, c
 	combinedMeta := make(map[string]string, len(input.Meta)+len(meta))
 	maps.Copy(combinedMeta, input.Meta)
 	maps.Copy(combinedMeta, meta)
-	if combinedMeta["lineageBrokenBy"] != "" {
-		delete(combinedMeta, "sourceOrdinal")
+	if combinedMeta[domain.MetaLineageBrokenBy] != "" {
+		delete(combinedMeta, domain.MetaSourceOrdinal)
 	}
 	if len(combinedMeta) == 0 {
 		combinedMeta = nil
@@ -115,11 +115,11 @@ func (s *Server) applyDatasetTransform(ctx context.Context, input *domain.Datase
 	if producedBy != "" {
 		meta = map[string]string{producedByMeta: producedBy}
 	}
-	if input.Meta != nil && input.Meta["sourceOrdinal"] == "true" && breaksSourceLineage(spec.Op) {
+	if input.HasSourceOrdinal() && breaksSourceLineage(spec.Op) {
 		if meta == nil {
 			meta = map[string]string{}
 		}
-		meta["lineageBrokenBy"] = string(spec.Op)
+		meta[domain.MetaLineageBrokenBy] = string(spec.Op)
 	}
 	if spec.Op == domain.OpReplaceFromInput {
 		return s.applyReplacement(ctx, &source, spec, key, meta)

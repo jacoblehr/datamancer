@@ -41,7 +41,7 @@ func (s *Server) importDatasetLocked(ctx context.Context, source domain.DatasetS
 		ds := &domain.Dataset{
 			ID: uuid.New().String(), Name: filepath.Base(source.FilePath),
 			Source: source, ProjectID: projectID, CreatedAt: time.Now(),
-			Meta: map[string]string{"sourceOrdinal": "true"},
+			Meta: map[string]string{domain.MetaSourceOrdinal: "true"},
 		}
 		view := "import_" + strings.ReplaceAll(ds.ID, "-", "_")
 		var importErr error
@@ -75,7 +75,7 @@ func (s *Server) importDatasetLocked(ctx context.Context, source domain.DatasetS
 		return nil, err
 	}
 	defer stream.Close()
-	meta := map[string]string{"sourceOrdinal": "true"}
+	meta := map[string]string{domain.MetaSourceOrdinal: "true"}
 	maps.Copy(meta, stream.Meta)
 	ds := &domain.Dataset{
 		ID: uuid.New().String(), Name: stream.Name, Source: source,
@@ -140,9 +140,9 @@ func (s *Server) publishDatasetSnapshot(ctx context.Context, ds *domain.Dataset,
 		ds.Meta = map[string]string{}
 	}
 	if hasOrdinal {
-		ds.Meta["sourceOrdinal"] = "true"
+		ds.Meta[domain.MetaSourceOrdinal] = "true"
 	} else if ds.Meta != nil {
-		delete(ds.Meta, "sourceOrdinal")
+		delete(ds.Meta, domain.MetaSourceOrdinal)
 	}
 	ds.Columns = slices.DeleteFunc(ds.Columns, func(c domain.Column) bool { return c.Name == duckdb.SourceOrdinalColumn })
 	if ds.RowCount, err = s.duckDB.RowCount(ctx, view); err != nil {

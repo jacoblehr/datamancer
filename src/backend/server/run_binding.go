@@ -199,7 +199,7 @@ func (s *Server) boundSnapshot(ctx context.Context, raw *domain.Dataset, project
 }
 
 func bindingQuery(raw *domain.Dataset, contract domain.InputContract, resolved domain.InputBinding) string {
-	if raw.Meta != nil && raw.Meta["sourceOrdinal"] == "true" {
+	if raw.HasSourceOrdinal() {
 		return duckdb.BindingSQLWithOrdinal(raw.SnapshotPath, raw.Columns, contract, resolved)
 	}
 	return duckdb.BindingSQL(raw.SnapshotPath, raw.Columns, contract, resolved)

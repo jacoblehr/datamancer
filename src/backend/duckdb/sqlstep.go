@@ -65,10 +65,10 @@ func (s *Store) TransformRelation(ctx context.Context, input *domain.Dataset, sp
 		return query, func() {}, nil
 	}
 	columns := input.Columns
-	if input.Meta != nil && input.Meta["sourceOrdinal"] == "true" {
+	if input.HasSourceOrdinal() {
 		columns = append(append([]domain.Column(nil), columns...), domain.Column{Name: SourceOrdinalColumn, Type: domain.ColumnTypeInteger})
 	}
-	query, err := transformSQL(input.SnapshotPath, columns, spec, input.RowCount, input.Meta != nil && input.Meta["sourceOrdinal"] == "true")
+	query, err := transformSQL(input.SnapshotPath, columns, spec, input.RowCount, input.HasSourceOrdinal())
 	return query, func() {}, err
 }
 

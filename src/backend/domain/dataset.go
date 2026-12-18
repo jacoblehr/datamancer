@@ -30,6 +30,19 @@ type Dataset struct {
 	Meta map[string]string `json:"meta,omitempty"`
 }
 
+// Dataset.Meta keys shared across packages.
+const (
+	// MetaSourceOrdinal ("true") marks a snapshot that carries each row's
+	// imported position in a hidden ordinal column.
+	MetaSourceOrdinal = "sourceOrdinal"
+	// MetaLineageBrokenBy names the operation after which rows no longer map
+	// one-to-one onto imported rows.
+	MetaLineageBrokenBy = "lineageBrokenBy"
+)
+
+// HasSourceOrdinal reports whether the snapshot carries source row ordinals.
+func (d *Dataset) HasSourceOrdinal() bool { return d.Meta[MetaSourceOrdinal] == "true" }
+
 // Column describes a column's structure and basic statistics.
 type Column struct {
 	Name string     `json:"name"`

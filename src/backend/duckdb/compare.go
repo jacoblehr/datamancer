@@ -444,10 +444,10 @@ func sourceRowID(ds *domain.Dataset, side string) (string, error) {
 	// A lineage break takes precedence over any stale sourceOrdinal marker.
 	// The persisted ordinal is trustworthy only when no operation has broken
 	// the imported row identity contract.
-	if ds.Meta != nil && ds.Meta["lineageBrokenBy"] != "" {
-		return "", fmt.Errorf("compare: %s dataset lost source row identity at %s step", side, ds.Meta["lineageBrokenBy"])
+	if ds.Meta[domain.MetaLineageBrokenBy] != "" {
+		return "", fmt.Errorf("compare: %s dataset lost source row identity at %s step", side, ds.Meta[domain.MetaLineageBrokenBy])
 	}
-	if ds.Meta == nil || ds.Meta["sourceOrdinal"] != "true" {
+	if !ds.HasSourceOrdinal() {
 		return "", fmt.Errorf("compare: %s dataset is missing verified source row identity", side)
 	}
 	return quoteLiteral(side+":") + " || CAST(" + quoteIdent(SourceOrdinalColumn) + " AS VARCHAR)", nil
