@@ -3,9 +3,9 @@ phase: "24"
 slug: "compare-contract-and-core-engine"
 # status lifecycle: draft (seeded by plan-phase) → validated (set by validate-phase §6)
 # audit-milestone §5.5 distinguishes NOT-VALIDATED (draft) from PARTIAL (validated + nyquist_compliant: false) (#2117)
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-12-16"
 ---
 
@@ -38,42 +38,25 @@ created: "2026-12-16"
 
 ## Per-Task Verification Map
 
-Task IDs are filled in by the planner; each requirement maps to at least one automated test.
+Commands replaced 2026-12-18: the planning-time placeholders matched no test (0 tests ran). Each command below was run and executes the listed count of real tests.
 
-| Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
-|---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| TBD | TBD | TBD | CMP-01 | — | N/A | integration | `go test ./src/backend/server -run TestCompareNamedReference -count=1` | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | CMP-02 | — | Reference steps cannot read the primary or another input | unit/integration | `go test ./src/backend/server ./src/backend/workflow -run TestCompareReferenceSteps -count=1` | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | CMP-03 | — | N/A | DuckDB integration | `go test ./src/backend/duckdb -run TestCompareCompositeKeys -count=1` | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | CMP-04 | — | N/A | unit/property | `go test ./src/backend/duckdb -run TestCompareKeyNormalization -count=1` | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | CMP-05 | — | Field expressions stay inside the sandboxed expression compiler | unit/integration | `go test ./src/backend/duckdb -run TestCompareFieldMappings -count=1` | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | CMP-06 | — | N/A | property/golden | `go test ./src/backend/duckdb -run TestCompareTolerance -count=1` | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | CMP-07 | — | Duplicate keys never multiply rows | property/integration | `go test ./src/backend/duckdb -run TestCompareClassification -count=1` | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | CMP-08 | — | N/A | unit/validation | `go test ./src/backend/catalog ./src/backend/duckdb -run 'TestCompare(Type\|Temporal\|Value)' -count=1` | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | CMP-09 | — | N/A | parity/golden | `go test ./src/backend/server -run TestCompareDesktopHeadlessParity -count=1` | ❌ W0 | ⬜ pending |
+| Requirement | Plans | Test Type | Automated Command | Tests | Status |
+|-------------|-------|-----------|-------------------|------:|--------|
+| CMP-01 | 24-01 | integration | `go test ./src/backend/workflow ./src/backend/server -run 'TestComparePlanUsesOneDeclaredReference\|TestCompareReferenceProvenanceUsesDeclaredInput\|TestRunWithReferenceInput' -count=1` | 3 | ✅ green |
+| CMP-02 | 24-01 | unit/integration/parity | `go test ./src/backend/catalog ./src/backend/server -run 'TestCompareValidationRejectsUnsafeShapes\|TestCompareDesktopHeadlessParity\|TestCompareTracerCacheKeyIncludesReferencePreparation\|TestCompareCacheIdentityIncludesReferencePolicy' -count=1` | 4 | ✅ green |
+| CMP-03, CMP-04 | 24-02 | DuckDB integration | `go test ./src/backend/duckdb -run 'TestCompareCompositeKeyNormalization\|TestCompareRejectsUnsafeKeyCast\|TestCompareSQLQuotesIdentifiersAndKeepsDirection' -count=1` | 3 | ✅ green |
+| CMP-05 | 24-02 | integration/parity | `go test ./src/backend/duckdb ./src/backend/server -run 'TestCompareDesktopHeadlessParity\|TestCompareRejectsDuplicateActualFieldsAndInvalidTolerance' -count=1` | 2 | ✅ green |
+| CMP-06 | 24-02 | integration/boundary | `go test ./src/backend/duckdb -run 'TestCompareCompositeKeyNormalization\|TestCompareRelativeToleranceBoundary' -count=1` | 2 | ✅ green |
+| CMP-07 | 24-02 | integration | `go test ./src/backend/duckdb -run 'TestCompareDuplicateGroupsAreSingleFindings\|TestCompareWithNullCompositeKeyPublishesMeaningfulRawEvidence\|TestCompareIncludeMatchesIsAnOutputOnlyOption' -count=1` | 3 | ✅ green |
+| CMP-08 | 24-03 | unit/integration | `go test ./src/backend/catalog ./src/backend/duckdb -run 'TestCompare(TypedNullAndEmptyString\|ExactDecimals\|IDsStayText\|CalendarDates\|RejectsIncompatibleAndNaiveTemporalTypes\|TypeValidationStructural)' -count=1` | 6 | ✅ green (4 added by validate-phase, 8977874) |
+| CMP-09 | 24-04 | parity | `go test ./src/backend/server -run TestCompareDesktopHeadlessParity -count=1` | 1 | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
----
 
 ## Wave 0 Requirements
 
-- [ ] `src/backend/duckdb/compare_test.go` — SQL shape, typed values, duplicate/null profiles, tolerance boundaries,
-  deterministic ordering.
-- [ ] `src/backend/catalog/compare_validate_test.go` — structural contract and error messages.
-- [ ] `src/backend/workflow/compare_plan_test.go` — reference-input classification and bounded inline-step rejection.
-- [ ] `src/backend/server/compare_test.go` — named-input execution, summary attachment, findings output.
-- [ ] `src/backend/server/compare_parity_test.go` — desktop/headless result parity.
-- [ ] Stable row-ID fixture and test across CSV and streamed imports.
-- [ ] Property tests: category disjointness, no duplicate-key multiplication, deterministic repeated output (following
-  `src/backend/duckdb/parity_properties_test.go` and `combine_properties_test.go`).
-- [ ] Acceptance fixture: legacy/replacement customer example from CONTEXT.md (1 match, 1 discrepancy, 1 missing,
-  1 unexpected).
-
-Adversarial fixtures: null/null and null/empty values; leading-zero IDs; exact decimal boundaries; integer to decimal
-widening; text against decimal rejection; date against timestamp; naive timestamp with and without a declared
-timezone; duplicate groups on either side; null composite key components; missing and unexpected rows; three differing
-fields on one key; repeated identical input snapshots.
+All Wave 0 test files exist and run green (`compare_test.go`, `compare_validate_test.go`, `compare_plan_test.go`, server `compare_test.go`, `compare_parity_test.go`). Typed-semantics gaps for CMP-08 (null vs empty string, exact decimals, text IDs, calendar dates) were filled by validate-phase on 2026-12-18.
 
 ---
 
@@ -86,11 +69,19 @@ through the shared server path.
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 120s
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references
+- [x] No watch-mode flags
+- [x] Feedback latency < 120s
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** approved 2026-12-18 (/gsd:validate-phase)
+
+## Validation Audit 2026-12-18
+
+| Metric | Count |
+|---|---|
+| Gaps found | 1 |
+| Resolved | 1 |
+| Escalated | 0 |
