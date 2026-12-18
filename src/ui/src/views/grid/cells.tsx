@@ -29,18 +29,21 @@ interface VirtualRowProps {
   onToggleRow: (rowIndex: number) => void
   onSelectCell: (address: GridCellAddress) => void
   onCopyCell: (value: unknown, address: GridCellAddress) => Promise<void>
+  /** Open the cell's menu (right-click) at the pointer. */
+  onCellMenu?: (value: unknown, address: GridCellAddress, x: number, y: number) => void
 }
 
 // Only the rendered row's selection and the visible column slice affect its
 // cells. Moving the selection within a row must still update the copied/selected cell.
 export const VirtualRow = memo(function VirtualRow({ row, evenIndex, isRowSelected, activeColumnName, selectedColumn,
-  copiedColumn, pinnedColumn, visibleColumns, columnWidths, colPaddingLeft, colPaddingRight, onToggleRow, onSelectCell, onCopyCell }: VirtualRowProps) {
+  copiedColumn, pinnedColumn, visibleColumns, columnWidths, colPaddingLeft, colPaddingRight, onToggleRow, onSelectCell, onCopyCell, onCellMenu }: VirtualRowProps) {
   const renderCell = (column: string) => {
     const value = row.values[column]
     const address = { rowIndex: row.index, column }
     return <GridCell value={value} cellId={`${row.index}::${column}`} columnId={column}
       copied={copiedColumn === column} selected={selectedColumn === column}
-      onSelect={() => onSelectCell(address)} onCopy={() => void onCopyCell(value, address)} />
+      onSelect={() => onSelectCell(address)} onCopy={() => void onCopyCell(value, address)}
+      onMenu={onCellMenu && ((x, y) => { onSelectCell(address); onCellMenu(value, address, x, y) })} />
   }
   const widthOf = (column: string) => columnWidths[column] ?? DATA_COLUMN_WIDTH
   return (
@@ -133,11 +136,12 @@ interface GridCellProps {
   selected: boolean
   onSelect: () => void
   onCopy: () => void
+  onMenu?: (x: number, y: number) => void
 }
 
 // Cells are read-only: datasets are immutable snapshots, and changes are made
 // with transform steps.
-function GridCell({ value, cellId, columnId, copied, selected, onSelect, onCopy }: GridCellProps) {
+function GridCell({ value, cellId, columnId, copied, selected, onSelect, onCopy, onMenu }: GridCellProps) {
   const displayValue = value == null ? '' : String(value)
   return (
     // Mouse selection; keyboard users move the selection with the arrow keys
@@ -146,6 +150,7 @@ function GridCell({ value, cellId, columnId, copied, selected, onSelect, onCopy 
     <div
       className={`grid-data-cell group relative flex h-7 cursor-default items-center px-2 transition-colors ${selected ? 'bg-brand/10 ring-1 ring-inset ring-brand/70' : 'hover:bg-brand/5'}`}
       onClick={onSelect}
+      onContextMenu={onMenu && ((event) => { event.preventDefault(); onMenu(event.clientX, event.clientY) })}
       title={displayValue || undefined}
       aria-label={`Cell ${columnId}: ${displayValue || 'null'}`}
       data-cell-id={cellId}

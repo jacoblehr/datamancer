@@ -33,6 +33,7 @@ import { GridPager } from './grid/GridPager'
 import { useGridQuery } from './grid/useGridQuery'
 import { useGridSelection } from './grid/useGridSelection'
 import { gridKeyHandler } from './grid/gridKeyboard'
+import { CellMenu, type CellMenuState } from './grid/CellMenu'
 
 interface Props {
   datasetId: string
@@ -65,12 +66,20 @@ export function GridView({ datasetId, onExport, exportHeading, compact = false, 
     setDense(!dense)
   }
   const tableContainerRef = useRef<HTMLDivElement>(null)
+  const [cellMenu, setCellMenu] = useState<CellMenuState | null>(null)
+  const closeCellMenu = useCallback(() => {
+    setCellMenu(null)
+    tableContainerRef.current?.focus()
+  }, [])
+  const openCellMenu = useCallback((value: unknown, address: GridCellAddress, x: number, y: number) => {
+    setCellMenu({ rowIndex: address.rowIndex, column: address.column, value, x, y })
+  }, [])
   const dataColumnNames = useMemo(() => (dataset?.columns ?? []).map((col) => col.name), [dataset?.columns])
 
   const {
     offset, setOffset, pageSize, setPageSize, sortCol, sortDir, clearSort, filterQuery, setFilterQuery,
     columnFilters, filterPopup, filterDraft, setFilterDraft, closeFilter, rowFilter, visibleRows, streamTotal, loading,
-    rowFetchError, filterInputRef, pageRows, activeColumnFilterCount, toggleSort, clearColumnFilter,
+    rowFetchError, filterInputRef, pageRows, activeColumnFilterCount, toggleSort, clearColumnFilter, setColumnFilter,
     clearAllColumnFilters, openColumnFilter, applyFilterDraft, isFiltered, filteredDraftOptions, openFilterOptions,
   } = useGridQuery(datasetId, dataset, profile)
   const {
@@ -307,6 +316,10 @@ export function GridView({ datasetId, onExport, exportHeading, compact = false, 
           <pre role="region" aria-label="Full cell value" tabIndex={0} className="max-h-[60vh] overflow-auto whitespace-pre-wrap break-all rounded border border-surface-border bg-surface p-3 text-xs text-gray-200">{cellDetail?.text}</pre>
           <button type="button" className="btn-ghost mt-2" onClick={() => setCellDetail(null)}>Close</button>
         </Dialog>
+        {cellMenu && (
+          <CellMenu menu={cellMenu} onClose={closeCellMenu} onFilter={setColumnFilter} onMakeSteps={onMakeSteps}
+            onCopy={() => void copyCell(cellMenu.value, cellMenu)} />
+        )}
         {filterPopup && filterDraft && (
           <FilterPopout
             state={filterPopup}
@@ -367,7 +380,18 @@ export function GridView({ datasetId, onExport, exportHeading, compact = false, 
             aria-label="Data table. Use arrow keys to select a cell and Enter to view its value."
             aria-busy={loading}
             className={`scan-overlay flex-1 overflow-auto bg-surface focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand${loading ? ' is-live' : ''}${dense ? ' grid-dense' : ''}`}
-            onKeyDown={onGridKeyDown}
+            onKeyDown={(event) => {
+              // Shift+F10 and the Menu key open the selected cell's menu.
+              if (selectedCell && event.target === event.currentTarget && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) {
+                event.preventDefault()
+                const cell = event.currentTarget.querySelector(`[data-cell-id="${CSS.escape(`${selectedCell.rowIndex}::${selectedCell.column}`)}"]`)
+                const rect = cell?.getBoundingClientRect()
+                const row = pageRows.find((candidate) => candidate.index === selectedCell.rowIndex)
+                openCellMenu(row?.values[selectedCell.column], selectedCell, rect?.left ?? 0, rect?.bottom ?? 0)
+                return
+              }
+              onGridKeyDown(event)
+            }}
           >
             <table
               className="table-fixed border-collapse"
@@ -418,7 +442,7 @@ export function GridView({ datasetId, onExport, exportHeading, compact = false, 
                     selectedColumn={selectedCell?.rowIndex === row.index ? selectedCell.column : undefined}
                     copiedColumn={copiedCell?.rowIndex === row.index ? copiedCell.column : undefined}
                     pinnedColumn={pin} visibleColumns={visibleColumns} columnWidths={columnWidths} colPaddingLeft={colPaddingLeft} colPaddingRight={colPaddingRight}
-                    onToggleRow={toggleRowSelection} onSelectCell={selectCell} onCopyCell={copyCell} />
+                    onToggleRow={toggleRowSelection} onSelectCell={selectCell} onCopyCell={copyCell} onCellMenu={openCellMenu} />
                 })}
                 {paddingBottom > 0 && (
                   <tr aria-hidden><td colSpan={9999} style={{ height: paddingBottom }} /></tr>

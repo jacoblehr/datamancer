@@ -131,6 +131,10 @@ export function useGridQuery(datasetId: string, dataset: Dataset | undefined, pr
     })
   }, [])
 
+  const setColumnFilter = useCallback((column: string, filter: ColumnFilterState) => {
+    setColumnFilters((prev) => ({ ...prev, [column]: filter }))
+  }, [])
+
   const clearAllColumnFilters = useCallback(() => {
     setColumnFilters({})
     closeFilter()
@@ -188,6 +192,6 @@ export function useGridQuery(datasetId: string, dataset: Dataset | undefined, pr
 
   return {
     offset, setOffset, pageSize, setPageSize, sortCol, sortDir, clearSort, filterQuery, setFilterQuery, columnFilters, filterPopup, filterDraft, setFilterDraft, closeFilter, rowFilter,
-    visibleRows, streamTotal, loading, rowFetchError, filterInputRef, pageRows, activeColumnFilterCount, toggleSort, clearColumnFilter, clearAllColumnFilters, openColumnFilter, applyFilterDraft, isFiltered, filteredDraftOptions, openFilterOptions,
+    visibleRows, streamTotal, loading, rowFetchError, filterInputRef, pageRows, activeColumnFilterCount, toggleSort, clearColumnFilter, setColumnFilter, clearAllColumnFilters, openColumnFilter, applyFilterDraft, isFiltered, filteredDraftOptions, openFilterOptions,
   }
 }

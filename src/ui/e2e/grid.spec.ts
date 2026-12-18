@@ -178,3 +178,22 @@ test('changing a query on page two requests page one once and still debounces se
   await expect(page.getByText('Rows 1-100 of 120', { exact: true })).toBeVisible()
   expect(requests).toEqual([{ offset: 0 }])
 })
+
+test('a cell menu filters the grid to, or away from, its value', async ({ page, backend }) => {
+  await importGridDataset(backend, ['region,amount', 'north,1', 'south,2', 'north,3', ',4'].join('\n'))
+  await page.goto('/')
+  await page.getByText('Grid checks', { exact: true }).click()
+  await page.getByText('wide-grid.csv', { exact: true }).click()
+  const grid = page.getByRole('region', { name: /^Data table\./ })
+  await grid.getByLabel('Cell region: south').click({ button: 'right' })
+  const menu = page.getByRole('menu', { name: 'Actions for region = south' })
+  await menu.getByRole('menuitem', { name: 'Hide this value' }).click()
+  await expect(grid.getByLabel('Cell region: south')).toHaveCount(0)
+  await expect(grid.getByLabel('Cell region: north')).toHaveCount(2)
+
+  await grid.getByLabel('Cell region: north').first().click()
+  await grid.press('Shift+F10')
+  await page.getByRole('menu', { name: 'Actions for region = north' }).getByRole('menuitem', { name: 'Show only this value' }).click()
+  await expect(grid.getByLabel(/^Cell amount: /)).toHaveCount(2)
+  await expect(page.getByRole('menu')).toHaveCount(0)
+})
