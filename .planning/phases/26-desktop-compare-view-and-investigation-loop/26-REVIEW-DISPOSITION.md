@@ -2,7 +2,7 @@
 phase: 26-desktop-compare-view-and-investigation-loop
 review: 26-REVIEW.md
 updated: 2026-12-18
-review_round: 4
+review_round: 5
 open: 0
 ---
 
@@ -20,3 +20,4 @@ open: 0
 | R3-WR-01 | warning | Originating-finding status is not limited to the rerun it originated from (no previousRunId === originRunId check; origin kept across step changes) | fixed | `c1842b5`, `7151ac8` | `npm run test --workspace=src/ui -- compareInvestigation CompareView`; `npm run e2e --workspace=src/ui -- compare` |
 | R3-WR-02 | warning | Historical run selection lost on step navigation; selected run/origin not invalidated on input-context change | fixed | `7151ac8` | `npm run test --workspace=src/ui`; `npm run e2e --workspace=src/ui -- compare` |
 | R4-WR-01 | warning | Old compare evidence can flash for one render after changing inputs (INPUT_CONTEXT_CHANGED dispatched from a passive effect) | fixed | `5fd6b79` | `npm run test --workspace=src/ui`; `npm run e2e --workspace=src/ui -- compare`; `npm run lint`; `make test` |
+| R5-WR-01 | warning | RunBar "Open findings" for the retained run stays clickable after inputs change and opens that run's findings | accepted (advisory) | — | User decision 2026-12-18: D-20 requires only read-only history and no mutation of earlier runs; explicitly opening a run's own persisted findings is legitimate read-only history, not stale-evidence carry-over. Implicit carry-over across input changes is fixed (26-08/26-09). |
