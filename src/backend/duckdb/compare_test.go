@@ -163,6 +163,109 @@ func TestCompareRejectsIncompatibleAndNaiveTemporalTypes(t *testing.T) {
 	}
 }
 
+func TestCompareTypedNullAndEmptyString(t *testing.T) {
+	s := openTestStore(t)
+	expected := compareSnapshotOf(t, s, "typed_null_expected", `SELECT * FROM (VALUES (1, CAST(NULL AS VARCHAR)), (2, CAST(NULL AS VARCHAR))) v(id, value)`)
+	actual := compareSnapshotOf(t, s, "typed_null_actual", `SELECT * FROM (VALUES (1, CAST(NULL AS VARCHAR)), (2, '')) v(id, value)`)
+	spec := domain.TransformSpec{Op: domain.OpCompare, Params: map[string]any{
+		"keys": []any{map[string]any{"expected": "id", "actual": "id"}},
+		"fields": []any{map[string]any{"expected": "value", "actual": "value"}},
+	}}
+	query, err := s.CompareRelation(expected, actual, spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateViewAs(t.Context(), "typed_null_result", query); err != nil {
+		t.Fatal(err)
+	}
+	var findings int
+	if err := s.DB().QueryRowContext(t.Context(), `SELECT count(*) FROM typed_null_result`).Scan(&findings); err != nil {
+		t.Fatal(err)
+	}
+	if findings != 1 {
+		t.Fatalf("null comparison findings = %d, want only null/empty discrepancy", findings)
+	}
+	var category, result string
+	if err := s.DB().QueryRowContext(t.Context(), `SELECT category, field_result FROM typed_null_result`).Scan(&category, &result); err != nil {
+		t.Fatal(err)
+	}
+	if category != "value_discrepancy" || result != "different" {
+		t.Fatalf("null/empty finding = %s/%s", category, result)
+	}
+}
+
+func TestCompareExactDecimals(t *testing.T) {
+	s := openTestStore(t)
+	expected := compareSnapshotOf(t, s, "exact_decimal_expected", `SELECT * FROM (VALUES (1, CAST('10.10' AS DECIMAL(20,2))), (2, CAST('12345678901234.56' AS DECIMAL(20,2)))) v(id, amount)`)
+	actual := compareSnapshotOf(t, s, "exact_decimal_actual", `SELECT * FROM (VALUES (1, CAST('10.1' AS DECIMAL(20,1))), (2, CAST('12345678901234.57' AS DECIMAL(20,2)))) v(id, amount)`)
+	spec := domain.TransformSpec{Op: domain.OpCompare, Params: map[string]any{
+		"keys": []any{map[string]any{"expected": "id", "actual": "id"}},
+		"fields": []any{map[string]any{"expected": "amount", "actual": "amount"}},
+	}}
+	query, err := s.CompareRelation(expected, actual, spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateViewAs(t.Context(), "exact_decimal_result", query); err != nil {
+		t.Fatal(err)
+	}
+	var findings, exactDelta int
+	if err := s.DB().QueryRowContext(t.Context(), `SELECT count(*), count(*) FILTER (WHERE delta = CAST('0.01' AS DECIMAL(38,18))) FROM exact_decimal_result`).Scan(&findings, &exactDelta); err != nil {
+		t.Fatal(err)
+	}
+	if findings != 1 || exactDelta != 1 {
+		t.Fatalf("decimal findings=%d exact_delta=%d, want one exact 0.01 discrepancy", findings, exactDelta)
+	}
+}
+
+func TestCompareIDsStayText(t *testing.T) {
+	s := openTestStore(t)
+	expected := compareSnapshotOf(t, s, "text_id_expected", `SELECT * FROM (VALUES ('007', 'same')) v(id, value)`)
+	actual := compareSnapshotOf(t, s, "text_id_actual", `SELECT * FROM (VALUES ('7', 'same')) v(id, value)`)
+	spec := domain.TransformSpec{Op: domain.OpCompare, Params: map[string]any{
+		"keys": []any{map[string]any{"expected": "id", "actual": "id"}},
+		"fields": []any{map[string]any{"expected": "value", "actual": "value"}},
+	}}
+	query, err := s.CompareRelation(expected, actual, spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateViewAs(t.Context(), "text_id_result", query); err != nil {
+		t.Fatal(err)
+	}
+	var missing, unexpected int
+	if err := s.DB().QueryRowContext(t.Context(), `SELECT count(*) FILTER (WHERE category = 'missing'), count(*) FILTER (WHERE category = 'unexpected') FROM text_id_result`).Scan(&missing, &unexpected); err != nil {
+		t.Fatal(err)
+	}
+	if missing != 1 || unexpected != 1 {
+		t.Fatalf("text ID classification = missing:%d unexpected:%d, want one of each", missing, unexpected)
+	}
+}
+
+func TestCompareCalendarDates(t *testing.T) {
+	s := openTestStore(t)
+	expected := compareSnapshotOf(t, s, "calendar_date_expected", `SELECT * FROM (VALUES (1, DATE '2024-01-01'), (2, DATE '2024-01-02')) v(id, day)`)
+	actual := compareSnapshotOf(t, s, "calendar_date_actual", `SELECT * FROM (VALUES (1, DATE '2024-01-01'), (2, DATE '2024-01-03')) v(id, day)`)
+	spec := domain.TransformSpec{Op: domain.OpCompare, Params: map[string]any{
+		"keys": []any{map[string]any{"expected": "id", "actual": "id"}},
+		"fields": []any{map[string]any{"expected": "day", "actual": "day"}},
+	}}
+	query, err := s.CompareRelation(expected, actual, spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateViewAs(t.Context(), "calendar_date_result", query); err != nil {
+		t.Fatal(err)
+	}
+	var findings int
+	if err := s.DB().QueryRowContext(t.Context(), `SELECT count(*) FROM calendar_date_result`).Scan(&findings); err != nil {
+		t.Fatal(err)
+	}
+	if findings != 1 {
+		t.Fatalf("calendar date findings = %d, want one different day", findings)
+	}
+}
+
 func TestCompareCompositeKeyNormalization(t *testing.T) {
 	s := openTestStore(t)
 	expected := compareSnapshotOf(t, s, "compare_expected", `SELECT * FROM (VALUES (1, 'US', 10.0)) v(id, region, amount)`)
