@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { AlertTriangle, Download, ExternalLink, FileText, GitCompare } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { AlertTriangle, Download, ExternalLink, FileText, GitCompare, MoreHorizontal, RotateCcw } from 'lucide-react'
 import { save as saveDialog } from '@tauri-apps/plugin-dialog'
 import { CheckFailureDetails } from './CheckFailureDetails'
 import { FixSuggestions } from './FixSuggestions'
@@ -12,6 +12,30 @@ import { errorMessage } from '../lib/errors'
 import { compareEligible, INITIAL_HISTORY_LIMIT } from '../views/workflow/RunBar'
 import { blockingCompareStep } from '../lib/verification'
 import { ErrorText } from './ErrorText'
+
+/** The less frequent run actions, behind one button. */
+function RunActionsMenu({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="relative" onBlur={(event) => {
+      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false)
+    }}>
+      <button type="button" className="btn-ghost gap-1 px-2 py-0.5 text-xs" aria-label="More run actions" title="More run actions"
+        aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)}
+        onKeyDown={(event) => { if (event.key === 'Escape') setOpen(false) }}>
+        <MoreHorizontal size={12} aria-hidden /> More
+      </button>
+      {open && (
+        // Choosing an item closes the menu; the item's own handler runs first.
+        <div className="menu absolute left-0 z-20 mt-1 min-w-44" role="menu" tabIndex={-1}
+          onClickCapture={() => window.setTimeout(() => setOpen(false))}
+          onKeyDown={(event) => { if (event.key === 'Escape') setOpen(false) }}>
+          {children}
+        </div>
+      )}
+    </div>
+  )
+}
 
 interface Props {
   workflowId: string
@@ -151,44 +175,48 @@ export function RunHistory({ workflowId, refreshKey, onOpenDataset, onExportData
                 </ul>
               </details>
             )}
-            <div className="mt-2 flex flex-wrap gap-1">
-              {run.inputDatasetId && (
-                <button type="button" className="btn-ghost border border-surface-border px-2 py-0.5 text-xs" onClick={() => onOpenDataset(run.inputDatasetId!, `Run input · ${started.toLocaleDateString()}`)}>
-                  <ExternalLink size={11} aria-hidden /> Input
-                </button>
-              )}
-              {refs.map(([key, ref]) => ref.datasetId && (
-                <button key={key} type="button" className="btn-ghost border border-surface-border px-2 py-0.5 text-xs" title={`Open reference input ${key}`} onClick={() => ref.datasetId && onOpenDataset(ref.datasetId, `${key} · ${started.toLocaleDateString()}`)}>
-                  <ExternalLink size={11} aria-hidden /> {key}
-                </button>
-              ))}
-              <button type="button" className="btn-ghost border border-surface-border px-2 py-0.5 text-xs" onClick={() => void saveReport(run)} title="Save a self-contained HTML report of this run">
-                <FileText size={11} aria-hidden /> Report
-              </button>
-              {run.status === 'succeeded' && run.provenance && (
-                <button type="button" className="btn-ghost border border-surface-border px-2 py-0.5 text-xs" disabled={replaying}
-                  onClick={() => void replay(run)} title="Run the recorded recipe against its retained input snapshots">Replay this run</button>
-              )}
+            <div className="mt-2 flex flex-wrap items-center gap-1">
               {onOpenFindings && compareStepIds.filter((stepId) => compareEligible(run, [stepId])).map((stepId) => (
                 <button key={stepId} type="button" className="btn-ghost border border-brand/40 px-2 py-0.5 text-xs text-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand" onClick={() => onOpenFindings(run, stepId)}>
                   Open findings
                 </button>
               ))}
-              {previous && (
-                <button type="button" className="btn-ghost border border-surface-border px-2 py-0.5 text-xs" onClick={() => setComparing([previous, run])}>
-                  <GitCompare size={11} aria-hidden /> Compare with previous
+              {output && (
+                <button type="button" className="btn-ghost border border-surface-border px-2 py-0.5 text-xs" onClick={() => onOpenDataset(output, `Run output · ${started.toLocaleDateString()}`)}>
+                  <ExternalLink size={11} aria-hidden /> Output
                 </button>
               )}
-              {output && (
-                <>
-                  <button type="button" className="btn-ghost border border-surface-border px-2 py-0.5 text-xs" onClick={() => onOpenDataset(output, `Run output · ${started.toLocaleDateString()}`)}>
-                    <ExternalLink size={11} aria-hidden /> Output
+              <RunActionsMenu>
+                  {output && (
+                    <button type="button" role="menuitem" className="menu-item flex items-center gap-1.5" onClick={() => onExportDataset(output)}>
+                      <Download size={11} aria-hidden /> Export output
+                    </button>
+                  )}
+                  {previous && (
+                    <button type="button" role="menuitem" className="menu-item flex items-center gap-1.5" onClick={() => setComparing([previous, run])}>
+                      <GitCompare size={11} aria-hidden /> Compare with previous
+                    </button>
+                  )}
+                  {run.inputDatasetId && (
+                    <button type="button" role="menuitem" className="menu-item flex items-center gap-1.5" onClick={() => onOpenDataset(run.inputDatasetId!, `Run input · ${started.toLocaleDateString()}`)}>
+                      <ExternalLink size={11} aria-hidden /> Input
+                    </button>
+                  )}
+                  {refs.map(([key, ref]) => ref.datasetId && (
+                    <button key={key} type="button" role="menuitem" className="menu-item flex items-center gap-1.5" title={`Open reference input ${key}`} onClick={() => ref.datasetId && onOpenDataset(ref.datasetId, `${key} · ${started.toLocaleDateString()}`)}>
+                      <ExternalLink size={11} aria-hidden /> {key}
+                    </button>
+                  ))}
+                  <button type="button" role="menuitem" className="menu-item flex items-center gap-1.5" onClick={() => void saveReport(run)} title="Save a self-contained HTML report of this run">
+                    <FileText size={11} aria-hidden /> Report
                   </button>
-                  <button type="button" className="btn-ghost border border-surface-border px-2 py-0.5 text-xs" onClick={() => onExportDataset(output)}>
-                    <Download size={11} aria-hidden /> Export
-                  </button>
-                </>
-              )}
+                  {run.status === 'succeeded' && run.provenance && (
+                    <button type="button" role="menuitem" className="menu-item flex items-center gap-1.5" disabled={replaying}
+                      onClick={() => void replay(run)} title="Run the recorded recipe against its retained input snapshots">
+                      <RotateCcw size={11} aria-hidden /> Replay this run
+                    </button>
+                  )}
+              </RunActionsMenu>
             </div>
           </li>
         )
