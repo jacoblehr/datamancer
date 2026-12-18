@@ -1,8 +1,8 @@
 ---
 phase: 26-desktop-compare-view-and-investigation-loop
-verified: 2026-12-18T10:05:00Z
+verified: 2026-12-18T11:12:00Z
 status: gaps_found
-score: 21/23 must-haves verified
+score: 22/23 must-haves verified
 covered_files:
   - .planning/phases/26-desktop-compare-view-and-investigation-loop/26-01-PLAN.md
   - .planning/phases/26-desktop-compare-view-and-investigation-loop/26-01-SUMMARY.md
@@ -18,7 +18,8 @@ covered_files:
   - .planning/phases/26-desktop-compare-view-and-investigation-loop/26-06-SUMMARY.md
   - .planning/phases/26-desktop-compare-view-and-investigation-loop/26-07-PLAN.md
   - .planning/phases/26-desktop-compare-view-and-investigation-loop/26-07-SUMMARY.md
-  - .planning/phases/26-desktop-compare-view-and-investigation-loop/26-REVIEW-DISPOSITION.md
+  - .planning/phases/26-desktop-compare-view-and-investigation-loop/26-08-PLAN.md
+  - .planning/phases/26-desktop-compare-view-and-investigation-loop/26-08-SUMMARY.md
   - src/backend/duckdb/snapshot.go
   - src/backend/duckdb/snapshot_bounds_test.go
   - src/backend/duckdb/snapshot_test.go
@@ -26,10 +27,6 @@ covered_files:
   - src/backend/server/handlers_findings.go
   - src/backend/server/handlers_source_rows_test.go
   - src/ui/e2e/compare.spec.ts
-  - src/ui/e2e/fixtures.ts
-  - src/ui/e2e/fixtures/compare-customers.recipe.yaml
-  - src/ui/e2e/fixtures/legacy-customers.csv
-  - src/ui/e2e/fixtures/replacement-customers.csv
   - src/ui/src/api/__tests__/compareFindings.test.ts
   - src/ui/src/api/workflow.ts
   - src/ui/src/components/RunHistory.tsx
@@ -47,11 +44,14 @@ covered_files:
   - src/ui/src/views/workflow/RunsPanel.tsx
   - src/ui/src/views/workflow/WorkflowInspector.tsx
   - src/ui/src/views/workflow/compareFindings.ts
+  - src/ui/src/views/workflow/compareInvestigation.test.ts
+  - src/ui/src/views/workflow/compareInvestigation.ts
   - src/ui/src/views/workflow/runInputs.ts
+  - src/ui/src/views/workflow/useCompareInvestigation.ts
   - src/ui/src/views/workflow/useWorkflowRun.test.ts
   - src/ui/src/views/workflow/useWorkflowRun.ts
   - src/ui/src/views/workflow/workbenchModes.ts
-covered_digest: "v4:sha256:c64ba4fc05e70dafddfca62acbe97ef8c06f865f8751ea2027327331e4038fac"
+covered_digest: "v4:sha256:ccb374c2909b2a8bb9ac4551f35c3da6b214a5e47b220d5b93276ab575c946c0"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
@@ -60,49 +60,37 @@ re_verification:
   gaps_closed:
     - "A new successful unmatched run now replaces the selected compare run and reaches the truthful unmatched state."
     - "The Run comparison CTA now uses the guarded save-and-run lifecycle and is disabled while work is active."
+    - "Originating-finding status is scoped to the direct rerun through previousRunId and cleared on step/context transitions."
+    - "Historical compare selection is retained across step navigation and invalidated on input-context changes."
   gaps_remaining:
-    - "Originating-finding status is not limited to the rerun of the originating finding."
-    - "Historical compare selection is not invalidated on step navigation or input-context changes."
+    - "Old compare evidence can flash for one render after changing inputs because invalidation is dispatched from a passive effect."
   regressions: []
 gaps:
-  - truth: "Originating-finding status is shown only for the rerun directly originating from that finding."
+  - truth: "Changing input context must prevent old compare evidence from rendering in the new context."
     status: failed
-    reason: "CompareView checks that the current run has a previous run and persisted summary, but never requires run.previousRunId === originRunId. WorkflowView also retains origin state when the selected compare step changes within the same run. A later unrelated run or step can therefore receive the old finding key and display Cleared, Still present, or Changed incorrectly."
+    reason: "R4-WR-01 is reproducible in the current wiring: useCompareInvestigation dispatches INPUT_CONTEXT_CHANGED from useEffect, so inputContext changes first while selectedCompareRun and mode === compare remain active for one render. WorkflowView can therefore render the previous run's findings against the newly selected inputs before the passive invalidation runs. This directly violates D-20 and the 26-08 must-have that stale evidence cannot render against a different input context; it is goal-blocking rather than an advisory robustness concern."
     artifacts:
+      - path: "src/ui/src/views/workflow/useCompareInvestigation.ts"
+        issue: "INPUT_CONTEXT_CHANGED is dispatched from a passive useEffect."
+      - path: "src/ui/src/views/WorkflowView.tsx"
+        issue: "Compare rendering is not gated on investigation.inputContextKey matching the current inputContext."
       - path: "src/ui/src/views/workflow/CompareView.tsx"
-        issue: "isPersistedRerun omits the originRunId relationship check."
-      - path: "src/ui/src/views/WorkflowView.tsx"
-        issue: "selectStep changes compare context without clearing originFinding/originRunId."
+        issue: "The component accepts and renders the selected run without an input-context validity guard."
     missing:
-      - "Require run.previousRunId === originRunId before querying/rendering originating status."
-      - "Clear origin state when the selected step or input context changes; retain it only for the direct CTA-initiated rerun."
-  - truth: "Selecting a historical run remains stable across step navigation and input-context changes, with unrelated historical evidence never rendered in the new context."
-    status: failed
-    reason: "WorkflowView.selectStep chooses run ?? lastRun instead of selectedCompareRun ?? run ?? lastRun. Changing steps while viewing an older run can silently switch to the latest run. inputContext changes reset only binding mode and leave selectedCompareRun, origin state, and compare mode active, allowing stale evidence to remain visible for different inputs."
-    artifacts:
-      - path: "src/ui/src/views/WorkflowView.tsx"
-        issue: "selectStep ignores selectedCompareRun and the inputContext effect does not invalidate historical compare state."
-    missing:
-      - "Use selectedCompareRun as the preferred run when navigating steps."
-      - "Invalidate selected historical run, origin state, and compare mode when input context changes."
-advisory: []
+      - "Gate compare rendering/evidence on matching input context, or invalidate before paint with an appropriate layout-phase mechanism."
 decision_coverage:
   honored: 20
   total: 20
   not_honored: []
-human_verification:
-  - test: "Run the flagship compare investigation walkthrough in the packaged/native Tauri desktop shell."
-    expected: "Configure legacy/replacement inputs, run, open the balance finding, edit the mapping, rerun, observe Cleared, and confirm the earlier run remains unchanged."
-    why_human: "Playwright covers the web UI and sidecar, not the packaged Tauri shell."
 ---
 
 # Phase 26: Desktop Compare View and Investigation Loop Verification Report
 
 **Phase Goal:** Desktop users can configure a comparison and move from a bounded visual discrepancy to source evidence, a recipe correction, and a fresh result.
 
-**Verified:** 2026-12-18T10:05:00Z  
+**Verified:** 2026-12-18T11:12:00Z  
 **Status:** gaps_found  
-**Re-verification:** Yes — after gap closure plan 26-07
+**Re-verification:** Yes — after gap closure plans 26-07 and 26-08
 
 ## Goal Achievement
 
@@ -110,40 +98,40 @@ human_verification:
 
 | # | Truth | Status | Evidence |
 |---|---|---|---|
-| 1 | User can configure inputs, keys, field mappings, and tolerances without YAML. | ✓ VERIFIED | `CompareOptions` is integrated by `TransformView`; focused editor tests and UI build pass. |
-| 2 | User can view summary counts, filter findings by category/field/key, page backend results, and see highlighted differences. | ✓ VERIFIED | `CompareView` uses persisted summaries, exact filters, fixed page size 100, semantic cells, and focused tests. |
-| 3 | User can open a finding and see original source rows from both inputs. | ✓ VERIFIED | Run/step-scoped source-row handler resolves immutable provenance snapshots; Go source-row/snapshot tests pass. |
-| 4 | User can edit a mapping or step, rerun, see the originating result, and retain earlier runs unchanged. | ✗ FAILED | The CTA, terminal-run replacement, exact-key rerun status, and history flow pass automated checks, but R3-WR-01 and R3-WR-02 leave origin status and historical context incorrect in later step/input transitions. |
-| 5 | User can reach the workbench from required entry points with truthful empty/loading/error states. | ✓ VERIFIED | Step-stack, run-bar, runs-inspector, and bounded history entry points are wired and covered by focused/e2e tests; unmatched and first-run states are explicit. |
+| 1 | User can configure inputs, keys, field mappings, and tolerances without YAML. | ✓ VERIFIED | `CompareOptions` is integrated by `TransformView`; focused editor tests, build, and lossless save implementation pass. |
+| 2 | User can view summary counts, filter findings by category/field/key, page backend results, and see highlighted differences. | ✓ VERIFIED | `CompareView` uses persisted summaries, exact filters, fixed page size 100, semantic cells, request ownership, and focused tests. |
+| 3 | User can open a finding and see original source rows from both inputs. | ✓ VERIFIED | `handleGetSourceRows` resolves run provenance snapshots and `QuerySnapshotOrdinals` hides the reserved ordinal; source-row/snapshot tests pass. |
+| 4 | User can edit a mapping or step, rerun, see the originating result, and retain earlier runs unchanged. | ✗ FAILED | The direct rerun, unmatched-run, historical selection, reducer transitions, and unrelated-rerun safeguards pass; however input changes can paint the prior compare result for one render before passive invalidation. D-20 requires stale evidence never render in the new context. |
+| 5 | User can reach the workbench from required entry points with truthful empty/loading/error states. | ✓ VERIFIED | Step-stack, run-bar, runs-inspector, and bounded history entry points are wired and covered; unmatched and first-run states are explicit. |
 
-**Score:** 21/23 truths verified.
+**Score:** 22/23 must-haves verified. The remaining failed must-have is the input-context flash described in R4-WR-01.
 
 ### Prior Gaps Closed
 
-The previous two blocking gaps are closed by 26-07: successful unmatched terminal runs become the selected compare run, and `Run comparison` invokes the existing guarded save-and-run lifecycle. The earlier three gap-closure items from 26-05/26-06 also remain verified: exact-key origin status, historical run rendering, and truthful unmatched-step messaging.
+The two gaps from the previous report are closed. The new terminal-run path now selects unmatched results and the primary CTA uses the guarded save-and-run lifecycle. The 26-08 reducer also closes the prior R3 direct-origin and historical-selection gaps: `originStatusApplies` requires the direct `previousRunId`, step changes clear origin, historical step navigation preserves the selected run, and input-context transitions clear selected evidence.
 
 ### Required Artifacts
 
 | Artifact | Expected | Status | Details |
 |---|---|---|---|
-| `src/backend/server/handlers_findings.go`, `src/backend/duckdb/snapshot.go` | Bounded run-scoped source evidence | ✓ VERIFIED | Substantive, wired, provenance-scoped, reserved ordinal excluded, Go tests pass. |
+| `src/backend/server/handlers_findings.go`, `src/backend/duckdb/snapshot.go` | Bounded run-scoped source evidence | ✓ VERIFIED | Substantive, route-registered, provenance-scoped, reserved ordinal excluded, Go tests pass. |
 | `src/ui/src/types/index.ts`, `src/ui/src/api/workflow.ts` | Typed findings/source-row contracts | ✓ VERIFIED | Encoded filters, fixed page size 100, bounded side-qualified IDs. |
 | `src/ui/src/views/transform/CompareOptions.tsx` | Lossless compare editor | ✓ VERIFIED | Controls and unrendered-parameter preservation are tested. |
-| `src/ui/src/views/workflow/CompareView.tsx`, `compareFindings.ts` | Full investigation workbench and rerun semantics | ⚠️ PARTIAL | Wired and substantive; R3-WR-01 leaves origin scope incomplete. |
-| `src/ui/src/views/WorkflowView.tsx` | Selection, editor navigation, and rerun lifecycle | ⚠️ PARTIAL | CTA and terminal selection are wired; R3-WR-02 leaves historical context invalidation incomplete. |
-| `src/ui/src/components/StepStack.tsx`, `RunBar.tsx`, `RunsPanel.tsx`, `RunHistory.tsx` | Eligible compare entry points and bounded history | ✓ VERIFIED | Eligibility, newest-first 50-entry paging, expansion, and read-only callbacks verified. |
-| `src/ui/src/e2e/compare.spec.ts` | End-to-end correction flow | ✓ VERIFIED | Real fixture passes and checks Cleared plus earlier-run evidence. |
+| `src/ui/src/views/workflow/CompareView.tsx`, `compareFindings.ts` | Findings workbench and rerun semantics | ✓ VERIFIED | API calls, exact-key status, bounded paging, detail alignment, and semantic states are wired and tested. |
+| `src/ui/src/views/WorkflowView.tsx`, `compareInvestigation.ts`, `useCompareInvestigation.ts` | Reducer-owned selection and rerun lifecycle | ⚠️ PARTIAL | Direct-origin and historical transitions are verified; passive input invalidation leaves the transient R4-WR-01 gap. |
+| Entry-point components and history | Reachable, eligible, bounded read-only history | ✓ VERIFIED | `Open findings` gating and 50-entry `Show older runs` behavior are present and tested. |
+| `src/ui/e2e/compare.spec.ts` | End-to-end correction flow | ✓ VERIFIED | Real fixture passes, including `Cleared`, unrelated rerun, and historical-run selection assertions. |
 
 ### Key Link Verification
 
 | From | To | Via | Status | Details |
 |---|---|---|---|---|
-| Source-row handler | Snapshot lookup | `handleGetSourceRows` → `QuerySnapshotOrdinals` | ✓ WIRED | Direct production call and Go tests. |
-| UI workflow API | Backend compare endpoints | `workflowApi.findings/sourceRows` | ✓ WIRED | Run/step scoped requests with encoded filters and bounded IDs. |
-| `WorkflowView` | `CompareView` | selected run/step/origin props | ⚠️ PARTIAL | Normal CTA and history path are wired; step/input context invalidation is incomplete. |
-| `CompareView` | `compareFindings` | `rerunFindingStatus` | ✓ WIRED | Production exact-key lookup calls the helper after persisted results. |
+| Source-row handler | Snapshot lookup | `handleGetSourceRows` → `QuerySnapshotOrdinals` | ✓ WIRED | Direct production call; focused Go tests pass. |
+| UI workflow API | Backend compare endpoints | `workflowApi.findings/sourceRows` | ✓ WIRED | Run/step-scoped requests with encoded filters and bounded IDs. |
+| `WorkflowView` | `CompareView` | reducer-derived selected run/step/origin props | ⚠️ PARTIAL | Normal, historical, rerun, and direct-origin paths are wired; input-context render gating is incomplete. |
+| `CompareView` | `compareFindings` | exact-key helper/status functions | ✓ WIRED | Production calls `rerunFindingStatus` after persisted evidence. |
 | `CompareView` | run lifecycle | `onRunComparison` → guarded `handleRunRef` | ✓ WIRED | CTA is disabled during active run/binding work; e2e passes. |
-| `RunHistory` | `WorkflowView` | `onOpenFindings(selectedRun, stepId)` | ✓ WIRED | Exact historical `Run` object is retained and rendered read-only. |
+| `RunHistory` | `WorkflowView` | `onOpenFindings(selectedRun, stepId)` | ✓ WIRED | Exact historical `Run` object is retained read-only. |
 
 ### Data-Flow Trace (Level 4)
 
@@ -158,11 +146,10 @@ The previous two blocking gaps are closed by 26-07: successful unmatched termina
 
 | Behavior | Command | Result | Status |
 |---|---|---|---|
-| Focused compare regressions | `npm run test --workspace=src/ui -- CompareView CompareEntryPoints useWorkflowRun` | 3 files, 21 tests passed | ✓ PASS |
-| Full workspace tests | `make test` | All Go packages; Vitest 46 files, 216 tests passed | ✓ PASS |
+| Focused compare regressions | `npm run test --workspace=src/ui -- compareInvestigation CompareView CompareEntryPoints useWorkflowRun` | 4 files, 29 tests passed | ✓ PASS |
+| Full workspace tests | `make test` | All Go packages; Vitest 47 files, 224 tests passed | ✓ PASS |
 | Browser correction loop | `npm run e2e --workspace=src/ui -- compare` | 1 passed | ✓ PASS |
 | UI lint/type checks | `npm run lint` | Passed with no warnings | ✓ PASS |
-| UI production build | `npm run build --workspace=src/ui` | Passed | ✓ PASS |
 | Native application build | `make build` | Tauri release binary and Debian bundle built | ✓ PASS |
 
 ### Probe Execution
@@ -174,12 +161,12 @@ No phase-declared probe was found; not applicable.
 | Requirement | Source Plan(s) | Description | Status | Evidence |
 |---|---|---|---|---|
 | VIEW-01 | 26-02 | Configure compare inputs, keys, mappings, and tolerances without YAML | ✓ SATISFIED | CompareOptions tests, build, and lossless save implementation. |
-| VIEW-02 | 26-01, 26-03, 26-04, 26-05, 26-07 | Summary, filters, paging, details, and stable async state | ✓ SATISFIED | Backend/API/UI tests, request-ownership tests, full suite. |
-| VIEW-03 | 26-03 | Side-by-side findings with highlighted differing cells and backend paging | ✓ SATISFIED | CompareView implementation/tests and passing compare e2e. |
+| VIEW-02 | 26-01, 26-03, 26-04, 26-05, 26-07, 26-08 | Summary, filters, paging, details, and stable async state | ✓ SATISFIED | Backend/API/UI tests, request-ownership tests, full suite. |
+| VIEW-03 | 26-01, 26-03 | Side-by-side findings with highlighted differing cells and backend paging | ✓ SATISFIED | CompareView implementation/tests and passing compare e2e. |
 | VIEW-04 | 26-01 | Original run-scoped source rows from both inputs | ✓ SATISFIED | Provenance-scoped endpoint, reserved-column filtering, Go tests. |
-| VIEW-05 | 26-03, 26-04, 26-05, 26-06, 26-07 | Edit, rerun, exact result status, immutable history | ✗ BLOCKED | Main loop works in the flagship flow, but R3-WR-01 and R3-WR-02 violate locked D-19/D-20 context semantics. |
+| VIEW-05 | 26-03, 26-04, 26-05, 26-06, 26-07, 26-08 | Edit, rerun, exact result status, immutable history | ✗ BLOCKED | The main loop is functional, but R4-WR-01 violates D-20's no-stale-evidence guarantee during input-context changes. |
 
-All requirement IDs declared by the seven PLAN frontmatters are accounted for in `REQUIREMENTS.md`; no orphaned Phase 26 requirement IDs were found.
+All requirement IDs declared by the eight PLAN frontmatters are accounted for in `REQUIREMENTS.md`; every Phase 26 requirement ID VIEW-01 through VIEW-05 is represented, with no orphaned Phase 26 requirement IDs.
 
 ### Decision Coverage
 
@@ -190,9 +177,11 @@ All requirement IDs declared by the seven PLAN frontmatters are accounted for in
 | Test File | Linked Requirement | Active | Skipped | Circular | Assertion Level | Verdict |
 |---|---|---:|---:|---:|---|---|
 | `CompareOptions.test.tsx` | VIEW-01 | 4 | 0 | 0 | Behavioral/value | PASS |
-| `CompareView.test.tsx` | VIEW-02/03/05 | 15 | 0 | 0 | Behavioral/value for helpers and rendered states; no R3 transition coverage | WARNING |
-| `CompareEntryPoints.test.tsx` | VIEW-02/05 | 4 | 0 | 0 | Behavioral/value for eligibility/history helpers; no step/input invalidation coverage | WARNING |
-| `useWorkflowRun.test.ts` | VIEW-05 | 1 | 0 | 0 | Behavioral helper seam; full lifecycle covered by e2e/full suite | PASS |
+| `compareFindings.test.ts` | VIEW-02 | 2 | 0 | 0 | Value | PASS |
+| `CompareView.test.tsx` | VIEW-02/03/05 | active | 0 | 0 | Behavioral/value for helpers and rendered states | WARNING: no transient input-context regression |
+| `CompareEntryPoints.test.tsx` | VIEW-02/05 | active | 0 | 0 | Behavioral/value | PASS |
+| `compareInvestigation.test.ts` | VIEW-02/05 | 7 | 0 | 0 | Behavioral transition/value | PASS for reducer transitions |
+| `useWorkflowRun.test.ts` | VIEW-05 | active | 0 | 0 | Behavioral lifecycle seam | PASS |
 | `compare.spec.ts` | VIEW-02/03/05 | 1 | 0 | 0 | End-to-end behavioral | PASS for covered flow |
 | `handlers_source_rows_test.go` | VIEW-04 | active | 0 | 0 | Value/integration | PASS |
 
@@ -200,11 +189,11 @@ Disabled tests: 0. Circular patterns: 0. Test-quality blockers: 0.
 
 ### Anti-Patterns Found
 
-None. No unreferenced `TBD`, `FIXME`, or `XXX` markers, disabled requirement tests, placeholder implementations, or static-data UI stubs were found in the phase implementation files. Existing `placeholder` strings are input affordances, not stubs.
+None. The scan found no unreferenced `TBD`, `FIXME`, or `XXX` markers, disabled requirement tests, placeholder implementations, or static-data UI stubs in the phase implementation. Input `placeholder` attributes are normal control affordances, not stubs.
 
 ### Advisory (New Scope, Unevidenced)
 
-None. The round-3 findings are not advisory: they are directly observable state-semantics defects tied to locked D-19/D-20 decisions and the VIEW-05 goal.
+None. R4-WR-01 is not advisory: it is an observable violation of the locked D-20 must-have and is supported by the current effect/render ordering.
 
 ### Human Verification Required
 
@@ -212,15 +201,15 @@ None. The round-3 findings are not advisory: they are directly observable state-
 
    **Test:** Launch the packaged/native Tauri shell and perform the flagship legacy/replacement compare walkthrough: configure inputs, run, open the balance finding, edit the mapping, rerun, observe `Cleared`, and select the earlier run.
 
-   **Expected:** The corrected result is shown only after persisted findings exist, `Cleared` is shown for the originating finding, and the earlier run remains unchanged and readable.
+   **Expected:** The corrected result appears only after persisted findings exist, `Cleared` is shown for the originating finding, and the earlier run remains unchanged and readable.
 
-   **Why human:** Browser e2e exercises the web UI and sidecar, not the packaged Tauri shell.
+   **Why human:** Playwright covers the web UI and sidecar, not the packaged Tauri shell.
 
 ### Gaps Summary
 
-Automated verification passes for the backend, UI, browser workflow, build, and packaged application build. The two prior gap-closure blockers are closed. Two round-3 state-semantics gaps remain: origin status is not scoped to the direct originating rerun, and historical compare context is not invalidated or preferred across step/input context changes. These are blocking because they can present a wrong discrepancy result or unrelated historical evidence while violating locked D-19/D-20 behavior.
+Automated backend, UI, browser, lint, and native build checks pass. The prior two verification gaps and the R3 direct-origin/history gaps are closed. One blocker remains: `INPUT_CONTEXT_CHANGED` is dispatched from a passive effect, so changing inputs while compare mode is visible can paint the old selected run for one render. This is goal-blocking because D-20 explicitly requires stale historical evidence never render in a new input context; it is not merely a robustness advisory. The missing fix is to gate compare rendering on a matching context key or invalidate before paint.
 
 ---
 
-_Verified: 2026-12-18T10:05:00Z_  
+_Verified: 2026-12-18T11:12:00Z_  
 _Verifier: Claude (gsd-verifier)_
