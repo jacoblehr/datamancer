@@ -16,6 +16,9 @@ import {
   MinusSquare,
   Plus,
   Rows3,
+  Maximize2,
+  Pin,
+  PinOff,
 } from 'lucide-react'
 import { useDatasetStore } from '../store/datasetStore'
 import { ColumnInspector } from '../components/ColumnInspector'
@@ -227,15 +230,20 @@ export function GridView({ datasetId, onExport, exportHeading, compact = false, 
           {selectedRows.size.toLocaleString()} row{selectedRows.size === 1 ? '' : 's'}
         </button>
       )}
+      {/* Icon buttons: these appear on selection, so text labels would shove the
+          bar's other controls around (and collide with them when it is narrow). */}
       {selectedCell && (
-        <button type="button" className="btn-ghost flex-none whitespace-nowrap px-2 py-0.5 text-xs" title="View full value (Enter)" onClick={() => openCellDetail(selectedCell)}>
-          View cell
+        <button type="button" className="icon-btn flex-none" aria-label="View cell" title="View full value (Enter)" onClick={() => openCellDetail(selectedCell)}>
+          <Maximize2 size={14} aria-hidden />
         </button>
       )}
       {activeColumnName && dataColumnNames.includes(activeColumnName) && (
-        <button type="button" aria-pressed={activeColumnName === pinnedColumn} className="btn-ghost flex-none whitespace-nowrap px-2 py-0.5 text-xs"
+        <button type="button" aria-pressed={activeColumnName === pinnedColumn}
+          className={`icon-btn flex-none ${activeColumnName === pinnedColumn ? 'bg-surface-overlay text-gray-100' : ''}`}
+          aria-label={activeColumnName === pinnedColumn ? 'Unpin column' : 'Pin column'}
+          title={activeColumnName === pinnedColumn ? `Unpin ${activeColumnName}` : `Keep ${activeColumnName} in view while scrolling`}
           onClick={() => setPinnedColumn(activeColumnName === pinnedColumn ? null : activeColumnName)}>
-          {activeColumnName === pinnedColumn ? 'Unpin column' : 'Pin column'}
+          {activeColumnName === pinnedColumn ? <PinOff size={14} aria-hidden /> : <Pin size={14} aria-hidden />}
         </button>
       )}
       <button type="button" aria-pressed={dense} onClick={changeDensity} aria-label="Compact rows"

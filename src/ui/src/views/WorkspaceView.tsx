@@ -86,6 +86,14 @@ export function WorkspaceView({ projectId, initialTab, onBack, onOpenSample }: P
   const [commandOpen, setCommandOpen] = useState(false)
   const [overflowOpen, setOverflowOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
+  const importButtonRef = useRef<HTMLButtonElement>(null)
+  /** Escape closes the Import menu and returns focus to its button. */
+  function closeImportOnEscape(e: React.KeyboardEvent) {
+    if (e.key !== 'Escape' || !importOpen) return
+    e.stopPropagation()
+    setImportOpen(false)
+    importButtonRef.current?.focus()
+  }
   const [sidebarPreferCollapsed, setSidebarCollapsed] = useState(() => {
     try { return localStorage.getItem('workspace-sidebar-collapsed') === '1' } catch { return false }
   })
@@ -247,7 +255,8 @@ export function WorkspaceView({ projectId, initialTab, onBack, onOpenSample }: P
   return (
     <div className="h-full flex flex-col overflow-hidden bg-surface">
       {/* ── Header: project, tabs, actions (one row) ───────────────────── */}
-      <header className="flex-none flex h-10 items-stretch border-b border-surface-border bg-surface-raised z-20">
+      {/* Above the workbench's own header, so its menus (Import, tab overflow) are never drawn underneath it. */}
+      <header className="relative z-40 flex-none flex h-10 items-stretch border-b border-surface-border bg-surface-raised">
         <div className="flex flex-none items-center gap-1 pl-2 pr-2" style={{ width: sidebarCollapsed ? 'auto' : sidebarWidth, maxWidth: sidebarCollapsed ? 280 : undefined }}>
           <button className="icon-btn flex-none" onClick={onBack} title="All projects" aria-label="All projects">
             <ArrowLeft size={14} aria-hidden />
@@ -356,13 +365,13 @@ export function WorkspaceView({ projectId, initialTab, onBack, onOpenSample }: P
             className="relative"
             onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setImportOpen(false) }}
           >
-            <button className="btn-ghost px-2 py-1 text-xs" onClick={() => setImportOpen((o) => !o)} aria-haspopup="menu" aria-expanded={importOpen}>
+            <button ref={importButtonRef} className="btn-ghost px-2 py-1 text-xs" onKeyDown={closeImportOnEscape} onClick={() => setImportOpen((o) => !o)} aria-haspopup="menu" aria-expanded={importOpen}>
               <UploadCloud size={13} aria-hidden />
               <span className="hidden lg:inline">Import</span>
               <ChevronDown size={12} aria-hidden />
             </button>
             {importOpen && (
-              <div className="menu absolute right-0 top-full z-30 mt-1 min-w-56" role="menu">
+              <div className="menu absolute right-0 top-full z-30 mt-1 min-w-56" role="menu" tabIndex={-1} onKeyDown={closeImportOnEscape}>
                 <button role="menuitem" className="menu-item" onClick={() => { setImportOpen(false); void handleImportDataset() }}>
                   <UploadCloud size={13} className="text-info" aria-hidden /> Data file (CSV, XLSX, JSON, Parquet)…
                 </button>

@@ -118,10 +118,12 @@
 
   .btn {
     @apply inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium transition-all duration-150
-      focus:outline-none disabled:pointer-events-none;
+      focus:outline-none disabled:pointer-events-none disabled:opacity-40;
   }
+  /* Disabled reads as unavailable: a bright primary that does nothing misleads. */
   .btn-primary {
-    @apply btn bg-brand text-gray-950 shadow-sm shadow-brand/10 hover:bg-brand-hover hover:shadow-brand/20 active:translate-y-px;
+    @apply btn bg-brand text-gray-950 shadow-sm shadow-brand/10 hover:bg-brand-hover hover:shadow-brand/20 active:translate-y-px
+      disabled:bg-surface-overlay disabled:text-gray-500 disabled:opacity-100 disabled:shadow-none;
   }
   .btn-ghost {
     @apply btn text-gray-300 hover:bg-surface-overlay hover:text-gray-100 active:translate-y-px;
