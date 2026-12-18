@@ -35,7 +35,6 @@ export function compareEligible(run: Run, stepIds: string[]): boolean {
 
 interface Props {
   run: Run
-  rowsProcessed: number
   /** Open the Runs panel (drift, step results, logs, history). */
   onOpenDetails: () => void
   compareStepIds?: string[]
@@ -43,7 +42,7 @@ interface Props {
 }
 
 /** One-line status of the latest run, below the data view. */
-export function RunBar({ run, rowsProcessed, onOpenDetails, compareStepIds = [], onOpenFindings }: Props) {
+export function RunBar({ run, onOpenDetails, compareStepIds = [], onOpenFindings }: Props) {
   const drift = run.drift?.length ?? 0
   const emptied = emptiedValues(run)
   return (
@@ -77,7 +76,7 @@ export function RunBar({ run, rowsProcessed, onOpenDetails, compareStepIds = [],
       {(run.status === 'pending' || run.status === 'running') && (
         <span className="inline-flex items-center gap-1.5 text-gray-400">
           <span className="live-dot" aria-hidden />
-          {rowsProcessed > 0 ? `Processing · ${rowsProcessed.toLocaleString()} rows` : `Running · ${run.phase.replace(/_/g, ' ')}`}
+          Running · {run.phase.replace(/_/g, ' ')}
         </span>
       )}
       {(run.status === 'failed' || run.status === 'cancelled') && (

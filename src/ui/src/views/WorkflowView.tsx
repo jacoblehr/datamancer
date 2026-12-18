@@ -137,7 +137,7 @@ export function WorkflowView({ workflowId }: Props) {
     onNeedsReview: () => setMode('binding'),
     onReviewCleared: () => setMode((m) => m === 'binding' ? 'grid' : m),
   })
-  const runStream = useRunStream(run?.id ?? null)
+  const runLogs = useRunStream(run?.id ?? null)
 
   // ── Loading and resets ─────────────────────────────────────────────────
   useEffect(() => { loadWorkflow(workflowId) }, [workflowId, loadWorkflow])
@@ -557,7 +557,7 @@ export function WorkflowView({ workflowId }: Props) {
       right={inspector && <WorkflowInspector inspector={inspector} workflow={wf}
         primary={findDataset(primaryId)} referenceIds={referenceIds}
         references={referenceIds.map((id) => [id, findDataset(inputs.references[id])] as const)}
-        run={investigationContextValid ? (selectedCompareRun ?? run ?? lastRun) : null} logs={runStream.logs} acceptWorkflow={acceptWorkflow}
+        run={investigationContextValid ? (selectedCompareRun ?? run ?? lastRun) : null} logs={runLogs} acceptWorkflow={acceptWorkflow}
         onOpenDataset={(id, title) => openTab({ id, type: 'dataset', resourceId: id, title })}
         onExportDataset={(id) => void exportDataset(id, `${wf.name}-output`)}
         onAutomatedRun={onAutomatedRun} onCopied={() => mark('headless')} onClose={() => setInspector(null)}
@@ -572,7 +572,7 @@ export function WorkflowView({ workflowId }: Props) {
               <button type="button" className="icon-btn ml-auto h-6 w-6" onClick={dismissRunError} aria-label="Dismiss"><X size={12} aria-hidden /></button>
             </div>
           )}
-          {run && <RunBar run={run} rowsProcessed={runStream.rowsProcessed} compareStepIds={compareStepIds} onOpenFindings={(stepId) => openFindings(run, stepId)} onOpenDetails={() => setInspector('runs')} />}
+          {run && <RunBar run={run} compareStepIds={compareStepIds} onOpenFindings={(stepId) => openFindings(run, stepId)} onOpenDetails={() => setInspector('runs')} />}
         </>
       ) : null}
     />

@@ -39,8 +39,8 @@ describe('compare entry points', () => {
   })
 
   it('exposes the run-bar findings action with the persisted run context', () => {
-    const eligible = renderToStaticMarkup(<RunBar run={run} rowsProcessed={0} compareStepIds={[step.id]} onOpenDetails={() => undefined} onOpenFindings={() => undefined} />)
-    const ineligible = renderToStaticMarkup(<RunBar run={{ ...run, status: 'failed' }} rowsProcessed={0} compareStepIds={[step.id]} onOpenDetails={() => undefined} onOpenFindings={() => undefined} />)
+    const eligible = renderToStaticMarkup(<RunBar run={run} compareStepIds={[step.id]} onOpenDetails={() => undefined} onOpenFindings={() => undefined} />)
+    const ineligible = renderToStaticMarkup(<RunBar run={{ ...run, status: 'failed' }} compareStepIds={[step.id]} onOpenDetails={() => undefined} onOpenFindings={() => undefined} />)
     expect(eligible).toContain('Open findings')
     expect(ineligible).not.toContain('Open findings')
     expect(eligible).toContain('Succeeded')
