@@ -195,8 +195,26 @@ export function CompareView({ run, step, steps = [], originFinding, originRunId,
       {!previousRunId ? 'First run, nothing to compare against' : !comparable || !previousSummary ? 'Not comparable with the previous run: policy, inputs, or complete evidence could not be confirmed.' : <>Count change from previous run: {Object.entries(categoryDeltas(previousSummary, summary!)).map(([name, delta]) => <span key={name} className="ml-3 text-warning">{name} {delta > 0 ? '+' : ''}{delta}</span>)}</>}
       {rerunStatus && <strong className="ml-3 text-warning">{rerunStatus === 'Cleared' ? (comparable ? 'No longer flagged under the same rules' : 'Not found under the current rules; resolution not verified') : rerunStatus}</strong>}
     </div>
-    <div className="mb-3 grid grid-cols-2 gap-2 @lg:grid-cols-5">{categories.map((item) => <button key={item.id} type="button" aria-pressed={category === item.id} onClick={() => { setCategory(category === item.id ? '' : item.id); setOffset(0) }} className={`rounded border px-3 py-2 text-left ${category === item.id ? 'border-brand bg-brand/10' : 'border-surface-border bg-surface-raised'}`}><span className="block text-xs text-gray-400">{item.label}</span><span className="tabular-nums text-lg text-gray-100">{item.count.toLocaleString()}</span></button>)}</div>
-    <div className="mb-3 flex flex-wrap items-end gap-2 rounded border border-surface-border bg-surface-raised/60 p-3"><label className="space-y-1 text-xs text-gray-400">Field<select className="field-input block" value={field} onChange={(e) => { setField(e.target.value); setOffset(0) }}><option value="">All fields</option>{fields.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>{keyColumns.map((name) => <label key={name} className="space-y-1 text-xs text-gray-400">{name}<input className="field-input-mono block" value={keys[name] ?? ''} onChange={(e) => { const value = e.target.value; setKeys((current) => ({ ...current, [name]: value })); setOffset(0) }} placeholder="Exact value" /></label>)}<span className="text-2xs text-gray-500">Exact composite-key search requires every key value.</span></div>
+    {/* One filter row: category chips with their counts, then field and key search. Counts are
+        the headline, so they read inline rather than as five large cards. */}
+    <div className="mb-3 flex flex-wrap items-center gap-2" role="group" aria-label="Filter findings">
+      {categories.map((item) => {
+        const pressed = category === item.id
+        const tone = pressed ? 'border-brand bg-brand/10 text-gray-100'
+          : item.count === 0 ? 'border-surface-border text-gray-500'
+          : item.id === 'tolerated' ? 'border-warning/40 text-gray-200' : 'border-danger/40 text-gray-200'
+        return <button key={item.id} type="button" aria-pressed={pressed} onClick={() => { setCategory(pressed ? '' : item.id); setOffset(0) }}
+          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${tone}`}>
+          {item.label}<span className="tabular-nums font-semibold">{item.count.toLocaleString()}</span>
+        </button>
+      })}
+      <span className="mx-1 h-5 w-px bg-surface-border" aria-hidden />
+      <select aria-label="Field" className="field-input w-auto py-1 text-xs" value={field} onChange={(e) => { setField(e.target.value); setOffset(0) }}><option value="">All fields</option>{fields.map((name) => <option key={name} value={name}>{name}</option>)}</select>
+      {keyColumns.map((name) => <input key={name} aria-label={`Find ${name}`} className="field-input-mono w-36 py-1 text-xs" value={keys[name] ?? ''}
+        onChange={(e) => { const value = e.target.value; setKeys((current) => ({ ...current, [name]: value })); setOffset(0) }}
+        placeholder={`${name}…`} title="Exact value" />)}
+      {keyColumns.length > 1 && <span className="text-2xs text-gray-500">Exact composite-key search requires every key value.</span>}
+    </div>
     {error && <div role="alert" className="mb-3 flex items-center gap-2 rounded border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger"><AlertTriangle size={14} aria-hidden /><span className="flex-1">Findings could not be loaded. Check the backend connection and try again.</span><button type="button" className="btn-ghost text-xs" onClick={() => void load()}>Retry loading findings</button></div>}
     {loading && <div role="status" className="mb-2 text-xs text-info">Loading findings…</div>}
     {!loading && page && page.rows.length === 0 && <div className="flex flex-1 items-center justify-center rounded border border-surface-border"><div className="text-center"><h3 className="font-semibold text-gray-100">No findings for this run</h3><p className="mt-1 text-xs text-gray-400">This comparison returned no findings, or no findings match the current filters. Clear the filters or choose another run.</p></div></div>}

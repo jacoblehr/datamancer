@@ -64,9 +64,9 @@ export function WorkflowToolbar({ name, mode, inspector, running, bindingBusy, r
         </form>
       ) : (
         <button
-          className="group inline-flex max-w-[240px] min-w-0 items-center gap-1.5 rounded px-1 py-0.5 text-sm font-semibold text-gray-100 transition-colors hover:text-brand"
+          className="group inline-flex min-w-0 max-w-[min(440px,40%)] shrink items-center gap-1.5 rounded px-1 py-0.5 text-sm font-semibold text-gray-100 transition-colors hover:text-brand"
           onClick={() => setEditingName(true)}
-          title="Rename workflow"
+          title={`${name} (click to rename)`}
         >
           <span className="truncate">{name}</span>
           <Pencil size={12} className="flex-none text-gray-500 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden />

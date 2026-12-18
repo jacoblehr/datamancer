@@ -152,10 +152,6 @@ export function ProfileView({ datasetId, onNavigateToTransform }: Props) {
     if (issue.column) acc[issue.column] = (acc[issue.column] ?? 0) + 1
     return acc
   }, {})
-  const avgNullRate =
-    profile.columnProfiles.length > 0
-      ? profile.columnProfiles.reduce((s, c) => s + c.nullRate, 0) / profile.columnProfiles.length
-      : 0
   const maxIssueSeverity = profile.issues.some((i) => i.severity === 'error')
     ? 'error'
     : profile.issues.some((i) => i.severity === 'warning')
@@ -210,30 +206,13 @@ export function ProfileView({ datasetId, onNavigateToTransform }: Props) {
       {/* Left: stats + columns + issues */}
       <div className="flex-1 overflow-y-auto p-4 space-y-3">
 
-        {/* ── Summary stats ─────────────────────────────────── */}
-        <ProfileSection
-          id="stats"
-          label="Summary"
-          collapsed={isSectionCollapsed('stats')}
-          onToggle={() => toggleSection('stats')}
-        >
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <StatCard label="Rows" value={(profile.totalRows ?? dataset?.rowCount)?.toLocaleString() ?? '—'} delay={0} />
-            <StatCard label="Columns" value={profile.columnProfiles.length.toString()} delay={1} />
-            <StatCard
-              label="Avg null rate"
-              value={`${(avgNullRate * 100).toFixed(1)}%`}
-              warn={avgNullRate > 0.1}
-              delay={2}
-            />
-            <StatCard
-              label="Issues"
-              value={profile.issues.length.toString()}
-              warn={maxIssueSeverity === 'error' || maxIssueSeverity === 'warning'}
-              delay={3}
-            />
-          </div>
-        </ProfileSection>
+        {/* ── Summary: one line of facts, not a row of dashboard cards ── */}
+        <p className="px-1 text-sm text-gray-300" aria-label="Dataset summary">
+          <span className="tabular-nums font-semibold text-gray-100">{(profile.totalRows ?? dataset?.rowCount)?.toLocaleString() ?? '—'}</span> rows
+          {' · '}<span className="tabular-nums font-semibold text-gray-100">{profile.columnProfiles.length.toLocaleString()}</span> columns
+          {' · '}<span className={`tabular-nums font-semibold ${maxIssueSeverity === 'error' || maxIssueSeverity === 'warning' ? 'text-warning' : 'text-gray-100'}`}>{profile.issues.length.toLocaleString()}</span> {profile.issues.length === 1 ? 'issue' : 'issues'}
+          {missingCols.length > 0 && <>{' · '}<span className="tabular-nums font-semibold text-gray-100">{missingCols.length.toLocaleString()}</span> {missingCols.length === 1 ? 'column has' : 'columns have'} blanks</>}
+        </p>
 
         {/* ── Columns ─────────────────────────────────────────── */}
         <ProfileSection
@@ -490,11 +469,3 @@ function TypeBreakdown({
   )
 }
 
-function StatCard({ label, value, warn, delay }: { label: string; value: string; warn?: boolean; delay: number }) {
-  return (
-    <div className="panel p-3 stream-card" style={{ animationDelay: `${delay * 0.06}s` }}>
-      <p className="section-label mb-1">{label}</p>
-      <p className={`text-sm font-semibold ${warn ? 'text-warning' : 'text-gray-100'}`}>{value}</p>
-    </div>
-  )
-}

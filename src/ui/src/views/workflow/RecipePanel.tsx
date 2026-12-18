@@ -55,7 +55,10 @@ export function RecipePanel({ workflow, primary, references, onCopied }: Props) 
         <h3 id="recipe-file" className="section-label">Recipe file</h3>
         {recipePath ? (
           <>
-            <p className="break-all font-mono text-gray-300">{recipePath}</p>
+            <p className="font-mono text-gray-300 [overflow-wrap:anywhere]" title={recipePath}>
+              {/* The file name is what people look for; the folder is context. */}
+              <span className="text-gray-500">{recipePath.slice(0, recipePath.search(/[^\\/]*$/))}</span>{recipePath.slice(recipePath.search(/[^\\/]*$/))}
+            </p>
             <p className="text-gray-400">
               This file is the workflow. Changes in the app are saved to it, and changes made to it (in an editor, or
               from git) are what runs. Track it in version control to keep its history.
@@ -82,7 +85,7 @@ export function RecipePanel({ workflow, primary, references, onCopied }: Props) 
         </label>
         <label className="flex items-start gap-2 text-gray-300">
           <input type="checkbox" className="mt-0.5" checked={failOnDrift} onChange={(e) => setFailOnDrift(e.target.checked)} />
-          <span>Refuse to write output when inputs drift (<code className="font-mono">--fail-on-drift</code>)</span>
+          <span>Don't write output when an input drifts (<code className="font-mono">--fail-on-drift</code>)</span>
         </label>
         <div>
           <div className="mb-1 flex items-center">
@@ -92,7 +95,7 @@ export function RecipePanel({ workflow, primary, references, onCopied }: Props) 
               {copied ? 'Copied' : 'Copy'}
             </button>
           </div>
-          <pre className="overflow-x-auto rounded-md border border-surface-border bg-surface p-2 font-mono text-xs leading-relaxed text-gray-200">{command}</pre>
+          <pre className="whitespace-pre-wrap rounded-md border border-surface-border bg-surface p-2 font-mono text-xs leading-relaxed text-gray-200 [overflow-wrap:anywhere]">{command}</pre>
         </div>
         <table className="w-full">
           <caption className="sr-only">Exit codes</caption>

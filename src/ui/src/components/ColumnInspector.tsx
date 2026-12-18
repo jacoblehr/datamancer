@@ -1,4 +1,5 @@
 import clsx from 'clsx'
+import { VisibleWhitespace } from './VisibleWhitespace'
 import { AlertTriangle, BarChart3, Info, X, XCircle } from 'lucide-react'
 import {
   BarChart,
@@ -71,8 +72,9 @@ export function ColumnInspector({ profile, issues, onClose, onApplyFix }: Props)
         {/* Stats grid */}
         <div className="grid grid-cols-2 gap-2">
           <Stat label="Unique rate" value={`${(profile.uniqueRate * 100).toFixed(1)}%`} />
-          {profile.min !== undefined && <Stat label="Min" value={String(profile.min)} />}
-          {profile.max !== undefined && <Stat label="Max" value={String(profile.max)} />}
+          {/* Alphabetical min and max of text (e.g. emails) say nothing useful. */}
+          {!isString && profile.min !== undefined && <Stat label="Min" value={String(profile.min)} />}
+          {!isString && profile.max !== undefined && <Stat label="Max" value={String(profile.max)} />}
           {profile.mean !== undefined && <Stat label="Mean" value={profile.mean.toFixed(3)} />}
           {profile.median !== undefined && <Stat label="Median" value={profile.median.toFixed(3)} />}
           {profile.stdDev !== undefined && <Stat label="Std Dev" value={profile.stdDev.toFixed(3)} />}
@@ -136,7 +138,7 @@ export function ColumnInspector({ profile, issues, onClose, onApplyFix }: Props)
                   const maxCount = Math.max(...profile.distribution!.map((b) => b.count))
                   return (
                     <div key={bin.label} className="flex items-center gap-2">
-                      <span className="text-2xs text-gray-400 w-24 truncate">{bin.label}</span>
+                      <span className="text-2xs text-gray-400 w-24 truncate whitespace-pre" title={bin.label}><VisibleWhitespace value={bin.label} /></span>
                       <div className="flex-1 h-2 bg-surface-border rounded-full overflow-hidden">
                         <div
                           className="h-full bg-brand/70 rounded-full"
@@ -152,14 +154,14 @@ export function ColumnInspector({ profile, issues, onClose, onApplyFix }: Props)
           </section>
         )}
 
-        {/* Top Values */}
-        {profile.topValues && profile.topValues.length > 0 && (
+        {/* Top values; for text the distribution above already lists the same values. */}
+        {profile.topValues && profile.topValues.length > 0 && (isNumeric || !profile.distribution?.length) && (
           <section>
             <h3 className="section-label mb-2">Top Values</h3>
             <div className="space-y-1">
               {profile.topValues.map((tv) => (
                 <div key={tv.value} className="flex items-center gap-2">
-                  <span className="text-2xs font-mono text-gray-300 w-28 truncate">{tv.value}</span>
+                  <span className="text-2xs font-mono text-gray-300 w-28 truncate whitespace-pre" title={tv.value}><VisibleWhitespace value={tv.value} /></span>
                   <div className="flex-1 h-1.5 bg-surface-border rounded-full overflow-hidden">
                     <div
                       className="h-full bg-brand/60 rounded-full"

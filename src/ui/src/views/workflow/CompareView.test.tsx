@@ -180,7 +180,7 @@ describe('CompareView', () => {
     expect(html).toContain('Run comparison')
     expect(html).toContain('Different')
     expect(html).toContain('Duplicate key')
-    expect(html).toContain('Exact composite-key search requires every key value.')
+    expect(html).toContain('aria-label="Filter findings"')
   })
 
   it('disables the Run comparison action while workflow work is active', () => {
