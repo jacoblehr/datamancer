@@ -11,6 +11,21 @@ function keyQuality(column: Column, rows: number): number {
   return rows ? (column.uniqueCount - column.nullCount) / rows : 0
 }
 
+/**
+ * The key to start from: a legacy column that identifies every row (no
+ * nulls, no repeats) and that the replacement has under the same name, also
+ * unique there. Ties prefer an ID-like name. Null when nothing is that clear.
+ */
+export function suggestKey(legacy: Dataset, replacement: Dataset): FieldPair | null {
+  const identifies = (column: Column, rows: number) => rows > 0 && column.nullCount === 0 && column.uniqueCount === rows
+  const candidates = legacy.columns.filter((column) => identifies(column, legacy.rowCount)).flatMap((column) => {
+    const other = replacement.columns.find((candidate) => candidate.name.toLowerCase() === column.name.toLowerCase())
+    return other && identifies(other, replacement.rowCount) ? [{ expected: column.name, actual: other.name }] : []
+  })
+  const idLike = (name: string) => /(^|_)(id|key|code|number|no)$/i.test(name)
+  return candidates.find((pair) => idLike(pair.expected)) ?? candidates[0] ?? null
+}
+
 function ColumnChoice({ dataset, value, onChange, label, unavailable = [], rankKeys = false }: {
   dataset: Dataset; value: string; onChange: (value: string) => void; label: string; unavailable?: string[]; rankKeys?: boolean
 }) {
@@ -62,6 +77,8 @@ export function CompareSetup({ onClose, onPrepare, existing }: {
       } else {
         const loaded = existing && chosenId ? await existing.useDataset(chosenId) : await onPrepare(...paths)
         setDraft(loaded)
+        const key = suggestKey(loaded.legacy, loaded.replacement)
+        if (key) setKeys([key])
         setMappings(Object.fromEntries(loaded.legacy.columns.filter((column) => loaded.replacement.columns
           .some((other) => other.name === column.name && other.type === column.type)).map((column) => [column.name, column.name])))
       }
@@ -98,6 +115,9 @@ export function CompareSetup({ onClose, onPrepare, existing }: {
         <section aria-label="Record identity" className="space-y-2">
           <h3 className="font-semibold">Which columns identify the same record?</h3>
           <p className="text-xs text-gray-400">Column statistics are shown when available. Datamancer checks overlap and duplicate keys when you run.</p>
+          <div className="grid grid-cols-[1fr_1fr_auto] gap-2 text-xs font-medium text-gray-400" aria-hidden>
+            <span>Legacy</span><span>Replacement</span><span className="w-16" />
+          </div>
           {keys.map((key, index) => <div className="grid grid-cols-[1fr_1fr_auto] gap-2" key={index}>
             <ColumnChoice dataset={draft.legacy} label={`Legacy key ${index + 1}`} value={key.expected} unavailable={expectedKeys} rankKeys
               onChange={(expected) => setKeys(keys.map((item, i) => i === index ? { ...item, expected } : item))} />
@@ -110,6 +130,9 @@ export function CompareSetup({ onClose, onPrepare, existing }: {
         <section aria-label="Field coverage" className="space-y-2">
           <h3 className="font-semibold">Which values should agree exactly?</h3>
           <p className="text-xs text-gray-400">{fields.length} mapped fields. "Not compared" fields are excluded. Add transforms or tolerances in the workflow editor if needed.</p>
+          <div className="grid grid-cols-2 gap-2 border-b border-surface-border pb-1 text-xs font-medium text-gray-400" aria-hidden>
+            <span>Legacy: {draft.legacy.name}</span><span>Replacement: {draft.replacement.name}</span>
+          </div>
           {draft.legacy.columns.filter((column) => !expectedKeys.includes(column.name)).map((column) => <div className="grid grid-cols-2 items-center gap-2" key={column.name}>
             <span className="break-all text-sm">{column.name}</span>
             <ColumnChoice dataset={draft.replacement} label={`Replacement for ${column.name}`} value={fields.find((field) => field.expected === column.name)?.actual ?? ''}

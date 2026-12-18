@@ -10,17 +10,30 @@ const binding: InputBinding = {
 }
 
 describe('BindingReview', () => {
-  it('shows blocking problems, real source choices and a disabled submit', () => {
-    const html = renderToStaticMarkup(<BindingReview binding={binding} availableColumns={['Customer']} onConfirm={vi.fn()} onUpdateMapping={vi.fn()} />)
+  it('shows blocking problems and real source choices, with nothing to confirm', () => {
+    const html = renderToStaticMarkup(<BindingReview binding={binding} availableColumns={['Customer']} onConfirm={vi.fn()} onUpdateMapping={vi.fn()} onChooseInput={vi.fn()} />)
     expect(html).toContain('Required name is missing')
     expect(html).toContain('value="Customer"')
-    expect(html).toMatch(/<button[^>]*disabled=""/)
+    expect(html).toContain('Not in this file')
+    expect(html).toContain('Choose another input')
+    expect(html).not.toContain('Confirm')
+  })
+
+  it('leads with the columns needing a decision and folds exact matches away', () => {
+    const mixed: InputBinding = { ...binding, status: 'needs_review', columnMappings: [
+      { expectedName: 'id', actualName: 'id', confidence: 1, missing: false, typeMismatch: false, reason: '' },
+      { expectedName: 'qty', actualName: 'quantity', confidence: 0.72, missing: false, typeMismatch: false, reason: '' },
+    ] }
+    const html = renderToStaticMarkup(<BindingReview binding={mixed} availableColumns={['id', 'quantity']} onConfirm={vi.fn()} onUpdateMapping={vi.fn()} />)
+    expect(html).toContain('Guessed (72% sure)')
+    expect(html).toContain('1 column matched exactly')
+    expect(html.indexOf('qty')).toBeLessThan(html.indexOf('<details'))
   })
 
   it('allows changed mappings to be validated and freezes controls during validation', () => {
     const props = { binding: { ...binding, status: 'needs_review' as const }, availableColumns: ['Customer'], onConfirm: vi.fn(), onUpdateMapping: vi.fn() }
     const reviewing = renderToStaticMarkup(<BindingReview {...props} />)
-    expect(reviewing).toContain('Validate &amp; Run')
+    expect(reviewing).toContain('Confirm and run')
     const busy = renderToStaticMarkup(<BindingReview {...props} busy />)
     expect(busy).toContain('Validating…')
     expect(busy).toMatch(/<select[^>]*disabled=""/)
