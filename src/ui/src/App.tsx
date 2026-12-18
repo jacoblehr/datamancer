@@ -23,7 +23,7 @@ export default function App() {
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null)
   const [initialTab, setInitialTab] = useState<Tab | null>(null)
   const { createProject, deleteProject, addProjectDataset, installSample } = useProjectStore()
-  const { importFile } = useDatasetStore()
+  const importFile = useDatasetStore((s) => s.importFile)
 
   function openProject(projectId: string) {
     setActiveProjectId(projectId)

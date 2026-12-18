@@ -66,16 +66,18 @@ func TestCancelRunningJob(t *testing.T) {
 		return errors.New("interrupted") // reported as the cancellation
 	})
 	waitStarted(t, started)
-	if !s.Cancel("run-1") {
-		t.Fatal("Cancel returned false for a running job")
+	done := s.Cancel("run-1")
+	if done == nil {
+		t.Fatal("Cancel missed a running job")
 	}
+	waitStarted(t, done)
 	if err := job.Wait(); !errors.Is(err, context.Canceled) {
 		t.Fatalf("Wait = %v, want context.Canceled", err)
 	}
 	if err, _ := f.get("run-1"); !errors.Is(err, context.Canceled) {
 		t.Fatalf("onFinish = %v, want context.Canceled", err)
 	}
-	if s.Cancel("run-1") {
+	if s.Cancel("run-1") != nil {
 		t.Fatal("Cancel found a finished job")
 	}
 }

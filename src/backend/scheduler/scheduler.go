@@ -10,8 +10,9 @@ import (
 
 // Job is a submitted run.
 type Job struct {
-	done chan struct{}
-	err  error // written before done is closed
+	done   chan struct{}
+	cancel context.CancelFunc
+	err    error // written before done is closed
 }
 
 // Wait blocks until the job has finished and returns its result: the work
@@ -28,8 +29,8 @@ type Scheduler struct {
 	onFinish func(runID string, err error)
 	running  sync.WaitGroup
 
-	mu     sync.Mutex
-	cancel map[string]context.CancelFunc // queued or running jobs by run ID
+	mu   sync.Mutex
+	jobs map[string]*Job // queued or running jobs by run ID
 }
 
 // New returns a Scheduler that reports every finished job to onFinish (with a
@@ -38,7 +39,7 @@ func New(onFinish func(runID string, err error)) *Scheduler {
 	return &Scheduler{
 		slot:     make(chan struct{}, 1),
 		onFinish: onFinish,
-		cancel:   make(map[string]context.CancelFunc),
+		jobs:     make(map[string]*Job),
 	}
 }
 
@@ -48,15 +49,15 @@ func New(onFinish func(runID string, err error)) *Scheduler {
 // alone records every outcome of the run.
 func (s *Scheduler) Submit(ctx context.Context, runID string, fn func(context.Context) error) *Job {
 	ctx, cancel := context.WithCancel(ctx)
-	job := &Job{done: make(chan struct{})}
+	job := &Job{done: make(chan struct{}), cancel: cancel}
 	s.mu.Lock()
-	s.cancel[runID] = cancel
+	s.jobs[runID] = job
 	s.mu.Unlock()
 	s.running.Add(1)
 	go func() {
 		defer s.running.Done()
 		defer close(job.done)
-		defer s.forget(runID, cancel)
+		defer s.forget(runID, job)
 		job.err = s.execute(ctx, fn)
 		s.onFinish(runID, job.err)
 	}()
@@ -77,23 +78,24 @@ func (s *Scheduler) execute(ctx context.Context, fn func(context.Context) error)
 	return err
 }
 
-func (s *Scheduler) forget(runID string, cancel context.CancelFunc) {
-	cancel()
+func (s *Scheduler) forget(runID string, job *Job) {
+	job.cancel()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	delete(s.cancel, runID)
+	delete(s.jobs, runID)
 }
 
-// Cancel requests cancellation of a queued or running job. It reports
-// whether the run had a job to cancel.
-func (s *Scheduler) Cancel(runID string) bool {
+// Cancel requests cancellation and returns a channel that closes when the
+// worker has finished. A nil channel means there was no job to cancel.
+func (s *Scheduler) Cancel(runID string) <-chan struct{} {
 	s.mu.Lock()
-	cancel, ok := s.cancel[runID]
+	job := s.jobs[runID]
 	s.mu.Unlock()
-	if ok {
-		cancel()
+	if job == nil {
+		return nil
 	}
-	return ok
+	job.cancel()
+	return job.done
 }
 
 // Wait blocks until every submitted job has finished.
@@ -104,8 +106,8 @@ func (s *Scheduler) Wait() {
 // Close cancels every queued and running job and waits for them to finish.
 func (s *Scheduler) Close() {
 	s.mu.Lock()
-	for _, cancel := range s.cancel {
-		cancel()
+	for _, job := range s.jobs {
+		job.cancel()
 	}
 	s.mu.Unlock()
 	s.Wait()

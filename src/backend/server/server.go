@@ -79,7 +79,7 @@ func (s *Server) recoverOrphanedRuns() {
 		return
 	}
 	for _, run := range runs {
-		if err := s.failRun(run, interruptedRunMessage); err != nil {
+		if err := s.finishUnsuccessfulRun(run, domain.RunStatusFailed, interruptedRunMessage); err != nil {
 			log.Printf("server: mark run %s interrupted: %v", run.ID, err)
 		}
 	}

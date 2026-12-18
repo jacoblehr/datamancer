@@ -18,10 +18,8 @@ import (
 // primaryInputKey returns the declared primary ID, or an unused default.
 func primaryInputKey(wf *domain.Workflow) string {
 	refs := workflow.DeclaredReferenceInputs(wf)
-	for _, contract := range wf.InputContracts {
-		if !refs[contract.ID] {
-			return contract.ID
-		}
+	if id := declaredPrimary(wf, refs); id != "" {
+		return id
 	}
 	key := "main"
 	for i := 2; refs[key]; i++ {
@@ -30,50 +28,61 @@ func primaryInputKey(wf *domain.Workflow) string {
 	return key
 }
 
-// ensureInputContract captures the first dataset's schema for a new input;
-// the store merges the capture into the latest workflow.
-func (s *Server) ensureInputContract(wf *domain.Workflow, ds *domain.Dataset, key string, reference bool) (*domain.InputContract, error) {
+func declaredPrimary(wf *domain.Workflow, refs map[string]bool) string {
+	for _, contract := range wf.InputContracts {
+		if !refs[contract.ID] {
+			return contract.ID
+		}
+	}
+	return ""
+}
+
+// ensureInputContract captures a missing contract without replacing the run's
+// workflow definition. Merge the capture into storage only if the latest recipe
+// still has a compatible input slot; otherwise capture it only for this run.
+func (s *Server) ensureInputContract(ctx context.Context, wf *domain.Workflow, ds *domain.Dataset, key string, reference bool) (*domain.InputContract, error) {
 	if key == "" {
 		key = primaryInputKey(wf)
 	}
-	find := func() *domain.InputContract {
-		for i := range wf.InputContracts {
-			if wf.InputContracts[i].ID == key {
-				return &wf.InputContracts[i]
-			}
-		}
-		return nil
+	if i := contractIndex(wf, key); i >= 0 {
+		return &wf.InputContracts[i], nil
 	}
-	if contract := find(); contract != nil {
-		return contract, nil
-	}
-	primaries := 0
-	refs := workflow.DeclaredReferenceInputs(wf)
-	for _, c := range wf.InputContracts {
-		if !refs[c.ID] {
-			primaries++
-		}
-	}
-	if !reference && primaries > 0 {
-		for _, c := range wf.InputContracts {
-			if !refs[c.ID] {
-				return nil, fmt.Errorf("input key %q does not match contract %q", key, c.ID)
-			}
+	if !reference {
+		if id := declaredPrimary(wf, workflow.DeclaredReferenceInputs(wf)); id != "" {
+			return nil, fmt.Errorf("input key %q does not match contract %q", key, id)
 		}
 	}
 	contract := domain.InputContract{ID: key, Name: ds.Name, Required: true}
 	for _, column := range ds.Columns {
 		contract.Schema = append(contract.Schema, domain.ColumnContract{Name: column.Name, Type: column.Type, Required: true})
 	}
-	updated, err := s.store.EnsureInputContract(wf.ID, contract)
+	_, err := s.store.EditWorkflow(ctx, wf.ID, func(latest *domain.Workflow) (bool, error) {
+		refs := workflow.DeclaredReferenceInputs(latest)
+		if refs[key] != reference {
+			return false, nil
+		}
+		if !reference {
+			if id := declaredPrimary(latest, refs); id != "" && id != key {
+				return false, nil
+			}
+		}
+		if i := contractIndex(latest, key); i >= 0 {
+			contract = latest.InputContracts[i]
+			return false, nil
+		}
+		latest.InputContracts = append(latest.InputContracts, contract)
+		return true, nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	*wf = *updated
-	if contract := find(); contract != nil {
-		return contract, nil
-	}
-	return nil, fmt.Errorf("input contract %q could not be captured", key)
+	// Don't write into a backing array potentially shared by a caller's copy.
+	wf.InputContracts = slices.Concat(wf.InputContracts, []domain.InputContract{contract})
+	return &contract, nil
+}
+
+func contractIndex(wf *domain.Workflow, key string) int {
+	return slices.IndexFunc(wf.InputContracts, func(c domain.InputContract) bool { return c.ID == key })
 }
 
 // ErrBindingNotReady means a run's input could not be matched to its contract
@@ -148,7 +157,7 @@ func (s *Server) prepareInput(ctx context.Context, run *domain.Run, wf *domain.W
 	if err != nil {
 		return nil, err
 	}
-	contract, err := s.ensureInputContract(wf, raw, key, reference)
+	contract, err := s.ensureInputContract(ctx, wf, raw, key, reference)
 	if err != nil {
 		return nil, err
 	}

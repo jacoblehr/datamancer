@@ -109,7 +109,7 @@ Go backend events ──► useBackendEvents ──► subscribed run/automation
 ```
 
 - [`projectStore.ts`](../../src/ui/src/store/projectStore.ts) owns project lists, the active project, and project workflow/dataset lists. It delegates persistence to `projectApi`, `workflowApi`, and `importApi`.
-- [`datasetStore.ts`](../../src/ui/src/store/datasetStore.ts) caches dataset metadata, paged rows, profiles, and active column selection. It delegates imports and profiling to the corresponding API modules.
+- [`datasetStore.ts`](../../src/ui/src/store/datasetStore.ts) caches dataset metadata and profiles by dataset ID and shares concurrent profile requests for the same dataset. Failed profile requests can be retried. Grid pages and loading/error state belong to the consuming views. The column inspector carries the dataset ID with the column name, so switching datasets never reuses a same-named column by accident.
 - [`workflowStore.ts`](../../src/ui/src/store/workflowStore.ts) caches workflows by ID and wraps step load/add/update/remove/reorder operations.
 - [`tabStore.ts`](../../src/ui/src/store/tabStore.ts) persists per-project open-tab sessions in local storage. Dirty flags remain transient and are used to guard tab closure/navigation.
 - [`api/index.ts`](../../src/ui/src/api/index.ts) is the only low-level backend request boundary. `api()` invokes the Tauri `invoke_backend` command and normalizes failures as `ApiError`.

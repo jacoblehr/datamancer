@@ -6,9 +6,4 @@ export const profilerApi = {
   profile(datasetId: string): Promise<Profile> {
     return api('POST', `/profile/${datasetId}`)
   },
-
-  /** Fetch the most recent profile for a dataset. */
-  getProfile(datasetId: string): Promise<Profile> {
-    return api('GET', `/profile/${datasetId}`)
-  },
 }

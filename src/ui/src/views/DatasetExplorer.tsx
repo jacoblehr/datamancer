@@ -29,8 +29,8 @@ const TAB_META: { id: ExplorerTab; label: string; Icon: typeof Table2 }[] = [
  */
 export function DatasetExplorer({ datasetId }: Props) {
   const [activeTab, setActiveTab] = useState<ExplorerTab>('grid')
-  const { datasets, loadDataset } = useDatasetStore()
-  const dataset = datasets[datasetId]
+  const loadDataset = useDatasetStore((s) => s.loadDataset)
+  const dataset = useDatasetStore((s) => s.datasets[datasetId])
   const toast = useToast()
   const { activeProject, createWorkflowInProject } = useProjectStore()
   const { openTab } = useTabStore()

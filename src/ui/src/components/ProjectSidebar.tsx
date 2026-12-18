@@ -47,7 +47,8 @@ export function ProjectSidebar({ projectId, onOpenTab, activeTabId }: Props) {
     deleteProjectDataset,
     addProjectDataset,
   } = useProjectStore()
-  const { importFile, importSource } = useDatasetStore()
+  const importFile = useDatasetStore((s) => s.importFile)
+  const importSource = useDatasetStore((s) => s.importSource)
   const toast = useToast()
 
   const [workflowsOpen, setWorkflowsOpen] = useState(true)

@@ -65,7 +65,9 @@ export function WorkflowView({ workflowId }: Props) {
       loadWorkflow, reorderStep, updateStep, acceptWorkflow,
     }),
   ))
-  const { loadDataset, importFile, importSource, datasets } = useDatasetStore()
+  const { loadDataset, importFile, importSource, datasets } = useDatasetStore(useShallow(
+    ({ loadDataset, importFile, importSource, datasets }) => ({ loadDataset, importFile, importSource, datasets }),
+  ))
   const inputControlsRef = useRef<HTMLFieldSetElement>(null)
   const [inputImport, setInputImport] = useState<{ path: string; referenceId?: string } | null>(null)
   const { addProjectDataset, projectDatasets, activeProject } = useProjectStore()

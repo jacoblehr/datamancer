@@ -78,7 +78,7 @@ func (s *Server) handleBind(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "unknown workflow input")
 		return
 	}
-	contract, err := s.ensureInputContract(wf, ds, key, reference)
+	contract, err := s.ensureInputContract(r.Context(), wf, ds, key, reference)
 	if err != nil {
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 		return

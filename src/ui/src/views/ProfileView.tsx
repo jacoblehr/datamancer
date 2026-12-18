@@ -22,7 +22,12 @@ interface Props {
  * Column cards stream in progressively once profiling completes.
  */
 export function ProfileView({ datasetId, onNavigateToTransform }: Props) {
-  const { profiles, datasets, profileDataset, isProfileLoading, activeColumnName, setActiveColumn } = useDatasetStore()
+  const dataset = useDatasetStore((s) => s.datasets[datasetId])
+  const profile = useDatasetStore((s) => s.profiles[datasetId])
+  const loadProfile = useDatasetStore((s) => s.loadProfile)
+  const activeColumnName = useDatasetStore((s) => s.inspectedColumn?.datasetId === datasetId ? s.inspectedColumn.name : null)
+  const inspectColumn = useDatasetStore((s) => s.inspectColumn)
+  const setActiveColumn = (name: string | null) => inspectColumn(datasetId, name)
   const [query, setQuery] = useState('')
   const [columnFilter, setColumnFilter] = useState<'all' | 'issues' | 'missing'>('all')
   const [sortBy, setSortBy] = useState<SortBy>('name')
@@ -37,19 +42,19 @@ export function ProfileView({ datasetId, onNavigateToTransform }: Props) {
     } catch { return new Set() }
   })
 
-  const dataset = datasets[datasetId]
   const storedTypes = Object.fromEntries((dataset?.columns ?? []).map((c) => [c.name, c.type]))
-  const profile = profiles[datasetId]
-  const [profileError, setProfileError] = useState<string | null>(null)
+  const [failure, setFailure] = useState<{ id: string; message: string } | null>(null)
+  const [attempt, retry] = useState(0)
 
   useEffect(() => {
-    if (datasetId && !profile) {
-      setProfileError(null)
-      profileDataset(datasetId).catch((err) => {
-        setProfileError(errorMessage(err))
-      })
-    }
-  }, [datasetId, profile, profileDataset])
+    if (!datasetId) return
+    let current = true
+    setFailure(null)
+    void loadProfile(datasetId).catch((err) => {
+      if (current) setFailure({ id: datasetId, message: errorMessage(err) })
+    })
+    return () => { current = false }
+  }, [datasetId, attempt, loadProfile])
 
   // When a new profile arrives, drip cards in.
   useEffect(() => {
@@ -69,20 +74,15 @@ export function ProfileView({ datasetId, onNavigateToTransform }: Props) {
   }, [profile])
 
   // Error state — profile failed to load.
-  if (profileError) {
+  if (!profile && failure?.id === datasetId) {
     return (
       <div className="flex flex-col items-center justify-center h-full gap-3 text-sm">
         <AlertTriangle size={28} className="text-danger" aria-hidden />
         <p className="font-medium text-gray-300">Could not load profile</p>
-        <p className="text-xs text-gray-500 max-w-xs text-center" role="alert">{profileError}</p>
+        <p className="text-xs text-gray-500 max-w-xs text-center" role="alert">{failure.message}</p>
         <button
           className="btn-ghost text-xs px-3 py-1.5 mt-1"
-          onClick={() => {
-            setProfileError(null)
-            profileDataset(datasetId).catch((err) => {
-              setProfileError(errorMessage(err))
-            })
-          }}
+          onClick={() => retry((n) => n + 1)}
         >
           Try again
         </button>
@@ -91,7 +91,7 @@ export function ProfileView({ datasetId, onNavigateToTransform }: Props) {
   }
 
   // Skeleton loading state.
-  if (isProfileLoading || (!profile && dataset)) {
+  if (!profile && datasetId) {
     const colCount = Math.min(dataset?.columns.length ?? 8, 12)
     return (
       <div className="flex h-full overflow-hidden">

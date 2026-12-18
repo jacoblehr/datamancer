@@ -108,17 +108,19 @@ func (s *Server) executeRunWithOptions(ctx context.Context, run *domain.Run, wf 
 		}()
 		err = s.runWorkflow(ctx, run, wf, options)
 	}()
-	switch {
-	case err == nil:
+	if err == nil {
 		return nil
-	case errors.Is(ctx.Err(), context.DeadlineExceeded):
-		s.cancelRun(run, "cancelled: the run exceeded its time budget")
-	case ctx.Err() != nil:
-		s.cancelRun(run, "cancelled")
-	default:
-		if saveErr := s.failRun(run, err.Error()); saveErr != nil {
-			return errors.Join(err, fmt.Errorf("record failed run: %w", saveErr))
-		}
+	}
+	status, message := domain.RunStatusFailed, err.Error()
+	switch ctx.Err() {
+	case context.DeadlineExceeded:
+		status, message = domain.RunStatusCancelled, "cancelled: the run exceeded its time budget"
+	case context.Canceled:
+		status, message = domain.RunStatusCancelled, "cancelled"
+	}
+	if saveErr := s.finishUnsuccessfulRun(run, status, message); saveErr != nil {
+		log.Printf("run %s: could not record %s: %v", run.ID, status, saveErr)
+		return errors.Join(err, fmt.Errorf("record %s run: %w", status, saveErr))
 	}
 	return err
 }
@@ -133,7 +135,8 @@ func (s *Server) runWorkflow(ctx context.Context, run *domain.Run, wf *domain.Wo
 	if err := captureRunProvenance(run, wf); err != nil {
 		return err
 	}
-	if _, err := workflow.Compile(wf); err != nil {
+	plan, err := workflow.Compile(wf)
+	if err != nil {
 		return err
 	}
 	run.Phase = domain.RunPhaseValidate
@@ -141,12 +144,6 @@ func (s *Server) runWorkflow(ctx context.Context, run *domain.Run, wf *domain.Wo
 	if captureErr := captureRunProvenance(run, wf); captureErr != nil {
 		return captureErr
 	}
-	if err != nil {
-		return err
-	}
-	// Establishing a first contract can refresh the workflow from storage.
-	// Compile the whole refreshed plan before publishing any derived dataset.
-	plan, err := workflow.Compile(wf)
 	if err != nil {
 		return err
 	}
@@ -403,28 +400,15 @@ func rowAlignedColumns(spec domain.TransformSpec, columns []domain.Column) []duc
 	return pairs
 }
 
-func (s *Server) failRun(run *domain.Run, msg string) error {
+func (s *Server) finishUnsuccessfulRun(run *domain.Run, status domain.RunStatus, msg string) error {
 	now := time.Now()
-	run.Status = domain.RunStatusFailed
-	run.Error = msg
-	run.FinishedAt = &now
+	run.Status, run.Error, run.FinishedAt = status, msg, &now
 	return s.store.SaveRun(run)
 }
 
-func (s *Server) cancelRun(run *domain.Run, msg string) {
-	now := time.Now()
-	run.Status = domain.RunStatusCancelled
-	run.Error = msg
-	run.FinishedAt = &now
-	if err := s.store.SaveRun(run); err != nil {
-		log.Printf("run %s: could not record cancellation: %v", run.ID, err)
-	}
-}
-
-// recordFailure is failRun for paths that are already returning another
-// error: a failure to persist the run is logged instead of being lost.
+// recordFailure is for paths that are already returning another error.
 func (s *Server) recordFailure(run *domain.Run, msg string) {
-	if err := s.failRun(run, msg); err != nil {
+	if err := s.finishUnsuccessfulRun(run, domain.RunStatusFailed, msg); err != nil {
 		log.Printf("run %s: could not record failure %q: %v", run.ID, msg, err)
 	}
 }
@@ -492,11 +476,27 @@ func (s *Server) handleCancelRun(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "run is not in running state")
 		return
 	}
-	if !s.sched.Cancel(id) {
+	done := s.sched.Cancel(id)
+	if done == nil {
 		writeError(w, http.StatusConflict, "run is not scheduled")
 		return
 	}
-	s.cancelRun(run, "cancelled")
+	// The worker owns the terminal write. Return its durable record rather
+	// than overwriting progress or success with the copy read above.
+	select {
+	case <-done:
+	case <-r.Context().Done():
+		return
+	}
+	run, err = s.store.GetRun(id)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	if run.Status != domain.RunStatusCancelled {
+		writeError(w, http.StatusConflict, "run did not finish as cancelled")
+		return
+	}
 	writeJSON(w, http.StatusOK, run)
 }
 

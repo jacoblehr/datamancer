@@ -47,13 +47,11 @@ interface Props {
 }
 
 export function GridView({ datasetId, onExport, exportHeading, compact = false, onApplyFix, onMakeSteps, toolbarSlot }: Props) {
-  const {
-    datasets,
-    profiles,
-    profileDataset,
-    activeColumnName,
-    setActiveColumn,
-  } = useDatasetStore()
+  const dataset = useDatasetStore((s) => s.datasets[datasetId])
+  const profile = useDatasetStore((s) => s.profiles[datasetId])
+  const loadProfile = useDatasetStore((s) => s.loadProfile)
+  const activeColumnName = useDatasetStore((s) => s.inspectedColumn?.datasetId === datasetId ? s.inspectedColumn.name : null)
+  const inspectColumn = useDatasetStore((s) => s.inspectColumn)
   const [pinnedColumn, setPinnedColumn] = useState<string | null>(null)
   // Compact unless the user chose otherwise: more rows of data on screen.
   const [dense, setDense] = useState(() => localStorage.getItem('grid-dense') !== 'false')
@@ -62,8 +60,6 @@ export function GridView({ datasetId, onExport, exportHeading, compact = false, 
     setDense(!dense)
   }
   const tableContainerRef = useRef<HTMLDivElement>(null)
-  const dataset = datasets[datasetId]
-  const profile = profiles[datasetId]
   const dataColumnNames = useMemo(() => (dataset?.columns ?? []).map((col) => col.name), [dataset?.columns])
 
   const {
@@ -79,16 +75,14 @@ export function GridView({ datasetId, onExport, exportHeading, compact = false, 
   } = useGridSelection(datasetId, offset, pageRows, dataColumnNames)
 
   useEffect(() => {
-    setActiveColumn(null)
+    inspectColumn(datasetId, null)
     setPinnedColumn(null)
-  }, [datasetId, setActiveColumn])
+  }, [datasetId, inspectColumn])
 
   useEffect(() => {
-    if (datasetId && !profile) {
-      // The store records profile errors. Rows don't depend on the profile.
-      void profileDataset(datasetId).catch(() => {})
-    }
-  }, [datasetId, profile, profileDataset])
+    // Profiling is optional here: a failure must not block row browsing.
+    if (datasetId) void loadProfile(datasetId).catch(() => {})
+  }, [datasetId, loadProfile])
   // Columns fit their content, measured on the first rows seen for this
   // dataset so paging or filtering doesn't make them jump.
   const [sampleRows, setSampleRows] = useState<{ id: string; rows: GridRow[] } | null>(null)
@@ -181,7 +175,7 @@ export function GridView({ datasetId, onExport, exportHeading, compact = false, 
     return <ColumnHeader column={column}
       inferredType={profile?.columnProfiles.find((c) => c.name === name)?.inferredType} active={activeColumnName === name}
       sorted={sortCol === name ? sortDir : null} filtered={isActiveColumnFilter(columnFilters[name])}
-      onInspect={() => setActiveColumn(activeColumnName === name ? null : name)}
+      onInspect={() => inspectColumn(datasetId, activeColumnName === name ? null : name)}
       onSort={() => toggleSort(name)} onFilter={(event) => openColumnFilter(name, event)} />
   }
 
@@ -435,7 +429,7 @@ export function GridView({ datasetId, onExport, exportHeading, compact = false, 
             profile={activeColProfile}
             issues={profile?.issues.filter((issue) => issue.column === activeColProfile.name)}
             onApplyFix={onApplyFix}
-            onClose={() => setActiveColumn(null)}
+            onClose={() => inspectColumn(datasetId, null)}
           />
         </aside>
       )}

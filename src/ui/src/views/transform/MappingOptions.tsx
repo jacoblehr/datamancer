@@ -15,7 +15,7 @@ export function MappingOptions({ datasetId, columns, enumPairs, onSuggest, updat
   addEnumPair: () => void
   removeEnumPair: (index: number) => void
 }) {
-  const { profiles, profileDataset } = useDatasetStore()
+  const loadProfile = useDatasetStore((s) => s.loadProfile)
   const [suggesting, setSuggesting] = useState(false)
   const [suggestNote, setSuggestNote] = useState<string | null>(null)
 
@@ -24,7 +24,7 @@ export function MappingOptions({ datasetId, columns, enumPairs, onSuggest, updat
     setSuggesting(true)
     setSuggestNote(null)
     try {
-      const profile = profiles[datasetId] ?? await profileDataset(datasetId)
+      const profile = await loadProfile(datasetId)
       const column = profile.columnProfiles.find((c) => c.name === columns[0])
       const values = (column?.distribution?.length ? column.distribution.map((b) => ({ value: b.label, count: b.count }))
         : (column?.topValues ?? []).map((t) => ({ value: t.value, count: t.count })))

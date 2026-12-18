@@ -75,7 +75,8 @@ export function WorkspaceView({ projectId, initialTab, onBack, onOpenSample }: P
     createWorkflowInProject,
     addProjectDataset,
   } = useProjectStore()
-  const { importFile, importSource } = useDatasetStore()
+  const importFile = useDatasetStore((s) => s.importFile)
+  const importSource = useDatasetStore((s) => s.importSource)
   const [importPreviewPath, setImportPreviewPath] = useState<string | null>(null)
   const { tabs, activeTabId, openTab, closeTab, setActiveTab, switchProject, pruneTabs, dirty } = useTabStore()
   const toast = useToast()
