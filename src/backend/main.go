@@ -51,14 +51,12 @@ const (
 func main() { os.Exit(dispatch(os.Args[1:])) }
 
 func dispatch(args []string) int {
-	if len(args) > 0 && args[0] == "run" {
-		return runCommand(args[1:])
-	}
-	if len(args) > 0 && args[0] == "test" {
-		return testCommand(args[1:])
-	}
 	if len(args) > 0 {
 		switch args[0] {
+		case "run":
+			return runCommand(args[1:])
+		case "test":
+			return testCommand(args[1:])
 		case "steps":
 			return stepsCommand(args[1:])
 		case "inspect":
