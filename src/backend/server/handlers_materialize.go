@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -123,9 +124,7 @@ func (s *Server) materialize(ctx context.Context, wf *domain.Workflow, datasetID
 				}
 				// Fall back to the step's fixed preview dataset.
 				params := make(map[string]any, len(spec.Params))
-				for k, v := range spec.Params {
-					params[k] = v
-				}
+				maps.Copy(params, spec.Params)
 				delete(params, "input")
 				spec.Params = params
 			}

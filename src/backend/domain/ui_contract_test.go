@@ -59,8 +59,8 @@ func TestUITypesMatchDomainStructs(t *testing.T) {
 
 func jsonFields(typ reflect.Type) map[string]bool {
 	out := map[string]bool{}
-	for i := 0; i < typ.NumField(); i++ {
-		field := typ.Field(i)
+	for field := range typ.Fields() {
+		field := field
 		tag := field.Tag.Get("json")
 		name, _, _ := strings.Cut(tag, ",")
 		if name == "-" {

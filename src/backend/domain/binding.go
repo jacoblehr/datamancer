@@ -34,12 +34,12 @@ type ColumnMapping struct {
 
 // DriftWarning highlights a statistical change in a column between runs.
 type DriftWarning struct {
-	InputID string      `json:"inputId,omitempty"` // named reference; empty for the primary input
-	Column  string      `json:"column"`
-	Kind    DriftKind   `json:"kind"`
-	Before  interface{} `json:"before"`
-	After   interface{} `json:"after"`
-	Message string      `json:"message"`
+	InputID string    `json:"inputId,omitempty"` // named reference; empty for the primary input
+	Column  string    `json:"column"`
+	Kind    DriftKind `json:"kind"`
+	Before  any       `json:"before"`
+	After   any       `json:"after"`
+	Message string    `json:"message"`
 }
 
 // DriftKind categorizes the type of schema or statistical drift.

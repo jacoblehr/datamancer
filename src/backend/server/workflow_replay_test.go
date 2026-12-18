@@ -154,7 +154,7 @@ func TestRecurringFileReplayWithReviewedHeadersAndRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	s, _ = lifecycleServer(t, dbPath)
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		run := replayRun(t, s, wf.ID, "main", next.ID, &approved)
 		if run.Status != domain.RunStatusSucceeded || run.Binding == nil || run.Binding.DatasetID != next.ID {
 			t.Fatalf("approved replay: %+v", run)

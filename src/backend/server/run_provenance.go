@@ -8,6 +8,7 @@ import (
 	"os"
 	"runtime/debug"
 	"slices"
+	"strings"
 	"time"
 
 	"datamancer/src/backend/domain"
@@ -24,19 +25,20 @@ func engineVersion() string {
 	if !ok {
 		return "build metadata unavailable"
 	}
-	s := bi.Main.Version + " (" + bi.GoVersion + ")"
+	var s strings.Builder
+	s.WriteString(bi.Main.Version + " (" + bi.GoVersion + ")")
 	for _, info := range bi.Settings {
 		if info.Key == "vcs.revision" || (info.Key == "vcs.modified" && info.Value == "true") {
-			s += "; " + info.Key + "=" + info.Value
+			s.WriteString("; " + info.Key + "=" + info.Value)
 		}
 	}
 	for _, dep := range bi.Deps {
 		if dep.Path == "github.com/duckdb/duckdb-go/v2" || dep.Path == "github.com/marcboeker/go-duckdb" {
-			s += "; DuckDB Go " + dep.Version
+			s.WriteString("; DuckDB Go " + dep.Version)
 			break
 		}
 	}
-	return s
+	return s.String()
 }
 
 func captureRunProvenance(run *domain.Run, wf *domain.Workflow) error {

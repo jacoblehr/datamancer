@@ -38,10 +38,10 @@ const (
 
 // SuggestedFix is a pre-built TransformSpec that resolves the issue.
 type SuggestedFix struct {
-	Label      string                 `json:"label"`
-	ColumnName string                 `json:"columnName"`
-	Op         TransformOp            `json:"op"`
-	Params     map[string]interface{} `json:"params,omitempty"`
+	Label      string         `json:"label"`
+	ColumnName string         `json:"columnName"`
+	Op         TransformOp    `json:"op"`
+	Params     map[string]any `json:"params,omitempty"`
 }
 
 // Profile describes every row of a dataset.
@@ -77,8 +77,8 @@ type ColumnProfile struct {
 	UniqueRate        float64            `json:"uniqueRate"`
 	Patterns          []DetectedPattern  `json:"patterns,omitempty"`
 	Distribution      []DistributionBin  `json:"distribution,omitempty"`
-	Min               interface{}        `json:"min,omitempty"`
-	Max               interface{}        `json:"max,omitempty"`
+	Min               any                `json:"min,omitempty"`
+	Max               any                `json:"max,omitempty"`
 	Mean              *float64           `json:"mean,omitempty"`
 	StdDev            *float64           `json:"stdDev,omitempty"`
 	Median            *float64           `json:"median,omitempty"`

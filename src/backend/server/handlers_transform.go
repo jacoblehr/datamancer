@@ -96,7 +96,7 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		DatasetID  string               `json:"datasetId"`
 		OutputPath string               `json:"outputPath"`
-		Target     domain.DatasetSource `json:"target,omitempty"`
+		Target     domain.DatasetSource `json:"target"`
 	}
 	if err := readBody(w, r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid body")
@@ -117,5 +117,5 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 		s.datasetError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"outputPath": target.FilePath, "target": target})
+	writeJSON(w, http.StatusOK, map[string]any{"outputPath": target.FilePath, "target": target})
 }

@@ -224,7 +224,7 @@ func (s *Server) runWorkflow(ctx context.Context, run *domain.Run, wf *domain.Wo
 		Type:      domain.ArtifactTypeTable,
 		Name:      current.Name,
 		CreatedAt: finish,
-		Meta:      map[string]interface{}{"datasetId": current.ID},
+		Meta:      map[string]any{"datasetId": current.ID},
 	})
 	return s.store.SaveRun(run)
 }

@@ -53,7 +53,7 @@ func TestProjectsWithoutDirectoryCoexist(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		if err := st.SaveProject(&domain.Project{Name: "Untitled"}); err != nil {
 			t.Fatalf("project %d: %v", i, err)
 		}

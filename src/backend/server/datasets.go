@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -74,9 +75,7 @@ func (s *Server) importDatasetLocked(ctx context.Context, source domain.DatasetS
 	}
 	defer stream.Close()
 	meta := map[string]string{"sourceOrdinal": "true"}
-	for key, value := range stream.Meta {
-		meta[key] = value
-	}
+	maps.Copy(meta, stream.Meta)
 	ds := &domain.Dataset{
 		ID: uuid.New().String(), Name: stream.Name, Source: source,
 		ProjectID: projectID, Meta: meta, CreatedAt: time.Now(),

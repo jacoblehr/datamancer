@@ -249,7 +249,7 @@ func TestHTTPBudgetAndMetadataCache(t *testing.T) {
 	}))
 	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/health", nil))
 	s := &Server{datasets: map[string]*domain.Dataset{}}
-	for i := 0; i < maxDatasetCacheSize+5; i++ {
+	for i := range maxDatasetCacheSize + 5 {
 		s.cacheDataset(&domain.Dataset{ID: fmt.Sprint(i), Rows: []domain.Row{{"value": "x"}}, RowCount: 1})
 	}
 	if len(s.datasets) != maxDatasetCacheSize {

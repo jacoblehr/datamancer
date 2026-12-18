@@ -28,7 +28,7 @@ func TestSnapshotProfileAgreesWithGo(t *testing.T) {
 	amounts := []any{"10", "20.5", "-3", "1e3", "abc", "1,000", "0x10", "NaN", "100000", "7"}
 	mixed := []any{"1", "2024-01-02", "true", "word", "3.5", "01/02/2024", "02-01-2024", "no", "4", "x"}
 	days := []any{"2024-01-02", "2024-03-15", "2024-02-30", "2024-01-02T10:00:00Z", "2023-12-31", "not a date", "2024-06-01", nil, "2025-01-01", "2024-01-02"}
-	for i := 0; i < 120; i++ {
+	for i := range 120 {
 		j := i % 10
 		f := fmt.Sprintf("%g", float64(i*i)/7)
 		if i == 119 {

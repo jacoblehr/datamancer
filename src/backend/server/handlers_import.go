@@ -15,7 +15,7 @@ func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		FilePath  string               `json:"filePath"`
 		ProjectID string               `json:"projectId,omitempty"`
-		Source    domain.DatasetSource `json:"source,omitempty"`
+		Source    domain.DatasetSource `json:"source"`
 	}
 	if err := readBody(w, r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")

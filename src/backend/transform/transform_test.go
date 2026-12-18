@@ -67,7 +67,7 @@ func TestApplyRefusesDuckDBOnlyOperations(t *testing.T) {
 }
 
 func TestSplitNegativeIndexReturnsNull(t *testing.T) {
-	got, err := Cell(domain.OpSplit, "a,b", map[string]interface{}{"index": -1.0})
+	got, err := Cell(domain.OpSplit, "a,b", map[string]any{"index": -1.0})
 	if err != nil {
 		t.Fatalf("applyOp() error = %v", err)
 	}

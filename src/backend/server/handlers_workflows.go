@@ -251,9 +251,9 @@ func (s *Server) handleAddStep(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleUpdateStep(w http.ResponseWriter, r *http.Request) {
 	var patch struct {
-		Enabled *bool                  `json:"enabled"`
-		Name    string                 `json:"name"`
-		Config  map[string]interface{} `json:"config"`
+		Enabled *bool          `json:"enabled"`
+		Name    string         `json:"name"`
+		Config  map[string]any `json:"config"`
 	}
 	if err := readBody(w, r, &patch); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid body")

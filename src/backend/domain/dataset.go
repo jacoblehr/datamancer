@@ -3,7 +3,7 @@ package domain
 import "time"
 
 // Row is a single data row — a map of column name → value.
-type Row = map[string]interface{}
+type Row = map[string]any
 
 // Dataset is an immutable snapshot of tabular data at a point in the DAG.
 // Large datasets are stored on disk; small/preview datasets keep rows in memory.
@@ -18,7 +18,7 @@ type Dataset struct {
 	SourceID string `json:"sourceId,omitempty"`
 	// Source describes where this dataset was imported from. Used to re-load
 	// data after an app restart.
-	Source DatasetSource `json:"source,omitempty"`
+	Source DatasetSource `json:"source"`
 	// SnapshotPath is the private immutable Parquet copy for DuckDB-backed imports.
 	// Source remains provenance only once a snapshot has been captured.
 	SnapshotPath string `json:"snapshotPath,omitempty"`
@@ -35,10 +35,7 @@ func (d *Dataset) Page(offset, limit int) []Row {
 	if offset >= len(d.Rows) {
 		return nil
 	}
-	end := offset + limit
-	if end > len(d.Rows) {
-		end = len(d.Rows)
-	}
+	end := min(offset+limit, len(d.Rows))
 	return d.Rows[offset:end]
 }
 

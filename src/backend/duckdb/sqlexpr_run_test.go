@@ -26,7 +26,7 @@ func exprFixture(t *testing.T) (*Store, string, *domain.Dataset) {
 func runExpr(t *testing.T, s *Store, path string, ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, error) {
 	t.Helper()
 	ctx := t.Context()
-	query, err := s.TransformQuery(ctx, path, ds.Columns, spec, ds.RowCount)
+	query, err := TransformSQL(path, ds.Columns, spec, ds.RowCount)
 	if err != nil {
 		return nil, err
 	}

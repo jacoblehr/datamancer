@@ -60,43 +60,6 @@ func TestImportCSVCreatesView(t *testing.T) {
 	}
 }
 
-// TestImportCSVPageRows verifies that paging over a CSV-backed view works
-// correctly and returns the right rows and total count.
-func TestImportCSVPageRows(t *testing.T) {
-	s := openTestStore(t)
-	ctx := context.Background()
-
-	csvPath := writeTempCSV(t, "id,name\n1,alice\n2,bob\n3,charlie\n4,dave\n5,eve\n")
-
-	if err := s.ImportCSV(ctx, csvPath, "page_test"); err != nil {
-		t.Fatalf("ImportCSV: %v", err)
-	}
-
-	// First page.
-	rows, total, err := s.PageRows(ctx, "page_test", 0, 2)
-	if err != nil {
-		t.Fatalf("PageRows(0,2): %v", err)
-	}
-	if total != 5 {
-		t.Fatalf("total = %d, want 5", total)
-	}
-	if len(rows) != 2 {
-		t.Fatalf("len(rows) = %d, want 2", len(rows))
-	}
-
-	// Second page.
-	rows2, total2, err := s.PageRows(ctx, "page_test", 2, 2)
-	if err != nil {
-		t.Fatalf("PageRows(2,2): %v", err)
-	}
-	if total2 != 5 {
-		t.Fatalf("total2 = %d, want 5", total2)
-	}
-	if len(rows2) != 2 {
-		t.Fatalf("len(rows2) = %d, want 2", len(rows2))
-	}
-}
-
 // TestDropView verifies that DropView removes the CSV-backed view.
 func TestDropView(t *testing.T) {
 	s := openTestStore(t)
@@ -113,9 +76,8 @@ func TestDropView(t *testing.T) {
 	}
 
 	// Querying after drop should fail.
-	_, _, err := s.PageRows(ctx, "drop_test", 0, 10)
-	if err == nil {
-		t.Fatal("PageRows after DropView: expected error, got nil")
+	if _, err := s.RowCount(ctx, "drop_test"); err == nil {
+		t.Fatal("RowCount after DropView: expected error, got nil")
 	}
 }
 

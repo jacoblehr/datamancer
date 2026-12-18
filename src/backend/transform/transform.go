@@ -9,6 +9,7 @@ import (
 	"maps"
 	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -155,7 +156,7 @@ func hasColumn(columns []domain.Column, name string) bool {
 // the column keeps its type. The DuckDB path calls Cell through a scalar UDF
 // for operations it has no native SQL for, so both paths share one
 // implementation.
-func Cell(op domain.TransformOp, raw interface{}, params map[string]interface{}) (interface{}, error) {
+func Cell(op domain.TransformOp, raw any, params map[string]any) (any, error) {
 	if raw == nil {
 		if op != domain.OpFill {
 			if _, err := applyOp(op, "", params); err != nil {
@@ -234,8 +235,8 @@ func applyOp(op domain.TransformOp, value string, params map[string]any) (any, e
 		}
 		return value, nil
 	case domain.OpExtractDomain:
-		if idx := strings.Index(value, "@"); idx >= 0 {
-			return value[idx+1:], nil
+		if _, after, ok := strings.Cut(value, "@"); ok {
+			return after, nil
 		}
 		return nil, nil
 	case domain.OpExtractRegex:
@@ -417,7 +418,7 @@ var unambiguousDateLayouts = []string{
 // dropped) by default, or with params.outputType "timestamp" a timestamp
 // converted to UTC when the text carries an offset. params.outputFormat
 // instead returns text in that strftime format.
-func parseDate(value string, params map[string]interface{}) (interface{}, error) {
+func parseDate(value string, params map[string]any) (any, error) {
 	var out string
 	if format := stringParam(params, "outputFormat", ""); format != "" {
 		layout, err := DateLayout(format, false)
@@ -488,7 +489,7 @@ func DateOutputTimestamp(params map[string]any) (bool, error) {
 	return false, fmt.Errorf("parse_date: outputType must be \"date\" or \"timestamp\"")
 }
 
-func stringParam(params map[string]interface{}, key, fallback string) string {
+func stringParam(params map[string]any, key, fallback string) string {
 	if v, ok := params[key].(string); ok && v != "" {
 		return v
 	}
@@ -546,9 +547,9 @@ func DateLayout(format string, reading bool) (string, error) {
 
 // parseNumber trims the value, removes thousands separators (commas) and
 // accepts only plain decimal/exponent syntax (NumberPattern). Hex, NaN, Inf,
-// underscores and out-of-range values are null. duckdb.TransformSQL applies
+// underscores and out-of-range values are null. The DuckDB step compiler applies
 // the same rule.
-func parseNumber(value string) interface{} {
+func parseNumber(value string) any {
 	value = strings.ReplaceAll(strings.TrimSpace(value), ",", "")
 	if !numberPattern.MatchString(value) {
 		return nil
@@ -619,7 +620,7 @@ func DecimalScale(op domain.TransformOp, params map[string]any) (scale int, exac
 // returned as its canonical text (-1234.50). Values with more fractional
 // digits than scale, or too many integer digits, are null: an exact parse
 // never rounds. duckdb's parseDecimalSQL applies the same rule.
-func parseDecimal(value string, scale int) interface{} {
+func parseDecimal(value string, scale int) any {
 	value = strings.ReplaceAll(strings.TrimSpace(value), ",", "")
 	if !decimalPattern.MatchString(value) {
 		return nil
@@ -666,7 +667,7 @@ func toTitleCase(s string) string {
 	return strings.Join(words, " ")
 }
 
-func intParam(params map[string]interface{}, key string, fallback int) int {
+func intParam(params map[string]any, key string, fallback int) int {
 	switch v := params[key].(type) {
 	case int:
 		return v
@@ -777,7 +778,7 @@ func inferColumnType(values []string) domain.ColumnType {
 			dates++
 			continue
 		}
-		var js interface{}
+		var js any
 		if json.Unmarshal([]byte(trimmed), &js) == nil {
 			jsons++
 		}
@@ -803,10 +804,8 @@ func inferColumnType(values []string) domain.ColumnType {
 }
 
 func appendIfMissing(slice []string, s string) []string {
-	for _, v := range slice {
-		if v == s {
-			return slice
-		}
+	if slices.Contains(slice, s) {
+		return slice
 	}
 	return append(slice, s)
 }
@@ -829,7 +828,7 @@ func applyDedupRows(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Data
 		keepLast = true
 	}
 	var keyColumns []string
-	if cols, ok := spec.Params["columns"].([]interface{}); ok {
+	if cols, ok := spec.Params["columns"].([]any); ok {
 		for _, c := range cols {
 			if s, _ := c.(string); s != "" {
 				keyColumns = append(keyColumns, s)
@@ -946,7 +945,7 @@ const NumberPattern = `^[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?$`
 
 var numberPattern = regexp.MustCompile(NumberPattern)
 
-// URLPattern defines validate_url (shared with duckdb.TransformSQL): an
+// URLPattern defines validate_url (shared with the DuckDB step compiler): an
 // http/https scheme in any case, optional user info, a host or bracketed IPv6
 // address, an optional port, and an optional path/query/fragment, with no
 // whitespace or control characters anywhere.
@@ -954,7 +953,7 @@ const URLPattern = `^(?i:https?)://([^\x00-\x20\x7f\p{Z}/?#@]+@)?(\[[0-9A-Fa-f:.
 
 var urlPattern = regexp.MustCompile(URLPattern)
 
-// EmailPattern defines validate_email (shared with duckdb.TransformSQL).
+// EmailPattern defines validate_email (shared with the DuckDB step compiler).
 const EmailPattern = `^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$`
 
 var emailPattern = regexp.MustCompile(EmailPattern)
@@ -969,7 +968,7 @@ const (
 // SortKey classifies a value by its fmt.Sprint text: null, number (if the
 // text matches NumberPattern; out-of-range values become ±Inf, as in DuckDB),
 // or text compared bytewise.
-func SortKey(v interface{}) (class int, number float64, text string) {
+func SortKey(v any) (class int, number float64, text string) {
 	if v == nil {
 		return sortNull, 0, ""
 	}
@@ -985,7 +984,7 @@ func SortKey(v interface{}) (class int, number float64, text string) {
 // bytewise. Returns -1, 0, or 1; equal values keep their original order in a
 // stable sort. (The previous comparator mixed numeric and text comparison per
 // pair, which is not transitive for mixed columns.)
-func CompareSortValues(a, b interface{}) int {
+func CompareSortValues(a, b any) int {
 	ac, an, as := SortKey(a)
 	bc, bn, bs := SortKey(b)
 	switch {

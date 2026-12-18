@@ -1,7 +1,6 @@
 package duckdb
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"regexp"
@@ -15,7 +14,7 @@ import (
 
 // ErrUnsupportedTransform is internal: an expression or operation has no
 // native SQL form and is routed to a Go UDF instead. It never escapes
-// TransformSQL/TransformQuery.
+// the step compiler (transformSQL).
 var ErrUnsupportedTransform = errors.New("no native SQL form")
 
 func SnapshotSource(path string) string { return "read_parquet(" + quoteLiteral(path) + ")" }
@@ -83,18 +82,6 @@ func bindingSQL(path string, columns []domain.Column, contract domain.InputContr
 		expressions = append(expressions, quoteIdent(SourceOrdinalColumn)+" AS "+quoteIdent(SourceOrdinalColumn))
 	}
 	return "SELECT " + strings.Join(expressions, ", ") + " FROM " + SnapshotSource(path)
-}
-
-// TransformSQL deliberately supports only operations with matching Go semantics.
-// Paths, names and values are quoted, never interpreted as user SQL.
-func TransformSQL(path string, columns []domain.Column, spec domain.TransformSpec, total int64) (string, error) {
-	return transformSQL(path, columns, spec, total, false)
-}
-
-// TransformQuery is TransformSQL for callers that hold a Store.
-func (s *Store) TransformQuery(ctx context.Context, path string, columns []domain.Column, spec domain.TransformSpec, total int64) (string, error) {
-	_ = ctx
-	return transformSQL(path, columns, spec, total, false)
 }
 
 func transformSQL(path string, columns []domain.Column, spec domain.TransformSpec, total int64, preserveOrdinal bool) (string, error) {

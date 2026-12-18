@@ -40,7 +40,7 @@ func MatchPattern(pattern, name string) (bool, error) {
 			return false, fmt.Errorf("pattern %q: unclosed {", pattern)
 		}
 		prefix, suffix := pattern[:open], pattern[open+end+1:]
-		for _, alt := range strings.Split(pattern[open+1:open+end], ",") {
+		for alt := range strings.SplitSeq(pattern[open+1:open+end], ",") {
 			if ok, err := filepath.Match(prefix+alt+suffix, name); err != nil || ok {
 				return ok, err
 			}

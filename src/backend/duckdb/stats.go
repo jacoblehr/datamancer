@@ -56,9 +56,10 @@ func (s *Store) InputStats(ctx context.Context, path string, columns []domain.Co
 // NullCounts returns a snapshot's row count and each column's null count in
 // one scan.
 func (s *Store) NullCounts(ctx context.Context, path string, columns []domain.Column) (int64, map[string]int64, error) {
-	query := "SELECT count(*)"
+	var query strings.Builder
+	query.WriteString("SELECT count(*)")
 	for _, column := range columns {
-		query += ", count(*) - count(" + quoteIdent(column.Name) + ")"
+		query.WriteString(", count(*) - count(" + quoteIdent(column.Name) + ")")
 	}
 	values := make([]any, len(columns)+1)
 	var rows int64
@@ -67,7 +68,7 @@ func (s *Store) NullCounts(ctx context.Context, path string, columns []domain.Co
 	for i := range columns {
 		values[i+1] = &nulls[i]
 	}
-	if err := s.db.QueryRowContext(ctx, query+" FROM "+SnapshotSource(path)).Scan(values...); err != nil {
+	if err := s.db.QueryRowContext(ctx, query.String()+" FROM "+SnapshotSource(path)).Scan(values...); err != nil {
 		return 0, nil, fmt.Errorf("duckdb: null counts: %w", err)
 	}
 	counts := make(map[string]int64, len(columns))

@@ -87,7 +87,7 @@ func TestGeneratedTransformParity(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, spec := range specs(rng) {
-			query, err := s.TransformQuery(ctx, path, ds.Columns, spec, ds.RowCount)
+			query, err := TransformSQL(path, ds.Columns, spec, ds.RowCount)
 			if err != nil {
 				t.Fatalf("seed %d run %d %s: %v", seed, run, spec.Op, err)
 			}

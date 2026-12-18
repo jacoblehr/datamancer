@@ -37,10 +37,6 @@ type Store struct {
 	gridSeq   int
 }
 
-// Open opens (or creates) the DuckDB database at path, spilling to a private
-// directory under the system temporary directory.
-func Open(path string) (*Store, error) { return OpenIn(path, "") }
-
 // SweepTempRoot removes everything in tempRoot. Call it before any store
 // uses tempRoot: spill directories left by an abrupt termination are
 // otherwise never cleaned up.
@@ -223,59 +219,6 @@ func (s *Store) OpenParquetView(ctx context.Context, path, viewName string) erro
 func (s *Store) DropView(ctx context.Context, viewName string) error {
 	_, err := s.db.ExecContext(ctx, "DROP VIEW IF EXISTS "+quoteIdent(viewName))
 	return err
-}
-
-// LoadRows loads rows from an existing DuckDB table into a domain.Dataset.
-// artificially limits to previewRows rows if > 0.
-func (s *Store) LoadRows(ctx context.Context, tableName string, previewRows int) (*domain.Dataset, error) {
-	limit := ""
-	if previewRows > 0 {
-		limit = fmt.Sprintf(" LIMIT %d", previewRows)
-	}
-	q := fmt.Sprintf(`SELECT * FROM %s%s`, quoteIdent(tableName), limit)
-	rows, err := s.db.QueryContext(ctx, q)
-	if err != nil {
-		return nil, fmt.Errorf("duckdb: load rows from %q: %w", tableName, err)
-	}
-	defer rows.Close()
-	return scanRows(rows, tableName)
-}
-
-// PageRows returns a page of rows from a table.
-func (s *Store) PageRows(ctx context.Context, tableName string, offset, limit int) ([]domain.Row, int64, error) {
-	total, err := s.RowCount(ctx, tableName)
-	if err != nil {
-		return nil, 0, fmt.Errorf("duckdb: count %q: %w", tableName, err)
-	}
-	q := fmt.Sprintf(`SELECT * FROM %s LIMIT %d OFFSET %d`, quoteIdent(tableName), limit, offset)
-	rows, err := s.db.QueryContext(ctx, q)
-	if err != nil {
-		return nil, 0, fmt.Errorf("duckdb: page %q: %w", tableName, err)
-	}
-	defer rows.Close()
-
-	cols, err := rows.Columns()
-	if err != nil {
-		return nil, 0, err
-	}
-
-	var result []domain.Row
-	for rows.Next() {
-		vals := make([]any, len(cols))
-		ptrs := make([]any, len(cols))
-		for i := range vals {
-			ptrs[i] = &vals[i]
-		}
-		if err := rows.Scan(ptrs...); err != nil {
-			return nil, 0, err
-		}
-		row := make(domain.Row, len(cols))
-		for i, c := range cols {
-			row[c] = coerceValue(vals[i])
-		}
-		result = append(result, row)
-	}
-	return result, total, rows.Err()
 }
 
 // ── Transform ────────────────────────────────────────────────────────────────

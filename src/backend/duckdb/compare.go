@@ -3,6 +3,7 @@ package duckdb
 import (
 	"context"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strconv"
@@ -116,9 +117,7 @@ func (s *Store) CompareSummary(ctx context.Context, expected, actual *domain.Dat
 
 func mapsClone(in map[string]any) map[string]any {
 	out := make(map[string]any, len(in))
-	for k, v := range in {
-		out[k] = v
-	}
+	maps.Copy(out, in)
 	return out
 }
 
@@ -237,13 +236,14 @@ func (s *Store) CompareRelation(expected, actual *domain.Dataset, spec domain.Tr
 	}
 	baseE := "SELECT " + strings.Join(eproj, ", ") + " FROM " + SnapshotSource(expected.SnapshotPath)
 	baseA := "SELECT " + strings.Join(aproj, ", ") + " FROM " + SnapshotSource(actual.SnapshotPath)
-	groupsE := "e_k0"
+	var groupsE strings.Builder
+	groupsE.WriteString("e_k0")
 	groupsA := "a_k0"
 	for i := 1; i < len(keys); i++ {
-		groupsE += ", e_k" + strconv.Itoa(i)
+		groupsE.WriteString(", e_k" + strconv.Itoa(i))
 		groupsA += ", a_k" + strconv.Itoa(i)
 	}
-	profileE := "SELECT " + groupsE + ", count(*) AS row_count, list(expected_row_id ORDER BY expected_row_id) AS expected_row_ids, " + rawProfile("e", keys, true) + " FROM expected GROUP BY " + groupsE
+	profileE := "SELECT " + groupsE.String() + ", count(*) AS row_count, list(expected_row_id ORDER BY expected_row_id) AS expected_row_ids, " + rawProfile("e", keys, true) + " FROM expected GROUP BY " + groupsE.String()
 	profileA := "SELECT " + groupsA + ", count(*) AS row_count, list(actual_row_id ORDER BY actual_row_id) AS actual_row_ids, " + rawProfile("a", keys, false) + " FROM actual GROUP BY " + groupsA
 	validE := validRows("expected", keys, "pe", true)
 	validA := validRows("actual", keys, "pa", false)

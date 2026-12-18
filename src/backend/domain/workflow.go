@@ -101,4 +101,4 @@ type StepType string
 const StepTypeTransform StepType = "transform"
 
 // StepConfig is an open map of step-specific parameters.
-type StepConfig map[string]interface{}
+type StepConfig map[string]any

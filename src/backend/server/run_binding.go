@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -220,9 +221,7 @@ func resolveInputs(spec domain.TransformSpec, bound map[string]*domain.Dataset) 
 		return spec, nil
 	}
 	params := make(map[string]any, len(spec.Params))
-	for k, v := range spec.Params {
-		params[k] = v
-	}
+	maps.Copy(params, spec.Params)
 	delete(params, "input")
 	params["dataset"] = dataset.ID
 	spec.Params = params

@@ -286,12 +286,12 @@ func load(ctx context.Context, tx *sql.Tx, quotedTable, conflict string, columns
 // valuesClause returns "(?, ?), (?, ?)" style placeholders for n rows.
 func valuesClause(n, width int) string {
 	var b strings.Builder
-	for r := 0; r < n; r++ {
+	for r := range n {
 		if r > 0 {
 			b.WriteString(", ")
 		}
 		b.WriteByte('(')
-		for c := 0; c < width; c++ {
+		for c := range width {
 			if c > 0 {
 				b.WriteString(", ")
 			}

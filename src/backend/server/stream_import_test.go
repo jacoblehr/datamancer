@@ -32,7 +32,7 @@ func TestStreamedImportsBecomeSnapshots(t *testing.T) {
 	if err := sw.SetRow("A1", []any{"id", "zip", "", "id"}); err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < n; i++ {
+	for i := range n {
 		cell, _ := excelize.CoordinatesToCellName(1, i+2)
 		if err := sw.SetRow(cell, []any{fmt.Sprint(i), fmt.Sprintf("%05d", i%1000), "x", "dup"}); err != nil {
 			t.Fatal(err)
@@ -48,7 +48,7 @@ func TestStreamedImportsBecomeSnapshots(t *testing.T) {
 	jsonPath := filepath.Join(dir, "large.json")
 	var b strings.Builder
 	b.WriteString(`{"meta": {"skip": [1, 2]}, "records": [`)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		if i > 0 {
 			b.WriteString(",")
 		}
@@ -72,7 +72,7 @@ func TestStreamedImportsBecomeSnapshots(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < n; i++ {
+	for i := range n {
 		var note any
 		if i%2 == 0 {
 			note = ""

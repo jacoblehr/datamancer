@@ -139,7 +139,7 @@ func lineDiff(want, got string) string {
 	}
 	count := func(s string) map[string]int {
 		m := map[string]int{}
-		for _, l := range strings.Split(strings.TrimRight(s, "\n"), "\n") {
+		for l := range strings.SplitSeq(strings.TrimRight(s, "\n"), "\n") {
 			m[l]++
 		}
 		return m

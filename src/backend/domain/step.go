@@ -13,7 +13,7 @@ type TransformSpec struct {
 	// Op is the operation to perform.
 	Op TransformOp `json:"op"`
 	// Params holds op-specific parameters.
-	Params map[string]interface{} `json:"params,omitempty"`
+	Params map[string]any `json:"params,omitempty"`
 	// OutputColumn, if set, writes the result to a new column instead of overwriting.
 	OutputColumn string `json:"outputColumn,omitempty"`
 	// BoundReferenceID is resolved by the runner and never saved or accepted from JSON.

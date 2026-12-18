@@ -10,9 +10,9 @@ type Artifact struct {
 	Type   ArtifactType `json:"type"`
 	Name   string       `json:"name"`
 	// Path is the filesystem path for file-backed artifacts.
-	Path      string                 `json:"path,omitempty"`
-	CreatedAt time.Time              `json:"createdAt"`
-	Meta      map[string]interface{} `json:"meta,omitempty"`
+	Path      string         `json:"path,omitempty"`
+	CreatedAt time.Time      `json:"createdAt"`
+	Meta      map[string]any `json:"meta,omitempty"`
 }
 
 // ArtifactType classifies what kind of output an Artifact represents.

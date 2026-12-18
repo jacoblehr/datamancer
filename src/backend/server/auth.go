@@ -70,8 +70,8 @@ func requestToken(r *http.Request) string {
 	}
 	if websocket.IsWebSocketUpgrade(r) {
 		for _, p := range websocket.Subprotocols(r) {
-			if strings.HasPrefix(p, tokenSubprotocolPrefix) {
-				return strings.TrimPrefix(p, tokenSubprotocolPrefix)
+			if after, ok := strings.CutPrefix(p, tokenSubprotocolPrefix); ok {
+				return after
 			}
 		}
 	}

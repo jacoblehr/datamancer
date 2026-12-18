@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -78,12 +79,8 @@ func (s *Server) sqlDataset(ctx context.Context, input *domain.Dataset, query, c
 		meta[stepCacheMeta] = cacheID
 	}
 	combinedMeta := make(map[string]string, len(input.Meta)+len(meta))
-	for k, v := range input.Meta {
-		combinedMeta[k] = v
-	}
-	for k, v := range meta {
-		combinedMeta[k] = v
-	}
+	maps.Copy(combinedMeta, input.Meta)
+	maps.Copy(combinedMeta, meta)
 	if combinedMeta["lineageBrokenBy"] != "" {
 		delete(combinedMeta, "sourceOrdinal")
 	}

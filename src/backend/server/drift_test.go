@@ -16,7 +16,7 @@ import (
 func monthCSV(rows int, statuses []string, amount func(i int) string) string {
 	var b strings.Builder
 	b.WriteString("id,status,amount\n")
-	for i := 0; i < rows; i++ {
+	for i := range rows {
 		fmt.Fprintf(&b, "%d,%s,%s\n", i, statuses[i%len(statuses)], amount(i))
 	}
 	return b.String()

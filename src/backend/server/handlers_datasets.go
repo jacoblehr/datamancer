@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"strconv"
 
@@ -152,25 +153,6 @@ type rowsResponse struct {
 	Limit  int          `json:"limit"`
 }
 
-func copyRow(row domain.Row) domain.Row {
-	out := make(domain.Row, len(row))
-	for k, v := range row {
-		out[k] = v
-	}
-	return out
-}
-
-func copyRows(rows []domain.Row) []domain.Row {
-	if len(rows) == 0 {
-		return []domain.Row{}
-	}
-	out := make([]domain.Row, len(rows))
-	for i, row := range rows {
-		out[i] = copyRow(row)
-	}
-	return out
-}
-
 func (s *Server) getDatasetSummary(id string) (domain.Dataset, bool) {
 	s.datasetMu.RLock()
 	defer s.datasetMu.RUnlock()
@@ -215,9 +197,7 @@ func datasetSummary(ds *domain.Dataset) domain.Dataset {
 	summary.Columns = copyColumns(ds.Columns)
 	if ds.Meta != nil {
 		summary.Meta = make(map[string]string, len(ds.Meta))
-		for k, v := range ds.Meta {
-			summary.Meta[k] = v
-		}
+		maps.Copy(summary.Meta, ds.Meta)
 	}
 	return summary
 }

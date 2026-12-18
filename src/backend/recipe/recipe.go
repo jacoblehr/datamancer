@@ -30,6 +30,7 @@ package recipe
 
 import (
 	"fmt"
+	"maps"
 
 	"datamancer/src/backend/domain"
 
@@ -69,11 +70,11 @@ type ColumnSpec struct {
 // StepSpec represents a single step in the recipe YAML.
 // Fields are deliberately generic; type-specific fields use the Config map.
 type StepSpec struct {
-	ID      string                 `yaml:"id"`
-	Type    string                 `yaml:"type,omitempty"` // only "transform"; omitted when written
-	Name    string                 `yaml:"name,omitempty"`
-	Enabled *bool                  `yaml:"enabled,omitempty"` // nil = true
-	Config  map[string]interface{} `yaml:",inline"`
+	ID      string         `yaml:"id"`
+	Type    string         `yaml:"type,omitempty"` // only "transform"; omitted when written
+	Name    string         `yaml:"name,omitempty"`
+	Enabled *bool          `yaml:"enabled,omitempty"` // nil = true
+	Config  map[string]any `yaml:",inline"`
 }
 
 // Marshal encodes a workflow as a YAML recipe string, refusing invalid
@@ -187,12 +188,10 @@ func Decode(yamlStr string) (*domain.Workflow, error) {
 
 // tidyConfig copies a step's config without a column already listed in
 // columns, which says nothing extra.
-func tidyConfig(config map[string]interface{}) map[string]interface{} {
-	out := make(map[string]interface{}, len(config))
-	for k, v := range config {
-		out[k] = v
-	}
-	if columns, ok := out["columns"].([]interface{}); ok && len(columns) > 0 {
+func tidyConfig(config map[string]any) map[string]any {
+	out := make(map[string]any, len(config))
+	maps.Copy(out, config)
+	if columns, ok := out["columns"].([]any); ok && len(columns) > 0 {
 		delete(out, "column")
 	} else if columns, ok := out["columns"].([]string); ok && len(columns) > 0 {
 		delete(out, "column")

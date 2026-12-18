@@ -100,8 +100,8 @@ func TestSchedulerStateChangesPublishAndPersistRunEvents(t *testing.T) {
 	for time.Now().Before(deadline) && (!seenStarted || !seenCompleted) {
 		conn.SetReadDeadline(time.Now().Add(500 * time.Millisecond)) //nolint:errcheck
 		var ev struct {
-			Type    string                 `json:"type"`
-			Payload map[string]interface{} `json:"payload"`
+			Type    string         `json:"type"`
+			Payload map[string]any `json:"payload"`
 		}
 		if err := conn.ReadJSON(&ev); err != nil {
 			continue

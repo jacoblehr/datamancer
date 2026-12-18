@@ -108,7 +108,7 @@ func (s *Server) handleSchedulerStateChange(job *scheduler.Job) {
 	if job == nil || job.RunID == "" {
 		return
 	}
-	payload := map[string]interface{}{
+	payload := map[string]any{
 		"runId":      job.RunID,
 		"workflowId": job.WorkflowID,
 		"nodeId":     job.NodeID,
@@ -142,7 +142,7 @@ func (s *Server) handleSchedulerStateChange(job *scheduler.Job) {
 	}
 }
 
-func (s *Server) publishRunEvent(runID, eventType string, payload interface{}) {
+func (s *Server) publishRunEvent(runID, eventType string, payload any) {
 	s.hub.Publish(eventType, payload)
 	data, err := json.Marshal(payload)
 	if err != nil {
@@ -240,7 +240,7 @@ func (s *Server) Close() error {
 // writeJSON marshals v to JSON, then writes the response.
 // Marshalling first ensures encoding errors don't produce a partial response
 // body with an already-committed 200 status line.
-func writeJSON(w http.ResponseWriter, status int, v interface{}) {
+func writeJSON(w http.ResponseWriter, status int, v any) {
 	b, err := json.Marshal(v)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
@@ -278,7 +278,7 @@ func (s *Server) writeLookupError(w http.ResponseWriter, err error) {
 const maxRequestBodyBytes = 4 << 20 // 4 MiB
 
 // readBody decodes a JSON request body into v.
-func readBody(w http.ResponseWriter, r *http.Request, v interface{}) error {
+func readBody(w http.ResponseWriter, r *http.Request, v any) error {
 	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodyBytes)
 	defer r.Body.Close()
 	return json.NewDecoder(r.Body).Decode(v)

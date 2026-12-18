@@ -31,14 +31,14 @@ func TestPageByteBudgetIsCheckedInsideDuckDB(t *testing.T) {
 func TestHTTPBudgetBoundsConcurrentAdmissions(t *testing.T) {
 	entered, done, release := make(chan struct{}, 2), make(chan struct{}, 2), make(chan struct{})
 	handler := withOperationBudget(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { entered <- struct{}{}; <-release }))
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		go func() {
 			handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/health", nil))
 			done <- struct{}{}
 		}()
 	}
 	defer func() { close(release); <-done; <-done }()
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		select {
 		case <-entered:
 		case <-time.After(5 * time.Second):
