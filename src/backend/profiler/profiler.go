@@ -49,20 +49,22 @@ func rate(count, total int64) float64 {
 	return float64(count) / float64(total)
 }
 
-// inferType picks the type covering at least 90% of non-empty values.
+// inferType picks the type covering at least 90% of non-empty values. Each
+// type needs at least one value of its own, so a column with a single value
+// (or none of a type) is never inferred from a rounded-down threshold.
 func inferType(s *ColumnSummary) domain.ColumnType {
 	if s.NonEmpty == 0 {
 		return domain.ColumnTypeUnknown
 	}
-	threshold := int64(float64(s.NonEmpty) * 0.9)
+	covers := func(count int64) bool { return count > 0 && count*10 >= s.NonEmpty*9 }
 	switch {
-	case s.Bools >= threshold:
+	case covers(s.Bools):
 		return domain.ColumnTypeBoolean
-	case s.Integers >= threshold:
+	case covers(s.Integers):
 		return domain.ColumnTypeInteger
-	case s.Floats+s.Integers >= threshold:
+	case covers(s.Floats + s.Integers):
 		return domain.ColumnTypeFloat
-	case s.Dates >= threshold:
+	case covers(s.Dates):
 		return domain.ColumnTypeDate
 	}
 	return domain.ColumnTypeString

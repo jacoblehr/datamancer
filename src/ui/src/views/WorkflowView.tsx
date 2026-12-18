@@ -364,6 +364,11 @@ export function WorkflowView({ workflowId }: Props) {
   const runDisabledReason = !primaryId
     ? 'Select an input first'
     : missingReference ? 'Select a dataset for every reference input' : null
+  // A compare step's output is its findings table, which Compare reads better than Profile.
+  const sortedEnabled = [...steps].sort((a, b) => a.position - b.position).filter((s) => s.enabled)
+  const shownStep = cursor.kind === 'through' ? steps.find((s) => s.id === cursor.stepId)
+    : cursor.kind === 'end' ? sortedEnabled[sortedEnabled.length - 1] : undefined
+  const showsFindings = shownStep?.config.op === 'compare'
   const cursorLabel = mode === 'transform' && activeStep
     ? describeCursor({ kind: 'before', stepId: activeStep.id }, steps).replace(/^Before step/, 'Input to step')
     : describeCursor(cursor, steps)
@@ -482,6 +487,15 @@ export function WorkflowView({ workflowId }: Props) {
       )
     } else if (!displayDatasetId) {
       body = <CentreMessage loading={view.loading} error={view.error} />
+    } else if (mode === 'profile' && showsFindings) {
+      body = (
+        <div className="flex h-full items-center justify-center p-6">
+          <div className="max-w-sm space-y-2 text-center text-sm text-gray-400">
+            <p>This point shows the comparison's findings. Compare groups them by key and field.</p>
+            <button type="button" className="btn-primary text-xs" onClick={showCompare}>Open Compare</button>
+          </div>
+        </div>
+      )
     } else if (mode === 'profile') {
       body = <ProfileView datasetId={displayDatasetId} onNavigateToTransform={handleApplyFix} />
     } else {
