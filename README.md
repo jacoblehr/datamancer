@@ -2,18 +2,14 @@
 
 > *Transform, compare and verify your data.*
 
-Datamancer is a local-first workbench for building repeatable data transformations, reconciling datasets and validating
-migrations. It is for engineers, implementation consultants and data engineers who would otherwise reach for a mix of SQL,
-Python, spreadsheets and throwaway scripts. Your data never leaves your machine.
+Datamancer is a local-first workbench for verifying data migrations and reconciling datasets. Compare a legacy export
+with its replacement even when column names and formats differ. Map keys and fields, set numeric tolerances, and check
+which records match, differ, are missing, or are unexpected. In the desktop Compare view, open a finding to inspect
+its source rows.
 
-Build a workflow in the desktop app, check every step against a preview, and save it as a YAML recipe. The same recipe
-runs from a terminal or CI, with exit codes for failed checks, so a migration rehearsal can be repeated on every new
-export. Source data is never modified.
-
-**Reconciliation today and next:** you can reconcile two datasets now with joins, keyed checks and run comparison (see
-the [statement reconciliation sample](examples/sample-reconciliation/README.md)). A dedicated compare step is the next
-milestone. It will cover matches, value discrepancies, missing and unexpected records, tolerances, and a report that
-traces each discrepancy back to the source data. See the [roadmap](docs/ROADMAP.md).
+Build a workflow in the desktop app, preview each step, and save it as a YAML recipe. Run the same recipe from a
+terminal or in CI, with exit codes for failed checks, to repeat a migration rehearsal on every new export.
+Datamancer processes data where it runs and doesn't require uploading it to a service. Workflow runs don't modify source data.
 
 **Release status:** build from source. Linux `.deb` packaging has an automated smoke test; macOS ARM64 and Windows x64
 bundles still need installed-app checks. There are no signed releases or automatic updates yet.
@@ -22,7 +18,37 @@ bundles still need installed-app checks. There are no signed releases or automat
 
 ## Try it
 
-Open **Datamancer → Open sample** for the guided [monthly orders workflow](examples/sample-orders/README.md): a 12-step
+### Compare two customer exports from the CLI
+
+From a fresh clone, install Go and a CGO-capable C/C++ toolchain (see [prerequisites](docs/guides/development.md#prerequisites)).
+Run this from the repository root in a Bash shell. You don't need Node.js, Rust, or the desktop app.
+
+```bash
+mkdir -p target/bin
+CGO_ENABLED=1 go build -o target/bin/datamancer-backend ./src/backend
+workdir=$(mktemp -d)
+target/bin/datamancer-backend run \
+  --recipe examples/sample-compare/customers.recipe.yaml \
+  --input examples/sample-compare/legacy-customers.csv \
+  --input replacement=examples/sample-compare/replacement-customers.csv \
+  --data-dir "$workdir/state" --out "$workdir/findings.csv" \
+  --report "$workdir/comparison.html"
+```
+
+**Exit `3` is expected.** The [sample](examples/sample-compare/README.md) deliberately contains these differences:
+
+- `C-001`: match.
+- `C-002`: balance differs (expected `250.00`, got `275.00`).
+- `C-003`: missing from the replacement export.
+- `C-004`: unexpected in the replacement export.
+
+The check prevents `findings.csv` from being published but still writes the report. Run `echo "$workdir/comparison.html"`
+to get its path, then open it in a browser.
+
+### Explore a workflow in the desktop app
+
+[Start the app from source](#build-from-source), then choose **Open sample** for the guided
+[monthly orders workflow](examples/sample-orders/README.md): a 12-step
 cleanup, a price list to join, and next month's export. Run it, switch to **Result**, then use **Runs** to compare it
 with the next month's run. The home screen also offers [contact cleanup](examples/sample-contacts/README.md),
 [stock reorder](examples/sample-inventory/README.md), [bank reconciliation](examples/sample-reconciliation/README.md)
@@ -40,7 +66,8 @@ lesson for every step.
 | **Build workflows** | Ordered steps you can preview, toggle and reorder. **Suggest steps** proposes steps, with columns chosen, from the issues found in the data. |
 | **Rerun safely** | Named inputs with contracts (types, required columns, aliases). A renamed column asks for a mapping instead of failing; drift against earlier runs is reported per column. |
 | **Check and explain** | Checks for duplicate keys, fill rate, row counts and emptied values stop a run before publishing, and a join refuses a reference that repeats a key instead of multiplying rows. **Suggest a fix** explains a failed run from its record and proposes a step. |
-| **Runs** | Live progress, run comparison, replay from captured snapshots, and a self-contained HTML run report. Every run keeps the recipe it ran; track recipe changes in git. |
+| **Compare datasets** | Match two inputs by mapped keys and fields, apply numeric tolerances, and inspect discrepancies and their source rows in the desktop Compare view. Comparison findings can reject a run and appear in its HTML report. |
+| **Runs** | Live progress, comparison across runs of the same workflow, replay from captured snapshots, and a self-contained HTML run report. Every run keeps the recipe it ran; track recipe changes in git. |
 | **Export** | CSV, XLSX, Parquet, or a SQLite table (replace, append or upsert by key). Existing output files are never overwritten by automation. Headless runs can also write an OpenLineage event. |
 | **Automate** | Watch an inbox folder and run each new, settled file. For schedules, run the workflow's recipe file from cron, Task Scheduler or CI. |
 
@@ -72,7 +99,8 @@ The desktop watches while it is open. To watch without a window, close the app a
 against the same data directory (`DATAMANCER_DATA_DIR`, default `~/.datamancer`). One process may write to a data
 directory at a time.
 
-To run on a schedule, call the workflow's recipe file from your scheduler (**Recipe** shows the full command):
+To run on a schedule, call the workflow's recipe file from your scheduler (**Recipe** shows the full command).
+Use the [CLI build above](#compare-two-customer-exports-from-the-cli) and put the binary on your `PATH` or invoke it by absolute path:
 
 ```bash
 datamancer-backend run --recipe ~/Datamancer/Orders/workflows/monthly.recipe.yaml \
@@ -91,12 +119,16 @@ agents use to write and check recipes.
 | Go | ≥ 1.26.12 |
 | Rust | stable (via `rustup`) |
 
+Before running the desktop app, install a CGO-capable C/C++ compiler for DuckDB and the
+[platform-specific Tauri dependencies](docs/guides/development.md#prerequisites). A graphical session is required.
+
 ```bash
-npm install && go mod download
-npm run dev          # rebuilds the Go sidecar, then starts Tauri with hot reload
-npm run build        # bundles the desktop app (Linux .deb; see docs/RELEASE-CHECKS.md for macOS and Windows)
-go test ./... && npm test
+npm ci && go mod download
+npm run dev   # builds the Go sidecar, then starts Tauri with hot reload
 ```
+
+To bundle the desktop app, run `npm run build` (see the [release checks](docs/RELEASE-CHECKS.md)).
+To run tests, use `go test ./...` and `npm test`.
 
 The [development guide](docs/guides/development.md) covers project layout, linting, end-to-end and property tests.
 The [architecture overview](docs/architecture/overview.md) explains how the React UI, Tauri shell and Go/DuckDB sidecar

@@ -23,8 +23,8 @@ key. Columns are declared with their stored types (`DATE`, `TIMESTAMP`, `DECIMAL
 and the output row count; no cell values), both including for rejected runs.
 
 Exit codes: `0` success, `1` failure, `2` needs a column mapping decision, `3` rejected by a data check (an `assert`
-step, a join whose reference repeats a key, an emptied-values limit) or by `--fail-on-drift`, `64` invalid CLI
-arguments. Exit `3` leaves the destination and previous baseline untouched. Drift is advisory without
+step, a join whose reference repeats a key, an emptied-values limit, or a [compare findings gate](#compare-steps))
+or by `--fail-on-drift`, `64` invalid CLI arguments. Exit `3` leaves the destination and previous baseline untouched. Drift is advisory without
 `--fail-on-drift`. In **Contract**, set an emptied-values limit (`max_emptied` on a recipe column) to fail when the
 run reports more newly emptied values than allowed. Steps that keep every row in place (cleaning, parsing and
 validation steps, `cast`, and a `derived` expression that replaces a column) are counted row by row, so values a step
@@ -82,7 +82,11 @@ A `compare` step is an ordinary ordered workflow step. The current pipeline data
 
 Compare keys are positional mappings and may declare explicit normalization such as `trim` or `lowercase`. Fields may map renamed columns and use the existing typed expression language with `expected_expression` and `actual_expression`; numeric fields can declare absolute and/or relative tolerance. Values remain typed for comparison, while findings expose typed display/value metadata and stable side-qualified source row IDs. Null keys and duplicate keys are findings, not an implicit first-row match.
 
-Desktop runs and `datamancer-backend run` use the same Go/DuckDB runner, binding, snapshot, reference preparation, ordering, and summary contract. The shipped example is [examples/sample-compare](../../examples/sample-compare/). This Phase 24 contract stops at findings and bounded `CompareSummary` metadata; persisted findings query APIs, report export, `fail_on`, and compare-specific exit-code policy are later work.
+Desktop and headless runs use the same comparison engine. By default, findings other than matches and tolerated
+numeric differences reject the run. A compare step can set `params.fail_on` to the categories that should reject it;
+use `fail_on: []` to make the findings advisory. On rejection, `run` exits `3` without publishing the destination.
+With `--report`, it still writes an HTML report with counts, the policy, and a bounded selection of findings.
+See the [customer comparison quickstart](../../README.md#compare-two-customer-exports-from-the-cli) for a runnable example.
 
 ## Recipe regression cases
 

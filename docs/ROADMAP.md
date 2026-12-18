@@ -15,17 +15,20 @@ Earlier phases, audits and their evidence are kept in [archive/ROADMAP-2026.md](
 Acceptance criterion: *a user can load two differently structured CSV files, transform them into comparable
 representations, identify every declared discrepancy, export a report and save the whole process to run again.*
 
-1. **Compare step.** A recipe step with two inputs. It takes key mappings (including composite keys), field mappings
-   with transforms, and numeric tolerances. It sorts records into matches, value discrepancies, missing, unexpected and
-   duplicate keys.
-2. **Findings and report.** Each discrepancy becomes a row, with summary counts and CSV, JSON and HTML export. Failed
-   comparisons give CI-compatible exit codes.
-3. **Compare view.** Cell-level difference highlighting. Click any finding to see its source rows, edit a step and
-   rerun.
-4. **Trace a value.** For any compared value, show the original value, each step applied, the intermediate values, the
-   expected and actual result, and the rule that failed.
-5. **Benchmark.** A synthetic migration of 100,000 records with deliberate defects. Measure time to first comparison,
-   run time, peak memory, detection accuracy and the effort of rerunning with new data.
+### Available in source builds
+
+- A two-input **compare step** with composite key mappings, field transforms, and numeric tolerances.
+- **Findings and reports** with summary counts, CSV and JSON findings exports through the backend, an HTML run report,
+  and CI-compatible exit codes for rejected runs. Try the [customer comparison quickstart](../README.md#compare-two-customer-exports-from-the-cli).
+- A desktop **Compare view** for inspecting findings and their source rows, then editing the workflow and rerunning it.
+
+### Still to validate or build
+
+- Finish hands-on verification of the desktop comparison flow.
+- **Trace a value** through the original value, each applied step, intermediate values, the expected and actual result,
+  and the rule that failed. Source-row inspection is available now; this is the full transformation history.
+- **Benchmark** a synthetic migration of 100,000 records with deliberate defects. Measure time to first comparison,
+  run time, peak memory, detection accuracy and the effort of rerunning with new data.
 
 In parallel, and required before a public release: run the [installed-app checks](RELEASE-CHECKS.md) on clean Linux
 x64, macOS ARM64 and Windows x64 machines, then ship unsigned beta builds to a small group. Watch five to ten people
