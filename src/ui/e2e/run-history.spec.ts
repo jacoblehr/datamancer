@@ -14,7 +14,7 @@ test('run history pages from the last run shown and polls only the active run', 
     status: index === 0 ? 'pending' : 'succeeded',
     phase: 'publish',
     inputFiles: {},
-    metrics: { rowsIn: total - index, rowsOut: total - index, rowsChanged: 0, duration: 0, cacheHits: 0 },
+    metrics: { rowsIn: total - index, rowsOut: total - index, duration: 0 },
     startedAt: new Date(Date.UTC(2026, 0, total - index)).toISOString(),
   }))
   const requests: string[] = []
