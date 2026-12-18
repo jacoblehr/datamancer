@@ -12,11 +12,13 @@ export function insertionIndex(steps: WorkflowStep[], cursor: StepCursor) {
   return sorted.findIndex((step) => step.id === cursor.stepId) + (cursor.kind === 'through' ? 1 : 0)
 }
 
-export function useStepMutations({ workflowId, steps, cursor, activeStepId, onSelect, onClear }: {
+export function useStepMutations({ workflowId, steps, cursor, activeStepId, editing = true, onSelect, onClear }: {
   workflowId: string
   steps: WorkflowStep[]
   cursor: StepCursor
   activeStepId: string | undefined
+  /** Whether the step editor is open. Closing it unsaved discards a blank step. */
+  editing?: boolean
   onSelect: (step: WorkflowStep, edit: boolean) => void
   onClear: () => void
 }) {
@@ -29,23 +31,34 @@ export function useStepMutations({ workflowId, steps, cursor, activeStepId, onSe
     action.catch((err: unknown) => toast.error(errorMessage(err)))
   }
 
-  // A step added blank (the + button) is removed again if the user moves to
-  // another step, or leaves the workflow, before configuring it, so an empty
-  // step never stays in the recipe file.
+  // A step added blank (the + button) is removed again if the user closes the
+  // editor, moves to another step, or leaves the workflow before configuring
+  // it, so an empty step never stays in the recipe file or breaks the data view.
   const blankStepRef = useRef<string | null>(null)
   const stepsRef = useRef(steps)
   stepsRef.current = steps
-  const discardBlank = useRef(() => {})
+  const discardBlank = useRef<() => boolean>(() => false)
   discardBlank.current = () => {
     const id = blankStepRef.current
     blankStepRef.current = null
     const step = id ? stepsRef.current.find((s) => s.id === id) : undefined
-    if (step && !step.config?.op) mutate(removeStep(workflowId, step.id))
+    if (!step || step.config?.op) return false
+    mutate(removeStep(workflowId, step.id))
+    return true
   }
   useEffect(() => {
     if (blankStepRef.current && blankStepRef.current !== activeStepId) discardBlank.current()
   }, [activeStepId])
-  useEffect(() => () => discardBlank.current(), [])
+  const onClearRef = useRef(onClear)
+  onClearRef.current = onClear
+  useEffect(() => {
+    if (editing || !blankStepRef.current) return
+    const wasActive = blankStepRef.current === activeStepId
+    if (discardBlank.current() && wasActive) onClearRef.current()
+    // Only the editor closing triggers this; activeStepId changes are handled above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing])
+  useEffect(() => () => { discardBlank.current() }, [])
 
   /** Removes a step and offers to put it back where it was. */
   async function removeStepWithUndo(stepId: string) {
