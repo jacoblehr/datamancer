@@ -1,8 +1,8 @@
 import { resolve } from 'node:path'
-import { expect, test } from './fixtures'
+import { expect, installCompareFixture, test } from './fixtures'
 
 // Regenerates the README screenshots in docs/screenshots:
-//   UPDATE_SCREENSHOTS=1 npm run e2e -- screenshots
+//   UPDATE_SCREENSHOTS=1 npm run e2e --workspace=src/ui -- screenshots
 const docs = (name: string) => resolve(import.meta.dirname, '../../../docs/screenshots', name)
 
 test.skip(!process.env.UPDATE_SCREENSHOTS, 'set UPDATE_SCREENSHOTS=1 to regenerate docs/screenshots')
@@ -27,4 +27,40 @@ test('README screenshots', async ({ page, backend }) => {
   await page.getByRole('button', { name: 'Automate' }).click()
   await page.getByPlaceholder('/path/to/inbox').first().fill('/tmp/datamancer-demo/inbox')
   await page.screenshot({ path: docs('automation.png') })
+})
+
+test('README profile and step preview', async ({ page, backend }) => {
+  void backend
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Open sample' }).first().click()
+  await expect(page.getByText(/^Rows 1-39 of 39/)).toBeVisible()
+  await page.getByRole('tab', { name: 'Profile' }).click()
+  await expect(page.getByRole('combobox', { name: 'Sort columns' })).toBeVisible()
+  await page.getByRole('button', { name: /^email .*uniq/ }).click()
+  await expect(page.getByRole('heading', { name: 'Distribution' })).toBeVisible()
+  await expect(page.locator('button.stream-card')).toHaveCount(9)
+  await expect(page.locator('.skeleton')).toHaveCount(0)
+  await page.screenshot({ path: docs('profile.png'), animations: 'disabled' })
+
+  await page.getByRole('button', { name: /^1 Trim whitespace/ }).click()
+  await page.getByRole('button', { name: 'Preview', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Save step', exact: true })).toBeEnabled()
+  await page.screenshot({ path: docs('step-preview.png'), animations: 'disabled' })
+})
+
+test('README comparison finding', async ({ page, backend }) => {
+  await installCompareFixture(backend)
+  await page.goto('/')
+  const name = 'Flagship customer compare (e2e)'
+  await page.getByText(name, { exact: true }).click()
+  await page.getByRole('button', { name, exact: true }).click()
+  await page.getByRole('button', { name: 'Run', exact: true }).click()
+  await expect(page.getByText('Succeeded').first()).toBeVisible({ timeout: 30_000 })
+  await page.getByRole('contentinfo').getByRole('button', { name: 'Open findings' }).click()
+  await expect(page.getByRole('heading', { name: 'Run comparison' })).toBeVisible()
+  const finding = page.getByRole('row').filter({ hasText: 'balance' }).first()
+  await expect(finding).toContainText('125')
+  await expect(finding).toContainText('150')
+  await expect(finding).toContainText('Different')
+  await page.screenshot({ path: docs('compare-finding.png'), animations: 'disabled' })
 })

@@ -16,6 +16,8 @@ bundles still need installed-app checks. There are no signed releases or automat
 
 [Try a sample](#try-it) · [Features](#features) · [Automation](#automate-recurring-runs) · [Headless runs](docs/guides/headless.md) · [Build from source](#build-from-source) · [Roadmap](docs/ROADMAP.md)
 
+![Compare view showing finding counts and a balance discrepancy with expected and actual values side by side](docs/screenshots/compare-finding.png)
+
 ## Try it
 
 ### Compare two customer exports from the CLI
@@ -58,6 +60,18 @@ lesson for every step.
 ![Datamancer home screen with the monthly orders demo and a gallery of sample workflows](docs/screenshots/sample-gallery.png)
 
 ![Monthly orders workflow with all 12 steps applied and the 30-row result](docs/screenshots/workflow.png)
+
+#### Profile the input
+
+Open **Profile** to see missing values, potential issues, and distributions. Select a column for more detail.
+
+![Monthly orders profile with a dataset summary, column cards, and the email value distribution](docs/screenshots/profile.png)
+
+#### Preview a cleanup step
+
+Select a step and choose **Preview** to see exactly what changes. Here, one Trim step applies to three columns.
+
+![Trim step with customer, email, and region selected and a before-and-after preview of changed rows](docs/screenshots/step-preview.png)
 
 ## Features
 
