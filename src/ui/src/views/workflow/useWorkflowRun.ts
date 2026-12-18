@@ -102,8 +102,9 @@ export function useWorkflowRun({ workflowId, primaryId, referenceMap, referenceP
         setLastRun(completed)
         onSucceeded(completed)
         mark('run')
-        const primaryName = (datasets[primaryId] ?? projectDatasets.find((d) => d.id === primaryId))?.name ?? ''
-        if (completed.previousRunId && /2025-02/.test(primaryName)) mark('february')
+        // Next month's run counts once every input is February's file.
+        const nameOf = (id: string) => (datasets[id] ?? projectDatasets.find((d) => d.id === id))?.name ?? ''
+        if (completed.previousRunId && Object.values(files).every((id) => /2025-02/.test(nameOf(id)))) mark('february')
         // No toast: the run bar (a status region) already announces the
         // result and its warnings, and a toast would only cover the data.
         void loadWorkflow(workflowId) // the first run captures the input contract

@@ -66,7 +66,7 @@ test('sample walkthrough: open, run, rerun on next month, headless command', asy
   // A bad reference focuses the reference selector, not the primary one.
   await prices.selectOption(marchOrders!)
   await page.getByRole('button', { name: 'Run', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Columns need attention · prices' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Columns need attention · price list' })).toBeVisible()
   await page.getByRole('button', { name: 'Choose another input' }).click()
   await expect(prices).toBeFocused()
   await expect(inputSelect).toHaveValue(februaryOrders!)

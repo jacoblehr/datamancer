@@ -166,10 +166,16 @@ export function WorkflowView({ workflowId }: Props) {
   }, [steps, activeStep])
 
   // ── Sample walkthrough progress ────────────────────────────────────────
-  useEffect(() => { if (mode === 'profile') mark('profile') }, [mode, mark])
+  // Items tick when their result is on screen, not when a control is clicked.
+  const shownProfile = useDatasetStore((s) => view.datasetId ? s.profiles[view.datasetId] : undefined)
+  useEffect(() => { if (mode === 'profile' && shownProfile) mark('profile') }, [mode, shownProfile, mark])
+  const stepShown = mode === 'transform'
+    ? Boolean(activeStep && stepInput.datasetId && !stepInput.loading && !stepInput.error)
+    : cursor.kind === 'through' && Boolean(view.datasetId && !view.loading && !view.error)
+  useEffect(() => { if (stepShown) mark('step') }, [stepShown, mark])
   useEffect(() => {
     const latest = run ?? lastRun
-    if (inspector === 'runs' && latest?.previousRunId) mark('drift')
+    if (inspector === 'runs' && latest?.previousRunId && (latest.drift?.length ?? 0) > 0) mark('drift')
   }, [inspector, run, lastRun, mark])
 
   // ── Unsaved step edits ─────────────────────────────────────────────────
@@ -239,7 +245,6 @@ export function WorkflowView({ workflowId }: Props) {
       investigation.selectStep(step.id, run ?? lastRun)
       const selectedRun = contextInvestigation.selectedCompareRun ?? run ?? lastRun
       setMode(step.config.op === 'compare' && mode === 'compare' && hasCompareEvidence(selectedRun, step.id) ? 'compare' : 'transform')
-      mark('step')
     })
   }
 
@@ -252,7 +257,6 @@ export function WorkflowView({ workflowId }: Props) {
       setActiveStep(step)
       setCursor({ kind: 'through', stepId })
       setMode('compare')
-      mark('step')
     })
   }
 
@@ -442,8 +446,7 @@ export function WorkflowView({ workflowId }: Props) {
             setActiveStep(target)
             setCursor({ kind: 'through', stepId: target.id })
             setMode('transform')
-            mark('step')
-          })
+                })
         }}
         onOpenRunDetails={() => setInspector('runs')}
         onExportFindings={compareRun ? () => void exportFindings(compareRun.id, activeStep.id, wf.name) : undefined}
