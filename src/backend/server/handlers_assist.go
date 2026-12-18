@@ -14,7 +14,7 @@ import (
 // decides which steps to add.
 func (s *Server) handleGenerateRecipe(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	ds, err := s.bindingDataset(r.Context(), id)
+	ds, err := s.dataset(id)
 	if err != nil {
 		s.datasetError(w, err)
 		return

@@ -20,7 +20,7 @@ func (s *Server) exportSnapshot(ctx context.Context, id string, target domain.Da
 	// Keep the snapshot alive while the exporter streams from it.
 	s.snapshotWork.RLock()
 	defer s.snapshotWork.RUnlock()
-	meta, err := s.bindingDataset(ctx, id)
+	meta, err := s.dataset(id)
 	if err != nil {
 		return err
 	}

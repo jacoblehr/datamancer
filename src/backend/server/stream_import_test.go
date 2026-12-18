@@ -112,15 +112,12 @@ func TestStreamedImportsBecomeSnapshots(t *testing.T) {
 			if fmt.Sprint(got) != fmt.Sprint(tc.types) {
 				t.Fatalf("columns = %v, want %v", got, tc.types)
 			}
-			if cached := s.datasets[ds.ID]; cached != nil && len(cached.Rows) != 0 {
-				t.Fatalf("import cached %d Go rows", len(cached.Rows))
-			}
 		})
 	}
 	// SQL NULL and empty text stay distinct.
 	var counts [2]int64
 	if err := s.duckDB.DB().QueryRow(`SELECT count(*) FILTER (WHERE note IS NULL), count(*) FILTER (WHERE note = '') FROM read_parquet(?)`,
-		s.datasets[lastImported(s, "people")].SnapshotPath).Scan(&counts[0], &counts[1]); err != nil {
+		lastImported(t, s, "people").SnapshotPath).Scan(&counts[0], &counts[1]); err != nil {
 		t.Fatal(err)
 	}
 	if counts[0] != n/2 || counts[1] != n-n/2 {
@@ -128,11 +125,17 @@ func TestStreamedImportsBecomeSnapshots(t *testing.T) {
 	}
 }
 
-func lastImported(s *Server, name string) string {
-	for id, ds := range s.datasets {
+func lastImported(t *testing.T, s *Server, name string) *domain.Dataset {
+	t.Helper()
+	datasets, err := s.store.ListDatasetsByProject("p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ds := range datasets {
 		if ds.Name == name {
-			return id
+			return ds
 		}
 	}
-	return ""
+	t.Fatalf("no imported dataset %q", name)
+	return nil
 }

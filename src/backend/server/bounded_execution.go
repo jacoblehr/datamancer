@@ -146,7 +146,7 @@ func breaksSourceLineage(op domain.TransformOp) bool {
 
 // datasetResolver looks up datasets referenced by join/union steps.
 func (s *Server) datasetResolver(ctx context.Context) duckdb.DatasetResolver {
-	return func(id string) (*domain.Dataset, error) { return s.bindingDataset(ctx, id) }
+	return func(id string) (*domain.Dataset, error) { return s.dataset(id) }
 }
 
 func (s *Server) applyCompare(ctx context.Context, expected *domain.Dataset, spec domain.TransformSpec, projectID, producedBy, key string, meta map[string]string) (*domain.Dataset, error) {
@@ -154,7 +154,7 @@ func (s *Server) applyCompare(ctx context.Context, expected *domain.Dataset, spe
 	if refID == "" {
 		return nil, fmt.Errorf("compare: params.dataset is required")
 	}
-	actual, err := s.bindingDataset(ctx, refID)
+	actual, err := s.dataset(refID)
 	if err != nil {
 		return nil, fmt.Errorf("compare: %w", err)
 	}
@@ -259,7 +259,7 @@ func (s *Server) cachedStep(ctx context.Context, key string) *domain.Dataset {
 	if err != nil {
 		return nil
 	}
-	cached, err := s.bindingDataset(ctx, id)
+	cached, err := s.dataset(id)
 	if err != nil {
 		return nil
 	}
@@ -268,18 +268,9 @@ func (s *Server) cachedStep(ctx context.Context, key string) *domain.Dataset {
 
 // runInputMetadata is called with snapshotWork held for the run.
 func (s *Server) runInputMetadata(ctx context.Context, input string) (*domain.Dataset, error) {
-	if _, ok := s.getDatasetSummary(input); ok {
-		return s.bindingDataset(ctx, input)
+	ds, err := s.dataset(input)
+	if !errors.Is(err, store.ErrDatasetNotFound) {
+		return ds, err
 	}
-	if _, err := s.store.GetDataset(input); err == nil {
-		return s.bindingDataset(ctx, input)
-	} else if !errors.Is(err, store.ErrDatasetNotFound) {
-		return nil, err
-	}
-	ds, err := s.importDatasetLocked(ctx, domain.DatasetSource{Type: domain.DatasetSourceFile, FilePath: input}, "")
-	if err != nil {
-		return nil, err
-	}
-	meta := datasetSummary(ds)
-	return &meta, nil
+	return s.importDatasetLocked(ctx, domain.DatasetSource{Type: domain.DatasetSourceFile, FilePath: input}, "")
 }

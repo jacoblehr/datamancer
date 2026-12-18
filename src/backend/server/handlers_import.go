@@ -43,7 +43,7 @@ func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Never send full datasets to the frontend.
-	writeJSON(w, http.StatusOK, datasetSummary(ds))
+	writeJSON(w, http.StatusOK, *ds)
 }
 
 func (s *Server) handleImportPreview(w http.ResponseWriter, r *http.Request) {

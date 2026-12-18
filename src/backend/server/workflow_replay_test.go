@@ -114,7 +114,7 @@ func TestRecurringFileReplayWithReviewedHeadersAndRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	nextMeta, err := s.bindingDataset(t.Context(), next.ID)
+	nextMeta, err := s.dataset(next.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

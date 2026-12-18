@@ -11,7 +11,7 @@ import (
 // profileDataset profiles every row of the dataset's snapshot in DuckDB,
 // without loading rows into Go.
 func (s *Server) profileDataset(ctx context.Context, id string) (*domain.Profile, error) {
-	meta, err := s.bindingDataset(ctx, id)
+	meta, err := s.dataset(id)
 	if err != nil {
 		return nil, err
 	}

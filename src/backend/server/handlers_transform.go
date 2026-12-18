@@ -24,7 +24,7 @@ func (s *Server) handleTransformPreview(w http.ResponseWriter, r *http.Request) 
 	if rows <= 0 || rows > 1000 {
 		rows = 100
 	}
-	ds, err := s.bindingDataset(r.Context(), req.DatasetID)
+	ds, err := s.dataset(req.DatasetID)
 	if err != nil {
 		s.datasetError(w, err)
 		return
@@ -63,7 +63,7 @@ func (s *Server) handleBind(w http.ResponseWriter, r *http.Request) {
 		s.writeLookupError(w, err)
 		return
 	}
-	ds, err := s.bindingDataset(r.Context(), req.DatasetID)
+	ds, err := s.dataset(req.DatasetID)
 	if err != nil {
 		s.datasetError(w, err)
 		return

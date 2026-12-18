@@ -141,7 +141,7 @@ func (s *Server) prepareInput(ctx context.Context, run *domain.Run, wf *domain.W
 	var raw *domain.Dataset
 	var err error
 	if snapshotsOnly {
-		raw, err = s.bindingDataset(ctx, run.InputFiles[key])
+		raw, err = s.dataset(run.InputFiles[key])
 	} else {
 		raw, err = s.runInputMetadata(ctx, run.InputFiles[key])
 	}
@@ -226,17 +226,4 @@ func resolveInputs(spec domain.TransformSpec, bound map[string]*domain.Dataset) 
 	params["dataset"] = dataset.ID
 	spec.Params = params
 	return spec, nil
-}
-
-func (s *Server) bindingDataset(ctx context.Context, id string) (*domain.Dataset, error) {
-	if _, ok := s.getDatasetSummary(id); !ok {
-		if err := s.restoreDataset(ctx, id); err != nil {
-			return nil, err
-		}
-	}
-	summary, ok := s.getDatasetSummary(id)
-	if !ok {
-		return nil, fmt.Errorf("dataset disappeared while preparing schema binding")
-	}
-	return &summary, nil
 }

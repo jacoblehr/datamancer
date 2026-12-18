@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/csv"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -56,7 +55,7 @@ func commitTransform(t *testing.T, s *Server, body, result any) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ds, err := s.bindingDataset(t.Context(), req.DatasetID)
+	ds, err := s.dataset(req.DatasetID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +64,7 @@ func commitTransform(t *testing.T, s *Server, body, result any) {
 		t.Fatalf("commit: %v", err)
 	}
 	if result != nil {
-		data, _ := json.Marshal(datasetSummary(out))
+		data, _ := json.Marshal(out)
 		if err := json.Unmarshal(data, result); err != nil {
 			t.Fatal(err)
 		}
@@ -229,11 +228,8 @@ func TestRunOutputSurvivesCacheEvictionAndRestart(t *testing.T) {
 		t.Fatalf("no output: %+v", run)
 	}
 	outputID := run.OutputDatasetID
-	for i := 0; i <= maxDatasetCacheSize; i++ {
-		s.cacheDataset(&domain.Dataset{ID: fmt.Sprintf("evict-%d", i)})
-	}
 	if got := lifecycleRows(t, s, outputID); len(got.Rows) != 3 || got.Rows[0]["name"] != "Alice" {
-		t.Fatalf("evicted output: %+v", got)
+		t.Fatalf("output: %+v", got)
 	}
 	closeServer()
 	s, closeServer = lifecycleServer(t, dbPath)
@@ -269,9 +265,10 @@ func TestImportAndRestoreLeaveNoEngineViews(t *testing.T) {
 	if err := os.WriteFile(ds.SnapshotPath, []byte("not parquet"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s.removeDataset(ds.ID)
-	if err := s.restoreDataset(context.Background(), ds.ID); err == nil {
-		t.Fatal("restore of a corrupt snapshot succeeded")
+	rec := httptest.NewRecorder()
+	s.mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/datasets/"+ds.ID+"/rows", nil))
+	if rec.Code < 400 {
+		t.Fatalf("read of a corrupt snapshot: status %d: %s", rec.Code, rec.Body.String())
 	}
 	assertNoUserViews(t, s)
 }

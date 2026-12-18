@@ -190,7 +190,7 @@ func (s *Server) captureSnapshot(ctx context.Context, ds *domain.Dataset, view s
 	return nil
 }
 
-// persistDataset saves a dataset's metadata and caches it. It must succeed
+// persistDataset saves a dataset's metadata. It must succeed
 // before a commit or run is reported as successful.
 func (s *Server) persistDataset(ds *domain.Dataset) error {
 	if ds.SnapshotPath == "" {
@@ -202,7 +202,6 @@ func (s *Server) persistDataset(ds *domain.Dataset) error {
 	if err := s.store.SaveDataset(ds); err != nil {
 		return err
 	}
-	s.cacheDataset(ds)
 	return nil
 }
 

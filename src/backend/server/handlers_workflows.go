@@ -162,11 +162,9 @@ func (s *Server) handleSelectInputs(w http.ResponseWriter, r *http.Request) {
 		if id == "" {
 			continue
 		}
-		if _, ok := s.getDatasetSummary(id); !ok {
-			if _, err := s.store.GetDataset(id); err != nil {
-				writeError(w, http.StatusBadRequest, fmt.Sprintf("input %q: unknown dataset %q", key, id))
-				return
-			}
+		if _, err := s.store.GetDataset(id); err != nil {
+			writeError(w, http.StatusBadRequest, fmt.Sprintf("input %q: unknown dataset %q", key, id))
+			return
 		}
 		selected[key] = id
 	}

@@ -200,10 +200,9 @@ func (s *Server) cleanup(ctx context.Context, keepRecent int, preview bool, toke
 	return plan, result, nil
 }
 
-// deleteDataset removes a dataset's metadata, cache entry and snapshot file,
+// deleteDataset removes a dataset's metadata and snapshot file,
 // returning the bytes freed. The caller holds the exclusive snapshotWork lock.
 func (s *Server) deleteDataset(ds *domain.Dataset) (int64, error) {
-	s.removeDataset(ds.ID)
 	if err := s.store.DeleteDataset(ds.ID); err != nil {
 		return 0, err
 	}

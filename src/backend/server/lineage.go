@@ -93,7 +93,7 @@ func (s *Server) LineageEvent(ctx context.Context, result *HeadlessResult, input
 				contract = "main"
 			}
 			if id := run.Provenance.Snapshots[contract]; id != "" {
-				if meta, err := s.bindingDataset(ctx, id); err == nil {
+				if meta, err := s.dataset(id); err == nil {
 					dataset.Facets = schemaFacet(meta.Columns)
 				}
 			}
@@ -113,7 +113,7 @@ func (s *Server) LineageEvent(ctx context.Context, result *HeadlessResult, input
 			output.Name = abs
 		}
 		if run.OutputDatasetID != "" {
-			if meta, err := s.bindingDataset(ctx, run.OutputDatasetID); err == nil {
+			if meta, err := s.dataset(run.OutputDatasetID); err == nil {
 				output.Facets = schemaFacet(meta.Columns)
 			}
 		}

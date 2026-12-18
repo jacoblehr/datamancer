@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -19,9 +18,6 @@ func TestCSVSnapshotIgnoresLaterSourceChanges(t *testing.T) {
 	ds := importLifecycleCSV(t, s, dir)
 	if err := os.WriteFile(ds.Source.FilePath, []byte("name,email\nReplacement,other@example.com\n"), 0600); err != nil {
 		t.Fatal(err)
-	}
-	for i := 0; i <= maxDatasetCacheSize; i++ {
-		s.cacheDataset(&domain.Dataset{ID: fmt.Sprintf("evict-%d", i)})
 	}
 	got := lifecycleRows(t, s, ds.ID)
 	if got.Total != 3 || len(got.Rows) != 3 || got.Rows[0]["name"] != " Alice " {
@@ -60,8 +56,8 @@ func TestCommitDoesNotPublishWhenPersistenceFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err := s.applyDatasetTransform(t.Context(), &ds, domain.TransformSpec{Column: "name", Op: domain.OpTrim}, ds.ProjectID, "")
-	if err == nil || len(s.datasets) != 1 {
-		t.Fatalf("failed commit was published: err %v, datasets %d", err, len(s.datasets))
+	if err == nil {
+		t.Fatal("commit succeeded without persisting its result")
 	}
 }
 

@@ -150,7 +150,7 @@ func (s *Server) compareReportData(run *domain.Run) []*report.CompareData {
 			name  string
 			total int64
 		}{{"duplicate_key", 0}, {"match", 0}, {"value_discrepancy", 0}, {"missing", 0}, {"unexpected", 0}}
-		meta, metaErr := s.bindingDataset(context.Background(), summary.FindingsDataset)
+		meta, metaErr := s.dataset(summary.FindingsDataset)
 		for i := range counts {
 			if metaErr != nil || summary.FindingsDataset == "" {
 				continue

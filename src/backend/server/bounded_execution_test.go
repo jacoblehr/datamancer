@@ -176,11 +176,6 @@ func TestLargeCleanupAndExportsNeverRequireGoMaterialization(t *testing.T) {
 	if run.Status != domain.RunStatusSucceeded || run.Metrics.RowsIn != maxGoRows+1 || run.Metrics.RowsOut != 100 {
 		t.Fatalf("large run: %+v", run)
 	}
-	for id, cached := range s.datasets {
-		if len(cached.Rows) != 0 {
-			t.Fatalf("dataset %s cached %d materialized rows", id, len(cached.Rows))
-		}
-	}
 }
 
 func TestLargeTransformsWithoutNativeSQLStayDiskBacked(t *testing.T) {
@@ -241,7 +236,7 @@ func TestCancelledExportPreservesExistingFileAndCleansTemps(t *testing.T) {
 		t.Fatal("export overwrote a managed snapshot")
 	}
 }
-func TestHTTPBudgetAndMetadataCache(t *testing.T) {
+func TestHTTPBudget(t *testing.T) {
 	handler := withOperationBudget(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		deadline, bounded := r.Context().Deadline()
 		if !bounded || time.Until(deadline) > operationTimeout {
@@ -249,16 +244,4 @@ func TestHTTPBudgetAndMetadataCache(t *testing.T) {
 		}
 	}))
 	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/health", nil))
-	s := &Server{datasets: map[string]*domain.Dataset{}}
-	for i := range maxDatasetCacheSize + 5 {
-		s.cacheDataset(&domain.Dataset{ID: fmt.Sprint(i), Rows: []domain.Row{{"value": "x"}}, RowCount: 1})
-	}
-	if len(s.datasets) != maxDatasetCacheSize {
-		t.Fatalf("cache holds %d entries, want %d", len(s.datasets), maxDatasetCacheSize)
-	}
-	for id, ds := range s.datasets {
-		if ds.Rows != nil {
-			t.Fatalf("cache kept rows for %s", id)
-		}
-	}
 }

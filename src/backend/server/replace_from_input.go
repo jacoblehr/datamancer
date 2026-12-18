@@ -135,7 +135,7 @@ func (s *Server) applyReplacement(ctx context.Context, input *domain.Dataset, sp
 	if spec.BoundReferenceID == "" {
 		return nil, fmt.Errorf("replace_from_input: select a dataset for the named replacement input")
 	}
-	reference, err := s.bindingDataset(ctx, spec.BoundReferenceID)
+	reference, err := s.dataset(spec.BoundReferenceID)
 	if err != nil {
 		return nil, fmt.Errorf("replace_from_input: the bound reference snapshot is unavailable")
 	}

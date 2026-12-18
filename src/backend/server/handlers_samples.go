@@ -64,8 +64,7 @@ func (s *Server) installSample(r *http.Request, pack samples.Pack) (*SampleProje
 		if err != nil {
 			return result, fmt.Errorf("import sample %s: %w", name, err)
 		}
-		summary := datasetSummary(ds)
-		result.Datasets = append(result.Datasets, &summary)
+		result.Datasets = append(result.Datasets, ds)
 		byFile[name] = ds.ID
 	}
 	for _, rec := range pack.Recipes {

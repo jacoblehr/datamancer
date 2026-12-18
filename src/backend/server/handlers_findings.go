@@ -38,7 +38,7 @@ func (s *Server) handleGetFindings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	findings, err := s.bindingDataset(r.Context(), summary.FindingsDataset)
+	findings, err := s.dataset(summary.FindingsDataset)
 	if err != nil {
 		s.datasetError(w, err)
 		return
@@ -193,7 +193,7 @@ func (s *Server) sourceRowSnapshotPaths(r *http.Request, run *domain.Run, step *
 		if id == "" {
 			continue
 		}
-		meta, lookupErr := s.bindingDataset(r.Context(), id)
+		meta, lookupErr := s.dataset(id)
 		if lookupErr == nil && meta.SnapshotPath != "" {
 			paths["expected"] = meta.SnapshotPath
 			break
@@ -211,7 +211,7 @@ func (s *Server) sourceRowSnapshotPaths(r *http.Request, run *domain.Run, step *
 		if id == "" {
 			continue
 		}
-		meta, lookupErr := s.bindingDataset(r.Context(), id)
+		meta, lookupErr := s.dataset(id)
 		if lookupErr == nil && meta.SnapshotPath != "" {
 			paths["actual"] = meta.SnapshotPath
 			break
@@ -236,7 +236,7 @@ func (s *Server) findingsSnapshot(r *http.Request) (string, error) {
 	if !ok || summary.FindingsDataset == "" {
 		return "", errFindingsNotFound
 	}
-	meta, err := s.bindingDataset(r.Context(), summary.FindingsDataset)
+	meta, err := s.dataset(summary.FindingsDataset)
 	if err != nil {
 		return "", err
 	}

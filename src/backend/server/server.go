@@ -13,8 +13,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -23,23 +21,14 @@ import (
 	"datamancer/src/backend/events"
 	"datamancer/src/backend/scheduler"
 	"datamancer/src/backend/store"
-
-	"github.com/google/uuid"
 )
-
-// maxDatasetCacheSize bounds the dataset metadata cache.
-const maxDatasetCacheSize = 20
 
 // Server holds the HTTP mux and shared application dependencies.
 type Server struct {
-	store     *store.Store
-	hub       *events.Hub
-	sched     *scheduler.Scheduler
-	mux       *http.ServeMux
-	datasetMu sync.RWMutex
-	// datasets caches dataset metadata (never rows), keyed by dataset ID.
-	datasets    map[string]*domain.Dataset
-	datasetKeys []string // insertion order for FIFO eviction
+	store *store.Store
+	hub   *events.Hub
+	sched *scheduler.Scheduler
+	mux   *http.ServeMux
 	// snapshotWork allows concurrent imports, commits and runs, but excludes
 	// cleanup, backup and explicit deletion until their file and metadata
 	// changes are complete. It coordinates one backend per data directory.
@@ -66,12 +55,11 @@ func New(st *store.Store, hub *events.Hub, sched *scheduler.Scheduler) (*Server,
 	log.Printf("server: engine budget: %s", dk.Budget())
 
 	s := &Server{
-		store:    st,
-		hub:      hub,
-		sched:    sched,
-		mux:      http.NewServeMux(),
-		datasets: make(map[string]*domain.Dataset),
-		duckDB:   dk,
+		store:  st,
+		hub:    hub,
+		sched:  sched,
+		mux:    http.NewServeMux(),
+		duckDB: dk,
 	}
 	s.recoverOrphanedRuns()
 	s.ensureProjectRoots()
@@ -125,47 +113,21 @@ func (s *Server) handleSchedulerStateChange(job *scheduler.Job) {
 	s.hub.Publish("run.progress", events.RunProgressPayload{RunID: job.RunID, Phase: string(job.State), Message: message})
 }
 
-// cacheDataset caches a dataset's metadata (rows are never cached), evicting
-// the oldest entries beyond maxDatasetCacheSize.
-func (s *Server) cacheDataset(ds *domain.Dataset) {
-	meta := datasetSummary(ds)
-	s.datasetMu.Lock()
-	defer s.datasetMu.Unlock()
-	if _, exists := s.datasets[ds.ID]; !exists {
-		s.datasetKeys = append(s.datasetKeys, ds.ID)
-	}
-	s.datasets[ds.ID] = &meta
-	for len(s.datasetKeys) > maxDatasetCacheSize {
-		delete(s.datasets, s.datasetKeys[0])
-		s.datasetKeys = s.datasetKeys[1:]
-	}
-}
-
-func (s *Server) removeDataset(id string) {
-	s.datasetMu.Lock()
-	defer s.datasetMu.Unlock()
-	delete(s.datasets, id)
-	s.datasetKeys = slices.DeleteFunc(s.datasetKeys, func(k string) bool { return k == id })
-}
-
-// restoreDataset caches a dataset's metadata after checking that DuckDB can
-// open its immutable Parquet snapshot. A missing or corrupt snapshot is an
-// error, never an empty table.
-func (s *Server) restoreDataset(ctx context.Context, id string) error {
-	meta, err := s.store.GetDataset(id)
+// dataset loads a dataset's metadata. Every dataset lives in an immutable
+// Parquet snapshot, so one whose snapshot is gone is an error, never an empty
+// table.
+func (s *Server) dataset(id string) (*domain.Dataset, error) {
+	ds, err := s.store.GetDataset(id)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if meta.SnapshotPath == "" {
-		return fmt.Errorf("dataset %q has no snapshot", id)
+	if ds.SnapshotPath == "" {
+		return nil, fmt.Errorf("dataset %q has no snapshot", id)
 	}
-	view := "restore_" + strings.ReplaceAll(uuid.New().String(), "-", "_")
-	if err := s.duckDB.OpenParquetView(ctx, meta.SnapshotPath, view); err != nil {
-		return err
+	if _, err := os.Stat(ds.SnapshotPath); err != nil {
+		return nil, fmt.Errorf("dataset %q snapshot: %w", id, err)
 	}
-	_ = s.duckDB.DropView(context.Background(), view)
-	s.cacheDataset(meta)
-	return nil
+	return ds, nil
 }
 
 // Serve binds to a random loopback port, prints the launch token and port to

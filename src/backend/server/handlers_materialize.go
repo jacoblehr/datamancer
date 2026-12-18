@@ -101,7 +101,7 @@ func (s *Server) materialize(ctx context.Context, wf *domain.Workflow, datasetID
 		return nil, err
 	}
 
-	input, err := s.bindingDataset(ctx, datasetID)
+	input, err := s.dataset(datasetID)
 	if err != nil {
 		return nil, err
 	}
@@ -150,7 +150,7 @@ func (s *Server) materialize(ctx context.Context, wf *domain.Workflow, datasetID
 		}
 		result.Applied++
 	}
-	result.Dataset = datasetSummary(current)
+	result.Dataset = *current
 	if changed, err := strconv.ParseInt(current.Meta[replacementChangesMeta], 10, 64); err == nil && result.Applied > 0 {
 		result.ReplacementRowsChanged = &changed
 	}
@@ -176,7 +176,7 @@ func (s *Server) previewReferences(ctx context.Context, wf *domain.Workflow, pla
 		if id == "" {
 			continue
 		}
-		ref, err := s.bindingDataset(ctx, id)
+		ref, err := s.dataset(id)
 		if err != nil {
 			return nil, fmt.Errorf("reference input %q: %w", key, err)
 		}

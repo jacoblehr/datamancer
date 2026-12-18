@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"net/http"
 	"strconv"
 
@@ -16,23 +15,12 @@ import (
 // ── Datasets ──────────────────────────────────────────────────────────────────
 
 func (s *Server) handleGetDataset(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	summary, ok := s.getDatasetSummary(id)
-	if ok {
-		writeJSON(w, http.StatusOK, summary)
-		return
-	}
-	// Not in memory — try to restore from persisted metadata.
-	if err := s.restoreDataset(r.Context(), id); err != nil {
+	ds, err := s.dataset(r.PathValue("id"))
+	if err != nil {
 		s.datasetError(w, err)
 		return
 	}
-	summary, ok = s.getDatasetSummary(id)
-	if !ok {
-		writeError(w, http.StatusNotFound, fmt.Sprintf("dataset %q not found", id))
-		return
-	}
-	writeJSON(w, http.StatusOK, summary)
+	writeJSON(w, http.StatusOK, ds)
 }
 
 func (s *Server) handleDeleteDataset(w http.ResponseWriter, r *http.Request) {
@@ -44,7 +32,6 @@ func (s *Server) handleDeleteDataset(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	meta, err := s.store.GetDataset(id)
 	if errors.Is(err, store.ErrDatasetNotFound) {
-		s.removeDataset(id)
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
@@ -99,7 +86,7 @@ func (s *Server) handleQueryRows(w http.ResponseWriter, r *http.Request) {
 	if q.Limit <= 0 || q.Limit > 1000 {
 		q.Limit = 100
 	}
-	meta, err := s.bindingDataset(r.Context(), r.PathValue("id"))
+	meta, err := s.dataset(r.PathValue("id"))
 	if err != nil {
 		s.datasetError(w, err)
 		return
@@ -153,21 +140,11 @@ type rowsResponse struct {
 	Limit  int          `json:"limit"`
 }
 
-func (s *Server) getDatasetSummary(id string) (domain.Dataset, bool) {
-	s.datasetMu.RLock()
-	defer s.datasetMu.RUnlock()
-	ds, ok := s.datasets[id]
-	if !ok {
-		return domain.Dataset{}, false
-	}
-	return datasetSummary(ds), true
-}
-
 // getDatasetPage reads one page straight from the dataset's immutable
 // snapshot, so evicting a shared view cannot invalidate an in-flight read.
 // The shape and byte budgets refuse oversized pages before rows reach Go.
 func (s *Server) getDatasetPage(ctx context.Context, id string, offset, limit int) ([]domain.Row, int64, error) {
-	meta, err := s.bindingDataset(ctx, id)
+	meta, err := s.dataset(id)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -189,29 +166,4 @@ func (s *Server) getDatasetPage(ctx context.Context, id string, offset, limit in
 		return nil, 0, err
 	}
 	return rows, meta.RowCount, nil
-}
-
-func datasetSummary(ds *domain.Dataset) domain.Dataset {
-	summary := *ds
-	summary.Rows = nil
-	summary.Columns = copyColumns(ds.Columns)
-	if ds.Meta != nil {
-		summary.Meta = make(map[string]string, len(ds.Meta))
-		maps.Copy(summary.Meta, ds.Meta)
-	}
-	return summary
-}
-
-func copyColumns(columns []domain.Column) []domain.Column {
-	if len(columns) == 0 {
-		return nil
-	}
-	out := make([]domain.Column, len(columns))
-	for i, col := range columns {
-		out[i] = col
-		if col.SampleValues != nil {
-			out[i].SampleValues = append([]string(nil), col.SampleValues...)
-		}
-	}
-	return out
 }

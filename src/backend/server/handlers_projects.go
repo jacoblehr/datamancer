@@ -112,24 +112,6 @@ func (s *Server) handleListProjectDatasets(w http.ResponseWriter, r *http.Reques
 		s.internalError(w, err)
 		return
 	}
-	// Merge with any in-memory datasets for this project that may not be
-	// persisted yet (edge case during the same session).
-	seen := make(map[string]struct{}, len(stored))
-	for _, ds := range stored {
-		seen[ds.ID] = struct{}{}
-	}
-	s.datasetMu.RLock()
-	for _, ds := range s.datasets {
-		if ds.ProjectID == projectID {
-			if _, ok := seen[ds.ID]; !ok {
-				summary := *ds
-				summary.Rows = nil
-				stored = append(stored, &summary)
-			}
-		}
-	}
-	s.datasetMu.RUnlock()
-
 	if r.URL.Query().Get("all") != "true" {
 		stored = slices.DeleteFunc(stored, derivedDataset)
 	}
