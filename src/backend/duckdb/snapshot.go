@@ -104,13 +104,13 @@ func (s *Store) QuerySnapshotOrdinals(ctx context.Context, path string, ordinals
 		return nil, 0, err
 	}
 	defer rows.Close()
-	result, err := scanRows(rows, path)
+	found, err := scanRows(rows)
 	if err != nil {
 		return nil, 0, err
 	}
-	out := make(map[int64]domain.Row, len(result.Rows))
+	out := make(map[int64]domain.Row, len(found))
 	var bytes int64
-	for _, row := range result.Rows {
+	for _, row := range found {
 		raw, ok := row[SourceOrdinalColumn]
 		if !ok {
 			return nil, 0, fmt.Errorf("snapshot: ordinal column missing from lookup")
@@ -142,11 +142,7 @@ func (s *Store) PageSnapshotRows(ctx context.Context, path string, offset, limit
 		return nil, err
 	}
 	defer rows.Close()
-	ds, err := scanRows(rows, path)
-	if err != nil {
-		return nil, err
-	}
-	return ds.Rows, nil
+	return scanRows(rows)
 }
 
 // SnapshotPageValueBytes sums a page's encoded cell bytes without

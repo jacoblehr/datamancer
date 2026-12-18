@@ -65,7 +65,7 @@ func TestUITransformOpsMatchEngine(t *testing.T) {
 		t.Fatalf("UI TransformOp %v\nengine ops     %v", ui, engine)
 	}
 	for _, op := range engine {
-		if err := ValidateOperation(domain.TransformOp(op)); err != nil {
+		if err := domain.TransformOp(op).Validate(); err != nil {
 			t.Errorf("declared op %q is not runnable: %v", op, err)
 		}
 	}

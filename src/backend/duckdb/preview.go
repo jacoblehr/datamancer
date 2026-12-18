@@ -109,12 +109,11 @@ func (s *Store) previewRows(ctx context.Context, source string, columns []domain
 		return nil, err
 	}
 	defer rows.Close()
-	ds, err := scanRows(rows, "")
+	found, err := scanRows(rows)
 	if err != nil {
 		return nil, err
 	}
-	ds.RowCount = int64(len(ds.Rows))
-	return ds, nil
+	return &domain.Dataset{Rows: found, RowCount: int64(len(found))}, nil
 }
 
 // alignedChanges compares input and output row by row (same order and count):

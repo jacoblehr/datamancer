@@ -14,7 +14,6 @@ import (
 
 	"datamancer/src/backend/domain"
 	"datamancer/src/backend/recipe"
-	"datamancer/src/backend/transform"
 )
 
 // engineOps reads the TransformOp constants from domain/step.go, so adding an
@@ -52,7 +51,7 @@ func TestCatalogMatchesEngineOperations(t *testing.T) {
 	var catalogued []string
 	for _, s := range Steps() {
 		catalogued = append(catalogued, string(s.Op))
-		if err := transform.ValidateOperation(s.Op); err != nil {
+		if err := s.Op.Validate(); err != nil {
 			t.Errorf("catalog lists %q but the engine rejects it: %v", s.Op, err)
 		}
 		if s.Summary == "" || s.Category == "" || s.Example == nil {

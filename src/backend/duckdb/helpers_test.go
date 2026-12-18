@@ -28,5 +28,17 @@ func (s *Store) LoadRows(ctx context.Context, tableName string, previewRows int)
 		return nil, fmt.Errorf("duckdb: load rows from %q: %w", tableName, err)
 	}
 	defer rows.Close()
-	return scanRows(rows, tableName)
+	names, err := rows.Columns()
+	if err != nil {
+		return nil, err
+	}
+	found, err := scanRows(rows)
+	if err != nil {
+		return nil, err
+	}
+	ds := &domain.Dataset{Name: tableName, Rows: found, RowCount: int64(len(found))}
+	for _, name := range names {
+		ds.Columns = append(ds.Columns, domain.Column{Name: name, Type: domain.ColumnTypeString})
+	}
+	return ds, nil
 }

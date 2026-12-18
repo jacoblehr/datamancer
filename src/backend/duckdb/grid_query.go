@@ -149,12 +149,12 @@ func (s *Store) fetchGridRows(ctx context.Context, plan gridPlan, indexes []int6
 		return nil, err
 	}
 	defer rows.Close()
-	ds, err := scanRows(rows, plan.path)
+	found, err := scanRows(rows)
 	if err != nil {
 		return nil, err
 	}
-	byIndex := make(map[int64]domain.Row, len(ds.Rows))
-	for _, row := range ds.Rows {
+	byIndex := make(map[int64]domain.Row, len(found))
+	for _, row := range found {
 		index, ok := toInt64(row[plan.rowColumn])
 		if !ok {
 			return nil, fmt.Errorf("duckdb: invalid grid row index in %s", plan.path)

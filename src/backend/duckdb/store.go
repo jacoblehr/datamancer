@@ -276,63 +276,29 @@ func (s *Store) DropTable(ctx context.Context, tableName string) error {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-func scanRows(rows *sql.Rows, name string) (*domain.Dataset, error) {
-	colNames, err := rows.Columns()
+// scanRows reads every result row, keyed by column name.
+func scanRows(rows *sql.Rows) ([]domain.Row, error) {
+	names, err := rows.Columns()
 	if err != nil {
 		return nil, err
 	}
-
-	// Collect all rows
-	var allRows []domain.Row
+	var out []domain.Row
+	vals := make([]any, len(names))
+	ptrs := make([]any, len(names))
+	for i := range vals {
+		ptrs[i] = &vals[i]
+	}
 	for rows.Next() {
-		vals := make([]any, len(colNames))
-		ptrs := make([]any, len(colNames))
-		for i := range vals {
-			ptrs[i] = &vals[i]
-		}
 		if err := rows.Scan(ptrs...); err != nil {
 			return nil, err
 		}
-		row := make(domain.Row, len(colNames))
-		for i, c := range colNames {
-			row[c] = coerceValue(vals[i])
+		row := make(domain.Row, len(names))
+		for i, name := range names {
+			row[name] = coerceValue(vals[i])
 		}
-		allRows = append(allRows, row)
+		out = append(out, row)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	// Build column metadata with sample values
-	colMap := make(map[string]*domain.Column)
-	for _, c := range colNames {
-		colMap[c] = &domain.Column{Name: c, Type: domain.ColumnTypeString}
-	}
-	for _, row := range allRows {
-		for c, v := range row {
-			if col, ok := colMap[c]; ok {
-				if v == nil {
-					col.NullCount++
-				}
-				if len(col.SampleValues) < 5 && v != nil {
-					s := fmt.Sprintf("%v", v)
-					col.SampleValues = append(col.SampleValues, s)
-				}
-			}
-		}
-	}
-
-	cols := make([]domain.Column, 0, len(colNames))
-	for _, c := range colNames {
-		cols = append(cols, *colMap[c])
-	}
-
-	return &domain.Dataset{
-		Name:     name,
-		Columns:  cols,
-		Rows:     allRows,
-		RowCount: int64(len(allRows)),
-	}, nil
+	return out, rows.Err()
 }
 
 // coerceValue normalises DuckDB scan results to JSON-friendly types.

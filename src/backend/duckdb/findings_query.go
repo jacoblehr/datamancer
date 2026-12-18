@@ -128,13 +128,13 @@ func (s *Store) QueryFindingsPage(ctx context.Context, path string, q FindingsQu
 		return nil, err
 	}
 	defer rows.Close()
-	result, err := scanRows(rows, "findings")
+	page, err := scanRows(rows)
 	if err != nil {
 		return nil, err
 	}
 	if maxValueBytes > 0 {
 		var bytes int64
-		for _, row := range result.Rows {
+		for _, row := range page {
 			for _, value := range row {
 				bytes += int64(len(fmt.Sprint(value)))
 			}
@@ -143,5 +143,5 @@ func (s *Store) QueryFindingsPage(ctx context.Context, path string, q FindingsQu
 			return nil, fmt.Errorf("%w: findings page exceeds %d bytes; request fewer rows", ErrPageTooLarge, maxValueBytes)
 		}
 	}
-	return &FindingsPage{Rows: result.Rows, Total: total, Offset: q.Offset, Limit: q.Limit}, nil
+	return &FindingsPage{Rows: page, Total: total, Offset: q.Offset, Limit: q.Limit}, nil
 }
