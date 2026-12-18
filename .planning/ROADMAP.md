@@ -72,7 +72,7 @@ Plans:
 - [x] 26-07-PLAN.md — Wire the compare CTA, unmatched terminal selection, and async ownership guards
 
 **Wave 8** *(blocked on Wave 7 completion)*
-- [ ] 26-08-PLAN.md — Consolidate compare investigation state and close direct-rerun/history context gaps
+- [x] 26-08-PLAN.md — Consolidate compare investigation state and close direct-rerun/history context gaps
 **UI hint**: yes
 
 ### Phase 27: Value Trace, Benchmark, and Hardening
@@ -93,5 +93,5 @@ Plans:
 |-------|----------------|--------|-----------|
 | 24. Compare Contract and Core Engine | 4/4 | Complete    | 2026-12-16 |
 | 25. Findings, Reports, CI, and Backend Contracts | 3/3 | Complete    | 2026-12-17 |
-| 26. Desktop Compare View and Investigation Loop | 7/7 | In Progress | - |
+| 26. Desktop Compare View and Investigation Loop | 8/8 | In Progress | - |
 | 27. Value Trace, Benchmark, and Hardening | 0/TBD | Not started | - |
