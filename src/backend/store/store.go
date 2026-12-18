@@ -125,6 +125,8 @@ var upgradeFromPrevious = []string{
 		CASE WHEN json_extract(data, '$.artifacts[0].meta.datasetId') IS NULL THEN data
 		ELSE json_set(data, '$.outputDatasetId', json_extract(data, '$.artifacts[0].meta.datasetId')) END,
 		'$.artifacts')`,
+	// Run events are broadcast only; nothing read the persisted copy.
+	`DROP TABLE execution_events`,
 }
 
 // ErrUnsupportedSchema means the data directory was written by a different
@@ -157,13 +159,6 @@ var schema = []string{
 		started_at  TEXT NOT NULL,
 		finished_at TEXT
 	)`,
-	`CREATE TABLE execution_events (
-		id         TEXT PRIMARY KEY,
-		run_id     TEXT NOT NULL,
-		type       TEXT NOT NULL,
-		payload    TEXT NOT NULL,
-		created_at TEXT NOT NULL
-	)`,
 	`CREATE TABLE profiles (
 		id         TEXT PRIMARY KEY,
 		dataset_id TEXT NOT NULL,
@@ -184,7 +179,6 @@ var schema = []string{
 	`CREATE INDEX idx_datasets_project ON datasets(project_id)`,
 	`CREATE INDEX idx_workflows_project ON workflows(project_id)`,
 	runHistoryIndex,
-	`CREATE INDEX idx_events_run ON execution_events(run_id)`,
 }
 
 // automationsTable holds each workflow's watched-folder / schedule settings.
@@ -368,10 +362,6 @@ func (s *Store) deleteWorkflow(id string, removeFile bool) error {
 		return err
 	}
 	defer tx.Rollback() //nolint:errcheck
-	if _, err := tx.Exec(
-		`DELETE FROM execution_events WHERE run_id IN (SELECT id FROM runs WHERE workflow_id = ?)`, id); err != nil {
-		return err
-	}
 	if _, err := tx.Exec(`DELETE FROM runs WHERE workflow_id = ?`, id); err != nil {
 		return err
 	}
@@ -787,39 +777,4 @@ func (s *Store) DeleteProject(id string) error {
 	}
 	_, err = s.db.Exec(`DELETE FROM projects WHERE id = ?`, id)
 	return err
-}
-
-// ── Execution Events ──────────────────────────────────────────────────────────
-
-// SaveExecutionEvent appends an event for a run.
-func (s *Store) SaveExecutionEvent(runID, eventType, payload string) error {
-	_, err := s.db.Exec(
-		`INSERT INTO execution_events (id, run_id, type, payload, created_at) VALUES (?, ?, ?, ?, ?)`,
-		uuid.New().String(), runID, eventType, payload, sortable(time.Now()))
-	return err
-}
-
-// ListExecutionEvents returns all events for a run, oldest first.
-func (s *Store) ListExecutionEvents(runID string) ([]map[string]string, error) {
-	rows, err := s.db.Query(
-		`SELECT id, run_id, type, payload, created_at FROM execution_events WHERE run_id = ? ORDER BY created_at`, runID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var result []map[string]string
-	for rows.Next() {
-		var id, rid, typ, payload, createdAt string
-		if err := rows.Scan(&id, &rid, &typ, &payload, &createdAt); err != nil {
-			return nil, err
-		}
-		result = append(result, map[string]string{
-			"id":        id,
-			"runId":     rid,
-			"type":      typ,
-			"payload":   payload,
-			"createdAt": createdAt,
-		})
-	}
-	return result, rows.Err()
 }

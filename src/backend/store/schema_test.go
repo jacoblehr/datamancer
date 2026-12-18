@@ -67,8 +67,13 @@ func TestOpenUpgradesThePreviousSchemaVersion(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := s.db.Exec(`PRAGMA user_version = 6`); err != nil {
-		t.Fatal(err)
+	for _, stmt := range []string{
+		`CREATE TABLE execution_events (id TEXT PRIMARY KEY, run_id TEXT NOT NULL, type TEXT NOT NULL, payload TEXT NOT NULL, created_at TEXT NOT NULL)`,
+		`PRAGMA user_version = 6`,
+	} {
+		if _, err := s.db.Exec(stmt); err != nil {
+			t.Fatal(err)
+		}
 	}
 	s.Close()
 
@@ -86,6 +91,10 @@ func TestOpenUpgradesThePreviousSchemaVersion(t *testing.T) {
 	var data string
 	if err := s.db.QueryRow(`SELECT data FROM runs WHERE id = 'published'`).Scan(&data); err != nil || strings.Contains(data, "artifacts") {
 		t.Fatalf("legacy field kept: %s, %v", data, err)
+	}
+	var events int
+	if err := s.db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE name = 'execution_events'`).Scan(&events); err != nil || events != 0 {
+		t.Fatalf("execution_events kept: %d, %v", events, err)
 	}
 }
 

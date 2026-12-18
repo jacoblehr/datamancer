@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -70,7 +71,7 @@ func TestReadBodySizeLimit(t *testing.T) {
 	}
 }
 
-func TestSchedulerStateChangesPublishAndPersistRunEvents(t *testing.T) {
+func TestFailedJobsPublishTheirReasonToTheRunLog(t *testing.T) {
 	st := openTestStore(t)
 	hub := events.New()
 	sched := scheduler.New()
@@ -87,17 +88,14 @@ func TestSchedulerStateChangesPublishAndPersistRunEvents(t *testing.T) {
 	defer conn.Close() //nolint:errcheck
 
 	runID := "run-events"
-	job, err := sched.Submit(scheduler.QueueLocalTransform, func(_ context.Context) error {
-		return nil
-	}, scheduler.WithIDs(runID, "wf-events"))
-	if err != nil {
+	if _, err := sched.Submit(scheduler.QueueLocalTransform, func(_ context.Context) error {
+		return errors.New("disk full")
+	}, scheduler.WithIDs(runID, "wf-events")); err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
 
-	seenStarted := false
-	seenCompleted := false
 	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) && (!seenStarted || !seenCompleted) {
+	for time.Now().Before(deadline) {
 		conn.SetReadDeadline(time.Now().Add(500 * time.Millisecond)) //nolint:errcheck
 		var ev struct {
 			Type    string         `json:"type"`
@@ -106,41 +104,14 @@ func TestSchedulerStateChangesPublishAndPersistRunEvents(t *testing.T) {
 		if err := conn.ReadJSON(&ev); err != nil {
 			continue
 		}
-		if ev.Payload["runId"] != runID {
-			continue
-		}
-		if ev.Type == "run.started" {
-			seenStarted = true
-		}
-		if ev.Type == "run.completed" {
-			seenCompleted = true
+		if ev.Type == "run.progress" && ev.Payload["runId"] == runID {
+			if ev.Payload["phase"] != "failed" || ev.Payload["message"] != "disk full" {
+				t.Fatalf("progress payload = %v", ev.Payload)
+			}
+			return
 		}
 	}
-	if !seenStarted || !seenCompleted {
-		t.Fatalf("websocket events: started=%v completed=%v", seenStarted, seenCompleted)
-	}
-
-	waitForServerCondition(t, 2*time.Second, func() bool {
-		got, ok := sched.GetJob(job.ID)
-		return ok && got.State == scheduler.JobStateDone
-	})
-	waitForServerCondition(t, 2*time.Second, func() bool {
-		saved, err := st.ListExecutionEvents(runID)
-		if err != nil {
-			t.Fatalf("ListExecutionEvents: %v", err)
-		}
-		hasStarted := false
-		hasCompleted := false
-		for _, ev := range saved {
-			if ev["type"] == "run.started" {
-				hasStarted = true
-			}
-			if ev["type"] == "run.completed" {
-				hasCompleted = true
-			}
-		}
-		return hasStarted && hasCompleted
-	})
+	t.Fatal("no run.progress event for the failed job")
 }
 
 func TestHandleCancelRunRequiresScheduledJob(t *testing.T) {

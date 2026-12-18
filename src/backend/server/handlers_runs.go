@@ -596,7 +596,7 @@ func (s *Server) recordInputDrift(ctx context.Context, run *domain.Run, wf *doma
 		}
 	}
 	for _, warning := range run.Drift {
-		s.publishRunEvent(run.ID, "run.log.appended", events.RunLogPayload{RunID: run.ID, Level: "warn", Message: driftMessage(warning)})
+		s.hub.Publish("run.log.appended", events.RunLogPayload{RunID: run.ID, Level: "warn", Message: driftMessage(warning)})
 	}
 	return nil
 }

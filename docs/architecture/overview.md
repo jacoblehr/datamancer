@@ -46,7 +46,7 @@ The frontend entry point is `src/ui/src/main.tsx`; `src/ui/src/App.tsx` switches
 - `src/ui/src/components/` — reusable inspectors, run summaries, step stacks, dialogs, automation panels, and status indicators.
 - `src/ui/src/types/` — shared frontend contracts.
 
-The UI requests bounded pages, profiles, summaries, previews, and run events. It does not own the full dataset or execute transforms in the webview process.
+The UI requests bounded pages, profiles, summaries, previews, and live run events. It does not own the full dataset or execute transforms in the webview process.
 
 The WebSocket hook in `src/ui/src/hooks/useBackendEvents.ts` obtains the current port and token through Tauri, connects to `/events`, and dispatches events to subscribed UI handlers. Run progress and log events update the relevant stores and views without polling the entire run state.
 
@@ -83,7 +83,7 @@ Each data directory has one SQLite metadata database and a collection of immutab
   ...                          # backup and restore working files as applicable
 ```
 
-`src/backend/store/store.go` persists projects, workflows, runs, execution events, profiles, datasets, automations, and automation jobs. SQLite is opened with a single connection, WAL mode, and a versioned schema (`store.SchemaVersion`). A database one version behind is upgraded in place on open; any other version is refused rather than partially read, and cursor queries can seek by start time without sorting the workflow’s history.
+`src/backend/store/store.go` persists projects, workflows, runs, profiles, datasets, automations, and automation jobs. SQLite is opened with a single connection, WAL mode, and a versioned schema (`store.SchemaVersion`). A database one version behind is upgraded in place on open; any other version is refused rather than partially read, and cursor queries can seek by start time without sorting the workflow’s history.
 
 A project is a folder chosen when it is created (default `~/Datamancer/<name>`, or `DATAMANCER_PROJECTS_DIR`). Its `workflows/` folder holds one `*.recipe.yaml` per workflow and `datasets/` the user's data files. `src/backend/store/recipe_files.go` treats the recipe file as the workflow's definition: saves write it atomically, reads apply it over the database record, and an unreadable file stops the workflow from opening or running. The database keeps runtime state beside it (ID, project, revision, remembered inputs, captured fingerprints and column roles). Snapshots and run records stay in the data directory.
 
@@ -114,7 +114,7 @@ Transform execution is DuckDB-backed. Imports become snapshots, previews read bo
 3. The importer reads the source as text and DuckDB writes an immutable Parquet snapshot, typing each column from all of its values with one set of rules for every format (`duckdb.Store.TypedProjection`: exact decimals, and text wherever conversion would change a value). SQLite receives dataset metadata, including each column's stored type, and project associations; source files are not modified.
 4. The UI requests profiles, rows, charts, or a workflow preview. The server reads the snapshot through DuckDB and returns bounded pages, summaries, or preview metadata.
 5. Workflow edits are saved as metadata. When a preview or run is requested, contracts are resolved, the workflow is compiled, and enabled steps execute in order through DuckDB.
-6. A run records its inputs, mappings, recipe/provenance, per-step metrics, drift, checks, and status in SQLite. Execution events are persisted and broadcast through the event hub.
+6. A run records its inputs, mappings, recipe/provenance, per-step metrics, drift, checks, and status in SQLite. Live progress and log lines are broadcast through the event hub; the run record is the durable account.
 7. Successful output is published as a new immutable snapshot or exported to the selected file/database destination. Failed or rejected runs do not replace the prior published output.
 8. For headless operation, the Go CLI reads a `workflow.v1` recipe and explicit `--input` files, uses a separate CLI data directory by default, and follows the same binding and execution path.
 9. A `compare` step keeps the current dataset as expected, binds one named reference as actual, prepares that reference through bounded ordered steps, and publishes deterministic findings plus bounded summary metadata. Desktop HTTP execution and the headless runner call this same backend boundary; the UI does not recalculate classifications.

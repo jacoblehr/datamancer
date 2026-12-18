@@ -172,16 +172,5 @@ func TestScheduledRunPublishesDurableOutput(t *testing.T) {
 	if _, err := s.store.GetDataset(id); err != nil {
 		t.Fatalf("scheduled output was not persisted: %v", err)
 	}
-	waitForServerCondition(t, 5*time.Second, func() bool {
-		events, err := s.store.ListExecutionEvents(started.ID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, event := range events {
-			if event["type"] == "run.completed" {
-				return true
-			}
-		}
-		return false
-	})
+	waitForJobFinished(t, s, started.ID)
 }

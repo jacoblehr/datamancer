@@ -73,22 +73,7 @@ func replayRun(t *testing.T, s *Server, workflowID, key, datasetID string, appro
 		lifecycleRequest(t, s, http.MethodGet, "/runs/"+run.ID, nil, &run)
 		return run.Status == domain.RunStatusSucceeded || run.Status == domain.RunStatusFailed
 	})
-	wantEvent := "run.completed"
-	if run.Status == domain.RunStatusFailed {
-		wantEvent = "run.failed"
-	}
-	waitForServerCondition(t, 5*time.Second, func() bool {
-		events, err := s.store.ListExecutionEvents(run.ID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, event := range events {
-			if event["type"] == wantEvent {
-				return true
-			}
-		}
-		return false
-	})
+	waitForJobFinished(t, s, run.ID)
 	return run
 }
 

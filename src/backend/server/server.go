@@ -104,51 +104,25 @@ func (s *Server) registerSchedulerEvents() {
 	})
 }
 
+// handleSchedulerStateChange tells the UI's live run log why a run stopped
+// early; run records carry everything else.
 func (s *Server) handleSchedulerStateChange(job *scheduler.Job) {
 	if job == nil || job.RunID == "" {
 		return
 	}
-	payload := map[string]any{
-		"runId":      job.RunID,
-		"workflowId": job.WorkflowID,
-		"state":      string(job.State),
-	}
+	var message string
 	switch job.State {
-	case scheduler.JobStateRunning:
-		s.publishRunEvent(job.RunID, "run.started", payload)
-	case scheduler.JobStateDone:
-		s.publishRunEvent(job.RunID, "run.completed", payload)
 	case scheduler.JobStateFailed:
-		msg := "run failed"
+		message = "run failed"
 		if job.Err != nil {
-			msg = job.Err.Error()
-			payload["error"] = msg
+			message = job.Err.Error()
 		}
-		s.publishRunEvent(job.RunID, "run.failed", payload)
-		s.publishRunEvent(job.RunID, "run.progress", events.RunProgressPayload{
-			RunID:   job.RunID,
-			Phase:   string(job.State),
-			Message: msg,
-		})
 	case scheduler.JobStateCancelled:
-		s.publishRunEvent(job.RunID, "run.progress", events.RunProgressPayload{
-			RunID:   job.RunID,
-			Phase:   string(job.State),
-			Message: "run cancelled",
-		})
-	}
-}
-
-func (s *Server) publishRunEvent(runID, eventType string, payload any) {
-	s.hub.Publish(eventType, payload)
-	data, err := json.Marshal(payload)
-	if err != nil {
-		log.Printf("server: marshal event %q: %v", eventType, err)
+		message = "run cancelled"
+	default:
 		return
 	}
-	if err := s.store.SaveExecutionEvent(runID, eventType, string(data)); err != nil {
-		log.Printf("server: persist event %q for run %q: %v", eventType, runID, err)
-	}
+	s.hub.Publish("run.progress", events.RunProgressPayload{RunID: job.RunID, Phase: string(job.State), Message: message})
 }
 
 // cacheDataset caches a dataset's metadata (rows are never cached), evicting

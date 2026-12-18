@@ -1,9 +1,8 @@
 // Package events implements a WebSocket-based event hub for streaming
 // real-time execution updates from the Go backend to the React frontend.
 //
-// Published event types: run.started, run.progress, run.log.appended,
-// run.failed and run.completed (see server.publishRunEvent), and
-// automation.run.
+// Published event types: run.progress (see
+// server.handleSchedulerStateChange), run.log.appended and automation.run.
 package events
 
 import (

@@ -96,9 +96,6 @@ func (s *Server) registerRoutes() {
 
 	// WebSocket event stream
 	s.mux.HandleFunc("GET /events", s.handleEvents)
-
-	// Execution event log
-	s.mux.HandleFunc("GET /runs/{id}/events", s.handleGetRunEvents)
 }
 
 // ── Health ────────────────────────────────────────────────────────────────────

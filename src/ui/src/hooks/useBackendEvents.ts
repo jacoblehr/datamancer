@@ -16,7 +16,7 @@ export interface BackendEvent {
   ts: string
 }
 
-// Run event types this UI consumes (published by server.publishRunEvent).
+// Run event types the backend publishes for a run's live log.
 export const EventTypes = {
   RunProgress:    'run.progress',
   RunLogAppended: 'run.log.appended',
