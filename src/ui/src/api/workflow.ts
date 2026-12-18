@@ -1,5 +1,29 @@
 import { api } from './index'
-import type { Automation, AutomationEvent, AutomationJob, AutomationSettings, ColumnContract, ColumnMapping, CorrectionDraft, DatasetSource, FindingsResponse, InboxApproval, InputBinding, MaterializeResult, Run, SourceRowsResponse, StepCursor, Workflow, WorkflowStep } from '../types'
+import type { Automation, AutomationEvent, AutomationJob, AutomationSettings, ColumnContract, ColumnMapping, CorrectionDraft, DatasetSource, FindingRow, FindingsResponse, InboxApproval, InputBinding, MaterializeResult, Run, SourceRowsResponse, StepCursor, Workflow, WorkflowStep } from '../types'
+
+function normalizeFindingRow(row: FindingRow): FindingRow {
+  const normalized = { ...row }
+  const aliases: Array<[keyof FindingRow, string]> = [
+    ['fieldResult', 'field_result'],
+    ['rowCount', 'row_count'],
+    ['expectedRowIds', 'expected_row_ids'],
+    ['actualRowIds', 'actual_row_ids'],
+    ['expectedRawKey', 'expected_raw_key'],
+    ['actualRawKey', 'actual_raw_key'],
+    ['expectedType', 'expected_type'],
+    ['actualType', 'actual_type'],
+  ]
+  for (const [camelKey, wireKey] of aliases) {
+    if (normalized[camelKey] === undefined && normalized[wireKey] !== undefined) {
+      normalized[camelKey] = normalized[wireKey] as never
+    }
+  }
+  return normalized
+}
+
+function normalizeFindingsResponse(response: FindingsResponse): FindingsResponse {
+  return { ...response, page: { ...response.page, rows: response.page.rows.map(normalizeFindingRow) } }
+}
 
 export const workflowApi = {
   list(): Promise<Workflow[]> {
@@ -108,7 +132,7 @@ export const workflowApi = {
     if (filters.field) parts.push(`field=${encodeURIComponent(filters.field)}`)
     if (filters.key) parts.push(`key=${encodeURIComponent(JSON.stringify(filters.key))}`)
     parts.push(`offset=${Math.max(0, filters.offset ?? 0)}`, 'limit=100')
-    return api('GET', `/runs/${encodeURIComponent(runId)}/compare/${encodeURIComponent(stepId)}/findings?${parts.join('&')}`)
+    return api<FindingsResponse>('GET', `/runs/${encodeURIComponent(runId)}/compare/${encodeURIComponent(stepId)}/findings?${parts.join('&')}`).then(normalizeFindingsResponse)
   },
 
   sourceRows(runId: string, stepId: string, ids: string[]): Promise<SourceRowsResponse> {

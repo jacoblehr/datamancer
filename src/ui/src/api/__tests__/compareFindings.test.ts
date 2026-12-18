@@ -5,7 +5,7 @@ import { workflowApi } from '../workflow'
 vi.mock('../index', () => ({ api: vi.fn() }))
 
 describe('compare findings API', () => {
-  beforeEach(() => vi.mocked(api).mockReset())
+  beforeEach(() => vi.mocked(api).mockReset().mockResolvedValue({ summary: {}, page: { rows: [], total: 0, offset: 0, limit: 100 } }))
 
   it('serializes complete finding filters with the fixed page size', async () => {
     await workflowApi.findings('run/1', 'step 1', {

@@ -103,6 +103,10 @@ export interface FindingRow extends Row {
   rowCount?: number
   expectedRowIds?: string[]
   actualRowIds?: string[]
+  expectedRawKey?: string
+  actualRawKey?: string
+  expectedType?: string
+  actualType?: string
 }
 
 export interface FindingsPage {

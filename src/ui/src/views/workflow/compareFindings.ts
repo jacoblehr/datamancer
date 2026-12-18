@@ -1,6 +1,6 @@
 import type { CompareSummary, FindingRow } from '../../types'
 
-const META_KEYS = new Set(['id', 'category', 'fieldResult', 'field_result', 'field', 'expected', 'actual', 'delta', 'tolerance', 'reason', 'rowCount', 'row_count', 'expectedRowIds', 'actualRowIds', 'expected_row_ids', 'actual_row_ids', 'expected_raw_key', 'actual_raw_key', 'expected_type', 'actual_type'])
+const META_KEYS = new Set(['id', 'category', 'fieldResult', 'field_result', 'field', 'expected', 'actual', 'delta', 'tolerance', 'reason', 'rowCount', 'row_count', 'expectedRowIds', 'actualRowIds', 'expected_row_ids', 'actual_row_ids', 'expectedRawKey', 'actualRawKey', 'expectedType', 'actualType', 'expected_raw_key', 'actual_raw_key', 'expected_type', 'actual_type'])
 
 export function completeKey(row: FindingRow): Record<string, string> {
   return Object.fromEntries(Object.entries(row)
