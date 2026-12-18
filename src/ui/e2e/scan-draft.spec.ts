@@ -13,8 +13,10 @@ test('suggest steps: propose, preview, add', async ({ page, backend }) => {
   await expect(dialog.getByText('Suggest steps').first()).toBeVisible()
   await page.screenshot({ path: 'test-results/scan-draft-1-dialog.png' })
 
-  // The sample already trims, validates and dedups; the draft recognises that
-  // and proposes none of it again by default.
+  // The sample already trims, validates and dedups; the draft recognises that,
+  // says there is nothing new, and keeps those steps folded away, unticked.
+  await expect(dialog.getByText(/Nothing new to add/)).toBeVisible()
+  await dialog.getByText(/^Already in this workflow \(\d+\)$/).click()
   await expect(dialog.getByText('(already in this workflow)').first()).toBeVisible()
   await expect(dialog.getByRole('checkbox', { checked: true })).toHaveCount(0)
   await dialog.getByRole('checkbox').first().check()

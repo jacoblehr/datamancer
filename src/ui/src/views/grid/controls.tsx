@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { VisibleWhitespace } from '../../components/VisibleWhitespace'
 import {
   ArrowUp,
   ArrowDown,
@@ -166,7 +167,7 @@ export function FilterPopout({ state, draft, options, totalOptionCount, sortDir,
                   }}
                 >
                   {selected ? <CheckSquare size={13} aria-hidden /> : <Square size={13} aria-hidden />}
-                  <span className="min-w-0 flex-1 truncate font-mono">{option.label}</span>
+                  <span className="min-w-0 flex-1 truncate whitespace-pre font-mono"><VisibleWhitespace value={option.label} /></span>
                   {option.count > 0 && <span className="text-2xs tabular-nums text-gray-500">
                     {option.count.toLocaleString()}{option.scope === 'page' ? ' on page' : ''}
                   </span>}

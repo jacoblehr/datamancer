@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { AlertTriangle, CheckCircle2, Filter, Loader2, Sparkles } from 'lucide-react'
 import type { ColumnDiff, DiffResult, TransformOp } from '../../types'
-import { visibleWhitespace } from './whitespace'
+import { VisibleWhitespace } from '../../components/VisibleWhitespace'
 import { GridView } from '../GridView'
 
 export function TransformPreview({ preview, previewLoading, error, op, columns, outputColumn, canPreview, inputDatasetId }: {
@@ -132,9 +132,7 @@ export function TransformPreview({ preview, previewLoading, error, op, columns, 
 /** A diff cell: null in italics; whitespace a trim or replace changed is drawn. */
 function DiffValue({ value }: { value: string }) {
   if (!value) return <em className="text-gray-500">null</em>
-  return <>{visibleWhitespace(value).map((part, i) => part.whitespace
-    ? <span key={i} className="rounded-sm bg-warning/15 text-warning" title={part.whitespace} aria-label={part.whitespace}>{part.text}</span>
-    : <span key={i}>{part.text}</span>)}</>
+  return <VisibleWhitespace value={value} />
 }
 
 function DiffTable({ diff, srcCol, outCol, showChangedOnly }: { diff: DiffResult; srcCol: string; outCol: string; showChangedOnly: boolean }) {
