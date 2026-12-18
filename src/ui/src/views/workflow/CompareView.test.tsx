@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { api } from '../../api/index'
 import { workflowApi } from '../../api/workflow'
 import { CompareView, requestOwns, valueClass } from './CompareView'
+import { earlierSteps, FindingDrawer, sideRows, SourceRecords } from './FindingDrawer'
 
 vi.mock('../../api/index', () => ({ api: vi.fn() }))
 import { alignSourceColumns, categoryDeltas, completeKey, findingIdentity, isCompleteKey, queryKeyIfComplete, rerunFindingStatus, rerunSummaryStatus, serializeCompleteKey, sourceGroupLabel, summaryCategories } from './compareFindings'
@@ -72,8 +73,28 @@ describe('CompareView request ownership', () => {
 })
 
 describe('CompareView', () => {
-  it('shows an unavailable state until a successful persisted compare run exists', () => {
-    expect(renderToStaticMarkup(<CompareView run={{ ...run, status: 'failed' }} step={step} />)).toContain('A successful compare run is required')
+  it('shows an unavailable state until a compare run exists', () => {
+    expect(renderToStaticMarkup(<CompareView run={null} step={step} />)).toContain('A successful compare run is required')
+  })
+
+  it('keeps a failed rerun distinct, shows its error, and never claims a finding status', () => {
+    const html = renderToStaticMarkup(<CompareView run={{ ...run, id: 'rerun', status: 'failed', error: 'reference input missing column balance' }} step={step}
+      originFinding={finding} originRunId="run-1" onOpenRunDetails={() => undefined} onRunComparison={() => undefined} />)
+    expect(html).toContain('Comparison run failed')
+    expect(html).toContain('Run rerun failed before findings were recorded.')
+    expect(html).toContain('reference input missing column balance')
+    expect(html).toContain('role="alert"')
+    expect(html).toContain('has not been checked')
+    expect(html).toContain('View run details')
+    expect(html).not.toContain('Cleared')
+    expect(html).not.toContain('A successful compare run is required')
+  })
+
+  it('distinguishes cancelled and in-progress runs from failures', () => {
+    const cancelled = renderToStaticMarkup(<CompareView run={{ ...run, status: 'cancelled' }} step={step} />)
+    expect(cancelled).toContain('Comparison run cancelled')
+    expect(cancelled).not.toContain('role="alert"')
+    expect(renderToStaticMarkup(<CompareView run={{ ...run, status: 'running' }} step={step} />)).toContain('Comparison running')
   })
 
   it('shows the exact unmatched-step message and run-details action without a status', () => {
@@ -160,5 +181,43 @@ describe('CompareView', () => {
   it('disables the Run comparison action while workflow work is active', () => {
     const html = renderToStaticMarkup(<CompareView run={run} step={step} onRunComparison={() => undefined} busy />)
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>.*Run comparison/s)
+  })
+})
+
+describe('FindingDrawer', () => {
+  const dup: FindingRow = { id: 'd', customer_id: '7', category: 'duplicate_key', expectedRowIds: ['expected:1', 'expected:2', 'expected:3'], actualRowIds: ['actual:9'] }
+  const source = {
+    rows: { 'expected:1': { customer_id: '7', balance: 10 }, 'expected:2': { customer_id: '7', balance: 20 }, 'expected:3': { customer_id: '7', balance: 30 }, 'actual:9': { customer_id: '7', balance: 10 } },
+    omitted: ['expected:4'],
+    totals: { expected: 4, actual: 1 },
+  }
+
+  it('renders every returned row of a duplicate group with totals and omissions', () => {
+    expect(sideRows(dup.expectedRowIds, source).map((entry) => entry.id)).toEqual(['expected:1', 'expected:2', 'expected:3'])
+    const html = renderToStaticMarkup(<SourceRecords finding={dup} source={source} />)
+    for (const value of ['>10<', '>20<', '>30<']) expect(html).toContain(value)
+    expect(html).toContain('showing 3 of 4')
+    expect(html).toContain('showing 1 of 1')
+    expect(html).toContain('1 source rows omitted')
+  })
+
+  it('aligns a single expected/actual pair side by side', () => {
+    const html = renderToStaticMarkup(<SourceRecords finding={finding} source={{ rows: { 'expected:1': { balance: 100 }, 'actual:2': { balance: 90 } }, totals: { expected: 1, actual: 1 } }} />)
+    expect(html).toContain('Expected and actual source rows')
+    expect(html).toContain('bg-danger/10')
+  })
+
+  it('offers only earlier steps for Go to step, in pipeline order', () => {
+    const at = (id: string, position: number): WorkflowStep => ({ ...step, id, name: id, position, config: { op: 'filter' } })
+    const compareStep = { ...step, position: 2 }
+    expect(earlierSteps([at('later', 3), compareStep, at('b', 1), at('a', 0)], compareStep).map((s) => s.id)).toEqual(['a', 'b'])
+  })
+
+  it('renders the finding as a labelled modal drawer', () => {
+    const html = renderToStaticMarkup(<FindingDrawer finding={finding} source={null} loading goToSteps={[]} onClose={() => undefined} onRetry={() => undefined} onGoToStep={() => undefined} />)
+    expect(html).toContain('role="dialog"')
+    expect(html).toContain('aria-modal="true"')
+    expect(html).toContain('Original source rows')
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Go to step…/)
   })
 })

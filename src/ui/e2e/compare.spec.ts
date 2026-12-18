@@ -30,7 +30,7 @@ test('compare investigation: open finding, correct mapping, rerun, and observe c
   await expect(page.getByRole('heading', { name: 'Run comparison' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Different' })).toBeVisible()
   await page.getByRole('row').filter({ hasText: 'balance' }).first().click()
-  const sourceDrawer = page.locator('div.fixed.inset-y-0.right-0')
+  const sourceDrawer = page.getByRole('dialog', { name: 'Original source rows' })
   await expect(page.getByText('Original source rows')).toBeVisible()
   await expect(sourceDrawer).toContainText('12500')
   await expect(sourceDrawer).toContainText('150.00')

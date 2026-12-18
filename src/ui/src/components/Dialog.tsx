@@ -13,19 +13,21 @@ interface DialogProps {
   /** Accessible name; rendered as the heading unless `hideTitle`. */
   title: string
   hideTitle?: boolean
+  /** Heading classes, replacing the default title style. */
+  titleClassName?: string
   description?: string
   children: ReactNode
   /** Panel classes (width, padding). */
   className?: string
-  /** Align to the top of the screen (palettes) instead of the centre. */
-  placement?: 'center' | 'top'
+  /** Align to the top of the screen (palettes), or dock as a right-side drawer, instead of the centre. */
+  placement?: 'center' | 'top' | 'right'
 }
 
 /**
  * Modal dialog: role="dialog" with aria-modal, traps Tab focus inside, closes
  * on Escape or a backdrop click, and returns focus to the opener on close.
  */
-export function Dialog({ open, onClose, title, hideTitle, description, children, className = 'w-full max-w-md p-4', placement = 'center' }: DialogProps) {
+export function Dialog({ open, onClose, title, hideTitle, titleClassName, description, children, className = 'w-full max-w-md p-4', placement = 'center' }: DialogProps) {
   const panelRef = useRef<HTMLDivElement>(null)
   const titleId = useId()
   const descriptionId = useId()
@@ -72,7 +74,7 @@ export function Dialog({ open, onClose, title, hideTitle, description, children,
     // with Escape (handled above).
     <div
       role="presentation"
-      className={`fixed inset-0 z-50 flex justify-center bg-black/50 px-4 backdrop-blur-sm ${placement === 'top' ? 'items-start pt-[12vh]' : 'items-center'}`}
+      className={`fixed inset-0 z-50 flex bg-black/50 backdrop-blur-sm ${placement === 'right' ? 'items-stretch justify-end' : `justify-center px-4 ${placement === 'top' ? 'items-start pt-[12vh]' : 'items-center'}`}`}
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}
     >
       <div
@@ -82,9 +84,9 @@ export function Dialog({ open, onClose, title, hideTitle, description, children,
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
-        className={`rounded-lg border border-surface-border bg-surface-raised shadow-2xl shadow-black/50 outline-none ${className}`}
+        className={`${placement === 'right' ? 'border-l' : 'rounded-lg border'} border-surface-border bg-surface-raised shadow-2xl shadow-black/50 outline-none ${className}`}
       >
-        <h2 id={titleId} className={hideTitle ? 'sr-only' : 'text-sm font-semibold text-gray-100'}>{title}</h2>
+        <h2 id={titleId} className={hideTitle ? 'sr-only' : titleClassName ?? 'text-sm font-semibold text-gray-100'}>{title}</h2>
         {description && <p id={descriptionId} className="mt-1 text-xs text-gray-400">{description}</p>}
         {children}
       </div>

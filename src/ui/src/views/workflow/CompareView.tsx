@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, Check, ChevronRight, RefreshCw, X } from 'lucide-react'
+import { AlertTriangle, Check } from 'lucide-react'
 import { workflowApi } from '../../api/workflow'
 import { errorMessage } from '../../lib/errors'
 import type { CompareSummary, FindingRow, FindingsPage, Run, SourceRowsResponse, WorkflowStep } from '../../types'
-import { alignSourceColumns, categoryDeltas, categoryLabel, completeKey, queryKeyIfComplete, rerunFindingStatus, serializeCompleteKey, sourceGroupLabel, summaryCategories } from './compareFindings'
+import { categoryDeltas, categoryLabel, completeKey, queryKeyIfComplete, rerunFindingStatus, serializeCompleteKey, sourceGroupLabel, summaryCategories } from './compareFindings'
 import { originStatusApplies } from './compareInvestigation'
+import { displayValue as display, earlierSteps, FindingDrawer } from './FindingDrawer'
 
 const PAGE_SIZE = 100
 
@@ -15,17 +16,38 @@ export function requestOwns(requestId: number, currentRequestId: number): boolea
 interface Props {
   run: Run | null
   step: WorkflowStep
+  /** The workflow's steps; the earlier ones are the "Go to step…" choices. */
+  steps?: WorkflowStep[]
   originFinding?: FindingRow | null
   originRunId?: string
   onEditField?: (field?: string, finding?: FindingRow) => void
   onEditKey?: (finding?: FindingRow) => void
-  onGoToStep?: (stepId: string) => void
+  onGoToStep?: (stepId: string, finding?: FindingRow) => void
   onOpenRunDetails?: () => void
   onRunComparison?: () => void
   busy?: boolean
 }
 
-function display(value: unknown): string { return value == null ? 'Absent' : String(value) }
+function StateCard({ title, children }: { title: string; children: React.ReactNode }) {
+  return <div className="flex h-full items-center justify-center p-8"><div className="max-w-md rounded-lg border border-surface-border bg-surface-raised p-6 text-center"><h2 className="text-lg font-semibold text-gray-100">{title}</h2>{children}</div></div>
+}
+
+/** A rerun that did not succeed stays a distinct run: show its own outcome and error, never a finding status. */
+function UnfinishedRun({ run, originFinding, busy, onOpenRunDetails, onRunComparison }: { run: Run; originFinding?: FindingRow | null; busy: boolean; onOpenRunDetails?: () => void; onRunComparison?: () => void }) {
+  if (run.status === 'pending' || run.status === 'running') {
+    return <StateCard title="Comparison running"><p role="status" className="mt-2 text-sm text-gray-400">Run {run.id} is still running. Findings open here when it finishes.</p></StateCard>
+  }
+  const failed = run.status === 'failed'
+  return <StateCard title={failed ? 'Comparison run failed' : 'Comparison run cancelled'}>
+    <p className="mt-2 text-sm text-gray-400">Run {run.id} {failed ? 'failed' : 'was cancelled'} before findings were recorded.</p>
+    {failed && <p role="alert" className="mt-3 break-words rounded border border-danger/40 bg-danger/10 px-3 py-2 text-left text-xs text-danger">{run.error || 'No error details were recorded for this run.'}</p>}
+    {originFinding && <p className="mt-3 text-xs text-warning">The finding you started from has not been checked; fix the problem and run the comparison again.</p>}
+    <div className="mt-4 flex justify-center gap-2">
+      {onOpenRunDetails && <button type="button" className="btn-ghost text-xs" onClick={onOpenRunDetails}>View run details</button>}
+      {onRunComparison && <button type="button" className="btn-primary text-xs" disabled={busy} onClick={onRunComparison}><Check size={13} aria-hidden /> Run comparison</button>}
+    </div>
+  </StateCard>
+}
 export function valueClass(row: FindingRow, side: 'expected' | 'actual'): string {
   if (row.fieldResult === 'tolerated') return 'bg-warning/10 text-warning'
   if (row.fieldResult === 'different' || ['missing', 'unexpected', 'duplicate_key'].includes(row.category ?? '')) return 'bg-danger/10 text-danger'
@@ -38,7 +60,7 @@ function findingStateLabel(row: FindingRow): string | undefined {
   return undefined
 }
 
-export function CompareView({ run, step, originFinding, originRunId, onEditField, onEditKey, onGoToStep, onOpenRunDetails, onRunComparison, busy = false }: Props) {
+export function CompareView({ run, step, steps = [], originFinding, originRunId, onEditField, onEditKey, onGoToStep, onOpenRunDetails, onRunComparison, busy = false }: Props) {
   const summary = run?.compareSummaries?.[step.id]
   const eligible = run?.status === 'succeeded'
   const hasPersistedSummary = Boolean(summary)
@@ -125,7 +147,8 @@ export function CompareView({ run, step, originFinding, originRunId, onEditField
     }
   }
 
-  if (!eligible) return <div className="flex h-full items-center justify-center p-8"><div className="max-w-md rounded-lg border border-surface-border bg-surface-raised p-6 text-center"><h2 className="text-lg font-semibold text-gray-100">Compare workbench unavailable</h2><p className="mt-2 text-sm text-gray-400">A successful compare run is required before findings can open.</p></div></div>
+  if (run && run.status !== 'succeeded') return <UnfinishedRun run={run} originFinding={originFinding} busy={busy} onOpenRunDetails={onOpenRunDetails} onRunComparison={onRunComparison} />
+  if (!eligible) return <StateCard title="Compare workbench unavailable"><p className="mt-2 text-sm text-gray-400">A successful compare run is required before findings can open.</p></StateCard>
   if (!hasPersistedSummary) return <div className="flex h-full items-center justify-center p-8"><div className="max-w-md rounded-lg border border-surface-border bg-surface-raised p-6 text-center"><h2 className="text-lg font-semibold text-gray-100">Compare findings unavailable</h2><p className="mt-2 text-sm text-gray-400">Can't compare with the previous run: the compare step has no findings in this run</p>{onOpenRunDetails && <button type="button" className="btn-ghost mt-4 text-xs" onClick={onOpenRunDetails}>View run details</button>}</div></div>
 
   return <div className="flex h-full min-h-0 flex-col overflow-hidden p-4 text-sm">
@@ -136,8 +159,10 @@ export function CompareView({ run, step, originFinding, originRunId, onEditField
     {error && <div role="alert" className="mb-3 flex items-center gap-2 rounded border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger"><AlertTriangle size={14} aria-hidden /><span className="flex-1">Findings could not be loaded. Check the backend connection and try again.</span><button type="button" className="btn-ghost text-xs" onClick={() => void load()}>Retry loading findings</button></div>}
     {loading && <div role="status" className="mb-2 text-xs text-info">Loading findings…</div>}
     {!loading && page && page.rows.length === 0 && <div className="flex flex-1 items-center justify-center rounded border border-surface-border"><div className="text-center"><h3 className="font-semibold text-gray-100">No findings for this run</h3><p className="mt-1 text-xs text-gray-400">This comparison returned no findings, or no findings match the current filters. Clear the filters or choose another run.</p></div></div>}
-    {page && page.rows.length > 0 && <div className="min-h-0 flex-1 overflow-auto rounded border border-surface-border"><table className="min-w-[900px] w-full text-left text-xs"><thead className="sticky top-0 z-10 bg-surface-overlay text-gray-400"><tr>{keyColumns.map((name) => <th key={name} className="px-3 py-2 font-mono">{name}</th>)}<th className="px-3 py-2">Field</th><th className="px-3 py-2">Expected</th><th className="px-3 py-2">Actual</th><th className="px-3 py-2">Delta</th><th className="px-3 py-2">Tolerance</th></tr></thead><tbody>{page.rows.map((row, index) => <tr key={`${index}-${serializeCompleteKey(completeKey(row))}`} tabIndex={0} onClick={() => void selectFinding(row)} onKeyDown={(e) => { if (e.key === 'Enter') void selectFinding(row) }} className="cursor-pointer border-t border-surface-border/50 hover:bg-surface-raised/60">{keyColumns.map((name) => <td key={name} className="max-w-40 truncate px-3 py-2 font-mono" title={String(row[name] ?? '')}>{display(row[name])}</td>)}<td className="px-3 py-2">{row.field ?? categoryLabel(row.category)}{findingStateLabel(row) ? <span className={`ml-2 rounded px-1.5 py-0.5 text-2xs ${row.fieldResult === 'tolerated' ? 'bg-warning/10 text-warning' : 'bg-danger/10 text-danger'}`}>{findingStateLabel(row)}</span> : null}{sourceGroupLabel(row) ? <span className="ml-1 text-gray-500">({sourceGroupLabel(row)})</span> : null}</td><td className={`max-w-48 truncate px-3 py-2 ${valueClass(row, 'expected')}`} title={display(row.expected)}>{display(row.expected)}</td><td className={`max-w-48 truncate px-3 py-2 ${valueClass(row, 'actual')}`} title={display(row.actual)}>{display(row.actual)}</td><td className="px-3 py-2">{display(row.delta)}</td><td className="px-3 py-2">{display(row.tolerance)}</td></tr>)}</tbody></table></div>}
+    {page && page.rows.length > 0 && <div className="min-h-0 flex-1 overflow-auto rounded border border-surface-border"><table className="min-w-[900px] w-full text-left text-xs"><thead className="sticky top-0 z-10 bg-surface-overlay text-gray-400"><tr>{keyColumns.map((name) => <th key={name} className="px-3 py-2 font-mono">{name}</th>)}<th className="px-3 py-2">Field</th><th className="px-3 py-2">Expected</th><th className="px-3 py-2">Actual</th><th className="px-3 py-2">Delta</th><th className="px-3 py-2">Tolerance</th></tr></thead><tbody>{page.rows.map((row, index) => <tr key={`${index}-${serializeCompleteKey(completeKey(row))}`} aria-selected={selected === row} onClick={() => void selectFinding(row)} className={`cursor-pointer border-t border-surface-border/50 hover:bg-surface-raised/60 ${selected === row ? 'bg-brand/10' : ''}`}>{keyColumns.map((name) => <td key={name} className="max-w-40 truncate px-3 py-2 font-mono" title={String(row[name] ?? '')}>{display(row[name])}</td>)}<td className="px-3 py-2"><button type="button" className="text-left text-gray-100 underline-offset-2 hover:underline" aria-label={`Open finding: ${row.field ?? categoryLabel(row.category)}, key ${Object.values(completeKey(row)).map(display).join(', ')}`} onClick={(e) => { e.stopPropagation(); void selectFinding(row) }}>{row.field ?? categoryLabel(row.category)}</button>{findingStateLabel(row) ? <span className={`ml-2 rounded px-1.5 py-0.5 text-2xs ${row.fieldResult === 'tolerated' ? 'bg-warning/10 text-warning' : 'bg-danger/10 text-danger'}`}>{findingStateLabel(row)}</span> : null}{sourceGroupLabel(row) ? <span className="ml-1 text-gray-500">({sourceGroupLabel(row)})</span> : null}</td><td className={`max-w-48 truncate px-3 py-2 ${valueClass(row, 'expected')}`} title={display(row.expected)}>{display(row.expected)}</td><td className={`max-w-48 truncate px-3 py-2 ${valueClass(row, 'actual')}`} title={display(row.actual)}>{display(row.actual)}</td><td className="px-3 py-2">{display(row.delta)}</td><td className="px-3 py-2">{display(row.tolerance)}</td></tr>)}</tbody></table></div>}
     <div className="flex items-center justify-between border-t border-surface-border py-2 text-xs text-gray-400"><span>{page ? `${page.offset + 1}-${Math.min(page.offset + page.rows.length, page.total)} of ${page.total}` : 'No findings loaded'}</span><div className="flex gap-1"><button type="button" className="btn-ghost" disabled={offset === 0 || loading} onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}>Previous</button><button type="button" className="btn-ghost" disabled={!page || offset + PAGE_SIZE >= page.total || loading} onClick={() => setOffset(offset + PAGE_SIZE)}>Next</button></div></div>
-    {selected && <div className="fixed inset-y-0 right-0 z-40 flex w-[min(720px,90vw)] flex-col border-l border-surface-border bg-surface-raised shadow-2xl"><div className="flex items-center gap-2 border-b border-surface-border p-4"><div className="min-w-0 flex-1"><h3 className="font-semibold text-gray-100">Original source rows</h3><p className="truncate text-xs text-gray-400">{categoryLabel(selected.category)} · {selected.field ?? 'record'}</p></div><button type="button" className="icon-btn" aria-label="Close finding" onClick={() => { detailRequestRef.current += 1; setSelected(null); setDetail(null); setDetailLoading(false) }}><X size={15} aria-hidden /></button></div>{detailLoading && <div role="status" className="p-4 text-xs text-info">Loading source rows…</div>}{detail && <div className="min-h-0 flex-1 overflow-auto p-4">{alignSourceColumns(detail.source.rows[selected.expectedRowIds?.[0] ?? ''], detail.source.rows[selected.actualRowIds?.[0] ?? ''], selected.field ? [selected.field] : []).map((column) => { const expected = detail.source.rows[selected.expectedRowIds?.[0] ?? '']?.[column]; const actual = detail.source.rows[selected.actualRowIds?.[0] ?? '']?.[column]; const differs = JSON.stringify(expected) !== JSON.stringify(actual); return <div key={column} className="grid grid-cols-[minmax(120px,1fr)_1fr_1fr] border-b border-surface-border/50 text-xs"><div className="p-2 font-mono text-gray-400">{column}</div><div className={`break-words p-2 ${differs ? 'bg-danger/10 text-danger' : 'text-gray-300'}`}>{display(expected)}</div><div className={`break-words p-2 ${differs ? 'bg-danger/10 text-danger' : 'text-gray-300'}`}>{display(actual)}</div></div> })}{(detail.source.omitted?.length ?? 0) > 0 && <p className="mt-3 text-xs text-warning">Showing a bounded duplicate group; {detail.source.omitted!.length} source rows omitted.</p>}</div>}{!detailLoading && !detail && <div role="alert" className="p-4 text-xs text-danger">Source rows could not be loaded. Retry to view the recorded input snapshot.</div>}<div className="flex flex-wrap gap-2 border-t border-surface-border p-3"><button type="button" className="btn-ghost text-xs" onClick={() => onEditField?.(selected.field, selected)}>Edit field mapping</button>{['missing', 'unexpected', 'duplicate_key'].includes(selected.category ?? '') && <button type="button" className="btn-ghost text-xs" onClick={() => onEditKey?.(selected)}>Edit key mapping</button>}{onGoToStep && <button type="button" className="btn-ghost text-xs" onClick={() => onGoToStep(step.id)}>Go to step… <ChevronRight size={12} aria-hidden /></button>}<button type="button" className="btn-ghost ml-auto text-xs" onClick={() => void selectFinding(selected)}><RefreshCw size={12} aria-hidden /> Retry</button></div></div>}
+    {selected && <FindingDrawer finding={selected} source={detail?.source ?? null} loading={detailLoading} goToSteps={earlierSteps(steps, step)}
+      onClose={() => { detailRequestRef.current += 1; setSelected(null); setDetail(null); setDetailLoading(false) }}
+      onRetry={() => void selectFinding(selected)} onEditField={onEditField} onEditKey={onEditKey} onGoToStep={onGoToStep} />}
   </div>
 }

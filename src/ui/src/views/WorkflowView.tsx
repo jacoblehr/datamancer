@@ -363,7 +363,7 @@ export function WorkflowView({ workflowId }: Props) {
     }
     if (mode === 'compare' && investigationContextValid && activeStep && selectedCompareRun) {
       const compareRun = selectedCompareRun
-      if (compareRun) return <CompareView run={compareRun} step={activeStep}
+      if (compareRun) return <CompareView run={compareRun} step={activeStep} steps={steps}
         originFinding={originFinding}
         originRunId={originRunId ?? undefined}
         onEditField={(_, finding) => {
@@ -374,7 +374,17 @@ export function WorkflowView({ workflowId }: Props) {
           if (finding) investigation.requestRerun(finding, compareRun.id, activeStep.id)
           setMode('transform')
         }}
-        onGoToStep={() => setMode('transform')}
+        onGoToStep={(stepId, finding) => {
+          const target = steps.find((candidate) => candidate.id === stepId)
+          if (!target) return
+          guard(() => {
+            if (finding) investigation.requestRerun(finding, compareRun.id, activeStep.id)
+            setActiveStep(target)
+            setCursor({ kind: 'through', stepId: target.id })
+            setMode('transform')
+            mark('step')
+          })
+        }}
         onOpenRunDetails={() => setInspector('runs')}
         onRunComparison={() => {
           if (originFinding && originRunId) investigation.requestRerun(originFinding, originRunId, activeStep.id)
