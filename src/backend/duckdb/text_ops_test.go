@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"datamancer/src/backend/domain"
-	"datamancer/src/backend/transform"
+	"datamancer/src/backend/reference"
 )
 
 // textOpValues stress word splitting, Unicode spaces and case, separators,
@@ -60,7 +60,7 @@ func assertSQLMatchesGo(t *testing.T, s *Store, path string, ds *domain.Dataset,
 	if err != nil {
 		t.Fatal(err)
 	}
-	want, err := transform.Apply(ds, spec)
+	want, err := reference.Apply(ds, spec)
 	if err != nil {
 		t.Fatal(err)
 	}

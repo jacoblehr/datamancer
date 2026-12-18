@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"datamancer/src/backend/domain"
-	"datamancer/src/backend/profiler"
+	"datamancer/src/backend/reference"
 )
 
 // TestSnapshotProfileAgreesWithGo checks that SQL summaries over a snapshot
@@ -63,7 +63,7 @@ func TestSnapshotProfileAgreesWithGo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := profiler.Profile(ds)
+	want := reference.Profile(ds)
 	if got.DuplicateRows != 3 {
 		t.Errorf("duplicates = %d, want 3", got.DuplicateRows)
 	}

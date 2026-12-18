@@ -4,7 +4,6 @@
 package profiler
 
 import (
-	"encoding/json"
 	"fmt"
 	"math"
 	"sort"
@@ -13,33 +12,6 @@ import (
 
 	"datamancer/src/backend/domain"
 )
-
-// Profile profiles rows held in memory.
-func Profile(ds *domain.Dataset) *domain.Profile {
-	return Finish(ds.ID, int64(len(ds.Rows)), Summarize(ds), Duplicates(ds))
-}
-
-// Duplicates counts rows identical to an earlier row, comparing raw texts
-// with nil distinct from any text.
-func Duplicates(ds *domain.Dataset) int64 {
-	seen := make(map[string]bool, len(ds.Rows))
-	var dups int64
-	for _, row := range ds.Rows {
-		key := make([]*string, len(ds.Columns))
-		for i, col := range ds.Columns {
-			if v := row[col.Name]; v != nil {
-				text := fmt.Sprint(v)
-				key[i] = &text
-			}
-		}
-		encoded, _ := json.Marshal(key)
-		if seen[string(encoded)] {
-			dups++
-		}
-		seen[string(encoded)] = true
-	}
-	return dups
-}
 
 // Finish builds a profile from exact column summaries.
 func Finish(datasetID string, rows int64, summaries []ColumnSummary, duplicates int64) *domain.Profile {

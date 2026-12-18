@@ -61,7 +61,8 @@ The main backend boundaries are:
 - `src/backend/domain/` — persisted and exchanged concepts such as datasets, workflows, steps, runs, contracts, bindings, issues, and artifacts.
 - `src/backend/importer/` — file and database input handling, producing snapshot-backed datasets.
 - `src/backend/duckdb/` — disk-backed query, profiling, preview, expression, transform, and snapshot operations.
-- `src/backend/transform/` — operation validation for the workflow compiler and scalar functions shared with DuckDB. Its in-memory `Apply` path remains a reference for parity tests, not an alternate workflow runner.
+- `src/backend/transform/` — operation validation for the workflow compiler and scalar functions shared with DuckDB.
+- `src/backend/reference/` — plain in-memory models of transforms and profiling. Only parity tests import it; DuckDB is the sole execution engine.
 - `src/backend/workflow/` — validation and deterministic compilation of enabled saved steps.
 - `src/backend/binding/` — input-contract matching and schema-drift decisions.
 - `src/backend/scheduler/` — run and automation job scheduling.

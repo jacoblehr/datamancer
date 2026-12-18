@@ -124,7 +124,8 @@ src/backend/          Go sidecar and CLI (datamancer-backend)
   importer/ exporter/ files and SQLite in and out
   automation/ scheduler/          inbox folders and the job queue
   store/ backup/ report/          SQLite metadata, archives, HTML run reports
-  transform/          per-cell rules shared with DuckDB UDFs, and the row model used by parity tests
+  transform/          operation validation and per-cell rules shared with DuckDB UDFs
+  reference/          in-memory transform and profile models; imported only by parity tests
 src/ui/src/           React UI: api/, store/, hooks/, components/, views/
 src-tauri/            Tauri shell: sidecar lifecycle and the invoke bridge
 ```

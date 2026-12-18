@@ -6,10 +6,10 @@ import (
 	"testing"
 
 	"datamancer/src/backend/domain"
-	"datamancer/src/backend/transform"
+	"datamancer/src/backend/reference"
 )
 
-// TestSortAgreesWithGo checks SQL sort against transform.Apply over mixed,
+// TestSortAgreesWithGo checks SQL sort against reference.Apply over mixed,
 // numeric-looking, out-of-range, Unicode, tied and null values, both ways.
 func TestSortAgreesWithGo(t *testing.T) {
 	s := openTestStore(t)
@@ -68,7 +68,7 @@ func TestSortAgreesWithGo(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				want, err := transform.Apply(ds, spec)
+				want, err := reference.Apply(ds, spec)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -89,7 +89,7 @@ func TestSortAgreesWithGo(t *testing.T) {
 	if _, err := TransformSQL(path, ds.Columns, missing, ds.RowCount); err == nil {
 		t.Fatal("missing sort column accepted by SQL")
 	}
-	if _, err := transform.Apply(ds, missing); err == nil {
+	if _, err := reference.Apply(ds, missing); err == nil {
 		t.Fatal("missing sort column accepted by Go")
 	}
 }

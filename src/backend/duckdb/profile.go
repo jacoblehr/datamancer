@@ -186,7 +186,7 @@ func (s *Store) strings(ctx context.Context, query string) ([]string, error) {
 	return out, rows.Err()
 }
 
-// histogram uses profiler.HistogramBucket's arithmetic: floor((f - min) / ((max - min) / 10)).
+// histogram uses the reference model's bucket arithmetic: floor((f - min) / ((max - min) / 10)).
 func (s *Store) histogram(ctx context.Context, base string, sum *profiler.ColumnSummary) error {
 	if sum.NumMin == sum.NumMax {
 		sum.Histogram = []int64{sum.Numbers}

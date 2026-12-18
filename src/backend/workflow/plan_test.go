@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"datamancer/src/backend/domain"
-	"datamancer/src/backend/transform"
+	"datamancer/src/backend/reference"
 )
 
 func TestCompileIsDeterministicAndPreservesAllSpecFields(t *testing.T) {
@@ -37,7 +37,7 @@ func TestCompileRejectsUnsupportedEnabledStepsBeforeExecution(t *testing.T) {
 func TestUnknownOperationFailsEvenWithNoRows(t *testing.T) {
 	ds := &domain.Dataset{Columns: []domain.Column{{Name: "name"}}}
 	spec := domain.TransformSpec{Column: "name", Op: "not-real"}
-	if _, err := transform.Apply(ds, spec); err == nil {
+	if _, err := reference.Apply(ds, spec); err == nil {
 		t.Fatal("unknown transform succeeded on empty data")
 	}
 	wf := &domain.Workflow{Steps: []domain.WorkflowStep{{Type: domain.StepTypeTransform, Enabled: true, Config: domain.StepConfig{"column": "name", "op": "not-real"}}}}

@@ -1,4 +1,4 @@
-package profiler
+package reference
 
 import (
 	"encoding/json"

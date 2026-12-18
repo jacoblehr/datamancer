@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"datamancer/src/backend/domain"
-	"datamancer/src/backend/transform"
+	"datamancer/src/backend/reference"
 )
 
 func envInt(name string, fallback int) int {
@@ -98,7 +98,7 @@ func TestGeneratedTransformParity(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want, err := transform.Apply(ds, spec)
+			want, err := reference.Apply(ds, spec)
 			if err != nil {
 				t.Fatal(err)
 			}
