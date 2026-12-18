@@ -22,7 +22,7 @@ function normalizeFindingRow(row: FindingRow): FindingRow {
 }
 
 function normalizeFindingsResponse(response: FindingsResponse): FindingsResponse {
-  return { ...response, page: { ...response.page, rows: response.page.rows.map(normalizeFindingRow) } }
+  return { ...response, page: { ...response.page, rows: (response.page.rows ?? []).map(normalizeFindingRow) } }
 }
 
 export const workflowApi = {
