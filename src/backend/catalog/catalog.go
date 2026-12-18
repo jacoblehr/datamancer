@@ -72,11 +72,12 @@ func Steps() []Step {
 		cleaning(domain.OpUpperCase, "Convert text to upper case."),
 		cleaning(domain.OpTitleCase, "Capitalise the first letter of each word."),
 		{
-			Op: domain.OpReplace, Category: "cleaning", Summary: "Replace every occurrence of one text with another.",
+			Op: domain.OpReplace, Category: "cleaning", Summary: "Replace matching text within cells or replace only whole-cell matches.",
 			Target: TargetColumn, OutputColumn: true,
 			Params: []Param{
-				text("from", "Text to find. Exact match, not a pattern.", true),
+				text("from", "Literal, case-sensitive text to find.", true),
 				text("to", "Replacement text. May be empty.", false),
+				{Name: "mode", Type: "string", Enum: []string{"substring", "exact"}, Description: "Substring (default) replaces every occurrence. Exact requires the entire cell to match."},
 			},
 			Example: example("replace", "dash-to-space", map[string]any{"column": "phone", "params": map[string]any{"from": "-", "to": " "}}),
 		},
@@ -292,14 +293,14 @@ func Steps() []Step {
 			},
 		},
 		{
-			Op: domain.OpApplyCorrections, Category: "combine", Summary: "Replace one text column by exact key from a named corrections input.",
+			Op: domain.OpReplaceFromInput, Category: "cleaning", Summary: "Replace values in one text column using a named reference input matched by exact text key.",
 			Target: TargetColumn,
 			Params: []Param{
 				text("input", "ID of the declared corrections input (an `inputs:` entry).", true),
 				text("key", "Column shared with the corrections input that identifies each row.", true),
 				text("value", "Column of the corrections input holding the replacement text.", true),
 			},
-			Example: example("apply_corrections", "fix-label", map[string]any{"column": "label", "params": map[string]any{"input": "corrections", "key": "customer_id", "value": "replacement"}}),
+			Example: example("replace_from_input", "fix-label", map[string]any{"column": "label", "params": map[string]any{"input": "corrections", "key": "customer_id", "value": "replacement"}}),
 			Notes: []string{
 				"Set only op, column and params: no outputColumn or columns, and exactly the three params above.",
 				"Declare the corrections input once under inputs:. See docs/KEYED-CORRECTIONS.md.",

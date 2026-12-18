@@ -104,6 +104,8 @@ func TestCellStepsKeepNullsAndTypes(t *testing.T) {
 	}
 	check(domain.TransformSpec{Column: "name", Op: domain.OpTrim}, "name", "VARCHAR:a/NULL")
 	check(domain.TransformSpec{Column: "name", Op: domain.OpReplace, Params: map[string]any{"from": "a", "to": "b"}}, "name", "VARCHAR: b /NULL")
+	check(domain.TransformSpec{Column: "name", Op: domain.OpReplace, Params: map[string]any{"from": "a", "to": "b", "mode": "exact"}}, "name", "VARCHAR: a /NULL")
+	check(domain.TransformSpec{Column: "name", Op: domain.OpReplace, Params: map[string]any{"from": " a ", "to": "B's", "mode": "exact"}}, "name", "VARCHAR:B's/NULL")
 	check(domain.TransformSpec{Column: "name", Op: domain.OpFill, Params: map[string]any{"value": "?"}}, "name", "VARCHAR: a /?")
 	check(domain.TransformSpec{Column: "qty", Op: domain.OpTrim}, "qty", "BIGINT:5/NULL")
 	check(domain.TransformSpec{Column: "flag", Op: domain.OpLowerCase}, "flag", "BOOLEAN:true/NULL")

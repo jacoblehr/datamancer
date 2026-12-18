@@ -55,6 +55,8 @@ with the next month's run. The home screen also offers [contact cleanup](example
 and [support triage](examples/sample-support/README.md). The [Step Lab](examples/step-lab/README.md) has a runnable
 lesson for every step.
 
+![Datamancer home screen with the monthly orders demo and a gallery of sample workflows](docs/screenshots/sample-gallery.png)
+
 ![Monthly orders workflow with all 12 steps applied and the 30-row result](docs/screenshots/workflow.png)
 
 ## Features
@@ -72,9 +74,9 @@ lesson for every step.
 | **Automate** | Watch an inbox folder and run each new, settled file. For schedules, run the workflow's recipe file from cron, Task Scheduler or CI. |
 
 **Steps:** trim, case, find/replace, fill blanks, map values; parse dates, numbers, currency, booleans and JSON;
-extract and validate; filter, deduplicate, sort, slice, select, rename, cast; join and union; group and pivot; keyed
-[corrections](docs/KEYED-CORRECTIONS.md); typed [SQL expressions](docs/guides/expressions.md) and a sandboxed SQL step;
-and quality checks.
+extract and validate; filter, deduplicate, sort, slice, select, rename, cast; join and union; group and pivot;
+typed [SQL expressions](docs/guides/expressions.md) and a sandboxed SQL step; and quality checks.
+For individual fixes, add [ordinary transform steps](docs/KEYED-CORRECTIONS.md) such as whole-cell Replace.
 
 ## Projects are folders
 
@@ -94,6 +96,8 @@ In a workflow, open **Automate**, choose an inbox folder and a filename pattern 
 Files already in the folder are skipped. A file runs once it has not changed for three seconds; write elsewhere and
 rename into the inbox for a reliable hand-off. Output can go to a separate directory with `{input}` or a date in the
 name, and an existing file is never replaced. **Inbox jobs** lets you retry an attempt or approve a column mapping.
+
+![Workflow automation panel with settings for a watched inbox, file matching, and output](docs/screenshots/automation.png)
 
 The desktop watches while it is open. To watch without a window, close the app and run `datamancer-backend automate`
 against the same data directory (`DATAMANCER_DATA_DIR`, default `~/.datamancer`). One process may write to a data

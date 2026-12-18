@@ -13,7 +13,7 @@ func TestCorrectionsRelation(t *testing.T) {
 	main := snapshotOf(t, s, "main_data", `SELECT * FROM (VALUES
 		('b', NULL, 90), ('A', 'keep', 91), ('a', 'old', 92), (' a', 'spaced', 93),
 		('dup', 'one', 94), ('dup', 'two', 95), (NULL, 'no key', 96)) v(id, label, n)`)
-	spec := domain.TransformSpec{Op: domain.OpApplyCorrections, Column: "label", Params: map[string]any{"input": "fix", "key": "id", "value": "replacement"}}
+	spec := domain.TransformSpec{Op: domain.OpReplaceFromInput, Column: "label", Params: map[string]any{"input": "fix", "key": "id", "value": "replacement"}}
 	ref := snapshotOf(t, s, "valid", `SELECT * FROM (VALUES ('a', 'new'), (' a', 'spaced'), ('b', 'filled')) v(id, replacement)`)
 	query, changed, err := s.CorrectionsRelation(ctx, main, ref, spec)
 	if err != nil || changed != 2 {

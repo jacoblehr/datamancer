@@ -139,7 +139,7 @@ func referenceInputs(wf *domain.Workflow, includeDisabledCorrections bool) map[s
 	refs := map[string]bool{}
 	for _, step := range wf.Steps {
 		op, _ := step.Config["op"].(string)
-		correction := op == string(domain.OpApplyCorrections)
+		correction := op == string(domain.OpReplaceFromInput)
 		if step.Type != domain.StepTypeTransform || (!step.Enabled && !(includeDisabledCorrections && correction)) {
 			continue
 		}

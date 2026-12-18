@@ -14,7 +14,7 @@ inputs:
 steps:
   - id: require-label
     name: Apply only the reviewed labels
-    op: apply_corrections
+    op: replace_from_input
     column: label
     params: {input: approved, key: sku, value: reviewed_label}
   - {id: sort, name: Sort labels by SKU, op: sort_rows, params: {column: sku}}

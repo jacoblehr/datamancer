@@ -79,6 +79,41 @@ func TestSnapshotTransformsAgreeWithGo(t *testing.T) {
 	}
 }
 
+func TestExactReplaceMultipleColumns(t *testing.T) {
+	s := openTestStore(t)
+	ctx := t.Context()
+	if err := s.ExecSQL(ctx, `CREATE TABLE input AS SELECT * FROM (VALUES
+		(1, 'ha', 'haha', 'ha'), (2, 'Ha', 'ha', 'ha'), (3, NULL, ' ha ', 'ha')
+	) AS rows(id, label, alternate_label, untouched)`); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "input.parquet")
+	if err := s.SnapshotParquet(ctx, "input", path); err != nil {
+		t.Fatal(err)
+	}
+	columns, err := s.DescribeTable(ctx, "input")
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := domain.TransformSpec{Op: domain.OpReplace, Columns: []string{"label", "alternate_label"},
+		Params: map[string]any{"from": "ha", "to": "HA", "mode": "exact"}}
+	query, err := TransformSQL(path, columns, spec, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateViewAs(ctx, "result", query); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.LoadRows(ctx, "result", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = `[{"alternate_label":"haha","id":1,"label":"HA","untouched":"ha"},{"alternate_label":"HA","id":2,"label":"Ha","untouched":"ha"},{"alternate_label":" ha ","id":3,"label":null,"untouched":"ha"}]`
+	if jsonText(got.Rows) != want {
+		t.Fatalf("got %s, want %s", jsonText(got.Rows), want)
+	}
+}
+
 // TestCaseMappingMatchesGo pins the premise behind goUpper: for every Unicode
 // code point, DuckDB lower() equals strings.ToLower and DuckDB upper() equals
 // strings.ToUpper except for U+00DF. A DuckDB upgrade that changes case

@@ -13,7 +13,7 @@ import (
 	"datamancer/src/backend/domain"
 )
 
-func TestCorrectionQuickAddRunAndReplay(t *testing.T) {
+func TestReplaceFromInputRunAndReplay(t *testing.T) {
 	dir := t.TempDir()
 	desktop, _ := lifecycleServer(t, filepath.Join(t.TempDir(), "metadata.db"))
 	cli, _ := lifecycleServer(t, filepath.Join(t.TempDir(), "metadata.db"))
@@ -40,9 +40,11 @@ func TestCorrectionQuickAddRunAndReplay(t *testing.T) {
 	wf := domain.Workflow{}
 	lifecycleRequest(t, desktop, http.MethodPost, "/workflows", map[string]string{"name": "Correct labels"}, &wf)
 	base := "/workflows/" + wf.ID
-	config := map[string]any{"op": "apply_corrections", "column": "label", "params": map[string]string{"input": "fix", "key": "id", "value": "replacement"}}
+	var blank domain.WorkflowStep
+	lifecycleRequest(t, desktop, http.MethodPost, base+"/steps", map[string]any{"type": "transform", "name": "New step", "config": map[string]any{}}, &blank)
+	config := map[string]any{"op": "replace_from_input", "column": "label", "params": map[string]string{"input": "fix", "key": "id", "value": "replacement"}}
 	previewBody := func(referenceID string) map[string]any {
-		return map[string]any{"datasetId": main.ID, "references": map[string]string{"fix": referenceID}, "draftCorrection": map[string]any{"config": config}}
+		return map[string]any{"datasetId": main.ID, "references": map[string]string{"fix": referenceID}, "draftCorrection": map[string]any{"stepId": blank.ID, "config": config}}
 	}
 	for _, reference := range []domain.Dataset{first, second} {
 		preview := materializeAt(t, desktop, wf.ID, previewBody(reference.ID))
@@ -51,7 +53,7 @@ func TestCorrectionQuickAddRunAndReplay(t *testing.T) {
 		}
 	}
 	stored, err := desktop.store.GetWorkflow(wf.ID)
-	if err != nil || len(stored.Steps) != 0 || len(stored.InputContracts) != 0 {
+	if err != nil || len(stored.Steps) != 1 || stored.Steps[0].Config["op"] != nil || len(stored.InputContracts) != 0 {
 		t.Fatalf("draft touched saved workflow: %+v, %v", stored, err)
 	}
 	for _, tc := range []struct{ id, want string }{{bad.ID, "1 keys with no match"}, {"", "needs reference input"}} {
@@ -65,8 +67,8 @@ func TestCorrectionQuickAddRunAndReplay(t *testing.T) {
 			t.Fatalf("failed preview status %d: %s", res.Code, res.Body)
 		}
 	}
-	lifecycleRequest(t, desktop, http.MethodPost, base+"/corrections", map[string]any{"referenceId": first.ID, "config": config}, &wf)
-	if len(wf.Steps) != 1 || len(wf.InputContracts) != 1 || wf.SelectedInputs["fix"] != first.ID {
+	lifecycleRequest(t, desktop, http.MethodPost, base+"/corrections", map[string]any{"stepId": blank.ID, "referenceId": first.ID, "config": config}, &wf)
+	if len(wf.Steps) != 1 || wf.Steps[0].ID != blank.ID || len(wf.InputContracts) != 1 || wf.SelectedInputs["fix"] != first.ID {
 		t.Fatalf("quick-add saved %+v", wf)
 	}
 	wait := func(run domain.Run) domain.Run {
@@ -134,7 +136,7 @@ func TestCorrectionQuickAddRunAndReplay(t *testing.T) {
 		t.Fatalf("missing reference: %v", err)
 	}
 	// A second quick-add is a separate editable step with its own reference.
-	otherConfig := map[string]any{"op": "apply_corrections", "column": "label", "params": map[string]string{"input": "other-fix", "key": "id", "value": "replacement"}}
+	otherConfig := map[string]any{"op": "replace_from_input", "column": "label", "params": map[string]string{"input": "other-fix", "key": "id", "value": "replacement"}}
 	lifecycleRequest(t, desktop, http.MethodPost, base+"/corrections", map[string]any{"referenceId": second.ID, "config": otherConfig}, &wf)
 	if len(wf.Steps) != 2 || wf.SelectedInputs["other-fix"] != second.ID || wf.SelectedInputs["fix"] != second.ID {
 		t.Fatalf("second quick-add replaced existing selection or step: %+v", wf)

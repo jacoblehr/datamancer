@@ -215,7 +215,7 @@ func resolveInputs(spec domain.TransformSpec, bound map[string]*domain.Dataset) 
 	if !ok {
 		return spec, fmt.Errorf("input %q was not provided", input)
 	}
-	if spec.Op == domain.OpApplyCorrections {
+	if spec.Op == domain.OpReplaceFromInput {
 		spec.BoundReferenceID = dataset.ID
 		return spec, nil
 	}

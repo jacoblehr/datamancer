@@ -32,7 +32,7 @@ export const OP_LABELS: Record<TransformOp, string> = {
   join: 'Join another input',
   union: 'Append another input',
   compare: 'Compare another input',
-  apply_corrections: 'Apply corrections',
+  replace_from_input: 'Replace from input',
   select_columns: 'Keep or drop columns',
   rename_columns: 'Rename columns',
   cast: 'Change type (blank if unconvertible)',
@@ -94,7 +94,7 @@ export function describeConfig(config: Config | undefined): string {
     case 'extract_domain': return `Extract domain from ${cols || '…'}${into}`
     case 'extract_regex': return `Extract /${str(params.pattern)}/ from ${cols || '…'}${into}`
     case 'split': return `Split ${cols || '…'} on ${quoted(params.sep)}${into}`
-    case 'replace': return `Replace ${quoted(params.from)} with ${quoted(params.to)} in ${cols || '…'}`
+    case 'replace': return `Replace ${params.mode === 'exact' ? 'whole-cell ' : ''}${quoted(params.from)} with ${quoted(params.to)} in ${cols || '…'}`
     case 'map_enum': {
       const mapping = (params.mapping ?? {}) as Config
       const n = Object.keys(mapping).length
@@ -133,7 +133,7 @@ export function describeConfig(config: Config | undefined): string {
       if (pairs.length === 1) return `Rename ${pairs[0][0]} → ${str(pairs[0][1])}`
       return `Rename ${pairs.length} columns`
     }
-    case 'apply_corrections': return `Apply corrections from ${str(params.input) || '…'} to ${cols || '…'}`
+    case 'replace_from_input': return `Replace ${cols || '…'} from ${str(params.input) || '…'} by ${str(params.key) || '…'}`
     case 'cast': return `Convert ${cols || '…'} to ${str(params.type) || '…'}${into}`
     case 'assert': {
       if (params.check === 'unique') return `Check ${names(list(params.columns)) || '…'} ${list(params.columns).length > 1 ? 'are' : 'is'} unique`

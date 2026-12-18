@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AlertTriangle, CheckCircle2, Eye, Loader2, Search, Settings2, X } from 'lucide-react'
 import { OP_LABELS, describeConfig } from './workflow/stepText'
 import { useDatasetStore } from '../store/datasetStore'
@@ -23,6 +23,7 @@ interface Props {
   step: WorkflowStep
   onUpdateStep?: (patch: Partial<WorkflowStep>) => Promise<void>
   onSpecChange?: (spec: TransformSpec) => void
+  renderReplaceFromInput?: () => ReactNode
   /** Reports whether the form has edits that are not saved to the step. */
   onDirtyChange?: (dirty: boolean) => void
 }
@@ -32,20 +33,20 @@ interface Props {
 type OpGroup = { label: string; ops: TransformOp[] }
 
 const OP_GROUPS: OpGroup[] = [
-  { label: 'Text',     ops: ['trim', 'lowercase', 'uppercase', 'titlecase', 'replace', 'split', 'fill_null'] },
+  { label: 'Cleanup',  ops: ['replace', 'replace_from_input', 'fill_null', 'map_enum', 'trim', 'lowercase', 'uppercase', 'titlecase'] },
   { label: 'Parse',    ops: ['parse_date', 'parse_number', 'parse_currency', 'parse_boolean', 'parse_json'] },
-  { label: 'Extract',  ops: ['extract_domain', 'extract_regex'] },
+  { label: 'Extract',  ops: ['extract_domain', 'extract_regex', 'split'] },
   { label: 'Validate', ops: ['validate_email', 'validate_url', 'validate_regex'] },
   { label: 'Rows',     ops: ['filter_rows', 'dedup_rows', 'sort_rows', 'slice_rows'] },
   { label: 'Columns',  ops: ['select_columns', 'rename_columns', 'cast'] },
   { label: 'Summarise', ops: ['aggregate'] },
   { label: 'Checks',   ops: ['assert'] },
   { label: 'Combine', ops: ['join', 'union', 'compare'] },
-  { label: 'Advanced', ops: ['map_enum', 'derived', 'sql'] },
+  { label: 'Advanced', ops: ['derived', 'sql'] },
 ]
 
 function groupForOp(op: TransformOp): string {
-  return OP_GROUPS.find((g) => g.ops.includes(op))?.label ?? 'Text'
+  return OP_GROUPS.find((g) => g.ops.includes(op))?.label ?? OP_GROUPS[0].label
 }
 
 /**
@@ -53,7 +54,7 @@ function groupForOp(op: TransformOp): string {
  * params form (including map_enum table and parse_json key path),
  * live preview with warnings and per-column diff stats, commit.
  */
-export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onDirtyChange }: Props) {
+export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onDirtyChange, renderReplaceFromInput }: Props) {
   const { datasets } = useDatasetStore()
   const [form, setForm] = useState(() => readForm(step.config))
   const { op, columns, params, enumPairs, outputColumn, aggregations } = form
@@ -73,12 +74,12 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
   const spec = useMemo(() => makeSpec(form), [form])
 
   useEffect(() => {
-    onSpecChange?.(spec)
+    if (spec.op !== 'replace_from_input') onSpecChange?.(spec)
   }, [spec, onSpecChange])
 
   const usesNamedInput = (op === 'join' || op === 'union') && Boolean(params.input)
 
-  const canPreview = canPreviewForm(form)
+  const canPreview = op !== 'replace_from_input' && canPreviewForm(form)
   const { preview, previewLoading, previewError, handlePreview: runPreview } = useTransformPreview(spec, datasetId, canPreview, step.id)
   const [saveError, setSaveError] = useState<string | null>(null)
   const error = saveError ?? previewError
@@ -116,7 +117,18 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
   }, [step.id, step.config])
 
   function selectOp(next: TransformOp) {
-    editForm(({ params }) => ({ op: next, params }))
+    if (next === 'replace_from_input') {
+      setEdited(false)
+      setForm(readForm({ op: next }))
+      return
+    }
+    editForm(({ op, params }) => {
+      if (next !== op && (next === 'replace' || op === 'replace')) {
+        const { mode: _, ...rest } = params
+        return { op: next, params: rest }
+      }
+      return { op: next, params }
+    })
   }
 
   function toggleColumn(name: string, checked: boolean) {
@@ -201,15 +213,17 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
   const groupOps = useMemo(() => OP_GROUPS.find((g) => g.label === activeGroup)?.ops ?? [], [activeGroup])
 
   // Op search: when query is set, show matching ops across all groups; otherwise show active-group ops.
+  const canChooseReplacementInput = Boolean(renderReplaceFromInput)
   const displayedOps = useMemo(() => {
     const q = opSearch.trim().toLowerCase()
-    if (!q) return groupOps.map((o) => ({ op: o, group: activeGroup }))
-    return OP_GROUPS.flatMap((g) =>
-      g.ops
-        .filter((o) => o.toLowerCase().includes(q) || o.replace(/_/g, ' ').includes(q) || OP_LABELS[o].toLowerCase().includes(q))
-        .map((o) => ({ op: o, group: g.label }))
-    )
-  }, [opSearch, groupOps, activeGroup])
+    const choices = q ? OP_GROUPS : [{ label: activeGroup, ops: groupOps }]
+    return choices.flatMap((g) => g.ops
+      .filter((o) => o !== 'replace_from_input' || canChooseReplacementInput)
+      .filter((o) => !q || o.toLowerCase().includes(q) || o.replace(/_/g, ' ').includes(q) || OP_LABELS[o].toLowerCase().includes(q))
+      .map((o) => ({ op: o, group: g.label })))
+  }, [opSearch, groupOps, activeGroup, canChooseReplacementInput])
+
+  if (op === 'replace_from_input' && renderReplaceFromInput) return renderReplaceFromInput()
 
   if (op === 'compare') {
     return <CompareOptions datasetId={datasetId} step={step} onUpdateStep={onUpdateStep} onDirtyChange={onDirtyChange} />
@@ -235,6 +249,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
         {/* ── Column selector ───────────────────────────────────── */}
         {op !== 'derived' && picksColumns(op) && (
           <Field label={`${op === 'aggregate' ? 'Group by' : op === 'select_columns' ? (params.mode === 'drop' ? 'Columns to drop' : 'Columns to keep, in order') : 'Columns'}${columns.length > 0 ? ` (${columns.length} selected)` : ''}`}>
+            {!isRowOp(op) && <p className="mb-1.5 text-2xs text-gray-400">Select multiple columns to apply the same settings to each.</p>}
             {/* Search box — visible when ≥ 6 columns */}
             {allCols.length >= 6 && (
               <div className="relative mb-1.5">
@@ -451,7 +466,7 @@ function operationHint(op: TransformOp) {
     extract_domain: 'Extract the domain from an email or URL.',
     extract_regex: 'Extract text using a regular expression capture.',
     split: 'Split text on a separator and keep the selected index.',
-    replace: 'Replace matching text (case-sensitive).',
+    replace: 'Replace literal text or whole-cell matches (case-sensitive).',
     map_enum: 'Map specific values to new values using a lookup table.',
     fill_null: 'Replace missing/empty values with a constant.',
     validate_email: 'Null-out values that are not valid email addresses.',
@@ -466,7 +481,7 @@ function operationHint(op: TransformOp) {
     join: 'Add columns from another dataset by matching a key column.',
     union: 'Append the rows of another dataset.',
     compare: 'Compare the current data with another input.',
-    apply_corrections: 'Replace values by key from a corrections input.',
+    replace_from_input: 'Replace values by key from a corrections input.',
     select_columns: 'Keep only some columns (in the order you pick them), or drop some.',
     rename_columns: 'Give columns new names; the column order stays the same.',
     cast: 'Convert columns to another type.',

@@ -9,7 +9,7 @@ import { errorMessage } from '../../lib/errors'
 
 type Props = {
   workflow: Workflow
-  step: WorkflowStep | null
+  step: WorkflowStep
   primaryId: string
   input: Dataset
   references: Record<string, string>
@@ -33,7 +33,7 @@ function Field({ label, value, names, onChange }: {
 
 export function CorrectionsEditor({ workflow, step, primaryId, input, references, projectDatasets, onSave, onCancel }: Props) {
   const { datasets, loadDataset, rememberDataset } = useDatasetStore()
-  const saved = step?.config as CorrectionDraft['config'] | undefined
+  const saved = step.config.op === 'replace_from_input' ? step.config as CorrectionDraft['config'] : undefined
   const contracts = workflow.inputContracts ?? []
   const name = saved?.params?.input ?? nextCorrectionInput([...contracts.map((c) => c.id), ...Object.keys(references)])
   const [referenceId, setReferenceId] = useState(() => references[name] ?? workflow.selectedInputs?.[name] ?? '')
@@ -57,8 +57,8 @@ export function CorrectionsEditor({ workflow, step, primaryId, input, references
   const suggestedTargets = fields.key && refColumns.includes(fields.key)
     ? mainColumns.filter((c) => c !== fields.key && refColumns.includes(c)) : []
   const draft: CorrectionDraft = {
-    ...(step && { stepId: step.id }),
-    config: { op: 'apply_corrections', column: fields.target, params: { input: name, key: fields.key, value: fields.value } },
+    stepId: step.id,
+    config: { op: 'replace_from_input', column: fields.target, params: { input: name, key: fields.key, value: fields.value } },
   }
   const boundReferences = { ...references, [name]: referenceId }
   const previewKey = JSON.stringify([workflow.version, primaryId, boundReferences, draft])
@@ -103,8 +103,8 @@ export function CorrectionsEditor({ workflow, step, primaryId, input, references
 
   return <div className="flex h-full min-h-0 flex-col">
     <fieldset disabled={busy} className="space-y-3 border-b border-surface-border px-4 py-3">
-      <legend className="sr-only">Keyed corrections</legend>
-      <h2 className="text-sm font-semibold">{step ? 'Edit corrections step' : 'Quick add: keyed corrections'}</h2>
+      <legend className="sr-only">Replace from input</legend>
+      <h2 className="text-sm font-semibold">Replace from input</h2>
       <p className="text-xs text-gray-400">Choose a dataset with a shared text key and replacement values. Review the suggested fields and preview the change before saving a reusable step. No source data is edited.</p>
       <div className="grid gap-2 sm:grid-cols-2">
         <div className="space-y-1 text-xs">
@@ -125,8 +125,8 @@ export function CorrectionsEditor({ workflow, step, primaryId, input, references
           }}>{target}</button>)}
       </div>}
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="btn-secondary text-xs" disabled={!ready} onClick={() => void previewStep()}>Preview corrections</button>
-        <button type="button" className="btn-primary text-xs" disabled={!current} onClick={() => void saveStep()}>{step ? 'Save corrections step' : 'Add configured step'}</button>
+        <button type="button" className="btn-secondary text-xs" disabled={!ready} onClick={() => void previewStep()}>Preview replacement</button>
+        <button type="button" className="btn-primary text-xs" disabled={!current} onClick={() => void saveStep()}>Save step</button>
         <button type="button" className="btn-ghost text-xs" onClick={onCancel}>Cancel</button>
         {busy && <span className="text-xs text-gray-400" role="status">Working…</span>}
       </div>

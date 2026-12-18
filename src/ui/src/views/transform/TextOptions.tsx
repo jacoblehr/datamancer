@@ -30,6 +30,12 @@ export function TextOptions({ op, params, updateParam }: { op: TransformOp; para
 
     {op === 'replace' && (
       <>
+        <Field label="Match mode">
+          <select className="field-input" value={params.mode || 'substring'} onChange={(e) => updateParam('mode', e.target.value)}>
+            <option value="substring">Anywhere in the cell</option>
+            <option value="exact">Whole cell only</option>
+          </select>
+        </Field>
         <Field label="Find">
           <input className="field-input" value={params.from ?? ''} onChange={(e) => updateParam('from', e.target.value)} />
         </Field>

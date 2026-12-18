@@ -439,7 +439,11 @@ func cellSQL(value string, spec domain.TransformSpec) (string, error) {
 		if text("from") == "" {
 			return value, nil
 		}
-		return "replace(" + value + ", " + quoteLiteral(text("from")) + ", " + quoteLiteral(text("to")) + ")", nil
+		from, to := quoteLiteral(text("from")), quoteLiteral(text("to"))
+		if text("mode") == "exact" {
+			return "CASE WHEN encode(" + value + ") = encode(" + from + ") THEN " + to + " ELSE " + value + " END", nil
+		}
+		return "replace(" + value + ", " + from + ", " + to + ")", nil
 	case domain.OpFill:
 		return "CASE WHEN " + value + " = '' THEN " + quoteLiteral(text("value")) + " ELSE " + value + " END", nil
 	case domain.OpMapEnum:

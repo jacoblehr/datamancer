@@ -53,8 +53,8 @@ func (s *Server) handleSaveCorrection(w http.ResponseWriter, r *http.Request) {
 // applyCorrectionDraft edits only the request's workflow copy. New steps are
 // previewed at the end; an existing correction is previewed in place.
 func applyCorrectionDraft(wf *domain.Workflow, draft correctionDraft, preview bool) (string, error) {
-	if draft.Config["op"] != string(domain.OpApplyCorrections) {
-		return "", fmt.Errorf("draft must be an apply_corrections step")
+	if draft.Config["op"] != string(domain.OpReplaceFromInput) {
+		return "", fmt.Errorf("draft must be an replace_from_input step")
 	}
 	params, _ := draft.Config["params"].(map[string]any)
 	input, _ := params["input"].(string)
@@ -66,17 +66,26 @@ func applyCorrectionDraft(wf *domain.Workflow, draft correctionDraft, preview bo
 	}
 	if draft.StepID != "" {
 		for i, step := range wf.Steps {
-			if step.ID == draft.StepID && step.Config["op"] == string(domain.OpApplyCorrections) {
+			if step.ID != draft.StepID {
+				continue
+			}
+			switch step.Config["op"] {
+			case nil, "":
+				target, _ := draft.Config["column"].(string)
+				wf.Steps[i].Name = "Replace " + target + " from input"
+			case string(domain.OpReplaceFromInput):
 				oldParams, _ := step.Config["params"].(map[string]any)
 				if oldParams["input"] != input {
-					return "", fmt.Errorf("the name of a saved correction input cannot change in a draft")
+					return "", fmt.Errorf("the name of a saved replacement input cannot change in a draft")
 				}
-				wf.Steps[i].Config = draft.Config
-				if preview {
-					wf.Steps[i].Enabled = true
-				}
-				return step.ID, domain.ValidateCorrections(wf)
+			default:
+				return "", fmt.Errorf("select a blank step or an existing Replace from input step")
 			}
+			wf.Steps[i].Config = draft.Config
+			if preview {
+				wf.Steps[i].Enabled = true
+			}
+			return step.ID, domain.ValidateCorrections(wf)
 		}
 		return "", fmt.Errorf("correction step not found")
 	}
@@ -117,11 +126,11 @@ func hasInputContract(wf *domain.Workflow, name string) bool {
 
 func (s *Server) applyCorrections(ctx context.Context, input *domain.Dataset, spec domain.TransformSpec, cacheID string, meta map[string]string) (*domain.Dataset, error) {
 	if spec.BoundReferenceID == "" {
-		return nil, fmt.Errorf("apply_corrections: select a dataset for the named correction input")
+		return nil, fmt.Errorf("replace_from_input: select a dataset for the named correction input")
 	}
 	reference, err := s.bindingDataset(ctx, spec.BoundReferenceID)
 	if err != nil {
-		return nil, fmt.Errorf("apply_corrections: the bound reference snapshot is unavailable")
+		return nil, fmt.Errorf("replace_from_input: the bound reference snapshot is unavailable")
 	}
 	query, changed, err := s.duckDB.CorrectionsRelation(ctx, input, reference, spec)
 	if err != nil {

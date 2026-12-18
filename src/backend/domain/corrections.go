@@ -18,13 +18,13 @@ func ParseCorrectionSpec(spec TransformSpec) (CorrectionSpec, error) {
 	key, _ := spec.Params["key"].(string)
 	value, _ := spec.Params["value"].(string)
 	if len(spec.Params) != 3 || !correctionInputName.MatchString(input) {
-		return CorrectionSpec{}, fmt.Errorf("apply_corrections: set only params.input (a declared name), params.key and params.value")
+		return CorrectionSpec{}, fmt.Errorf("replace_from_input: set only params.input (a declared name), params.key and params.value")
 	}
 	if strings.TrimSpace(key) == "" || strings.TrimSpace(value) == "" || strings.TrimSpace(spec.Column) == "" || len(spec.Columns) != 0 || spec.OutputColumn != "" {
-		return CorrectionSpec{}, fmt.Errorf("apply_corrections: choose one shared key, one target column and one replacement column")
+		return CorrectionSpec{}, fmt.Errorf("replace_from_input: choose one shared key, one target column and one replacement column")
 	}
 	if strings.EqualFold(key, spec.Column) {
-		return CorrectionSpec{}, fmt.Errorf("apply_corrections: the target column cannot be the key")
+		return CorrectionSpec{}, fmt.Errorf("replace_from_input: the target column cannot be the key")
 	}
 	return CorrectionSpec{Input: input, Key: key, Target: spec.Column, Value: value}, nil
 }
@@ -33,7 +33,7 @@ func ParseCorrectionSpec(spec TransformSpec) (CorrectionSpec, error) {
 func CorrectionInputNames(wf *Workflow) map[string]bool {
 	names := map[string]bool{}
 	for _, step := range wf.Steps {
-		if step.Config["op"] == string(OpApplyCorrections) {
+		if step.Config["op"] == string(OpReplaceFromInput) {
 			params, _ := step.Config["params"].(map[string]any)
 			if name, ok := params["input"].(string); ok && name != "" {
 				names[name] = true
@@ -47,7 +47,7 @@ func CorrectionInputNames(wf *Workflow) map[string]bool {
 // steps, so a portable recipe cannot contain fixed snapshot IDs or paths.
 func ValidateCorrections(wf *Workflow) error {
 	for _, step := range wf.Steps {
-		if step.Config["op"] != string(OpApplyCorrections) {
+		if step.Config["op"] != string(OpReplaceFromInput) {
 			continue
 		}
 		if err := validateCorrectionStep(step, wf.InputContracts); err != nil {
@@ -59,13 +59,13 @@ func ValidateCorrections(wf *Workflow) error {
 
 func validateCorrectionStep(step WorkflowStep, contracts []InputContract) error {
 	if step.Type != StepTypeTransform {
-		return fmt.Errorf("apply_corrections: requires a transform step")
+		return fmt.Errorf("replace_from_input: requires a transform step")
 	}
 	for k := range step.Config {
 		switch k {
 		case "op", "column", "params":
 		default:
-			return fmt.Errorf("apply_corrections: set only op, column and params")
+			return fmt.Errorf("replace_from_input: set only op, column and params")
 		}
 	}
 	column, _ := step.Config["column"].(string)
@@ -81,7 +81,7 @@ func validateCorrectionStep(step WorkflowStep, contracts []InputContract) error 
 		}
 	}
 	if matches != 1 {
-		return fmt.Errorf("apply_corrections: reference input %q must be declared exactly once", cfg.Input)
+		return fmt.Errorf("replace_from_input: reference input %q must be declared exactly once", cfg.Input)
 	}
 	return nil
 }

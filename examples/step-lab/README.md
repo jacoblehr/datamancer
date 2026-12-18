@@ -48,7 +48,7 @@ The pivot's failure fixture contains tickets for only one team. Don't rely on it
 | `cast` | [Stock reorder report](../sample-inventory/reorder.recipe.yaml) |
 | `rename_columns`, `parse_number`, `parse_boolean`, `parse_json`, `select_columns`, `sort_rows`, `slice_rows` | [Parsing and shaping lab](types.recipe.yaml) |
 | `union`, `assert` (unique and fill rate) | [Support response triage](../sample-support/triage.recipe.yaml); [pivot lab](pivot.recipe.yaml) shows row-count bounds |
-| `apply_corrections` | [Corrections lab](corrections.recipe.yaml) and [keyed corrections guide](../../docs/KEYED-CORRECTIONS.md) |
+| `replace_from_input` | [Corrections lab](corrections.recipe.yaml) and [keyed corrections guide](../../docs/KEYED-CORRECTIONS.md) |
 | `derived`, `filter_rows` | [Expression tour](expressions.recipe.yaml) and [line totals](../line-totals.recipe.yaml) |
 | `sql` | [Window query lab](rank.recipe.yaml) |
 

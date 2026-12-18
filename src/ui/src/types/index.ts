@@ -225,14 +225,14 @@ export interface MaterializeResult {
   total: number
   /** The input was mapped through the workflow's input contract first. */
   bound: boolean
-  /** Full-snapshot count when this cursor ends on an apply_corrections step. */
+  /** Full-snapshot count when this cursor ends on an replace_from_input step. */
   correctionRowsChanged?: number
 }
 
 export interface CorrectionDraft {
   stepId?: string
   config: {
-    op: 'apply_corrections'
+    op: 'replace_from_input'
     column: string
     params: { input: string; key: string; value: string }
   }
@@ -298,7 +298,7 @@ export type TransformOp =
   | 'join'
   | 'union'
   | 'compare'
-  | 'apply_corrections'
+  | 'replace_from_input'
   | 'select_columns'
   | 'rename_columns'
   | 'cast'

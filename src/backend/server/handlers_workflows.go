@@ -301,7 +301,7 @@ func (s *Server) handleRemoveStep(w http.ResponseWriter, r *http.Request) {
 			if step.ID != stepID {
 				return false
 			}
-			if step.Config["op"] == string(domain.OpApplyCorrections) {
+			if step.Config["op"] == string(domain.OpReplaceFromInput) {
 				params, _ := step.Config["params"].(map[string]any)
 				correctionInput, _ = params["input"].(string)
 			}

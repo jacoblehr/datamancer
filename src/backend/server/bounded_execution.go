@@ -123,7 +123,7 @@ func (s *Server) applyDatasetTransform(ctx context.Context, input *domain.Datase
 		}
 		meta["lineageBrokenBy"] = string(spec.Op)
 	}
-	if spec.Op == domain.OpApplyCorrections {
+	if spec.Op == domain.OpReplaceFromInput {
 		return s.applyCorrections(ctx, &source, spec, key, meta)
 	}
 	if spec.Op == domain.OpCompare {
@@ -174,7 +174,7 @@ func (s *Server) applyCompare(ctx context.Context, expected *domain.Dataset, spe
 		if err := json.Unmarshal(data, &child); err != nil {
 			return nil, fmt.Errorf("compare: reference_steps[%d]: %w", i, err)
 		}
-		if child.Op == domain.OpCompare || child.Op == domain.OpJoin || child.Op == domain.OpUnion || child.Op == domain.OpApplyCorrections {
+		if child.Op == domain.OpCompare || child.Op == domain.OpJoin || child.Op == domain.OpUnion || child.Op == domain.OpReplaceFromInput {
 			return nil, fmt.Errorf("compare: reference_steps[%d] operation %q is not single-input", i, child.Op)
 		}
 		if child.Op == domain.OpSQL {
@@ -232,7 +232,7 @@ func stepCacheKey(input *domain.Dataset, spec domain.TransformSpec) string {
 	if spec.Op == domain.OpSQL {
 		return ""
 	}
-	if spec.Op == domain.OpApplyCorrections {
+	if spec.Op == domain.OpReplaceFromInput {
 		return cacheKey("transform", input, struct {
 			Spec      domain.TransformSpec
 			Reference string

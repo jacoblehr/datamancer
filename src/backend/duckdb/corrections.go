@@ -21,14 +21,14 @@ func (s *Store) CorrectionsRelation(ctx context.Context, main, ref *domain.Datas
 		return "", 0, err
 	}
 	if main.SnapshotPath == "" || ref == nil || ref.SnapshotPath == "" {
-		return "", 0, fmt.Errorf("apply_corrections: both input snapshots are required")
+		return "", 0, fmt.Errorf("replace_from_input: both input snapshots are required")
 	}
 	for _, check := range []struct {
 		ds           *domain.Dataset
 		column, role string
 	}{{main, c.Key, "main key"}, {ref, c.Key, "correction key"}, {main, c.Target, "target"}, {ref, c.Value, "replacement"}} {
 		if !textColumn(check.ds.Columns, check.column) {
-			return "", 0, fmt.Errorf("apply_corrections: %s column %q must exist and be text", check.role, check.column)
+			return "", 0, fmt.Errorf("replace_from_input: %s column %q must exist and be text", check.role, check.column)
 		}
 	}
 	if changed, err = s.validateCorrectionRows(ctx, main.SnapshotPath, ref.SnapshotPath, c); err != nil {
@@ -68,10 +68,10 @@ func (s *Store) validateCorrectionRows(ctx context.Context, main, ref string, c 
 		if ctx.Err() != nil {
 			return 0, ctx.Err()
 		}
-		return 0, fmt.Errorf("apply_corrections: could not validate the snapshots")
+		return 0, fmt.Errorf("replace_from_input: could not validate the snapshots")
 	}
 	if blank+duplicates+nulls+missing+multiple != 0 {
-		return 0, fmt.Errorf("apply_corrections: invalid corrections (%d blank or null key rows, %d duplicate keys, %d null replacement rows, %d keys with no match, %d keys with multiple matches)", blank, duplicates, nulls, missing, multiple)
+		return 0, fmt.Errorf("replace_from_input: invalid corrections (%d blank or null key rows, %d duplicate keys, %d null replacement rows, %d keys with no match, %d keys with multiple matches)", blank, duplicates, nulls, missing, multiple)
 	}
 	return changed, nil
 }

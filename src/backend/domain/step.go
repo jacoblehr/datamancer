@@ -70,8 +70,8 @@ const (
 	// OpCompare compares the current expected dataset with a named reference
 	// dataset and replaces the current dataset with deterministic findings.
 	OpCompare TransformOp = "compare"
-	// OpApplyCorrections replaces one text field by exact text key from a named input.
-	OpApplyCorrections TransformOp = "apply_corrections"
+	// OpReplaceFromInput replaces one text field by exact text key from a named input.
+	OpReplaceFromInput TransformOp = "replace_from_input"
 
 	// OpSQL runs a user-written SELECT over the table "input" in an isolated
 	// DuckDB sandbox (params.query).

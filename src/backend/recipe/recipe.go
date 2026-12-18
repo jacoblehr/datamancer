@@ -192,6 +192,9 @@ func tidyConfig(config map[string]interface{}) map[string]interface{} {
 	for k, v := range config {
 		out[k] = v
 	}
+	if out["op"] == "apply_corrections" {
+		out["op"] = string(domain.OpReplaceFromInput)
+	}
 	if columns, ok := out["columns"].([]interface{}); ok && len(columns) > 0 {
 		delete(out, "column")
 	} else if columns, ok := out["columns"].([]string); ok && len(columns) > 0 {

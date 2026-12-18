@@ -20,8 +20,8 @@ describe('workflow input selection', () => {
       step('disabled', 'join', { input: 'disabled' }, false),
       step('fixed', 'join', { dataset: 'fixed' }),
       step('trim', 'trim', { input: 'unrelated' }),
-      step('fix', 'apply_corrections', { input: 'corrections' }),
-      step('disabled-fix', 'apply_corrections', { input: 'unused' }, false),
+      step('fix', 'replace_from_input', { input: 'corrections' }),
+      step('disabled-fix', 'replace_from_input', { input: 'unused' }, false),
     ])).toEqual(['corrections', 'prices'])
   })
 

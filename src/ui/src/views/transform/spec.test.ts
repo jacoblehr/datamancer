@@ -18,6 +18,16 @@ describe('transform form spec', () => {
     expect(spec.params).toEqual({ groupBy: ['region'], pivotBy: 'status', aggregations: [{ fn: 'count', as: 'blank_status', equals: '' }] })
   })
 
+  it('saves replace and fill as standalone operations with their own parameters', () => {
+    const columns = ['label']
+    const exact = { from: 'ha', to: 'HA', mode: 'exact' }
+    const fill = { value: 'Unknown' }
+    const replaceSpec = makeSpec({ ...draft, op: 'replace', columns, params: exact })
+    const fillSpec = makeSpec({ ...draft, op: 'fill_null', columns, params: fill })
+    expect(stepConfigFromSpec(replaceSpec, columns)).toEqual({ op: 'replace', column: 'label', columns, params: exact })
+    expect(stepConfigFromSpec(fillSpec, columns)).toEqual({ op: 'fill_null', column: 'label', columns, params: fill })
+  })
+
   it('preserves an intentionally empty replacement and drops unfinished pairs', () => {
     const enumPairs = [...pairsFromParams({ mapping: { North: '' } }), { from: '', to: 'ignored' }]
     const spec = makeSpec({ ...draft, op: 'map_enum', columns: ['region'], enumPairs })

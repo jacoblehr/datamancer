@@ -54,7 +54,7 @@ func TestApplyRejectsMissingColumns(t *testing.T) {
 func TestApplyRefusesDuckDBOnlyOperations(t *testing.T) {
 	ds := dataset([]domain.Column{{Name: "amount"}}, []domain.Row{{"amount": 2}})
 	for _, op := range []domain.TransformOp{
-		domain.OpDerived, domain.OpFilterRows, domain.OpSQL, domain.OpJoin, domain.OpUnion, domain.OpApplyCorrections,
+		domain.OpDerived, domain.OpFilterRows, domain.OpSQL, domain.OpJoin, domain.OpUnion, domain.OpReplaceFromInput,
 		domain.OpSelectColumns, domain.OpRenameColumns, domain.OpCast, domain.OpAggregate, domain.OpAssert,
 	} {
 		t.Run(string(op), func(t *testing.T) {

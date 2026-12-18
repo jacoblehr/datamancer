@@ -144,6 +144,10 @@ func checkStep(report *Report, n int, step recipe.StepSpec, inputs map[string]bo
 		}
 	}
 	op, _ := step.Config["op"].(string)
+	if op == "apply_corrections" {
+		warn("op", "apply_corrections was renamed to replace_from_input; update the recipe when editing it")
+		op = string(domain.OpReplaceFromInput)
+	}
 	if op == "" {
 		fail("op", "op is required")
 		return
@@ -201,7 +205,7 @@ func checkStep(report *Report, n int, step recipe.StepSpec, inputs map[string]bo
 			fail("params."+p.Name, "%s", msg)
 		}
 	}
-	if op != "apply_corrections" {
+	if op != "replace_from_input" {
 		for name := range params {
 			if _, ok := known[name]; !ok && len(entry.Params) > 0 {
 				warn("params."+name, "not a parameter of %s (expected: %s)", op, paramNames(entry))
@@ -228,7 +232,7 @@ func checkStep(report *Report, n int, step recipe.StepSpec, inputs map[string]bo
 		}
 	case "compare":
 		validateCompare(params, inputs, fail)
-	case "apply_corrections":
+	case "replace_from_input":
 		if input, _ := params["input"].(string); input != "" && !inputs[input] {
 			fail("params.input", "input %q is not declared under inputs:", input)
 		}
@@ -367,7 +371,7 @@ func validateCompare(params map[string]any, inputs map[string]bool, fail func(fi
 			}
 			op, _ := m["op"].(string)
 			p, _ := m["params"].(map[string]any)
-			if op == "compare" || op == "join" || op == "union" || op == "apply_corrections" {
+			if op == "compare" || op == "join" || op == "union" || op == "replace_from_input" {
 				fail(fmt.Sprintf("params.reference_steps[%d].op", i), "operation %q is not allowed in reference_steps", op)
 			}
 			if op == "sql" {

@@ -395,30 +395,7 @@ export function WorkflowView({ workflowId }: Props) {
     const bar = mode === 'transform' ? stepInput : view
     const barDataset = bar.datasetId ? datasets[bar.datasetId] ?? null : null
     let body: React.ReactNode = null
-    if (mode === 'transform' && (!activeStep || activeStep.config.op === 'apply_corrections')) {
-      const input = barDataset ?? projectDatasets.find((d) => d.id === stepInput.datasetId)
-      body = !stepInput.loading && input ? (
-        <CorrectionsEditor
-          key={activeStep?.id ?? 'quick-add-corrections'}
-          workflow={wf}
-          step={activeStep}
-          primaryId={primaryId}
-          input={input}
-          references={referenceMap}
-          projectDatasets={projectDatasets}
-          onSave={(updated, inputName, referenceId) => {
-            acceptWorkflow(updated)
-            inputs.setReference(inputName, referenceId)
-            const saved = activeStep ? updated.steps.find((s) => s.id === activeStep.id) : updated.steps[updated.steps.length - 1]
-            setActiveStep(saved ?? null)
-            setCursor(saved ? { kind: 'through', stepId: saved.id } : { kind: 'end' })
-            setMode('grid')
-            toast.success(activeStep ? 'Corrections step saved' : 'Configured corrections step added')
-          }}
-          onCancel={() => showCursor({ kind: 'end' })}
-        />
-      ) : <CentreMessage loading={stepInput.loading} error={stepInput.error} />
-    } else if (mode === 'transform' && activeStep) {
+    if (mode === 'transform' && activeStep) {
       body = stepInput.datasetId ? (
         <TransformView
           key={activeStep.id}
@@ -430,6 +407,26 @@ export function WorkflowView({ workflowId }: Props) {
           }}
           onSpecChange={(spec) => { pendingSpecRef.current = spec }}
           onDirtyChange={onDirtyChange}
+          renderReplaceFromInput={!activeStep.config.op || activeStep.config.op === 'replace_from_input' ? () => (
+            barDataset && !stepInput.loading ? <CorrectionsEditor
+              workflow={wf}
+              step={activeStep}
+              primaryId={primaryId}
+              input={barDataset}
+              references={referenceMap}
+              projectDatasets={projectDatasets}
+              onSave={(updated, inputName, referenceId) => {
+                acceptWorkflow(updated)
+                inputs.setReference(inputName, referenceId)
+                const saved = updated.steps.find((s) => s.id === activeStep.id)
+                setActiveStep(saved ?? null)
+                setCursor(saved ? { kind: 'through', stepId: saved.id } : { kind: 'end' })
+                setMode('grid')
+                toast.success('Replacement step saved')
+              }}
+              onCancel={() => showCursor({ kind: 'end' })}
+            /> : <CentreMessage loading={stepInput.loading} error={stepInput.error} />
+          ) : undefined}
         />
       ) : <CentreMessage loading={stepInput.loading} error={stepInput.error} />
     } else if (!displayDatasetId) {
@@ -524,12 +521,6 @@ export function WorkflowView({ workflowId }: Props) {
         onRename={(stepId, name) => mutate(updateStep(workflowId, stepId, { name }))}
       />
       <div className="space-y-2 px-3 pb-3">
-        <button
-          type="button"
-          className="btn-ghost w-full justify-start text-xs"
-          disabled={!primaryId || running || bindingBusy}
-          onClick={() => guard(() => { setActiveStep(null); setCursor({ kind: 'end' }); setMode('transform') })}
-        >Quick add corrections…</button>
         <ResultButton
           selected={cursor.kind === 'end' && mode !== 'transform'}
           disabled={!primaryId}

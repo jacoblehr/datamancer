@@ -37,9 +37,9 @@ describe('describeConfig', () => {
     expect(describeConfig({ op: 'cast', column: 'qty', params: { type: 'integer' } })).toBe('Convert qty to integer')
   })
 
-  it('names correction steps', () => {
-    expect(describeConfig({ op: 'apply_corrections', column: 'email', params: { input: 'fixes', key: 'id', value: 'email' } }))
-      .toBe('Apply corrections from fixes to email')
+  it('names keyed reference replacements', () => {
+    expect(describeConfig({ op: 'replace_from_input', column: 'email', params: { input: 'fixes', key: 'id', value: 'email' } }))
+      .toBe('Replace email from fixes by id')
   })
 
   // Saved recipes can hold partial or hand-edited configs; the step list

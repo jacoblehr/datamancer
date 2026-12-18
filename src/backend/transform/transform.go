@@ -25,7 +25,7 @@ import (
 // If spec.Columns is non-empty, the same op is applied to each column in-place
 // (OutputColumn is ignored for multi-column transforms).
 func Apply(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, error) {
-	if spec.Op == domain.OpSQL || spec.Op == domain.OpJoin || spec.Op == domain.OpUnion || spec.Op == domain.OpApplyCorrections ||
+	if spec.Op == domain.OpSQL || spec.Op == domain.OpJoin || spec.Op == domain.OpUnion || spec.Op == domain.OpReplaceFromInput ||
 		spec.Op == domain.OpDerived || spec.Op == domain.OpFilterRows || ShapeOp(spec.Op) {
 		return nil, fmt.Errorf("transform: %s steps run only in DuckDB", spec.Op)
 	}
@@ -128,7 +128,7 @@ func ValidateOperation(op domain.TransformOp) error {
 		domain.OpReplace, domain.OpMapEnum, domain.OpFill,
 		domain.OpValidateEmail, domain.OpValidateURL, domain.OpValidateRegex,
 		domain.OpDerived, domain.OpFilterRows, domain.OpDedupRows, domain.OpSortRows, domain.OpSliceRows,
-		domain.OpSQL, domain.OpJoin, domain.OpUnion, domain.OpCompare, domain.OpApplyCorrections,
+		domain.OpSQL, domain.OpJoin, domain.OpUnion, domain.OpCompare, domain.OpReplaceFromInput,
 		domain.OpSelectColumns, domain.OpRenameColumns, domain.OpCast, domain.OpAggregate, domain.OpAssert:
 		return nil
 	case "":
@@ -221,6 +221,12 @@ func applyOp(op domain.TransformOp, value string, params map[string]interface{})
 			return value, nil
 		}
 		to, _ := params["to"].(string)
+		if params["mode"] == "exact" {
+			if value == from {
+				return to, nil
+			}
+			return value, nil
+		}
 		return strings.ReplaceAll(value, from, to), nil
 
 	case domain.OpFill:

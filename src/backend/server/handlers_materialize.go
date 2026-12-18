@@ -159,18 +159,18 @@ func (s *Server) materialize(ctx context.Context, wf *domain.Workflow, datasetID
 }
 
 // previewReferences binds each selected reference dataset to its contract. A
-// reference that an apply_corrections step reads must bind cleanly, as must
+// reference that an replace_from_input step reads must bind cleanly, as must
 // the primary input when it has a contract.
 func (s *Server) previewReferences(ctx context.Context, wf *domain.Workflow, plan []workflow.PlannedStep, primaryBound bool, references map[string]string) (map[string]*domain.Dataset, error) {
 	correctionRefs := map[string]bool{}
 	for _, step := range plan {
-		if step.Spec.Op == domain.OpApplyCorrections {
+		if step.Spec.Op == domain.OpReplaceFromInput {
 			name, _ := step.Spec.Params["input"].(string)
 			correctionRefs[name] = true
 		}
 	}
 	if len(correctionRefs) > 0 && !primaryBound && hasInputContract(wf, primaryInputKey(wf)) {
-		return nil, fmt.Errorf("apply_corrections: review the primary input schema before previewing")
+		return nil, fmt.Errorf("replace_from_input: review the primary input schema before previewing")
 	}
 	refs := map[string]*domain.Dataset{}
 	for key, id := range references {
@@ -186,7 +186,7 @@ func (s *Server) previewReferences(ctx context.Context, wf *domain.Workflow, pla
 			return nil, fmt.Errorf("reference input %q: %w", key, err)
 		}
 		if correctionRefs[key] && !refBound {
-			return nil, fmt.Errorf("apply_corrections: reference input %q does not match its contract; review the selected dataset", key)
+			return nil, fmt.Errorf("replace_from_input: reference input %q does not match its contract; review the selected dataset", key)
 		}
 	}
 	return refs, nil
