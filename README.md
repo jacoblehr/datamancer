@@ -91,7 +91,7 @@ see [repeatable fixes](docs/REPEATABLE-FIXES.md).
 | **Build workflows** | Ordered steps you can preview, toggle and reorder. **Suggest steps** proposes steps, with columns chosen, from the issues found in the data. |
 | **Rerun safely** | Named inputs with contracts (types, required columns, aliases). A renamed column asks for a mapping instead of failing; drift against earlier runs is reported per column. |
 | **Check and explain** | Checks for duplicate keys, fill rate, row counts and emptied values stop a run before publishing, and a join refuses a reference that repeats a key instead of multiplying rows. **Suggest a fix** explains a failed run from its record and proposes a step. |
-| **Compare datasets** | Match two inputs by mapped keys and fields, apply numeric tolerances, and inspect discrepancies and their source rows in the desktop Compare view. Comparison findings can reject a run and appear in its HTML report. |
+| **Compare datasets** | Match two inputs by mapped keys and fields, apply numeric tolerances, and inspect discrepancies and their source rows in the desktop Compare view. Comparison findings can reject a run, appear in its HTML report, and export as CSV or JSON lines. |
 | **Runs** | Live progress, comparison across runs of the same workflow, replay from captured snapshots, and a self-contained HTML run report. Every run keeps the recipe it ran; track recipe changes in git. |
 | **Export** | CSV, XLSX, Parquet, or a SQLite table (replace, append or upsert by key). Existing output files are never overwritten by automation. Headless runs can also write an OpenLineage event. |
 | **Automate** | Watch an inbox folder and run each new, settled file. For schedules, run the workflow's recipe file from cron, Task Scheduler or CI. |
