@@ -343,3 +343,24 @@
   0%   { top: -3rem; }
   100% { top: 100%; }
 }
+
+/* People who ask for less motion get the end state at once: no stream-in,
+   no scan line, no pulsing. Spinners keep turning (slowly) so progress shows. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .scan-overlay::after {
+    display: none;
+  }
+  .animate-spin {
+    animation-duration: 2s !important;
+    animation-iteration-count: infinite !important;
+  }
+}

@@ -16,6 +16,12 @@ const COLUMN_TYPES: Record<string, { label: string; glyph: string; Icon: LucideI
   unknown: { label: 'Unknown', glyph: '?', Icon: HelpCircle },
 }
 
+/** Every glyph and its meaning, for the glyph tooltip. */
+export const TYPE_LEGEND = Object.entries(COLUMN_TYPES)
+  .filter(([type]) => type !== 'unknown')
+  .map(([, meta]) => `${meta.glyph} ${meta.label.toLowerCase()}`)
+  .join(' · ')
+
 export function columnTypeMeta(type: string) {
   return COLUMN_TYPES[type] ?? COLUMN_TYPES.unknown
 }
@@ -38,7 +44,7 @@ export function TypeGlyph({ type, inferred, className }: { type: string; inferre
     <span
       className={clsx('w-4 flex-shrink-0 text-center font-mono text-2xs font-bold leading-none text-gray-400',
         mismatch && 'underline decoration-dotted decoration-warning underline-offset-2', className)}
-      title={mismatch ?? meta.label}
+      title={`${mismatch ?? `${meta.label} column`}\nTypes: ${TYPE_LEGEND}`}
       aria-label={mismatch ?? `${meta.label} column`}
     >
       {meta.glyph}
