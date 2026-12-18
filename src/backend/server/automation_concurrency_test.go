@@ -8,21 +8,17 @@ import (
 	"time"
 
 	"datamancer/src/backend/domain"
-	"datamancer/src/backend/scheduler"
 )
 
 func TestBusyInboxDoesNotBlockLaterPolls(t *testing.T) {
 	s, _ := lifecycleServer(t, filepath.Join(t.TempDir(), "metadata.db"))
 	occupied := make(chan struct{})
-	_, err := s.sched.Submit(scheduler.QueueLocalTransform, func(ctx context.Context) error {
+	s.sched.Submit(context.Background(), "hold-transform-lane", func(ctx context.Context) error {
 		close(occupied)
 		<-ctx.Done()
 		return ctx.Err()
-	}, scheduler.WithIDs("hold-transform-lane", ""))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.sched.CancelByRun("hold-transform-lane")
+	})
+	defer s.sched.Cancel("hold-transform-lane")
 	select {
 	case <-occupied:
 	case <-time.After(5 * time.Second):
@@ -38,7 +34,7 @@ func TestBusyInboxDoesNotBlockLaterPolls(t *testing.T) {
 	}()
 	defer func() {
 		cancel()
-		s.sched.CancelByRun("hold-transform-lane")
+		s.sched.Cancel("hold-transform-lane")
 		<-stopped
 	}()
 	awaitInboxJob(t, s, first, domain.AutomationRunning)

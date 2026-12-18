@@ -8,6 +8,7 @@ import (
 	"log"
 	"maps"
 	"net/http"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -62,17 +63,7 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 	// Snapshot the response before the worker can mutate the run.
 	accepted := *run
 	// Execute asynchronously via scheduler.
-	if _, err := s.sched.Submit(
-		scheduler.QueueLocalTransform,
-		func(ctx context.Context) error {
-			return s.executeRunWithOptions(ctx, run, wf, runOptions{referenceBindings: req.ReferenceBindings})
-		},
-		scheduler.WithIDs(run.ID, wf.ID),
-	); err != nil {
-		s.recordFailure(run, "could not schedule the run: "+err.Error())
-		s.internalError(w, err)
-		return
-	}
+	s.submitRun(context.Background(), run, wf, runOptions{referenceBindings: req.ReferenceBindings})
 	writeJSON(w, http.StatusAccepted, &accepted)
 }
 
@@ -91,16 +82,33 @@ type runOptions struct {
 	referenceBindings map[string]domain.InputBinding
 }
 
+// submitRun queues the run on the scheduler, which runs one workflow at a
+// time; the job's result is executeRunWithOptions's.
+func (s *Server) submitRun(ctx context.Context, run *domain.Run, wf *domain.Workflow, options runOptions) *scheduler.Job {
+	return s.sched.Submit(ctx, run.ID, func(ctx context.Context) error {
+		return s.executeRunWithOptions(ctx, run, wf, options)
+	})
+}
+
 // executeRunWithOptions runs the workflow and records the outcome on run:
 // succeeded with its output, cancelled when ctx ends first (a cancel or the
-// operation time budget), or failed with the error's message.
-func (s *Server) executeRunWithOptions(ctx context.Context, run *domain.Run, wf *domain.Workflow, options runOptions) error {
+// operation time budget), or failed with the error's message, including a
+// panic's.
+func (s *Server) executeRunWithOptions(ctx context.Context, run *domain.Run, wf *domain.Workflow, options runOptions) (err error) {
 	ctx, cancel := context.WithTimeout(ctx, operationTimeout)
 	defer cancel()
 	// Step snapshots must stay alive until the run records their IDs.
 	s.snapshotWork.RLock()
 	defer s.snapshotWork.RUnlock()
-	err := s.runWorkflow(ctx, run, wf, options)
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				log.Printf("run %s panicked: %v\n%s", run.ID, r, debug.Stack())
+				err = fmt.Errorf("internal error: %v", r)
+			}
+		}()
+		err = s.runWorkflow(ctx, run, wf, options)
+	}()
 	switch {
 	case err == nil:
 		return nil
@@ -538,7 +546,7 @@ func (s *Server) handleCancelRun(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "run is not in running state")
 		return
 	}
-	if !s.sched.CancelByRun(id) {
+	if !s.sched.Cancel(id) {
 		writeError(w, http.StatusConflict, "run is not scheduled")
 		return
 	}

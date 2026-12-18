@@ -6,7 +6,6 @@ import (
 
 	"datamancer/src/backend/domain"
 	"datamancer/src/backend/events"
-	"datamancer/src/backend/scheduler"
 )
 
 func TestStartupFailsOrphanedRuns(t *testing.T) {
@@ -23,7 +22,7 @@ func TestStartupFailsOrphanedRuns(t *testing.T) {
 		}
 	}
 
-	newTestServer(t, st, events.New(), scheduler.New())
+	newTestServer(t, st, events.New())
 
 	for _, id := range []string{"orphan-running", "orphan-pending"} {
 		run, err := st.GetRun(id)

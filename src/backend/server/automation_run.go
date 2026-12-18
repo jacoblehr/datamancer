@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"datamancer/src/backend/domain"
-	"datamancer/src/backend/scheduler"
 	"datamancer/src/backend/workflow"
 
 	"github.com/google/uuid"
@@ -58,7 +57,8 @@ func (s *Server) runAutomationFile(ctx context.Context, a *domain.Automation, wf
 		s.recordFailure(run, "could not record the inbox attempt before execution")
 		return fail(domain.AutomationFailed, "record inbox attempt: "+err.Error())
 	}
-	err := s.executeInboxRun(ctx, run, wf, options)
+	// The app's scheduler gives inbox runs the same progress events and limits.
+	err := s.submitRun(ctx, run, wf, options).Wait()
 	switch {
 	case IsBindingNotReady(err):
 		return fail(domain.AutomationNeedsReview, "The input columns need a mapping decision. Review the inbox job to continue.")
@@ -100,26 +100,6 @@ func (s *Server) importInboxInputs(ctx context.Context, wf *domain.Workflow, job
 		files[key] = id
 	}
 	return files, nil
-}
-
-func (s *Server) executeInboxRun(ctx context.Context, run *domain.Run, wf *domain.Workflow, options runOptions) error {
-	// Use the app's scheduler for the same progress events and resource limits.
-	job, err := s.sched.SubmitContext(ctx, scheduler.QueueLocalTransform, func(jobCtx context.Context) error {
-		return s.executeRunWithOptions(jobCtx, run, wf, options)
-	}, scheduler.WithIDs(run.ID, wf.ID))
-	if err == nil {
-		err = job.Wait()
-	}
-	// Submission failure, queued cancellation, and a recovered panic can
-	// bypass the runner's normal terminal-state handling.
-	if err != nil && run.Status == domain.RunStatusRunning {
-		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			s.cancelRun(run, err.Error())
-		} else {
-			s.recordFailure(run, err.Error())
-		}
-	}
-	return err
 }
 
 func (s *Server) publishInboxOutput(ctx context.Context, folder, out string, run *domain.Run) error {

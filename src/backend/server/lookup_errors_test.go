@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"datamancer/src/backend/events"
-	"datamancer/src/backend/scheduler"
 )
 
 // Lookups answer 404 only when the record is missing. A storage failure is a
@@ -21,7 +20,7 @@ func TestLookupErrorsSeparateMissingFromFailure(t *testing.T) {
 		"/profile/missing",
 	}
 	st := openTestStore(t)
-	s := newTestServer(t, st, events.New(), scheduler.New())
+	s := newTestServer(t, st, events.New())
 	get := func(path string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
 		s.mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))

@@ -35,7 +35,6 @@ import (
 	"datamancer/src/backend/datalock"
 	"datamancer/src/backend/domain"
 	"datamancer/src/backend/events"
-	"datamancer/src/backend/scheduler"
 	"datamancer/src/backend/server"
 	"datamancer/src/backend/store"
 )
@@ -218,7 +217,7 @@ func openStore(dataDir string) (*server.Server, func(), error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("open store: %w", err)
 	}
-	srv, err := server.New(st, events.New(), scheduler.New())
+	srv, err := server.New(st, events.New())
 	if err != nil {
 		_ = st.Close()
 		return nil, nil, err

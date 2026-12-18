@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"sync"
-	"testing"
 	"time"
 
 	"datamancer/src/backend/domain"
@@ -25,16 +24,6 @@ func (s *Server) RunHeadless(ctx context.Context, recipeYAML, inputPath, outputP
 func (s *Server) collectGarbage(ctx context.Context) (GCResult, error) {
 	_, result, err := s.cleanup(ctx, keepRunsPerWorkflow, false, "")
 	return result, err
-}
-
-// waitForJobFinished waits until the scheduler has finished a run's job, so
-// its terminal state change has been handled.
-func waitForJobFinished(t *testing.T, s *Server, runID string) {
-	t.Helper()
-	waitForServerCondition(t, 5*time.Second, func() bool {
-		job, ok := s.sched.GetJob("job_" + runID)
-		return !ok || job.FinishedAt != nil
-	})
 }
 
 // CheckAutomations performs one poll and waits for the checks it starts.

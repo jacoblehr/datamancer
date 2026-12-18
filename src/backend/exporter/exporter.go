@@ -18,6 +18,7 @@ import (
 	duckdbdriver "github.com/marcboeker/go-duckdb"
 
 	"datamancer/src/backend/dbvalue"
+
 	_ "modernc.org/sqlite"
 )
 

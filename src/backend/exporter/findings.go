@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"datamancer/src/backend/dbvalue"
+
 	duckdbdriver "github.com/marcboeker/go-duckdb"
 )
 

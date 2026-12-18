@@ -13,7 +13,6 @@ import (
 
 	"datamancer/src/backend/domain"
 	"datamancer/src/backend/recipe"
-	"datamancer/src/backend/scheduler"
 
 	"github.com/google/uuid"
 )
@@ -79,13 +78,7 @@ func (s *Server) handleReplayRun(w http.ResponseWriter, r *http.Request) {
 	// This queues the ordinary runner but never exports or modifies today's
 	// workflow, selected inputs, or later runs' drift baselines.
 	accepted := *run
-	if _, err := s.sched.Submit(scheduler.QueueLocalTransform, func(ctx context.Context) error {
-		return s.executeRunWithOptions(ctx, run, wf, runOptions{referenceBindings: refs})
-	}, scheduler.WithIDs(run.ID, wf.ID)); err != nil {
-		s.recordFailure(run, err.Error())
-		s.internalError(w, err)
-		return
-	}
+	s.submitRun(context.Background(), run, wf, runOptions{referenceBindings: refs})
 	writeJSON(w, http.StatusAccepted, &accepted)
 }
 

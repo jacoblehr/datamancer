@@ -168,5 +168,5 @@ func TestScheduledRunPublishesDurableOutput(t *testing.T) {
 	if _, err := s.store.GetDataset(id); err != nil {
 		t.Fatalf("scheduled output was not persisted: %v", err)
 	}
-	waitForJobFinished(t, s, started.ID)
+	s.sched.Wait()
 }

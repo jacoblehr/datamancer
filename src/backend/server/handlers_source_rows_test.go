@@ -13,12 +13,11 @@ import (
 	"datamancer/src/backend/domain"
 	"datamancer/src/backend/duckdb"
 	"datamancer/src/backend/events"
-	"datamancer/src/backend/scheduler"
 )
 
 func TestSourceRowsReturnsBothProvenanceSidesWithoutOrdinal(t *testing.T) {
 	st := openTestStore(t)
-	s := newTestServer(t, st, events.New(), scheduler.New())
+	s := newTestServer(t, st, events.New())
 	expected := persistSourceRowsDataset(t, s, st, "expected_source", `SELECT 0::BIGINT AS "__datamancer_source_ordinal", 'legacy' AS name, 10 AS amount`)
 	actual := persistSourceRowsDataset(t, s, st, "actual_source", `SELECT 1::BIGINT AS "__datamancer_source_ordinal", 'replacement' AS name, 11 AS amount`)
 	if err := st.SaveWorkflow(&domain.Workflow{ID: "wf", InputContracts: []domain.InputContract{{ID: "main"}, {ID: "reference"}}, Steps: []domain.WorkflowStep{{ID: "compare", Type: domain.StepTypeTransform, Enabled: true, Config: domain.StepConfig{"op": "compare", "params": map[string]any{"input": "reference"}}}}}); err != nil {
@@ -51,7 +50,7 @@ func TestSourceRowsReturnsBothProvenanceSidesWithoutOrdinal(t *testing.T) {
 
 func TestSourceRowsResolvesRawPrimaryAndCompareReference(t *testing.T) {
 	st := openTestStore(t)
-	s := newTestServer(t, st, events.New(), scheduler.New())
+	s := newTestServer(t, st, events.New())
 	rawPrimary := persistSourceRowsDataset(t, s, st, "raw_primary", `SELECT 0::BIGINT AS "__datamancer_source_ordinal", 'raw-primary' AS name`)
 	boundPrimary := persistSourceRowsDataset(t, s, st, "bound_primary", `SELECT 0::BIGINT AS "__datamancer_source_ordinal", 'bound-primary' AS name`)
 	rawFirst := persistSourceRowsDataset(t, s, st, "raw_first", `SELECT 0::BIGINT AS "__datamancer_source_ordinal", 'first-reference' AS name`)
@@ -88,7 +87,7 @@ func TestSourceRowsResolvesRawPrimaryAndCompareReference(t *testing.T) {
 
 func TestSourceRowsRejectsMalformedIDsAndCapsDuplicateGroups(t *testing.T) {
 	st := openTestStore(t)
-	s := newTestServer(t, st, events.New(), scheduler.New())
+	s := newTestServer(t, st, events.New())
 	expected := persistSourceRowsDataset(t, s, st, "expected_many", `SELECT i::BIGINT AS "__datamancer_source_ordinal", 'duplicate' AS key FROM range(60) r(i)`)
 	actual := persistSourceRowsDataset(t, s, st, "actual_many", `SELECT 0::BIGINT AS "__datamancer_source_ordinal", 'actual' AS key`)
 	if err := st.SaveWorkflow(&domain.Workflow{ID: "wf", InputContracts: []domain.InputContract{{ID: "main"}, {ID: "reference"}}, Steps: []domain.WorkflowStep{{ID: "compare", Type: domain.StepTypeTransform, Enabled: true, Config: domain.StepConfig{"op": "compare", "params": map[string]any{"input": "reference"}}}}}); err != nil {

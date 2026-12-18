@@ -12,7 +12,6 @@ import (
 
 	"datamancer/src/backend/domain"
 	"datamancer/src/backend/events"
-	"datamancer/src/backend/scheduler"
 	"datamancer/src/backend/store"
 
 	"github.com/gorilla/websocket"
@@ -29,9 +28,9 @@ func openTestStore(t *testing.T) *store.Store {
 }
 
 // newTestServer starts a Server over st and closes its engine after the test.
-func newTestServer(t *testing.T, st *store.Store, hub *events.Hub, sched *scheduler.Scheduler) *Server {
+func newTestServer(t *testing.T, st *store.Store, hub *events.Hub) *Server {
 	t.Helper()
-	s, err := New(st, hub, sched)
+	s, err := New(st, hub)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -73,8 +72,7 @@ func TestReadBodySizeLimit(t *testing.T) {
 func TestFailedJobsPublishTheirReasonToTheRunLog(t *testing.T) {
 	st := openTestStore(t)
 	hub := events.New()
-	sched := scheduler.New()
-	newTestServer(t, st, hub, sched)
+	s := newTestServer(t, st, hub)
 
 	wsServer := httptest.NewServer(hub)
 	defer wsServer.Close()
@@ -87,11 +85,9 @@ func TestFailedJobsPublishTheirReasonToTheRunLog(t *testing.T) {
 	defer conn.Close() //nolint:errcheck
 
 	runID := "run-events"
-	if _, err := sched.Submit(scheduler.QueueLocalTransform, func(_ context.Context) error {
+	s.sched.Submit(context.Background(), runID, func(context.Context) error {
 		return errors.New("disk full")
-	}, scheduler.WithIDs(runID, "wf-events")); err != nil {
-		t.Fatalf("Submit: %v", err)
-	}
+	})
 
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
@@ -115,7 +111,7 @@ func TestFailedJobsPublishTheirReasonToTheRunLog(t *testing.T) {
 
 func TestHandleCancelRunRequiresScheduledJob(t *testing.T) {
 	st := openTestStore(t)
-	s := newTestServer(t, st, events.New(), scheduler.New())
+	s := newTestServer(t, st, events.New())
 	run := &domain.Run{
 		ID:         "run-no-job",
 		WorkflowID: "wf-1",

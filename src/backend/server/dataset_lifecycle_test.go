@@ -15,7 +15,6 @@ import (
 
 	"datamancer/src/backend/domain"
 	"datamancer/src/backend/events"
-	"datamancer/src/backend/scheduler"
 	"datamancer/src/backend/store"
 )
 
@@ -25,7 +24,7 @@ func lifecycleServer(t *testing.T, dbPath string) (*Server, func()) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := New(st, events.New(), scheduler.New())
+	s, err := New(st, events.New())
 	if err != nil {
 		t.Fatal(err)
 	}

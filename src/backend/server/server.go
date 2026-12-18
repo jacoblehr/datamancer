@@ -38,10 +38,10 @@ type Server struct {
 	automationLocks automationLocks
 }
 
-// New creates a Server wired to the given store, event hub, and scheduler.
+// New creates a Server wired to the given store and event hub.
 // Every dataset lives in a DuckDB-readable snapshot, so an engine that cannot
 // open is fatal rather than a degraded mode.
-func New(st *store.Store, hub *events.Hub, sched *scheduler.Scheduler) (*Server, error) {
+func New(st *store.Store, hub *events.Hub) (*Server, error) {
 	// Spill directories live under the data directory and are swept at
 	// startup (one backend per data directory, as with its SQLite database).
 	tempRoot := filepath.Join(st.Dir(), "tmp")
@@ -57,13 +57,12 @@ func New(st *store.Store, hub *events.Hub, sched *scheduler.Scheduler) (*Server,
 	s := &Server{
 		store:  st,
 		hub:    hub,
-		sched:  sched,
 		mux:    http.NewServeMux(),
 		duckDB: dk,
 	}
+	s.sched = scheduler.New(s.publishRunStop)
 	s.recoverOrphanedRuns()
 	s.ensureProjectRoots()
-	s.registerSchedulerEvents()
 	s.registerRoutes()
 	return s, nil
 }
@@ -86,31 +85,17 @@ func (s *Server) recoverOrphanedRuns() {
 	}
 }
 
-func (s *Server) registerSchedulerEvents() {
-	s.sched.OnStateChange(func(job *scheduler.Job) {
-		s.handleSchedulerStateChange(job)
-	})
-}
-
-// handleSchedulerStateChange tells the UI's live run log why a run stopped
-// early; run records carry everything else.
-func (s *Server) handleSchedulerStateChange(job *scheduler.Job) {
-	if job == nil || job.RunID == "" {
+// publishRunStop tells the UI's live run log why a run stopped early; run
+// records carry everything else.
+func (s *Server) publishRunStop(runID string, err error) {
+	switch {
+	case err == nil:
 		return
-	}
-	var message string
-	switch job.State {
-	case scheduler.JobStateFailed:
-		message = "run failed"
-		if job.Err != nil {
-			message = job.Err.Error()
-		}
-	case scheduler.JobStateCancelled:
-		message = "run cancelled"
+	case errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded):
+		s.hub.Publish("run.progress", events.RunProgressPayload{RunID: runID, Phase: "cancelled", Message: "run cancelled"})
 	default:
-		return
+		s.hub.Publish("run.progress", events.RunProgressPayload{RunID: runID, Phase: "failed", Message: err.Error()})
 	}
-	s.hub.Publish("run.progress", events.RunProgressPayload{RunID: job.RunID, Phase: string(job.State), Message: message})
 }
 
 // dataset loads a dataset's metadata. Every dataset lives in an immutable
@@ -165,8 +150,10 @@ func (s *Server) Serve(ctx context.Context) error {
 	}
 }
 
-// Close releases the DuckDB engine (removing its spill directory).
+// Close cancels and waits for in-flight runs, then releases the DuckDB engine
+// (removing its spill directory).
 func (s *Server) Close() error {
+	s.sched.Close()
 	return s.duckDB.Close()
 }
 
