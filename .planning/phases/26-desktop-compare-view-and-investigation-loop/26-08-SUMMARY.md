@@ -161,6 +161,7 @@ R3-WR-01 and R3-WR-02 are closed with automated unit, browser, lint, backend, an
 - All created reducer/hook/test files exist.
 - Task commits `c1842b5`, `7e5556a`, `fa9c6fc`, `7151ac8`, and disposition commit `c4c9765` are ancestors of `HEAD`.
 - The baseline `src/backend/duckdb/sqlstep.go`, `.planning/.gsd-allow-shrink`, `.planning/state.json`, `.planning/tmp/`, and Playwright output were not staged.
+- Self-check result: PASSED.
 
 ---
 *Phase: 26-desktop-compare-view-and-investigation-loop*
