@@ -8,7 +8,7 @@ import type { Run, WorkflowStep } from '../../types'
 const step: WorkflowStep = { id: 'compare-step', type: 'transform', name: 'Compare customers', enabled: true, position: 0, config: { op: 'compare' } }
 const run: Run = {
   id: 'run-eligible', workflowId: 'workflow', status: 'succeeded', phase: 'publish', inputFiles: {},
-  metrics: { rowsIn: 2, rowsOut: 2, rowsChanged: 0, duration: 0, cacheHits: 0 }, startedAt: '2026-01-01T00:00:00Z',
+  metrics: { rowsIn: 2, rowsOut: 2, duration: 0 }, startedAt: '2026-01-01T00:00:00Z',
   compareSummaries: { [step.id]: { stepId: step.id, expectedRows: 2, actualRows: 2, expectedUniqueKeys: 2, actualUniqueKeys: 2, expectedDuplicateKeys: 0, actualDuplicateKeys: 0, expectedNullKeys: 0, actualNullKeys: 0, matched: 1, discrepant: 1, missing: 0, unexpected: 0, tolerated: 0, fieldsCompared: 1 } },
 }
 

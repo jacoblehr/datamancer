@@ -97,24 +97,17 @@ type RunPhase string
 const (
 	RunPhaseParse    RunPhase = "parse"
 	RunPhaseValidate RunPhase = "validate"
-	RunPhasePlan     RunPhase = "plan"
-	RunPhasePreview  RunPhase = "preview"
 	RunPhaseExecute  RunPhase = "execute"
-	RunPhaseCommit   RunPhase = "commit"
-	RunPhaseAnalyze  RunPhase = "analyze"
 	RunPhasePublish  RunPhase = "publish"
 )
 
 // RunMetrics aggregates key stats for a completed Run.
 type RunMetrics struct {
-	RowsIn      int64         `json:"rowsIn"`
-	RowsOut     int64         `json:"rowsOut"`
-	RowsChanged int64         `json:"rowsChanged"`
-	Duration    time.Duration `json:"duration"`
-	CacheHits   int           `json:"cacheHits"`
+	RowsIn   int64         `json:"rowsIn"`
+	RowsOut  int64         `json:"rowsOut"`
+	Duration time.Duration `json:"duration"`
 }
 
-// StepResult holds the output of a single step within a Run.
 // StepMetrics is what one step did to the data during a run.
 type StepMetrics struct {
 	StepID  string `json:"stepId"`
@@ -163,14 +156,6 @@ type CompareSummary struct {
 type CompareOneSidedColumn struct {
 	Name string `json:"name"`
 	Side string `json:"side"` // expected or actual
-}
-
-type StepResult struct {
-	StepID    string        `json:"stepId"`
-	DatasetID string        `json:"datasetId"`
-	Status    RunStatus     `json:"status"`
-	Error     string        `json:"error,omitempty"`
-	Duration  time.Duration `json:"duration"`
 }
 
 // InputStats summarizes a run's canonical input.

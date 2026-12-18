@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { compareRuns } from './compareRuns'
 import type { Run } from '../../types'
 
-const run = (over: Partial<Run>) => ({ metrics: { rowsIn: 0, rowsOut: 0, rowsChanged: 0, duration: 0, cacheHits: 0 }, ...over } as Run)
+const run = (over: Partial<Run>) => ({ metrics: { rowsIn: 0, rowsOut: 0, duration: 0 }, ...over } as Run)
 
 describe('compareRuns', () => {
   it('reports schema, value and step changes between months', () => {
     const jan = run({
-      metrics: { rowsIn: 39, rowsOut: 30, rowsChanged: 0, duration: 0, cacheHits: 0 },
+      metrics: { rowsIn: 39, rowsOut: 30, duration: 0 },
       inputStats: { rows: 39, columns: [
         { name: 'region', type: 'string', nulls: 0, distinct: 4, values: ['East', 'North ', 'South', 'West'] },
         { name: 'email', type: 'string', nulls: 1, distinct: 10 },
@@ -15,7 +15,7 @@ describe('compareRuns', () => {
       stepMetrics: [{ stepId: 'check', name: 'Blank out invalid emails', op: 'validate_email', rowsIn: 39, rowsOut: 39, newNulls: { email: 11 } }],
     })
     const feb = run({
-      metrics: { rowsIn: 43, rowsOut: 31, rowsChanged: 0, duration: 0, cacheHits: 0 },
+      metrics: { rowsIn: 43, rowsOut: 31, duration: 0 },
       inputStats: { rows: 43, columns: [
         { name: 'region', type: 'string', nulls: 0, distinct: 5, values: ['Central', 'East', 'North', 'South', 'West'] },
         { name: 'email', type: 'string', nulls: 9, distinct: 10 },

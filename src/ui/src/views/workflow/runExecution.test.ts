@@ -8,7 +8,7 @@ const binding: InputBinding = {
 }
 const started: Run = {
   id: 'run', workflowId: 'workflow', inputFiles: { customers: 'raw-input' }, status: 'running', phase: 'validate',
-  startedAt: new Date().toISOString(), metrics: { rowsIn: 0, rowsOut: 0, rowsChanged: 0, duration: 0, cacheHits: 0 },
+  startedAt: new Date().toISOString(), metrics: { rowsIn: 0, rowsOut: 0, duration: 0 },
 }
 
 afterEach(() => {

@@ -5,7 +5,7 @@ import type { FindingRow, Run } from '../../types'
 const finding: FindingRow = { id: 'finding-1', customer_id: '42', category: 'value_discrepancy', fieldResult: 'different', field: 'balance', expected: 100, actual: 90 }
 const run = (id: string, patch: Partial<Run> = {}): Run => ({
   id, workflowId: 'workflow', status: 'succeeded', phase: 'publish', inputFiles: {},
-  metrics: { rowsIn: 1, rowsOut: 1, rowsChanged: 0, duration: 0, cacheHits: 0 },
+  metrics: { rowsIn: 1, rowsOut: 1, duration: 0 },
   startedAt: '2026-01-01T00:00:00Z', compareSummaries: { compare: { stepId: 'compare', expectedRows: 1, actualRows: 1, expectedUniqueKeys: 1, actualUniqueKeys: 1, expectedDuplicateKeys: 0, actualDuplicateKeys: 0, expectedNullKeys: 0, actualNullKeys: 0, matched: 0, discrepant: 1, missing: 0, unexpected: 0, tolerated: 0, fieldsCompared: 1 } }, ...patch,
 })
 

@@ -481,19 +481,13 @@ export type RunStatus =
 export type RunPhase =
   | 'parse'
   | 'validate'
-  | 'plan'
-  | 'preview'
   | 'execute'
-  | 'commit'
-  | 'analyze'
   | 'publish'
 
 export interface RunMetrics {
   rowsIn: number
   rowsOut: number
-  rowsChanged: number
   duration: number
-  cacheHits: number
 }
 
 export interface RunReferenceInput {

@@ -5,7 +5,7 @@ import type { Run } from '../../types'
 
 const base: Run = {
   id: 'r2', workflowId: 'w', status: 'succeeded', phase: 'publish', inputFiles: { main: 'd' },
-  metrics: { rowsIn: 10, rowsOut: 10, rowsChanged: 0, duration: 0, cacheHits: 0 }, startedAt: '2026-01-01T00:00:00Z',
+  metrics: { rowsIn: 10, rowsOut: 10, duration: 0 }, startedAt: '2026-01-01T00:00:00Z',
   binding: {
     datasetId: 'd', contractId: 'main', confidence: 1, status: 'ready',
     columnMappings: [

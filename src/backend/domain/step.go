@@ -1,7 +1,5 @@
 package domain
 
-import "time"
-
 // TransformSpec describes a single column transformation operation.
 type TransformSpec struct {
 	// Column is the source column name (used for derived op and single-column transforms).
@@ -87,18 +85,3 @@ const (
 	// data-quality check is violated (params.check: unique|not_null|row_count).
 	OpAssert TransformOp = "assert"
 )
-
-// DerivedColumnSpec describes a computed column built from an expression.
-type DerivedColumnSpec struct {
-	Name       string `json:"name"`
-	Expression string `json:"expression"`
-}
-
-// CommitRecord tracks a transform that was applied to a dataset.
-type CommitRecord struct {
-	DatasetID   string        `json:"datasetId"`
-	StepID      string        `json:"stepId"`
-	Spec        TransformSpec `json:"spec"`
-	AppliedAt   time.Time     `json:"appliedAt"`
-	RowsChanged int64         `json:"rowsChanged"`
-}

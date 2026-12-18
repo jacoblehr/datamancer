@@ -11,7 +11,7 @@ import type { CompareSummary, FindingRow, Run, WorkflowStep } from '../../types'
 
 const summary: CompareSummary = { stepId: 'compare', expectedRows: 3, actualRows: 3, expectedUniqueKeys: 3, actualUniqueKeys: 3, expectedDuplicateKeys: 1, actualDuplicateKeys: 0, expectedNullKeys: 0, actualNullKeys: 0, matched: 1, discrepant: 1, missing: 1, unexpected: 0, tolerated: 0, fieldsCompared: 2 }
 const step: WorkflowStep = { id: 'compare', type: 'transform', name: 'Compare', enabled: true, position: 0, config: { op: 'compare' } }
-const run: Run = { id: 'run-1', workflowId: 'workflow', status: 'succeeded', phase: 'publish', inputFiles: {}, metrics: { rowsIn: 3, rowsOut: 3, rowsChanged: 0, duration: 0, cacheHits: 0 }, startedAt: '2026-01-01T00:00:00Z', compareSummaries: { compare: summary } }
+const run: Run = { id: 'run-1', workflowId: 'workflow', status: 'succeeded', phase: 'publish', inputFiles: {}, metrics: { rowsIn: 3, rowsOut: 3, duration: 0 }, startedAt: '2026-01-01T00:00:00Z', compareSummaries: { compare: summary } }
 
 const finding: FindingRow = { id: '1', customer_id: '42', category: 'value_discrepancy', fieldResult: 'different', field: 'balance', expected: 100, actual: 90, delta: 10, tolerance: 0, expectedRowIds: ['expected:1'], actualRowIds: ['actual:2'] }
 

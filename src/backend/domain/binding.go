@@ -54,11 +54,3 @@ const (
 	DriftKindColumnAdded        DriftKind = "column_added"
 	DriftKindColumnRemoved      DriftKind = "column_removed"
 )
-
-// BindingProfile is a saved, named mapping used to accelerate future bindings.
-type BindingProfile struct {
-	ID         string          `json:"id"`
-	WorkflowID string          `json:"workflowId"`
-	Name       string          `json:"name"`
-	Mappings   []ColumnMapping `json:"mappings"`
-}
