@@ -266,3 +266,31 @@ func TestSelectInputsRemembersDatasets(t *testing.T) {
 		t.Fatalf("unknown dataset accepted: %d", rec.Code)
 	}
 }
+
+// An uncached step's result must not inherit its input's cache key; otherwise
+// the next lookup of the earlier step returns this result instead.
+func TestUncachedStepDoesNotInheritItsInputsCacheKey(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
+	input := importLifecycleCSV(t, s, dir)
+	trim := domain.TransformSpec{Op: domain.OpTrim, Column: "name"}
+	trimmed, err := s.applyDatasetTransform(t.Context(), &input, trim, input.ProjectID, producedByPreview)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sql := domain.TransformSpec{Op: domain.OpSQL, Params: map[string]any{"query": "SELECT count(*) AS n FROM input"}}
+	counted, err := s.applyDatasetTransform(t.Context(), trimmed, sql, input.ProjectID, producedByPreview)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if key := counted.Meta[stepCacheMeta]; key != "" {
+		t.Fatalf("sql result inherited cache key %q", key)
+	}
+	again, err := s.applyDatasetTransform(t.Context(), &input, trim, input.ProjectID, producedByPreview)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.ID != trimmed.ID {
+		t.Fatalf("cached trim resolved to %s (sql result is %s), want %s", again.ID, counted.ID, trimmed.ID)
+	}
+}

@@ -32,15 +32,15 @@ func (s *Server) sqlDataset(ctx context.Context, input *domain.Dataset, query, c
 		return nil, err
 	}
 	defer s.duckDB.DropView(context.Background(), view)
-	if cacheID != "" {
-		if meta == nil {
-			meta = map[string]string{}
-		}
-		meta[stepCacheMeta] = cacheID
-	}
-	combinedMeta := make(map[string]string, len(input.Meta)+len(meta))
+	combinedMeta := make(map[string]string, len(input.Meta)+len(meta)+1)
 	maps.Copy(combinedMeta, input.Meta)
 	maps.Copy(combinedMeta, meta)
+	// The cache key identifies this result alone; inheriting the input's would
+	// make the input's step resolve to this dataset.
+	delete(combinedMeta, stepCacheMeta)
+	if cacheID != "" {
+		combinedMeta[stepCacheMeta] = cacheID
+	}
 	if combinedMeta[domain.MetaLineageBrokenBy] != "" {
 		delete(combinedMeta, domain.MetaSourceOrdinal)
 	}
