@@ -48,7 +48,7 @@ v0.3 Compare delivers a deterministic, local-first comparison workflow for two d
   2. User can view summary counts, filter findings by category, field, and key, and page through a side-by-side diff with differing cells highlighted.
   3. User can open a finding and see the original source rows from both inputs linked to that discrepancy.
   4. User can edit the relevant mapping or step from a finding, rerun the comparison, and see whether it cleared while earlier runs remain unchanged.
-**Plans**: 9/9 plans executed (8 executed, 1 gap closure)
+**Plans**: 10/10 plans executed (8 executed, 2 gap closures)
 Plans:
 **Wave 1**
 - [x] 26-01-PLAN.md — Add bounded run-scoped source-row evidence and typed findings APIs
@@ -76,6 +76,9 @@ Plans:
 
 **Wave 9** *(blocked on Wave 8 completion)*
 - [x] 26-09-PLAN.md — Prevent stale compare evidence during input-context transitions
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [ ] 26-10-PLAN.md — Normalize backend findings metadata at the UI API boundary
 **UI hint**: yes
 
 ### Phase 27: Value Trace, Benchmark, and Hardening
