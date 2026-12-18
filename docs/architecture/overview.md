@@ -48,7 +48,7 @@ The frontend entry point is `src/ui/src/main.tsx`; `src/ui/src/App.tsx` switches
 
 The UI requests bounded pages, profiles, summaries, previews, and live run events. It does not own the full dataset or execute transforms in the webview process.
 
-The WebSocket hook in `src/ui/src/hooks/useBackendEvents.ts` obtains the current port and token through Tauri, connects to `/events`, and dispatches events to subscribed UI handlers. Run progress and log events update the relevant stores and views without polling the entire run state.
+The WebSocket hook in `src/ui/src/hooks/useBackendEvents.ts` obtains the current port and token through Tauri, connects to `/events`, and dispatches events to subscribed UI handlers. Run stop reasons, drift warnings and automation results update the relevant views without polling the entire run state.
 
 ### Go backend
 
@@ -65,7 +65,7 @@ The main backend boundaries are:
 - `src/backend/reference/` — plain in-memory models of transforms and profiling. Only parity tests import it; DuckDB is the sole execution engine.
 - `src/backend/workflow/` — validation and deterministic compilation of enabled saved steps.
 - `src/backend/binding/` — input-contract matching and schema-drift decisions.
-- `src/backend/scheduler/` — run and automation job scheduling.
+- `src/backend/scheduler/` — the serial run lane: desktop, replay and inbox runs execute one at a time and can be cancelled.
 - `src/backend/recipe/` — YAML serialization and parsing for `workflow.v1`.
 - `src/backend/exporter/` — CSV, XLSX, Parquet, and database destinations.
 - `src/backend/automation/` — watched-folder matching.
@@ -87,7 +87,7 @@ Each data directory has one SQLite metadata database and a collection of immutab
 
 A project is a folder chosen when it is created (default `~/Datamancer/<name>`, or `DATAMANCER_PROJECTS_DIR`). Its `workflows/` folder holds one `*.recipe.yaml` per workflow and `datasets/` the user's data files. `src/backend/store/recipe_files.go` treats the recipe file as the workflow's definition: saves write it atomically, reads apply it over the database record, and an unreadable file stops the workflow from opening or running. The database keeps runtime state beside it (ID, project, revision, remembered inputs, captured fingerprints and column roles). Snapshots and run records stay in the data directory.
 
-Dataset metadata stores a snapshot reference; row data is not kept in the in-memory server cache. `src/backend/duckdb/snapshot.go` reads Parquet pages and bounded results through DuckDB. The server caches metadata only and validates that a referenced snapshot can be opened before restoring it into active use.
+Dataset metadata in SQLite stores a snapshot reference; the server keeps no dataset state in memory and reads metadata from the store on each use, refusing a dataset whose snapshot file is missing. `src/backend/duckdb/snapshot.go` reads Parquet pages and bounded results through DuckDB.
 
 The data-directory writer lock prevents the desktop backend, automation worker, headless runner, and restore operation from mutating the same directory concurrently. Startup recovery marks unfinished runs as interrupted. Garbage collection removes unreferenced snapshots and temporary work after the relevant metadata and file references are no longer needed.
 

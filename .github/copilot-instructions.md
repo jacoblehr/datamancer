@@ -1,72 +1,57 @@
 # Datamancer — Workspace Instructions
 
-Datamancer is a **local-first data workbench** for messy, recurring data workflows.
-Users import raw data (CSV/XLSX/JSON), clean and transform it step-by-step, compose those steps into a reusable **Workflow**, and re-run it on new data.
+Datamancer is a **local-first data workbench**: import tabular data (CSV, XLSX, JSON, Parquet, SQLite), clean and
+transform it step by step, compare datasets, and save the workflow as a `workflow.v1` YAML recipe that reruns in the
+desktop app, headlessly from the CLI, or from a watched folder.
 
-## Architecture
+See [docs/architecture/overview.md](../docs/architecture/overview.md) for the full picture.
 
+## Layout
+
+```text
+src/backend/   Go sidecar and CLI — HTTP IPC server, DuckDB execution, SQLite metadata, recipes, runs
+src/ui/        React + TypeScript UI (Vite, Zustand, Vitest, Playwright)
+src-tauri/     Rust shell — launches the sidecar, proxies authenticated HTTP, native dialogs
 ```
-src/
-  ui/          # TypeScript + React (Tauri frontend)
-  backend/     # Go — business logic, file I/O, DAG execution
-  tauri/       # Tauri (Rust) — shell, IPC bridge, native OS integration
-```
 
-**Core internal abstraction:** an async reactive DAG of compute nodes.
-**User-facing abstraction:** `Workflow → Steps → Results → Run again`
+The UI reaches the backend only through the Tauri `invoke_backend` proxy (HTTP) and the authenticated `/events`
+WebSocket. Keep UI concerns in `src/ui/`, data processing in `src/backend/`, and Rust as glue.
 
-IPC between the React UI and Go backend flows through the Tauri command layer.
-Keep UI concerns in `src/ui/`, data-processing concerns in `src/backend/`.
-
-## Build & Test
+## Build & test
 
 ```bash
-# Install deps
-npm install              # JS deps
-go mod download          # Go deps
-
-# Dev
-npm run tauri dev        # Start Tauri dev shell (launches UI + Go backend)
-
-# Test
-go test ./...            # Go unit tests
-npm test                 # Frontend tests (Vitest / Jest)
-
-# Build
-npm run tauri build      # Production Tauri bundle
+npm install && go mod download   # dependencies
+npm run dev                      # desktop app (builds the Go sidecar first)
+make test                        # go test ./... and the UI unit tests
+make lint                        # tsc, oxlint, go vet, staticcheck
 ```
 
-## Code Conventions
+## Conventions
+
+### Go backend
+- Every dataset is an immutable Parquet snapshot; SQLite holds metadata only. The server keeps no dataset state in
+  memory.
+- Steps compile to DuckDB SQL; cell operations without a native SQL form run through one shared Go implementation
+  (`transform.Cell`) called as a DuckDB UDF.
+- Runs execute one at a time on the scheduler; the runner records every outcome (success, failure, cancellation).
+- Pass dependencies explicitly; no global state. Never return `err.Error()` from internal failures to HTTP clients —
+  use `internalError`.
 
 ### TypeScript / React
-- Prefer functional components and hooks; avoid class components.
-- State that crosses more than one component lives in a store (Zustand or Context — follow the pattern already in `src/ui/store/`).
-- DAG node state is read-only from the UI; mutations go through IPC commands.
-- Keep IPC calls in `src/ui/api/` — one file per backend domain, no raw `invoke()` calls scattered in components.
+- Functional components and hooks. Shared state lives in the Zustand stores in `src/ui/src/store/`.
+- Backend calls live in `src/ui/src/api/` — one module per backend domain; no raw `invoke()` in components.
 
-### Go Backend
-- Each pipeline step is a pure function: `func(input Dataset) (Dataset, error)`.
-- Avoid global state; pass dependencies explicitly.
-- Return structured errors with enough context for the UI to display a user-friendly message.
-- Table/dataset types live in `src/backend/domain/`; transformations in `src/backend/transform/`.
-
-### Tauri / Rust
-- Rust code is **glue only**: OS integration, file dialogs, window management.
-- Heavy logic belongs in Go (called via sidecar) or TypeScript, not Rust.
-
-## Data Model Glossary
+## Glossary
 
 | Term | Meaning |
 |------|---------|
-| **Dataset** | Immutable snapshot of tabular data at a point in the DAG |
-| **Step** | A single transformation node (filter, rename, join, …) |
-| **Workflow** | Ordered, serializable DAG of Steps |
-| **Run** | One execution of a Workflow against a specific input |
-| **Schema Binding** | Mapping that reconciles a new input's columns to a saved Workflow's expected schema |
+| **Dataset** | Immutable snapshot of tabular data |
+| **Step** | One operation in a workflow (transform, compare, check, …) |
+| **Workflow** | Ordered list of steps with named inputs, saved as a recipe |
+| **Run** | One execution of a workflow against specific inputs |
+| **Binding** | Mapping that reconciles a new input's columns to the workflow's contract |
 
-## Key Pitfalls
+## Pitfalls
 
-- **DAG cycles**: The DAG must remain acyclic. Validate on every graph mutation, not only at run time.
-- **Lazy vs eager evaluation**: Steps are evaluated lazily for preview (first N rows) and eagerly on full Run. Don't conflate the two paths.
-- **Large file handling**: Never load an entire file into memory in the UI process. Stream through Go; send only paged/summarised data to the frontend.
-- **Schema drift**: When re-running a Workflow on new data, columns may be missing or renamed. Always go through Schema Binding rather than assuming column positions.
+- **Large files:** never load an entire dataset into Go or the UI; read bounded pages from snapshots.
+- **Schema drift:** reruns go through binding rather than assuming column positions.
