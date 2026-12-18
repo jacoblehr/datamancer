@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -179,32 +178,8 @@ func (s *Server) runWorkflow(ctx context.Context, run *domain.Run, wf *domain.Wo
 		}
 		run.StepMetrics = append(run.StepMetrics, metrics)
 		if planned.Spec.Op == domain.OpCompare {
-			if raw := next.Meta["compareSummary"]; raw != "" {
-				var summary domain.CompareSummary
-				if err := json.Unmarshal([]byte(raw), &summary); err != nil {
-					return err
-				}
-				summary.StepID, summary.FindingsDataset = planned.Step.ID, next.ID
-				failOn, err := compareFailOn(planned.Spec)
-				if err != nil {
-					return fmt.Errorf("compare step %q: %w", planned.Step.ID, err)
-				}
-				summary.FailOn = failOn
-				if run.CompareSummaries == nil {
-					run.CompareSummaries = map[string]domain.CompareSummary{}
-				}
-				triggers := compareGateTriggers(planned.Step.ID, summary)
-				if len(triggers) > 0 {
-					summary.GateFailed = true
-					run.CompareSummaries[planned.Step.ID] = summary
-					run.CheckFailure = &domain.RunCheckFailure{
-						StepID: planned.Step.ID, StepName: planned.Step.Name,
-						SnapshotID: next.ID, Check: "fail_on", Summary: "compare findings matched fail_on",
-						Triggers: triggers,
-					}
-					return &FindingGateError{RunID: run.ID, Triggers: triggers}
-				}
-				run.CompareSummaries[planned.Step.ID] = summary
+			if err := recordCompare(run, planned, next); err != nil {
+				return err
 			}
 		}
 		currentNulls = nulls
@@ -227,6 +202,33 @@ func (s *Server) runWorkflow(ctx context.Context, run *domain.Run, wf *domain.Wo
 	}
 	run.OutputDatasetID = current.ID
 	return s.store.SaveRun(run)
+}
+
+// recordCompare records a compare step's summary on run and fails the run
+// when its findings match the step's fail_on gate.
+func recordCompare(run *domain.Run, planned workflow.PlannedStep, findings *domain.Dataset) error {
+	summary, err := compareSummary(planned.Step.ID, findings)
+	if err != nil || summary == nil {
+		return err
+	}
+	if summary.FailOn, err = compareFailOn(planned.Spec); err != nil {
+		return fmt.Errorf("compare step %q: %w", planned.Step.ID, err)
+	}
+	if run.CompareSummaries == nil {
+		run.CompareSummaries = map[string]domain.CompareSummary{}
+	}
+	triggers := compareGateTriggers(planned.Step.ID, *summary)
+	summary.GateFailed = len(triggers) > 0
+	run.CompareSummaries[planned.Step.ID] = *summary
+	if !summary.GateFailed {
+		return nil
+	}
+	run.CheckFailure = &domain.RunCheckFailure{
+		StepID: planned.Step.ID, StepName: planned.Step.Name,
+		SnapshotID: findings.ID, Check: "fail_on", Summary: "compare findings matched fail_on",
+		Triggers: triggers,
+	}
+	return &FindingGateError{RunID: run.ID, Triggers: triggers}
 }
 
 // runStep applies one planned step. Its errors name the step; a failed check

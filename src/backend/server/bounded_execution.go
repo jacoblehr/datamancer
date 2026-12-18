@@ -212,8 +212,27 @@ func (s *Server) applyCompare(ctx context.Context, expected *domain.Dataset, spe
 	if meta == nil {
 		meta = map[string]string{}
 	}
-	meta["compareSummary"] = string(encoded)
+	meta[compareSummaryMeta] = string(encoded)
 	return s.sqlDataset(ctx, expected, query, key, meta)
+}
+
+// compareSummaryMeta carries a compare step's summary on its findings
+// dataset, so a cached step result keeps it.
+const compareSummaryMeta = "compareSummary"
+
+// compareSummary decodes the summary applyCompare stored on a compare step's
+// findings dataset, labelled with the step; nil if the dataset carries none.
+func compareSummary(stepID string, findings *domain.Dataset) (*domain.CompareSummary, error) {
+	raw := findings.Meta[compareSummaryMeta]
+	if raw == "" {
+		return nil, nil
+	}
+	var summary domain.CompareSummary
+	if err := json.Unmarshal([]byte(raw), &summary); err != nil {
+		return nil, err
+	}
+	summary.StepID, summary.FindingsDataset = stepID, findings.ID
+	return &summary, nil
 }
 
 // Step results are cached by input and step: snapshots are immutable, so the

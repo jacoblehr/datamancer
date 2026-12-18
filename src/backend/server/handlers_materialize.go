@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"maps"
 	"net/http"
@@ -139,13 +138,8 @@ func (s *Server) materialize(ctx context.Context, wf *domain.Workflow, datasetID
 		}
 		current = next
 		if planned.Spec.Op == domain.OpCompare {
-			if raw := next.Meta["compareSummary"]; raw != "" {
-				var summary domain.CompareSummary
-				if err := json.Unmarshal([]byte(raw), &summary); err != nil {
-					return nil, err
-				}
-				summary.StepID, summary.FindingsDataset = planned.Step.ID, next.ID
-				result.CompareSummary = &summary
+			if result.CompareSummary, err = compareSummary(planned.Step.ID, next); err != nil {
+				return nil, err
 			}
 		}
 		result.Applied++
