@@ -2,7 +2,7 @@
 phase: 24-compare-contract-and-core-engine
 review: 24-REVIEW.md
 fix_report: 24-REVIEW-FIX.md
-updated: 2026-12-16
+updated: 2026-12-18
 open: 0
 ---
 
@@ -27,3 +27,9 @@ fix loop; iteration 4 was a user-approved targeted pass for the two findings lef
 
 Verification after iteration 4: `go build ./...`, `go vet ./...`, `go test ./...`, `npm run lint`,
 `npm test` (188 passed) and staticcheck all green.
+
+## Incremental review 2026-12-18 (after Phases 25–26)
+
+| ID | Severity | Finding | Disposition | Commit | Confirmed by |
+|---|---|---|---|---|---|
+| INC-CR-01 | critical | UI finding model (camelCase) did not match the backend snake_case findings rows (defect in Phase 26 UI) | fixed in Phase 26 | `ddfa039` (26-10), `2214259` | Phase 26 snake_case API tests, CompareView tests, compare e2e; reserved-name validation test |
