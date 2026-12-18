@@ -520,6 +520,25 @@ func (s *Store) RunBaseline(ctx context.Context, run *domain.Run) (*domain.Run, 
 	return &baseline, nil
 }
 
+// PreviousComparison finds the latest completed comparison for this step,
+// including policy rejections but not partial execution or replays.
+func (s *Store) PreviousComparison(ctx context.Context, run *domain.Run, stepID string) (string, error) {
+	var id string
+	err := s.db.QueryRowContext(ctx, `SELECT id FROM runs
+		WHERE workflow_id = ? AND started_at <= ? AND id <> ?
+		AND finished_at IS NOT NULL AND finished_at <= ?
+		AND COALESCE(json_extract(data, '$.replayedFrom'), '') = ''
+		AND EXISTS (SELECT 1 FROM json_each(data, '$.compareSummaries') c WHERE c.key = ?
+			AND (status = 'succeeded' OR (status = 'failed' AND json_extract(c.value, '$.gateFailed') = 1
+				AND json_extract(data, '$.checkFailure.stepId') = ?)))
+		ORDER BY started_at DESC, rowid LIMIT 1`, run.WorkflowID, sortable(run.StartedAt), run.ID,
+		sortable(run.StartedAt), stepID, stepID).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return id, err
+}
+
 // queryRuns decodes the runs selected by query (one `data` column). The
 // result is never nil, so an empty list encodes as [] in JSON.
 func (s *Store) queryRuns(ctx context.Context, query string, args ...any) ([]*domain.Run, error) {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import clsx from 'clsx'
-import { Activity, FileCode2, FolderInput, History, Loader2, Pencil, Play, ScrollText, Table2 } from 'lucide-react'
+import { Activity, FileCode2, FolderInput, GitCompare, History, Loader2, Pencil, Play, ScrollText, Table2 } from 'lucide-react'
 import type { Inspector, PanelMode, ViewMode } from './workbenchModes'
 
 const VIEW_TABS: ReadonlyArray<{ mode: ViewMode; label: string; Icon: typeof Table2 }> = [
@@ -16,7 +16,7 @@ export const INSPECTORS: ReadonlyArray<{ id: Inspector; label: string; Icon: typ
 ]
 
 export function WorkflowToolbar({ name, mode, inspector, running, bindingBusy, runDisabledReason,
-  onRename, onShowView, onInspectorChange, onRun }: {
+  onRename, onShowView, onShowCompare, onInspectorChange, onRun }: {
   name: string
   mode: PanelMode
   inspector: Inspector | null
@@ -25,6 +25,7 @@ export function WorkflowToolbar({ name, mode, inspector, running, bindingBusy, r
   runDisabledReason: string | null
   onRename: (name: string) => Promise<void>
   onShowView: (mode: ViewMode) => void
+  onShowCompare?: () => void
   onInspectorChange: (inspector: Inspector | null) => void
   onRun: () => void
 }) {
@@ -88,6 +89,10 @@ export function WorkflowToolbar({ name, mode, inspector, running, bindingBusy, r
               <span className="hidden @3xl:inline">{label}</span>
             </button>
           ))}
+          {onShowCompare && <button type="button" role="tab" aria-selected={mode === 'compare'} aria-label="Compare" title="Compare"
+            className={mode === 'compare' ? 'tab-item-active' : 'tab-item-inactive'} onClick={onShowCompare}>
+            <GitCompare size={14} aria-hidden /><span className="hidden @3xl:inline">Compare</span>
+          </button>}
         </div>
       </div>
 

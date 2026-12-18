@@ -16,6 +16,8 @@ import { useStepMutations } from './workflow/useStepMutations'
 import type { Inspector, PanelMode, ViewMode } from './workflow/workbenchModes'
 import { ProfileView } from './ProfileView'
 import { CompareView } from './workflow/CompareView'
+import { CompareSetup, type CompareDraft } from './CompareSetup'
+import { createComparison } from '../lib/createComparison'
 import { GridView } from './GridView'
 import { BindingReview } from '../components/BindingReview'
 import { useWorkflowStore } from '../store/workflowStore'
@@ -29,6 +31,7 @@ import { errorMessage } from '../lib/errors'
 import { referenceInputIds } from './workflow/runInputs'
 import { useWorkflowInputs } from './workflow/useWorkflowInputs'
 import { useWorkflowRun } from './workflow/useWorkflowRun'
+import { hasCompareEvidence } from '../lib/verification'
 import { investigationForContext } from './workflow/compareInvestigation'
 import { useCompareInvestigation } from './workflow/useCompareInvestigation'
 import { InputsSection, inputControlName } from './workflow/InputsSection'
@@ -92,6 +95,7 @@ export function WorkflowView({ workflowId }: Props) {
   const [inspector, setInspector] = useState<Inspector | null>(null)
   // The cursor bar hosts the grid's search and controls, saving the grid a row.
   const [gridToolsSlot, setGridToolsSlot] = useState<HTMLDivElement | null>(null)
+  const [compareSetupOpen, setCompareSetupOpen] = useState(false)
   const [pendingToggle, setPendingToggle] = useState<{ id: string; name: string; enabled: boolean } | null>(null)
   const { mutate, removeStepWithUndo, addNewStep, insertStepsAtCursor, handleApplyFix } = useStepMutations({
     workflowId, steps, cursor, activeStepId: activeStep?.id,
@@ -130,6 +134,7 @@ export function WorkflowView({ workflowId }: Props) {
     workflowId, primaryId, referenceMap, referencePairs, inputContext, mark,
     onTerminal: investigation.newTerminalRun,
     onSucceeded: () => {
+      if (mode === 'compare') return
       setCursor({ kind: 'end' })
       setActiveStep(null)
       setMode('grid')
@@ -230,14 +235,14 @@ export function WorkflowView({ workflowId }: Props) {
       setCursor({ kind: 'through', stepId: step.id })
       investigation.selectStep(step.id, run ?? lastRun)
       const selectedRun = contextInvestigation.selectedCompareRun ?? run ?? lastRun
-      setMode(step.config.op === 'compare' && selectedRun?.status === 'succeeded' && selectedRun.compareSummaries?.[step.id] ? 'compare' : 'transform')
+      setMode(step.config.op === 'compare' && mode === 'compare' && hasCompareEvidence(selectedRun, step.id) ? 'compare' : 'transform')
       mark('step')
     })
   }
 
   function openFindings(selectedRun: Run, stepId: string) {
     const step = steps.find((candidate) => candidate.id === stepId)
-    if (!step || selectedRun.status !== 'succeeded') return
+    if (!step || !hasCompareEvidence(selectedRun, stepId)) return
     guard(() => {
       if (investigation.selectedCompareRun?.id === selectedRun.id) investigation.selectStep(stepId, selectedRun)
       else investigation.selectHistoricalRun(selectedRun, stepId)
@@ -245,6 +250,23 @@ export function WorkflowView({ workflowId }: Props) {
       setCursor({ kind: 'through', stepId })
       setMode('compare')
       mark('step')
+    })
+  }
+
+  function showCompare() {
+    const candidate = selectedCompareRun ?? run ?? lastRun
+    const step = steps.find((item) => item.id === activeStep?.id && item.config.op === 'compare')
+      ?? steps.find((item) => item.config.op === 'compare' && hasCompareEvidence(candidate, item.id))
+      ?? steps.find((item) => item.config.op === 'compare')
+    if (!step) return
+    if (candidate && hasCompareEvidence(candidate, step.id)) {
+      openFindings(candidate, step.id)
+      return
+    }
+    guard(() => {
+      setActiveStep(step)
+      investigation.selectStep(step.id, candidate)
+      setMode('compare')
     })
   }
 
@@ -309,6 +331,15 @@ export function WorkflowView({ workflowId }: Props) {
     }
   }
 
+  async function exportReadiness(runId: string) {
+    try {
+      const output = await saveDialog({ defaultPath: 'migration-readiness.html', filters: [{ name: 'HTML', extensions: ['html'] }] })
+      if (!output) return
+      await workflowApi.runReport(runId, output, true)
+      toast.success('Saved shareable readiness report')
+    } catch (err) { toast.error(errorMessage(err)) }
+  }
+
   function focusInputControl(referenceId?: string) {
     const control = inputControlsRef.current?.elements.namedItem(inputControlName(referenceId))
     if (control instanceof HTMLSelectElement) control.focus()
@@ -316,6 +347,14 @@ export function WorkflowView({ workflowId }: Props) {
 
   // ── Derived display state ──────────────────────────────────────────────
   const findDataset = (id: string | null | undefined) => id ? datasets[id] ?? projectDatasets.find((d) => d.id === id) : undefined
+  const currentInput = findDataset(primaryId)
+  function draftAgainst(projectId: string, legacy: NonNullable<typeof currentInput>, replacement: NonNullable<typeof currentInput>): CompareDraft {
+    return { legacy, replacement, cancel: async () => {}, save: async (keys, fields) => {
+      const comparison = await createComparison(projectId, legacy, replacement, keys, fields)
+      acceptWorkflow(comparison)
+      openTab({ id: comparison.id, resourceId: comparison.id, type: 'workflow', title: comparison.name })
+    } }
+  }
   const displayDatasetId = view.datasetId
   const shownDataset = displayDatasetId ? datasets[displayDatasetId] ?? null : null
   const enabledSteps = steps.filter((s) => s.enabled).length
@@ -374,24 +413,24 @@ export function WorkflowView({ workflowId }: Props) {
           onImport={() => void importInputFile()} onSelect={inputs.setPrimary} />
       )
     }
-    if (mode === 'compare' && investigationContextValid && activeStep && selectedCompareRun) {
+    if (mode === 'compare' && investigationContextValid && activeStep) {
       const compareRun = selectedCompareRun
-      if (compareRun) return <CompareView run={compareRun} step={activeStep} steps={steps}
+      return <CompareView key={`${compareRun?.id ?? 'unrun'}:${activeStep.id}`} run={compareRun} step={activeStep} steps={steps}
         originFinding={originFinding}
         originRunId={originRunId ?? undefined}
         onEditField={(_, finding) => {
-          if (finding) investigation.requestRerun(finding, compareRun.id, activeStep.id)
+          if (finding && compareRun) investigation.requestRerun(finding, compareRun.id, activeStep.id)
           setMode('transform')
         }}
         onEditKey={(finding) => {
-          if (finding) investigation.requestRerun(finding, compareRun.id, activeStep.id)
+          if (finding && compareRun) investigation.requestRerun(finding, compareRun.id, activeStep.id)
           setMode('transform')
         }}
         onGoToStep={(stepId, finding) => {
           const target = steps.find((candidate) => candidate.id === stepId)
           if (!target) return
           guard(() => {
-            if (finding) investigation.requestRerun(finding, compareRun.id, activeStep.id)
+            if (finding && compareRun) investigation.requestRerun(finding, compareRun.id, activeStep.id)
             setActiveStep(target)
             setCursor({ kind: 'through', stepId: target.id })
             setMode('transform')
@@ -399,7 +438,8 @@ export function WorkflowView({ workflowId }: Props) {
           })
         }}
         onOpenRunDetails={() => setInspector('runs')}
-        onExportFindings={() => void exportFindings(compareRun.id, activeStep.id, wf.name)}
+        onExportFindings={compareRun ? () => void exportFindings(compareRun.id, activeStep.id, wf.name) : undefined}
+        onExportReadiness={compareRun ? () => void exportReadiness(compareRun.id) : undefined}
         onRunComparison={() => {
           if (originFinding && originRunId) investigation.requestRerun(originFinding, originRunId, activeStep.id)
           void handleRunRef.current()
@@ -459,9 +499,11 @@ export function WorkflowView({ workflowId }: Props) {
           onShowResult={() => showCursor({ kind: 'end' })}
           toolsRef={setGridToolsSlot}
           stepAction={stepAction}
-          actions={displayDatasetId && barDataset && mode === 'grid' && (
+          actions={displayDatasetId && barDataset && mode === 'grid' && <>
+            {currentInput && wf.projectId && cursor.kind === 'input' && compareStepIds.length === 0 &&
+              <button type="button" className="btn-ghost text-xs" onClick={() => setCompareSetupOpen(true)}>Compare with…</button>}
             <ScanDraft key={`scan-${displayDatasetId}`} datasetId={displayDatasetId} existing={existingStepKeys} onAdd={insertStepsAtCursor} />
-          )}
+          </>}
         />
         <div className="min-h-0 flex-1 overflow-auto">{body}</div>
       </div>
@@ -541,8 +583,17 @@ export function WorkflowView({ workflowId }: Props) {
     </div>
   )
 
+  const projectId = wf.projectId
   return (
     <>
+    {compareSetupOpen && currentInput && projectId && <CompareSetup onClose={() => setCompareSetupOpen(false)}
+      existing={{ legacy: currentInput, choices: projectDatasets.filter((dataset) => dataset.id !== currentInput.id),
+        useDataset: async (id) => draftAgainst(projectId, currentInput, await loadDataset(id)) }}
+      onPrepare={async (_, path) => {
+        const replacement = await importFile(path, projectId)
+        addProjectDataset(replacement)
+        return draftAgainst(projectId, currentInput, replacement)
+      }} />}
     {inputImport && (
       <FileImportOptions key={inputImport.path} path={inputImport.path}
         initial={datasets[(inputImport.referenceId ? inputs.references[inputImport.referenceId] : primaryId) ?? '']?.source?.import}
@@ -565,7 +616,7 @@ export function WorkflowView({ workflowId }: Props) {
     <Layout
       topBar={<WorkflowToolbar name={wf.name} mode={mode} inspector={inspector}
         running={running} bindingBusy={bindingBusy} runDisabledReason={runDisabledReason}
-        onRename={handleSaveName} onShowView={showView}
+        onRename={handleSaveName} onShowView={showView} onShowCompare={compareStepIds.length ? showCompare : undefined}
         onInspectorChange={setInspector} onRun={() => void handleRunRef.current()} />}
       left={left}
       center={renderCentre()}
@@ -598,7 +649,7 @@ export function WorkflowView({ workflowId }: Props) {
 
 /** Per-step metrics of a run, keyed by step ID. */
 export function hasPersistedCompareEvidence(run: Run | null, compareStepIds: string[]): boolean {
-  return run?.status === 'succeeded' && compareStepIds.some((stepId) => Boolean(run.compareSummaries?.[stepId]))
+  return compareStepIds.some((stepId) => hasCompareEvidence(run, stepId))
 }
 
 function useMemoMetrics(run: Run | null): Record<string, StepMetrics> | undefined {

@@ -29,7 +29,8 @@ describe('compare entry points', () => {
     expect(INITIAL_HISTORY_LIMIT).toBe(50)
     expect(compareEligible(run, [step.id])).toBe(true)
     expect(compareEligible({ ...run, compareSummaries: undefined }, [step.id])).toBe(false)
-    expect(compareEligible({ ...run, status: 'failed' }, [step.id])).toBe(false)
+    expect(compareEligible({ ...run, status: 'failed' }, [step.id])).toBe(true)
+    expect(compareEligible({ ...run, status: 'running' }, [step.id])).toBe(false)
   })
 
   it('replaces the selected compare run only when persisted compare evidence exists', () => {
@@ -40,9 +41,10 @@ describe('compare entry points', () => {
 
   it('exposes the run-bar findings action with the persisted run context', () => {
     const eligible = renderToStaticMarkup(<RunBar run={run} compareStepIds={[step.id]} onOpenDetails={() => undefined} onOpenFindings={() => undefined} />)
-    const ineligible = renderToStaticMarkup(<RunBar run={{ ...run, status: 'failed' }} compareStepIds={[step.id]} onOpenDetails={() => undefined} onOpenFindings={() => undefined} />)
+    const partial = renderToStaticMarkup(<RunBar run={{ ...run, status: 'failed' }} compareStepIds={[step.id]} onOpenDetails={() => undefined} onOpenFindings={() => undefined} />)
     expect(eligible).toContain('Open findings')
-    expect(ineligible).not.toContain('Open findings')
+    expect(partial).toContain('Open findings')
+    expect(partial).toContain('Could not verify')
     expect(eligible).toContain('Succeeded')
   })
 

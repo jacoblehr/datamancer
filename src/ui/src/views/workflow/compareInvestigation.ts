@@ -1,3 +1,4 @@
+import { hasCompareEvidence, verificationVerdict } from '../../lib/verification'
 import type { FindingRow, Run } from '../../types'
 
 export interface PendingRerun {
@@ -49,9 +50,9 @@ export function investigationForContext(state: InvestigationState, inputContextK
 export function investigationReducer(state: InvestigationState, action: InvestigationAction): InvestigationState {
   switch (action.type) {
     case 'NEW_TERMINAL_RUN': {
-      const directOrigin = state.pendingRerun
-        && state.pendingRerun.inputContextKey === state.inputContextKey
-        && state.pendingRerun.originRunId === action.run.previousRunId
+      const pending = state.pendingRerun
+      const previousRunId = (pending && action.run.compareSummaries?.[pending.stepId]?.previousRunId) ?? action.run.previousRunId
+      const directOrigin = pending && pending.inputContextKey === state.inputContextKey && pending.originRunId === previousRunId
       return {
         ...state,
         selectedCompareRun: action.run,
@@ -103,6 +104,6 @@ export function investigationReducer(state: InvestigationState, action: Investig
 }
 
 export function originStatusApplies(run: Run | null, originRunId: string | null | undefined, stepId: string): boolean {
-  return Boolean(run?.status === 'succeeded' && run.previousRunId && originRunId
-    && run.previousRunId === originRunId && run.compareSummaries?.[stepId])
+  if (!run || !originRunId || !hasCompareEvidence(run, stepId) || verificationVerdict(run, stepId) === 'Could not verify') return false
+  return (run.compareSummaries?.[stepId]?.previousRunId ?? run.previousRunId) === originRunId
 }

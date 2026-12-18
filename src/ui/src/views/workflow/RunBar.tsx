@@ -1,4 +1,5 @@
 import { AlertTriangle, CheckCircle2, Loader2, XCircle } from 'lucide-react'
+import { hasCompareEvidence, verificationVerdict } from '../../lib/verification'
 import type { Run } from '../../types'
 import { EmptiedBadge } from './EmptiedBadge'
 
@@ -30,7 +31,7 @@ export function RunStatusBadge({ status }: { status: Run['status'] }) {
 export const INITIAL_HISTORY_LIMIT = 50
 
 export function compareEligible(run: Run, stepIds: string[]): boolean {
-  return run.status === 'succeeded' && stepIds.some((stepId) => Boolean(run.compareSummaries?.[stepId]))
+  return stepIds.some((stepId) => hasCompareEvidence(run, stepId))
 }
 
 interface Props {
@@ -68,13 +69,14 @@ export function RunBar({ run, onOpenDetails, compareStepIds = [], onOpenFindings
           {emptied > 0 && (
             <EmptiedBadge count={emptied} title="Show which steps emptied values" onClick={onOpenDetails} />
           )}
-          {onOpenFindings && compareStepIds.filter((stepId) => compareEligible(run, [stepId])).map((stepId) => (
-            <button key={stepId} type="button" className="inline-flex items-center gap-1 text-brand hover:underline whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand" onClick={() => onOpenFindings(stepId)}>
-              Open findings
-            </button>
-          ))}
         </>
       )}
+      {compareStepIds.filter((id) => hasCompareEvidence(run, id)).map((id) => (
+        <span key={id} className="inline-flex items-center gap-2 whitespace-nowrap">
+          {verificationVerdict(run, id)}
+          {onOpenFindings && <button type="button" className="text-brand hover:underline" onClick={() => onOpenFindings(id)}>Open findings</button>}
+        </span>
+      ))}
       {(run.status === 'pending' || run.status === 'running') && (
         <span className="inline-flex items-center gap-1.5 text-gray-400">
           <span className="live-dot" aria-hidden />

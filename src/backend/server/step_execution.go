@@ -175,7 +175,7 @@ func compareSummary(stepID string, findings *domain.Dataset) (*domain.CompareSum
 // same spec over the same input dataset yields the same result. Bump
 // stepCacheVersion whenever transform semantics change.
 const (
-	stepCacheVersion = "2"
+	stepCacheVersion = "3"
 	stepCacheMeta    = "stepCacheKey"
 )
 

@@ -1,5 +1,5 @@
 import { resolve } from 'node:path'
-import { expect, installCompareFixture, installReplaceFromInputFixture, test } from './fixtures'
+import { expect, installReplaceFromInputFixture, test } from './fixtures'
 
 // Regenerates the README screenshots in docs/screenshots:
 //   UPDATE_SCREENSHOTS=1 npm run e2e --workspace=src/ui -- screenshots
@@ -49,20 +49,35 @@ test('README profile and step preview', async ({ page, backend }) => {
 })
 
 test('README comparison finding', async ({ page, backend }) => {
-  await installCompareFixture(backend)
+  void backend
   await page.goto('/')
-  const name = 'Flagship customer compare (e2e)'
-  await page.getByText(name, { exact: true }).click()
-  await page.getByRole('button', { name, exact: true }).click()
+  await page.getByRole('button', { name: /migration rehearsal/i }).click()
   await page.getByRole('button', { name: 'Run', exact: true }).click()
-  await expect(page.getByText('Succeeded').first()).toBeVisible({ timeout: 30_000 })
-  await page.getByRole('contentinfo').getByRole('button', { name: 'Open findings' }).click()
+  await expect(page.getByRole('contentinfo')).toContainText('Verified with blockers')
+  await page.getByRole('tab', { name: 'Compare', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Run comparison' })).toBeVisible()
   const finding = page.getByRole('row').filter({ hasText: 'balance' }).first()
-  await expect(finding).toContainText('125')
-  await expect(finding).toContainText('150')
+  await expect(finding).toContainText('250')
+  await expect(finding).toContainText('275')
   await expect(finding).toContainText('Different')
+  await expect(page.getByRole('row').filter({ hasText: 'Unexpected' })).toContainText('C-004')
   await page.screenshot({ path: docs('compare-finding.png'), animations: 'disabled' })
+})
+
+test('README contextual comparison setup', async ({ page, backend }) => {
+  void backend
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Open sample', exact: true }).click()
+  await page.getByRole('button', { name: 'Compare with…', exact: true }).click()
+  const setup = page.getByRole('dialog', { name: 'Compare two exports' })
+  const datasets = setup.getByLabel('Replacement dataset')
+  const replacement = await datasets.getByRole('option', { name: /orders-2025-02/ }).getAttribute('value')
+  await datasets.selectOption(replacement!)
+  await setup.getByRole('button', { name: 'Review keys and fields' }).click()
+  await setup.getByLabel('Legacy key 1').selectOption('order_id')
+  await setup.getByLabel('Replacement key 1').selectOption('order_id')
+  await expect(setup.getByRole('button', { name: 'Open comparison' })).toBeEnabled()
+  await page.screenshot({ path: docs('compare-setup.png'), animations: 'disabled' })
 })
 
 test('README replace from input', async ({ page, backend }) => {

@@ -4,8 +4,8 @@
 
 Datamancer is a local-first workbench for verifying data migrations and reconciling datasets. Compare a legacy export
 with its replacement even when column names and formats differ. Map keys and fields, set numeric tolerances, and check
-which records match, differ, are missing, or are unexpected. In the desktop Compare view, open a finding to inspect
-its source rows.
+which records match, differ, are missing, or are unexpected. In the desktop app, Data stays the default view. Open
+**Compare** when you want to investigate a run's findings, source rows, and recorded comparison rules.
 
 Build a workflow in the desktop app, preview each step, and save it as a YAML recipe. Run the same recipe from a
 terminal or in CI, with exit codes for failed checks, to repeat a migration rehearsal on every new export.
@@ -16,7 +16,7 @@ bundles still need installed-app checks. There are no signed releases or automat
 
 [Try a sample](#try-it) · [Features](#features) · [Automation](#automate-recurring-runs) · [Headless runs](docs/guides/headless.md) · [Build from source](#build-from-source) · [Roadmap](docs/ROADMAP.md)
 
-![Compare view showing finding counts and a balance discrepancy with expected and actual values side by side](docs/screenshots/compare-finding.png)
+![Optional Compare tab showing a rejected migration run and its balance, missing-record, and unexpected-record findings](docs/screenshots/compare-finding.png)
 
 ## Try it
 
@@ -46,6 +46,23 @@ target/bin/datamancer-backend run \
 
 The check prevents `findings.csv` from being published but still writes the report. Run `echo "$workdir/comparison.html"`
 to get its path, then open it in a browser.
+
+### Compare in the desktop app
+
+1. From a workflow's input grid, choose **Compare with…** and select or import another dataset. Confirm the key and
+   field mappings. Datamancer creates a separate comparison workflow without changing the original. If you're starting
+   from files, choose **Compare two exports** from Home instead.
+2. Run the workflow, then select **Compare** or **Open findings**. A run marked **Verified with blockers** keeps its
+   findings available without publishing normal output. Open a finding to inspect both original records and the recorded
+   comparison rule.
+3. Choose **Save readiness report** to share coverage, counts, and policy without source rows or finding values. Use
+   **Export findings** when the recipient needs record keys and compared values.
+
+To try it with synthetic data, open **Migration rehearsal** under **More samples**. It uses the same files as the CLI
+quickstart above and is expected to report blockers. Select fresh exports and rerun the saved workflow for the next
+rehearsal; if the mapping or policy changed, absence of an old finding is not proof it was fixed.
+
+![Comparison setup launched from the Data grid, with order IDs selected as keys and explicit field mappings](docs/screenshots/compare-setup.png)
 
 ### Explore a workflow in the desktop app
 
@@ -91,7 +108,7 @@ see [repeatable fixes](docs/REPEATABLE-FIXES.md).
 | **Build workflows** | Ordered steps you can preview, toggle and reorder. **Suggest steps** proposes steps, with columns chosen, from the issues found in the data. |
 | **Rerun safely** | Named inputs with contracts (types, required columns, aliases). A renamed column asks for a mapping instead of failing; drift against earlier runs is reported per column. |
 | **Check and explain** | Checks for duplicate keys, fill rate, row counts and emptied values stop a run before publishing, and a join refuses a reference that repeats a key instead of multiplying rows. **Suggest a fix** explains a failed run from its record and proposes a step. |
-| **Compare datasets** | Match two inputs by mapped keys and fields, apply numeric tolerances, and inspect discrepancies and their source rows in the desktop Compare view. Comparison findings can reject a run, appear in its HTML report, and export as CSV or JSON lines. |
+| **Compare datasets** | Match two inputs by mapped keys and fields and apply numeric tolerances. The optional **Compare** tab retains findings and source rows even when the gate rejects output. Export full findings as CSV or JSON lines, or share a readiness report without raw values. |
 | **Runs** | Live progress, comparison across runs of the same workflow, replay from captured snapshots, and a self-contained HTML run report. Every run keeps the recipe it ran; track recipe changes in git. |
 | **Export** | CSV, XLSX, Parquet, or a SQLite table (replace, append or upsert by key). Existing output files are never overwritten by automation. Headless runs can also write an OpenLineage event. |
 | **Automate** | Watch an inbox folder and run each new, settled file. For schedules, run the workflow's recipe file from cron, Task Scheduler or CI. |

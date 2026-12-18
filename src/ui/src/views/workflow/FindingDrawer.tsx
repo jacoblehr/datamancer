@@ -69,9 +69,20 @@ export function SourceRecords({ finding, source }: { finding: FindingRow; source
   </>
 }
 
+function RecordedRule({ trace, finding }: { trace: NonNullable<SourceRowsResponse['trace']>; finding: FindingRow }) {
+  return <section aria-label="Recorded comparison rule" className="mb-4 space-y-2 rounded border border-surface-border p-3 text-xs">
+    <h3 className="font-semibold text-gray-100">Recorded comparison rule</h3>
+    <p>Legacy <code>{trace.expectedExpression || trace.expectedColumn}</code> → <code>{displayValue(finding.expected)}</code></p>
+    <p>Replacement <code>{trace.actualExpression || trace.actualColumn}</code> → <code>{displayValue(finding.actual)}</code></p>
+    <p>{trace.absolute || trace.relative ? `Tolerance: absolute ${trace.absolute}, relative ${trace.relative}` : 'Exact comparison'} · {finding.fieldResult === 'tolerated' ? 'Tolerated' : 'Different'}</p>
+    <p className="text-gray-400">Original records are shown below. Intermediate transformation values are not available here.</p>
+  </section>
+}
+
 interface DrawerProps {
   finding: FindingRow
   source: SourceRowsResponse | null
+  trend?: 'New' | 'Persistent' | null
   loading: boolean
   goToSteps: WorkflowStep[]
   onClose: () => void
@@ -82,15 +93,18 @@ interface DrawerProps {
 }
 
 /** The selected finding's source evidence, as a focus-trapped right-side dialog. */
-export function FindingDrawer({ finding, source, loading, goToSteps, onClose, onRetry, onEditField, onEditKey, onGoToStep }: DrawerProps) {
+export function FindingDrawer({ finding, source, trend, loading, goToSteps, onClose, onRetry, onEditField, onEditKey, onGoToStep }: DrawerProps) {
   const [choosingStep, setChoosingStep] = useState(false)
   return <Dialog open onClose={onClose} title="Original source rows" placement="right"
     titleClassName="px-4 pr-12 pt-4 font-semibold text-gray-100"
     className="relative flex h-full w-[min(720px,90vw)] flex-col">
-    <p className="truncate border-b border-surface-border px-4 pb-4 text-xs text-gray-400">{categoryLabel(finding.category)} · {finding.field ?? 'record'}</p>
+    <p className="truncate border-b border-surface-border px-4 pb-4 text-xs text-gray-400">{categoryLabel(finding.category)} · {finding.field ?? 'record'}{trend && <span className="ml-2 text-warning">{trend} vs. previous comparison</span>}</p>
     <button type="button" className="icon-btn absolute right-3 top-3" aria-label="Close finding" onClick={onClose}><X size={15} aria-hidden /></button>
     {loading && <div role="status" className="p-4 text-xs text-info">Loading source rows…</div>}
-    {source && <div className="min-h-0 flex-1 overflow-auto p-4"><SourceRecords finding={finding} source={source} /></div>}
+    {source && <div className="min-h-0 flex-1 overflow-auto p-4">
+      {source.trace && <RecordedRule trace={source.trace} finding={finding} />}
+      <SourceRecords finding={finding} source={source} />
+    </div>}
     {!loading && !source && <div role="alert" className="flex-1 p-4 text-xs text-danger">Source rows could not be loaded. Retry to view the recorded input snapshot.</div>}
     {choosingStep && <div className="border-t border-surface-border p-3">
       <p id="go-to-step-label" className="mb-2 text-xs font-semibold text-gray-300">Open an earlier step in the editor</p>

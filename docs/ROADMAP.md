@@ -20,15 +20,14 @@ representations, identify every declared discrepancy, export a report and save t
 - A two-input **compare step** with composite key mappings, field transforms, and numeric tolerances.
 - **Findings and reports** with summary counts, CSV and JSON findings exports through the backend, an HTML run report,
   and CI-compatible exit codes for rejected runs. Try the [customer comparison quickstart](../README.md#compare-two-customer-exports-from-the-cli).
-- A desktop **Compare view** for inspecting findings and their source rows, then editing the workflow and rerunning it.
+- An opt-in desktop **Compare** tab. Start a separate comparison from **Compare with…** in the input grid, or open the migration rehearsal sample. Data is still the default view.
+- Inspect and export findings from policy-rejected runs. Compare with the previous completed verification, inspect the recorded comparison rule, or save a readiness report without source values.
+- A [100k-record CLI correctness benchmark](MIGRATION-PILOT.md#before-recruiting) covering named inputs, missing and duplicate keys, and exact versus tolerated differences.
 
 ### Still to validate or build
 
-- Finish hands-on verification of the desktop comparison flow.
-- **Trace a value** through the original value, each applied step, intermediate values, the expected and actual result,
-  and the rule that failed. Source-row inspection is available now; this is the full transformation history.
-- **Benchmark** a synthetic migration of 100,000 records with deliberate defects. Measure time to first comparison,
-  run time, peak memory, detection accuracy and the effort of rerunning with new data.
+- Finish native desktop validation and the [user pilot](MIGRATION-PILOT.md). Measure time to first verdict, setup friction, and recipe reuse during a second rehearsal.
+- Complete intermediate value tracing where the recorded rule and original rows do not explain a blocker. Compare selected findings against an eligible previous run today; full cross-run exception classification and grouping are not yet available.
 
 In parallel, and required before a public release: run the [installed-app checks](RELEASE-CHECKS.md) on clean Linux
 x64, macOS ARM64 and Windows x64 machines, then ship unsigned beta builds to a small group. Watch five to ten people
@@ -39,7 +38,7 @@ reconcile their own data and record where they get stuck.
 - **Verification:** declarative constraints, checks that span datasets, aggregate reconciliation, referential
   integrity, saved comparison baselines and fingerprints for inputs and recipes.
 - **Professional reconciliation:** exception classification, approved discrepancy rules, historical trends,
-  migration-readiness reports, database connectors and reusable domain templates.
+  approval workflows, database connectors and reusable domain templates.
 
 Each of these needs evidence from real users before it is scheduled.
 

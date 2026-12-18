@@ -18,10 +18,16 @@ test('the command palette can open project resources with the sidebar collapsed'
   const tab = page.getByRole('tab', { name: 'price-list.csv', selected: true })
   await expect(tab).toBeVisible()
 
-  // The close button is centred on the tab, not pinned to its top edge.
-  const tabBox = (await tab.boundingBox())!
-  const closeBox = (await page.getByRole('button', { name: 'Close price-list.csv' }).boundingBox())!
-  expect(Math.abs((closeBox.y + closeBox.height / 2) - (tabBox.y + tabBox.height / 2))).toBeLessThan(1.5)
+  // Check the glyph, not just its click target, against the tab and lead icon.
+  for (const name of ['price-list.csv', 'Monthly orders (sample)']) {
+    const item = page.getByRole('tab', { name, exact: true })
+    await item.hover()
+    const centre = ({ y, height }: { y: number; height: number }) => y + height / 2
+    const glyph = page.getByRole('button', { name: `Close ${name}`, exact: true }).locator('svg')
+    const midpoint = centre((await glyph.boundingBox())!)
+    expect(Math.abs(midpoint - centre((await item.boundingBox())!))).toBeLessThan(1)
+    expect(Math.abs(midpoint - centre((await item.locator('svg').boundingBox())!))).toBeLessThan(1)
+  }
 })
 
 test('a step added blank is removed again if the user leaves it unconfigured', async ({ page, backend }) => {

@@ -11,6 +11,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import type { Run, StepMetrics, WorkflowStep } from '../types'
+import { hasCompareEvidence } from '../lib/verification'
 import { EmptiedBadge } from '../views/workflow/EmptiedBadge'
 import { stepSubtitle } from '../views/workflow/stepText'
 
@@ -150,7 +151,7 @@ export function StepStack({ steps, activeStepId, onSelect, onToggle, onRemove, o
               onCancelRename={() => { setRenamingId(null); setRenameValue('') }}
               onRenameValueChange={setRenameValue}
               onInsertAfter={onInsertAfter}
-              compareEligible={compareRun?.status === 'succeeded' && Boolean(compareRun.compareSummaries?.[step.id])}
+              compareEligible={hasCompareEvidence(compareRun, step.id)}
               onOpenFindings={compareRun && onOpenFindings ? () => onOpenFindings(compareRun, step.id) : undefined}
             />
             </div>

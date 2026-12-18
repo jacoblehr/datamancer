@@ -165,7 +165,7 @@ export function RunHistory({ workflowId, refreshKey, onOpenDataset, onExportData
                 <button type="button" className="btn-ghost border border-surface-border px-2 py-0.5 text-xs" disabled={replaying}
                   onClick={() => void replay(run)} title="Run the recorded recipe against its retained input snapshots">Replay this run</button>
               )}
-              {run.status === 'succeeded' && onOpenFindings && compareStepIds.filter((stepId) => run.compareSummaries?.[stepId]).map((stepId) => (
+              {onOpenFindings && compareStepIds.filter((stepId) => compareEligible(run, [stepId])).map((stepId) => (
                 <button key={stepId} type="button" className="btn-ghost border border-brand/40 px-2 py-0.5 text-xs text-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand" onClick={() => onOpenFindings(run, stepId)}>
                   Open findings
                 </button>

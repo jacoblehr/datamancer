@@ -54,6 +54,7 @@ func (s *Store) CompareSummary(ctx context.Context, expected, actual *domain.Dat
 	keys, fields := spec.Keys, comparedFields(spec, expected, actual)
 	keyE, keyA := map[string]bool{}, map[string]bool{}
 	for _, k := range keys {
+		summary.KeyColumns = append(summary.KeyColumns, k.Expected)
 		keyE[k.Expected], keyA[k.Actual] = true, true
 	}
 	summary.FieldsCompared = int64(len(fields))
@@ -67,7 +68,18 @@ func (s *Store) CompareSummary(ctx context.Context, expected, actual *domain.Dat
 	}
 	mappedE, mappedA := map[string]bool{}, map[string]bool{}
 	for _, f := range fields {
+		summary.ComparedFields = append(summary.ComparedFields, f.Expected)
 		mappedE[f.Expected], mappedA[f.Actual] = true, true
+	}
+	for _, c := range expected.Columns {
+		if !keyE[c.Name] && !mappedE[c.Name] {
+			summary.ExcludedColumns = append(summary.ExcludedColumns, domain.CompareOneSidedColumn{Name: c.Name, Side: "expected"})
+		}
+	}
+	for _, c := range actual.Columns {
+		if !keyA[c.Name] && !mappedA[c.Name] {
+			summary.ExcludedColumns = append(summary.ExcludedColumns, domain.CompareOneSidedColumn{Name: c.Name, Side: "actual"})
+		}
 	}
 	for _, name := range spec.Ignore {
 		mappedE[name] = true
@@ -409,7 +421,8 @@ func rawKey(alias string, keys []domain.CompareKey, expected bool) string {
 func joinedKeys(keys []domain.CompareKey) string {
 	out := make([]string, len(keys))
 	for i := range keys {
-		out[i] = "j.key_" + strconv.Itoa(i)
+		n := strconv.Itoa(i)
+		out[i] = "COALESCE(j.key_" + n + ", j.actual_key_" + n + ")"
 	}
 	return strings.Join(out, ", ")
 }

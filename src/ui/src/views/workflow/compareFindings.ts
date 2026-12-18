@@ -46,7 +46,7 @@ export function rerunSummaryStatus(previous: CompareSummary | null | undefined, 
 
 export function categoryDeltas(previous: CompareSummary, current: CompareSummary): Record<string, number> {
   return {
-    value_discrepancy: current.discrepant - previous.discrepant,
+    value_discrepancy: (current.discrepant - current.tolerated) - (previous.discrepant - previous.tolerated),
     tolerated: current.tolerated - previous.tolerated,
     missing: current.missing - previous.missing,
     unexpected: current.unexpected - previous.unexpected,
@@ -56,7 +56,7 @@ export function categoryDeltas(previous: CompareSummary, current: CompareSummary
 
 export function summaryCategories(summary: CompareSummary): Array<{ id: string; label: string; count: number }> {
   return [
-    { id: 'value_discrepancy', label: 'Different', count: summary.discrepant },
+    { id: 'value_discrepancy', label: 'Different', count: Math.max(0, summary.discrepant - summary.tolerated) },
     { id: 'tolerated', label: 'Tolerated', count: summary.tolerated },
     { id: 'missing', label: 'Missing', count: summary.missing },
     { id: 'unexpected', label: 'Unexpected', count: summary.unexpected },

@@ -9,6 +9,7 @@ import (
 
 	"datamancer/src/backend/domain"
 	"datamancer/src/backend/duckdb"
+	"datamancer/src/backend/recipe"
 	"datamancer/src/backend/store"
 )
 
@@ -27,7 +28,7 @@ func (s *Server) handleGetFindings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	qv := r.URL.Query()
-	q := duckdb.FindingsQuery{Category: qv.Get("category"), Field: qv.Get("field")}
+	q := duckdb.FindingsQuery{Category: qv.Get("category"), Field: qv.Get("field"), FieldResult: qv.Get("fieldResult")}
 	q.Offset, _ = strconv.Atoi(qv.Get("offset"))
 	q.Limit, _ = strconv.Atoi(qv.Get("limit"))
 	if raw := qv.Get("key"); raw != "" {
@@ -60,6 +61,35 @@ type sourceRowsResponse struct {
 	Absent  []string              `json:"absent,omitempty"`
 	Omitted []string              `json:"omitted,omitempty"`
 	Totals  map[string]int64      `json:"totals"`
+	Trace   *comparisonTrace      `json:"trace,omitempty"`
+}
+
+type comparisonTrace struct {
+	ExpectedColumn     string  `json:"expectedColumn"`
+	ActualColumn       string  `json:"actualColumn"`
+	ExpectedExpression string  `json:"expectedExpression,omitempty"`
+	ActualExpression   string  `json:"actualExpression,omitempty"`
+	Absolute           float64 `json:"absolute"`
+	Relative           float64 `json:"relative"`
+}
+
+// capturedComparisonTrace describes the saved compare rule, not the current editor state.
+// Intermediate upstream values are not reconstructed.
+func capturedComparisonTrace(step *domain.WorkflowStep, field string) *comparisonTrace {
+	params, _ := step.Config["params"].(map[string]any)
+	spec, err := domain.ParseCompareSpec(params)
+	if err != nil || field == "" {
+		return nil
+	}
+	for _, mapping := range spec.Fields {
+		if mapping.Expected == field {
+			return &comparisonTrace{mapping.Expected, mapping.Actual, mapping.ExpectedExpression, mapping.ActualExpression, mapping.Absolute, mapping.Relative}
+		}
+	}
+	if len(spec.Fields) == 0 {
+		return &comparisonTrace{ExpectedColumn: field, ActualColumn: field}
+	}
+	return nil
 }
 
 func (s *Server) handleGetSourceRows(w http.ResponseWriter, r *http.Request) {
@@ -78,7 +108,13 @@ func (s *Server) handleGetSourceRows(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	wf, err := s.store.GetWorkflow(run.WorkflowID)
+	var wf *domain.Workflow
+	captured := run.Provenance != nil && run.Provenance.Recipe != ""
+	if captured {
+		wf, err = recipe.Decode(run.Provenance.Recipe)
+	} else {
+		wf, err = s.store.GetWorkflow(run.WorkflowID)
+	}
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -88,12 +124,16 @@ func (s *Server) handleGetSourceRows(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "compare step not found")
 		return
 	}
-	paths, err := s.sourceRowSnapshotPaths(r, run, &wf.Steps[stepIndex], ids)
+	step := &wf.Steps[stepIndex]
+	paths, err := s.sourceRowSnapshotPaths(run, wf, step, ids)
 	if err != nil {
 		s.writeErr(w, err)
 		return
 	}
 	response := sourceRowsResponse{Rows: make(map[string]domain.Row, len(ids)), Totals: map[string]int64{"expected": 0, "actual": 0}}
+	if captured {
+		response.Trace = capturedComparisonTrace(step, r.URL.Query().Get("field"))
+	}
 	for _, side := range []string{"expected", "actual"} {
 		ordinals := idsBySide(ids, side)
 		if len(ordinals) == 0 {
@@ -173,15 +213,11 @@ func idsBySide(ids []sourceRowID, side string) []int64 {
 	return result
 }
 
-func (s *Server) sourceRowSnapshotPaths(r *http.Request, run *domain.Run, step *domain.WorkflowStep, ids []sourceRowID) (map[string]string, error) {
+func (s *Server) sourceRowSnapshotPaths(run *domain.Run, wf *domain.Workflow, step *domain.WorkflowStep, ids []sourceRowID) (map[string]string, error) {
 	if run.Provenance == nil || len(run.Provenance.Snapshots) == 0 {
 		return nil, errFindingsNotFound
 	}
 	paths := make(map[string]string, 2)
-	wf, err := s.store.GetWorkflow(run.WorkflowID)
-	if err != nil {
-		return nil, err
-	}
 	primaryKey := primaryInputKey(wf)
 	for _, id := range []string{run.Provenance.Snapshots[primaryKey], run.InputFiles[primaryKey]} {
 		if id == "" {

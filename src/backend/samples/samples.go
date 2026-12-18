@@ -12,8 +12,7 @@ import (
 	"strings"
 )
 
-//go:embed orders contacts inventory reconciliation
-//go:embed support
+//go:embed orders contacts inventory reconciliation support compare/*
 var files embed.FS
 
 // Pack describes a sample project: its data files, its workflow recipes and
@@ -102,8 +101,21 @@ var Support = Pack{
 	}},
 }
 
+// Compare is the migration rehearsal shared by desktop and CLI onboarding.
+var Compare = Pack{
+	ID:          "compare",
+	ProjectName: "Sample: migration rehearsal",
+	Summary:     "Verify two customer exports and investigate the blockers before cutover.",
+	Dir:         "compare",
+	ExampleDir:  "sample-compare",
+	Recipes: []Recipe{{
+		File:   "customers.recipe.yaml",
+		Inputs: map[string]string{"": "legacy-customers.csv", "replacement": "replacement-customers.csv"},
+	}},
+}
+
 // All lists the packs in gallery order.
-var All = []Pack{Orders, Contacts, Inventory, Reconciliation, Support}
+var All = []Pack{Orders, Contacts, Inventory, Reconciliation, Support, Compare}
 
 // Lookup returns a pack by ID.
 func Lookup(id string) (Pack, bool) {

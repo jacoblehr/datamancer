@@ -178,7 +178,7 @@ func (s *Server) runWorkflow(ctx context.Context, run *domain.Run, wf *domain.Wo
 		}
 		run.StepMetrics = append(run.StepMetrics, metrics)
 		if planned.Spec.Op == domain.OpCompare {
-			if err := recordCompare(run, planned, next); err != nil {
+			if err := s.recordCompare(ctx, run, planned, next); err != nil {
 				return err
 			}
 		}
@@ -206,13 +206,20 @@ func (s *Server) runWorkflow(ctx context.Context, run *domain.Run, wf *domain.Wo
 
 // recordCompare records a compare step's summary on run and fails the run
 // when its findings match the step's fail_on gate.
-func recordCompare(run *domain.Run, planned workflow.PlannedStep, findings *domain.Dataset) error {
+func (s *Server) recordCompare(ctx context.Context, run *domain.Run, planned workflow.PlannedStep, findings *domain.Dataset) error {
 	summary, err := compareSummary(planned.Step.ID, findings)
 	if err != nil || summary == nil {
 		return err
 	}
 	if run.CompareSummaries == nil {
 		run.CompareSummaries = map[string]domain.CompareSummary{}
+	}
+	if run.ReplayedFrom == "" {
+		previous, err := s.store.PreviousComparison(ctx, run, planned.Step.ID)
+		if err != nil {
+			return fmt.Errorf("read previous comparison: %w", err)
+		}
+		summary.PreviousRunID = previous
 	}
 	triggers := compareGateTriggers(planned.Step.ID, *summary)
 	summary.GateFailed = len(triggers) > 0

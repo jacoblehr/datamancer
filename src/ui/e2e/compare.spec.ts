@@ -1,7 +1,8 @@
+import { readFileSync } from 'node:fs'
 import { expect, installCompareFixture, test } from './fixtures'
 
 /** The compare fixture is test-only: it exercises the flagship legacy/replacement pair without adding a gallery sample. */
-test('compare investigation: open finding, correct mapping, rerun, and observe cleared', async ({ page, backend }) => {
+test('compare investigation: a changed mapping does not prove resolution', async ({ page, backend }) => {
   await page.goto('/')
   await installCompareFixture(backend)
   await page.reload()
@@ -48,7 +49,7 @@ test('compare investigation: open finding, correct mapping, rerun, and observe c
   await expect(page.getByText('Succeeded').first()).toBeVisible({ timeout: 30_000 })
   await page.getByRole('contentinfo').getByRole('button', { name: 'Open findings' }).click()
   await expect(page.getByText('No findings for this run')).toBeVisible({ timeout: 30_000 })
-  await expect(page.getByText('Cleared', { exact: true })).toBeVisible()
+  await expect(page.getByText('Not found under the current rules; resolution not verified')).toBeVisible()
 
   // An unrelated global rerun must not inherit the old finding origin.
   await page.getByRole('button', { name: 'Run', exact: true }).click()
@@ -71,4 +72,71 @@ test('compare investigation: open finding, correct mapping, rerun, and observe c
   await expect(page.getByRole('row').filter({ hasText: 'balance' }).first()).toContainText('150')
   await expect(page.getByText('First run, nothing to compare against')).toBeVisible()
   await expect(page.getByText('Cleared', { exact: true })).toHaveCount(0)
+})
+
+test('a default-gated comparison leaves Data selected and can be opened, inspected, and shared', async ({ page, backend: _backend }, info) => {
+  const reportPath = info.outputPath('readiness.html')
+  const findingsPath = info.outputPath('findings.csv')
+  await page.goto('/')
+  await page.getByRole('button', { name: /migration rehearsal/i }).click()
+  await expect(page.getByRole('tab', { name: 'Data', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await page.getByRole('button', { name: 'Run', exact: true }).click()
+  const runBar = page.getByRole('contentinfo')
+  await expect(runBar).toContainText('Verified with blockers')
+  await expect(page.getByRole('tab', { name: 'Data', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await page.getByRole('tab', { name: 'Compare', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Run comparison' })).toBeVisible()
+  await page.getByRole('button', { name: /open finding: balance/i }).click()
+  const drawer = page.getByRole('dialog', { name: 'Original source rows' })
+  await expect(drawer).toContainText('25000')
+  await expect(drawer).toContainText('275.00')
+  await expect(drawer).toContainText('Recorded comparison rule')
+  await page.keyboard.press('Escape')
+  await page.evaluate(({ reportPath, findingsPath }) => {
+    const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: (command: string, args?: unknown) => Promise<unknown> } }).__TAURI_INTERNALS__
+    const invoke = internals.invoke.bind(internals)
+    let saves = 0
+    internals.invoke = (command, args) => command === 'plugin:dialog|save' ? Promise.resolve(++saves === 1 ? reportPath : findingsPath) : invoke(command, args)
+  }, { reportPath, findingsPath })
+  await page.getByRole('button', { name: 'Save readiness report' }).click()
+  await expect(page.getByText('Saved shareable readiness report')).toBeVisible()
+  const report = readFileSync(reportPath, 'utf8')
+  expect(report).toContain('Verified with blockers')
+  expect(report).not.toContain('C-002')
+  expect(report).not.toContain('275.00')
+  await page.getByRole('button', { name: 'Export findings' }).click()
+  await expect(page.getByText('Exported findings to findings.csv')).toBeVisible()
+  expect(readFileSync(findingsPath, 'utf8')).toContain('C-002')
+  await page.getByRole('tab', { name: 'Data', exact: true }).click()
+  await page.getByRole('button', { name: 'Runs', exact: true }).click()
+  await page.locator('section[aria-labelledby="run-history"]').getByRole('button', { name: 'Open findings' }).first().click()
+  await expect(page.getByRole('tab', { name: 'Compare', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await page.getByRole('button', { name: 'Run comparison', exact: true }).click()
+  await expect(page.getByText('Count change from previous run:', { exact: false })).toBeVisible()
+  await page.getByRole('button', { name: /open finding: balance/i }).click()
+  await expect(drawer).toContainText('Persistent vs. previous comparison')
+})
+
+test('an existing data view can start a separate comparison with a dataset in the project', async ({ page, backend: _backend }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Open sample', exact: true }).click()
+  await expect(page.getByRole('tab', { name: 'Data', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tab', { name: 'Compare', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Compare with…', exact: true }).click()
+  const setup = page.getByRole('dialog', { name: 'Compare two exports' })
+  const picker = setup.getByLabel('Replacement dataset')
+  const option = await picker.getByRole('option', { name: /orders-2025-02/ }).getAttribute('value')
+  await picker.selectOption(option!)
+  await setup.getByRole('button', { name: 'Review keys and fields' }).click()
+  await expect(setup.getByRole('button', { name: 'Open comparison' })).toBeDisabled()
+  await setup.getByLabel('Legacy key 1').selectOption('order_id')
+  await setup.getByLabel('Replacement key 1').selectOption('order_id')
+  await setup.getByRole('button', { name: 'Open comparison' }).click()
+  await expect(setup).toHaveCount(0)
+  await expect(page.getByRole('tab', { name: 'Data', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await page.getByRole('tab', { name: 'Compare', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'No comparison yet' })).toBeVisible()
+  await page.getByRole('button', { name: 'Run comparison', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Run comparison' })).toBeVisible()
+  await expect(page.getByRole('contentinfo')).toContainText('Verified with blockers')
 })

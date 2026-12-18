@@ -495,14 +495,14 @@ function TabButton({
 
   return (
     <div
-      className={`group flex min-w-0 max-w-[200px] flex-none items-stretch border-r border-surface-border/50 text-xs font-medium transition-colors ${tabClasses}`}
+      className={`group flex min-w-0 max-w-[200px] flex-none items-center border-r border-surface-border/50 text-xs font-medium transition-colors ${tabClasses}`}
       onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); onClose() } }}
     >
       <button
         type="button"
         role="tab"
         aria-selected={active}
-        className="flex h-full min-w-0 flex-1 items-center gap-1.5 px-3 text-left"
+        className="flex min-w-0 flex-1 items-center gap-1.5 self-stretch px-3 text-left leading-none"
         onClick={onClick}
         title={unsaved ? `${tab.title} (unsaved step changes)` : `${tab.title} · middle-click to close`}
       >
@@ -513,10 +513,10 @@ function TabButton({
       <button
         type="button"
         aria-label={`Close ${tab.title}`}
-        className={`mr-1 flex h-5 w-5 flex-none self-center items-center justify-center rounded transition-opacity hover:bg-surface-overlay focus-visible:opacity-100 group-hover:opacity-100 ${active ? 'opacity-100' : 'opacity-0'}`}
+        className={`mr-1 grid size-5 flex-none place-items-center rounded transition-opacity hover:bg-surface-overlay focus-visible:opacity-100 group-hover:opacity-100 ${active ? 'opacity-100' : 'opacity-0'}`}
         onClick={(e) => { e.stopPropagation(); onClose() }}
       >
-        <X size={10} aria-hidden />
+        <X size={12} className="block" aria-hidden />
       </button>
     </div>
   )

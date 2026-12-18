@@ -14,11 +14,12 @@ const findingsPageLimit = 1000
 // FindingsQuery describes a bounded read of one immutable compare snapshot.
 // Key filters are exact and must contain every normalized key column.
 type FindingsQuery struct {
-	Category string            `json:"category,omitempty"`
-	Field    string            `json:"field,omitempty"`
-	Key      map[string]string `json:"key,omitempty"`
-	Offset   int               `json:"offset"`
-	Limit    int               `json:"limit"`
+	Category    string            `json:"category,omitempty"`
+	FieldResult string            `json:"fieldResult,omitempty"`
+	Field       string            `json:"field,omitempty"`
+	Key         map[string]string `json:"key,omitempty"`
+	Offset      int               `json:"offset"`
+	Limit       int               `json:"limit"`
 }
 
 type FindingsPage struct {
@@ -95,6 +96,10 @@ func (s *Store) QueryFindingsPage(ctx context.Context, path string, q FindingsQu
 	if q.Category != "" {
 		where = append(where, "category = ?")
 		args = append(args, q.Category)
+	}
+	if q.FieldResult != "" {
+		where = append(where, "field_result = ?")
+		args = append(args, q.FieldResult)
 	}
 	if q.Field != "" {
 		where = append(where, "field = ?")

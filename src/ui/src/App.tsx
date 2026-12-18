@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { open as openDialog } from '@tauri-apps/plugin-dialog'
 import { HomeView } from './views/HomeView'
+import { CompareSetup, type CompareDraft } from './views/CompareSetup'
+import { createComparison } from './lib/createComparison'
 import { WorkspaceView } from './views/WorkspaceView'
 import { useProjectStore } from './store/projectStore'
 import { useDatasetStore } from './store/datasetStore'
@@ -17,6 +19,7 @@ type Screen = 'home' | 'workspace'
 export default function App() {
   useBackendEvents()
   const [screen, setScreen] = useState<Screen>('home')
+  const [compareSetup, setCompareSetup] = useState(false)
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null)
   const [initialTab, setInitialTab] = useState<Tab | null>(null)
   const { createProject, deleteProject, addProjectDataset, installSample } = useProjectStore()
@@ -62,7 +65,27 @@ export default function App() {
     }
   }
 
-  /** Install a sample pack (the monthly-orders one by default) and open its workflow. */
+  async function prepareComparison(legacyPath: string, replacementPath: string): Promise<CompareDraft> {
+    const base = legacyPath.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, '') || 'exports'
+    const project = await createProject(`Compare ${base}`)
+    const cancel = async () => { await deleteProject(project.id) }
+    try {
+      const legacy = await importFile(legacyPath, project.id)
+      const replacement = await importFile(replacementPath, project.id)
+      addProjectDataset(legacy)
+      addProjectDataset(replacement)
+      return { legacy, replacement, cancel, save: async (keys, fields) => {
+        const workflow = await createComparison(project.id, legacy, replacement, keys, fields)
+        setInitialTab({ id: workflow.id, type: 'workflow', resourceId: workflow.id, title: workflow.name })
+        openProject(project.id)
+      } }
+    } catch (err) {
+      try { await cancel() } catch { /* keep original error */ }
+      throw err
+    }
+  }
+
+  /** Install a sample pack and open its workflow. */
   async function handleOpenSample(id = 'orders') {
     const sample = await installSample(id)
     const workflow = sample.workflows[0]
@@ -85,10 +108,12 @@ export default function App() {
           <HomeView
             onOpenProject={openProject}
             onNewProject={handleNewProject}
+            onCompareExports={() => setCompareSetup(true)}
             onImportFileToNewProject={handleImportFileToNewProject}
             onOpenSample={handleOpenSample}
           />
         )}
+        {screen === 'home' && compareSetup && <CompareSetup onClose={() => setCompareSetup(false)} onPrepare={prepareComparison} />}
         {screen === 'workspace' && activeProjectId && (
           <WorkspaceView projectId={activeProjectId} initialTab={initialTab} onBack={goHome} onOpenSample={handleOpenSample} />
         )}

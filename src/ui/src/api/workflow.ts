@@ -118,8 +118,8 @@ export const workflowApi = {
   },
 
   /** Write a run's self-contained HTML report to outputPath. */
-  runReport(runId: string, outputPath: string): Promise<{ outputPath: string }> {
-    return api('POST', `/runs/${runId}/report`, { outputPath })
+  runReport(runId: string, outputPath: string, readiness = false): Promise<{ outputPath: string }> {
+    return api('POST', `/runs/${runId}/report`, { outputPath, ...(readiness ? { readiness } : {}) })
   },
 
   /** Cancel a queued or running run. */
@@ -131,17 +131,20 @@ export const workflowApi = {
     return api('GET', `/runs/${runId}`)
   },
 
-  findings(runId: string, stepId: string, filters: { category?: string; field?: string; key?: Record<string, string>; offset?: number }): Promise<FindingsResponse> {
+  findings(runId: string, stepId: string, filters: { category?: string; fieldResult?: string; field?: string; key?: Record<string, string>; offset?: number }): Promise<FindingsResponse> {
     const parts: string[] = []
     if (filters.category) parts.push(`category=${encodeURIComponent(filters.category)}`)
+    if (filters.fieldResult) parts.push(`fieldResult=${encodeURIComponent(filters.fieldResult)}`)
     if (filters.field) parts.push(`field=${encodeURIComponent(filters.field)}`)
     if (filters.key) parts.push(`key=${encodeURIComponent(JSON.stringify(filters.key))}`)
     parts.push(`offset=${Math.max(0, filters.offset ?? 0)}`, 'limit=100')
     return api<FindingsResponse>('GET', `/runs/${encodeURIComponent(runId)}/compare/${encodeURIComponent(stepId)}/findings?${parts.join('&')}`).then(normalizeFindingsResponse)
   },
 
-  sourceRows(runId: string, stepId: string, ids: string[]): Promise<SourceRowsResponse> {
-    return api('GET', `/runs/${encodeURIComponent(runId)}/compare/${encodeURIComponent(stepId)}/source-rows?ids=${encodeURIComponent(ids.join(','))}`)
+  sourceRows(runId: string, stepId: string, ids: string[], field?: string): Promise<SourceRowsResponse> {
+    const query = new URLSearchParams({ ids: ids.join(',') })
+    if (field) query.set('field', field)
+    return api('GET', `/runs/${encodeURIComponent(runId)}/compare/${encodeURIComponent(stepId)}/source-rows?${query}`)
   },
 
   /** Write a compare step's findings to outputPath as canonical CSV (.csv) or JSON lines (.json). */

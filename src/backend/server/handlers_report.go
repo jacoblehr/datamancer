@@ -125,19 +125,7 @@ func (s *Server) compareReportData(run *domain.Run) []*report.CompareData {
 		stepIDs = append(stepIDs, id)
 	}
 	sort.Strings(stepIDs)
-	inputFP := ""
-	if run.Provenance != nil {
-		keys := make([]string, 0, len(run.Provenance.Snapshots))
-		for k := range run.Provenance.Snapshots {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		vals := make([]string, 0, len(keys))
-		for _, k := range keys {
-			vals = append(vals, k+"="+run.Provenance.Snapshots[k])
-		}
-		inputFP = reportFingerprint(vals)
-	}
+	inputFP := reportInputFingerprint(run)
 	recipeFP := ""
 	if run.Provenance != nil {
 		recipeFP = run.Provenance.RecipeSHA256
@@ -200,6 +188,18 @@ func (s *Server) compareReportData(run *domain.Run) []*report.CompareData {
 	return data
 }
 
+func reportInputFingerprint(run *domain.Run) string {
+	if run.Provenance == nil || len(run.Provenance.Snapshots) == 0 {
+		return ""
+	}
+	parts := make([]string, 0, len(run.Provenance.Snapshots))
+	for key, hash := range run.Provenance.Snapshots {
+		parts = append(parts, key+"="+hash)
+	}
+	sort.Strings(parts)
+	return reportFingerprint(parts)
+}
+
 // handleRunReport writes a run's HTML report to outputPath.
 func (s *Server) handleRunReport(w http.ResponseWriter, r *http.Request) {
 	run, err := s.store.GetRun(r.PathValue("id"))
@@ -209,12 +209,20 @@ func (s *Server) handleRunReport(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct {
 		OutputPath string `json:"outputPath"`
+		Readiness  bool   `json:"readiness"`
 	}
 	if err := readBody(w, r, &req); err != nil || req.OutputPath == "" {
 		writeError(w, http.StatusBadRequest, "outputPath is required")
 		return
 	}
-	html, err := s.RunReport(run, "")
+	var html []byte
+	if req.Readiness {
+		var buf bytes.Buffer
+		err = report.WriteReadiness(&buf, run, reportInputFingerprint(run))
+		html = buf.Bytes()
+	} else {
+		html, err = s.RunReport(run, "")
+	}
 	if err != nil {
 		s.internalError(w, err)
 		return

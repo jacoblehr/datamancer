@@ -164,6 +164,50 @@ func Write(w io.Writer, d Data) error {
 	}{d, steps})
 }
 
+type readinessSection struct {
+	Verdict       string
+	BlockerFields int64
+	domain.CompareSummary
+}
+
+var readinessPage = template.Must(template.New("readiness").Parse(`<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Migration readiness</title>
+<style>body{font:1rem/1.5 system-ui,sans-serif;max-width:54rem;margin:2rem auto;padding:0 1rem}dt{font-weight:bold}dd{margin:0 0 .5rem}code{overflow-wrap:anywhere}</style>
+<h1>Migration readiness</h1><p>Run <code>{{.Run.ID}}</code> · execution: {{.Run.Status}}</p>
+<p>Only the declared checks are covered. Source rows, finding values, file paths and run logs are omitted.</p>
+{{if .Run.Provenance}}<p>Recipe fingerprint: <code>{{.Run.Provenance.RecipeSHA256}}</code></p>{{end}}
+{{if .InputFingerprint}}<p>Input fingerprint: <code>{{.InputFingerprint}}</code></p>{{end}}
+{{range .Sections}}<section><h2>{{.StepID}}: {{.Verdict}}</h2><dl>
+<dt>Coverage</dt><dd>{{.ExpectedRows}} legacy rows; {{.ActualRows}} replacement rows; {{.FieldsCompared}} mapped fields</dd>
+{{if .ComparedFields}}<dt>Mapped legacy fields</dt><dd>{{range .ComparedFields}}<code>{{.}}</code> {{end}}</dd>{{end}}
+{{if .ExcludedColumns}}<dt>Excluded columns</dt><dd>{{range .ExcludedColumns}}<code>{{.Name}}</code> ({{.Side}}); {{end}}</dd>{{end}}
+<dt>Finding counts</dt><dd>{{.Missing}} missing records; {{.Unexpected}} unexpected records; {{.BlockerFields}} out-of-tolerance field findings; {{.Tolerated}} tolerated fields</dd>
+<dt>Key problems</dt><dd>Duplicate-key rows: {{.ExpectedDupes}} legacy, {{.ActualDupes}} replacement. Null-key rows: {{.ExpectedNulls}} legacy, {{.ActualNulls}} replacement.</dd>
+<dt>Blocking policy</dt><dd>{{range .FailOn}}{{.}}; {{else}}No blocking categories configured{{end}}</dd>
+</dl></section>{{else}}<p>Could not verify: no comparison evidence was recorded.</p>{{end}}
+</html>`))
+
+// WriteReadiness renders a shareable report without querying or exposing finding rows.
+func WriteReadiness(w io.Writer, run *domain.Run, inputFingerprint string) error {
+	sections := make([]readinessSection, 0, len(run.CompareSummaries))
+	for _, id := range slices.Sorted(maps.Keys(run.CompareSummaries)) {
+		summary := run.CompareSummaries[id]
+		verdict := "Could not verify (partial evidence)"
+		switch {
+		case run.Status == domain.RunStatusFailed && summary.GateFailed && run.CheckFailure != nil && run.CheckFailure.StepID == id:
+			verdict = "Verified with blockers"
+		case run.Status == domain.RunStatusSucceeded && !summary.GateFailed:
+			verdict = "Passed declared checks"
+		}
+		sections = append(sections, readinessSection{verdict, max(0, summary.Discrepant-summary.Tolerated), summary})
+	}
+	return readinessPage.Execute(w, struct {
+		Run              *domain.Run
+		Sections         []readinessSection
+		InputFingerprint string
+	}{run, sections, inputFingerprint})
+}
+
 func groupThousands(n int64) string {
 	s := fmt.Sprint(n)
 	neg := strings.HasPrefix(s, "-")

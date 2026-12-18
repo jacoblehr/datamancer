@@ -80,6 +80,7 @@ export interface CompareOneSidedColumn {
 
 export interface CompareSummary {
   stepId: string
+  previousRunId?: string
   expectedRows: number
   actualRows: number
   expectedUniqueKeys: number
@@ -94,6 +95,9 @@ export interface CompareSummary {
   unexpected: number
   tolerated: number
   fieldsCompared: number
+  keyColumns?: string[]
+  comparedFields?: string[]
+  excludedColumns?: CompareOneSidedColumn[]
   oneSidedColumns?: CompareOneSidedColumn[]
   failOn?: string[]
   gateFailed?: boolean
@@ -138,6 +142,14 @@ export interface SourceRowsResponse {
   absent?: string[]
   omitted?: string[]
   totals: { expected: number; actual: number }
+  trace?: {
+    expectedColumn: string
+    actualColumn: string
+    expectedExpression?: string
+    actualExpression?: string
+    absolute: number
+    relative: number
+  }
 }
 
 /** One grid column filter; `values` (when `hasValues`) are compared as text. */

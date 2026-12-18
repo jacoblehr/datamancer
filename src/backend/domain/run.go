@@ -132,6 +132,7 @@ func (m StepMetrics) EmptiedValues() int64 {
 // CompareSummary is the bounded metadata contract for one compare step.
 type CompareSummary struct {
 	StepID          string                  `json:"stepId"`
+	PreviousRunID   string                  `json:"previousRunId,omitempty"`
 	FindingsDataset string                  `json:"findingsDataset,omitempty"`
 	ExpectedRows    int64                   `json:"expectedRows"`
 	ActualRows      int64                   `json:"actualRows"`
@@ -147,6 +148,9 @@ type CompareSummary struct {
 	Unexpected      int64                   `json:"unexpected"`
 	Tolerated       int64                   `json:"tolerated"`
 	FieldsCompared  int64                   `json:"fieldsCompared"`
+	KeyColumns      []string                `json:"keyColumns,omitempty"`
+	ComparedFields  []string                `json:"comparedFields,omitempty"`
+	ExcludedColumns []CompareOneSidedColumn `json:"excludedColumns,omitempty"`
 	OneSidedColumns []CompareOneSidedColumn `json:"oneSidedColumns,omitempty"`
 	FailOn          []string                `json:"failOn,omitempty"`
 	GateFailed      bool                    `json:"gateFailed,omitempty"`

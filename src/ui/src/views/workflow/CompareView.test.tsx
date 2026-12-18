@@ -74,11 +74,11 @@ describe('CompareView request ownership', () => {
 
 describe('CompareView', () => {
   it('shows an unavailable state until a compare run exists', () => {
-    expect(renderToStaticMarkup(<CompareView run={null} step={step} />)).toContain('A successful compare run is required')
+    expect(renderToStaticMarkup(<CompareView run={null} step={step} />)).toContain('No comparison yet')
   })
 
   it('keeps a failed rerun distinct, shows its error, and never claims a finding status', () => {
-    const html = renderToStaticMarkup(<CompareView run={{ ...run, id: 'rerun', status: 'failed', error: 'reference input missing column balance' }} step={step}
+    const html = renderToStaticMarkup(<CompareView run={{ ...run, id: 'rerun', status: 'failed', compareSummaries: undefined, error: 'reference input missing column balance' }} step={step}
       originFinding={finding} originRunId="run-1" onOpenRunDetails={() => undefined} onRunComparison={() => undefined} />)
     expect(html).toContain('Comparison run failed')
     expect(html).toContain('Run rerun failed before findings were recorded.')
@@ -91,7 +91,7 @@ describe('CompareView', () => {
   })
 
   it('distinguishes cancelled and in-progress runs from failures', () => {
-    const cancelled = renderToStaticMarkup(<CompareView run={{ ...run, status: 'cancelled' }} step={step} />)
+    const cancelled = renderToStaticMarkup(<CompareView run={{ ...run, status: 'cancelled', compareSummaries: undefined }} step={step} />)
     expect(cancelled).toContain('Comparison run cancelled')
     expect(cancelled).not.toContain('role="alert"')
     expect(renderToStaticMarkup(<CompareView run={{ ...run, status: 'running' }} step={step} />)).toContain('Comparison running')
@@ -120,7 +120,7 @@ describe('CompareView', () => {
   })
   it('does not attribute a later unrelated run to an old originating finding', () => {
     const html = renderToStaticMarkup(<CompareView run={{ ...run, id: 'later', previousRunId: 'different-run' }} step={step} originFinding={finding} originRunId="origin-run" />)
-    expect(html).toContain('First run, nothing to compare against')
+    expect(html).toContain('Not comparable with the previous run')
     expect(html).not.toContain('Cleared')
     expect(html).not.toContain('Still present')
     expect(html).not.toContain('Changed')
@@ -149,7 +149,7 @@ describe('CompareView', () => {
     expect(invalid.selectedCompareRun).toBeNull()
     expect(html).not.toContain('Run old-run')
     expect(html).not.toContain('balance')
-    expect(html).toContain('A successful compare run is required')
+    expect(html).toContain('No comparison yet')
   })
 
   it('derives Different and Tolerated styling from normalized fieldResult metadata', () => {

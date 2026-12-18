@@ -23,6 +23,7 @@ import { errorMessage } from '../lib/errors'
 interface Props {
   onOpenProject: (projectId: string) => void
   onNewProject: () => Promise<void>
+  onCompareExports: () => void
   onImportFileToNewProject: (filePath: string) => Promise<void>
   onOpenSample: (id?: string) => Promise<void>
 }
@@ -30,7 +31,7 @@ interface Props {
 /**
  * Home screen — list of projects (workspaces), create or import to start.
  */
-export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject, onOpenSample }: Props) {
+export function HomeView({ onOpenProject, onNewProject, onCompareExports, onImportFileToNewProject, onOpenSample }: Props) {
   const { projects, loadProjects, deleteProject } = useProjectStore()
   const toast = useToast()
   const [dragging, setDragging] = useState(false)
@@ -317,6 +318,7 @@ export function HomeView({ onOpenProject, onNewProject, onImportFileToNewProject
           </div>
           <div className="flex flex-shrink-0 items-center gap-2">
           <SettingsMenu className="icon-btn h-8 w-8 border border-surface-border bg-surface-raised/60" />
+          <button type="button" className="btn-ghost text-xs" onClick={onCompareExports}>Compare two exports</button>
           <button className="btn-ghost border border-surface-border bg-surface-raised/60 text-xs flex-shrink-0" onClick={() => void newProject()}>
             <Plus size={14} aria-hidden />
             New project
