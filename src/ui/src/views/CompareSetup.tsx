@@ -26,6 +26,43 @@ export function suggestKey(legacy: Dataset, replacement: Dataset): FieldPair | n
   return candidates.find((pair) => idLike(pair.expected)) ?? candidates[0] ?? null
 }
 
+// Common spellings of the same field, folded to one word before matching.
+const ALIASES: Record<string, string> = {
+  qty: 'quantity', amt: 'amount', num: 'number', no: 'number', nbr: 'number', cust: 'customer', desc: 'description',
+  descr: 'description', addr: 'address', tel: 'phone', telephone: 'phone', mobile: 'phone', mail: 'email',
+  postcode: 'zip', postal: 'zip', zipcode: 'zip', dob: 'birthdate', qnty: 'quantity', ref: 'reference',
+}
+
+/** A column name reduced for matching: lower case, words split, aliases folded, separators gone. */
+export function fieldStem(name: string): string {
+  const words = name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
+  const joined = words.join('')
+  if (joined === 'email') return 'email'
+  return words.map((word) => ALIASES[word] ?? word).join('')
+}
+
+/**
+ * Proposes a replacement column for each legacy column: the same name first,
+ * then the same name in another case or spelling (e_mail, E-Mail, qty and
+ * quantity). Types need not agree; the setup flags pairs whose types differ.
+ */
+export function suggestFields(legacy: Dataset, replacement: Dataset): Record<string, string> {
+  const out: Record<string, string> = {}
+  const taken = new Set<string>()
+  const passes: ((column: Column) => string)[] = [(column) => column.name, (column) => column.name.toLowerCase(), (column) => fieldStem(column.name)]
+  for (const stem of passes) {
+    for (const column of legacy.columns) {
+      if (out[column.name]) continue
+      const match = replacement.columns.find((other) => !taken.has(other.name) && stem(other) === stem(column))
+      if (match) {
+        out[column.name] = match.name
+        taken.add(match.name)
+      }
+    }
+  }
+  return out
+}
+
 function ColumnChoice({ dataset, value, onChange, label, unavailable = [], rankKeys = false }: {
   dataset: Dataset; value: string; onChange: (value: string) => void; label: string; unavailable?: string[]; rankKeys?: boolean
 }) {
@@ -79,8 +116,7 @@ export function CompareSetup({ onClose, onPrepare, existing }: {
         setDraft(loaded)
         const key = suggestKey(loaded.legacy, loaded.replacement)
         if (key) setKeys([key])
-        setMappings(Object.fromEntries(loaded.legacy.columns.filter((column) => loaded.replacement.columns
-          .some((other) => other.name === column.name && other.type === column.type)).map((column) => [column.name, column.name])))
+        setMappings(suggestFields(loaded.legacy, loaded.replacement))
       }
     } catch (err) { setError(errorMessage(err)) }
     finally { setBusy(false) }
@@ -133,11 +169,19 @@ export function CompareSetup({ onClose, onPrepare, existing }: {
           <div className="grid grid-cols-2 gap-2 border-b border-surface-border pb-1 text-xs font-medium text-gray-400" aria-hidden>
             <span>Legacy: {draft.legacy.name}</span><span>Replacement: {draft.replacement.name}</span>
           </div>
-          {draft.legacy.columns.filter((column) => !expectedKeys.includes(column.name)).map((column) => <div className="grid grid-cols-2 items-center gap-2" key={column.name}>
-            <span className="break-all text-sm">{column.name}</span>
-            <ColumnChoice dataset={draft.replacement} label={`Replacement for ${column.name}`} value={fields.find((field) => field.expected === column.name)?.actual ?? ''}
-              unavailable={[...actualKeys, ...fields.map((field) => field.actual)]} onChange={(actual) => setMappings({ ...mappings, [column.name]: actual })} />
-          </div>)}
+          {draft.legacy.columns.filter((column) => !expectedKeys.includes(column.name)).map((column) => {
+            const actual = fields.find((field) => field.expected === column.name)?.actual ?? ''
+            const other = draft.replacement.columns.find((candidate) => candidate.name === actual)
+            const typesDiffer = other && other.type !== column.type
+            return <div className="grid grid-cols-2 items-center gap-2" key={column.name}>
+              <span className="break-all text-sm">{column.name}</span>
+              <div className="min-w-0">
+                <ColumnChoice dataset={draft.replacement} label={`Replacement for ${column.name}`} value={actual}
+                  unavailable={[...actualKeys, ...fields.map((field) => field.actual)]} onChange={(next) => setMappings({ ...mappings, [column.name]: next })} />
+                {typesDiffer && <p className="mt-0.5 text-xs text-warning">Types differ: {column.type} in legacy, {other.type} in replacement. Values may need a parse step to agree.</p>}
+              </div>
+            </div>
+          })}
           <p className="break-words text-xs text-gray-400">Replacement fields not compared: {draft.replacement.columns.filter((column) => !actualKeys.includes(column.name) && !fields.some((field) => field.actual === column.name)).map((column) => column.name).join(', ') || 'None'}</p>
         </section>
       </>}
