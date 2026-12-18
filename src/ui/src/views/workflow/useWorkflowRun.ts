@@ -3,7 +3,7 @@ import { useDatasetStore } from '../../store/datasetStore'
 import { useProjectStore } from '../../store/projectStore'
 import { useWorkflowStore } from '../../store/workflowStore'
 import { workflowApi } from '../../api/workflow'
-import { errorMessage } from '../../lib/errors'
+import { errorDetails } from '../../lib/errors'
 import type { InputBinding, Run } from '../../types'
 import { checkRunInputs, remapBinding } from './runInputs'
 import { pollUntilDone, startRun } from './runExecution'
@@ -111,7 +111,7 @@ export function useWorkflowRun({ workflowId, primaryId, referenceMap, referenceP
         setRunError(completed.error || `Run ${completed.status}`)
       }
     } catch (err) {
-      if (isCurrent()) setRunError(errorMessage(err))
+      if (isCurrent()) setRunError(errorDetails(err))
     } finally {
       if (isCurrent()) setRunning(false)
     }
@@ -139,7 +139,7 @@ export function useWorkflowRun({ workflowId, primaryId, referenceMap, referenceP
       void loadWorkflow(workflowId)
       await reviewOrRun(bindings)
     } catch (err) {
-      if (inputContextRef.current === inputContext) setRunError(errorMessage(err))
+      if (inputContextRef.current === inputContext) setRunError(errorDetails(err))
     } finally {
       if (contextOwns(inputContext, ownerToken, inputContextRef.current, contextOwnerRef.current.token)) setBindingBusy(false)
     }
@@ -155,7 +155,7 @@ export function useWorkflowRun({ workflowId, primaryId, referenceMap, referenceP
       if (inputContextRef.current !== inputContext) return
       await reviewOrRun(pendingBindings.map((b, i) => i === reviewIndex ? reviewed : b))
     } catch (err) {
-      if (inputContextRef.current === inputContext) setRunError(errorMessage(err))
+      if (inputContextRef.current === inputContext) setRunError(errorDetails(err))
     } finally {
       if (contextOwns(inputContext, ownerToken, inputContextRef.current, contextOwnerRef.current.token)) setBindingBusy(false)
     }

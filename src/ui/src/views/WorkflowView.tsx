@@ -49,6 +49,7 @@ import { SampleChecklist } from './workflow/SampleChecklist'
 import { useSampleChecklist } from './workflow/useSampleChecklist'
 import { useToast } from '../components/ToastProvider'
 import type { Run, StepCursor, StepMetrics, TransformSpec, WorkflowStep } from '../types'
+import { ErrorText } from '../components/ErrorText'
 
 interface Props {
   workflowId: string
@@ -394,7 +395,7 @@ export function WorkflowView({ workflowId }: Props) {
       return (
         <BindingReview
           key={activeBinding.contractId}
-          inputLabel={referenceIds.length > 0 ? activeBinding.contractId : undefined}
+          inputLabel={referenceIds.length > 0 ? inputName(wf, activeBinding.contractId, reviewDataset?.name) : undefined}
           binding={activeBinding}
           datasetName={reviewDataset?.name}
           availableColumns={reviewDataset?.columns.map((column) => column.name)}
@@ -650,7 +651,7 @@ export function WorkflowView({ workflowId }: Props) {
         <>
           {runError && !run && (
             <div className="flex h-10 items-center gap-2 border-t border-danger/30 bg-danger/10 px-4 text-xs text-danger" role="alert">
-              <span className="truncate" title={runError}>{runError}</span>
+              <ErrorText raw={runError} truncate />
               <button type="button" className="icon-btn ml-auto h-6 w-6" onClick={dismissRunError} aria-label="Dismiss"><X size={12} aria-hidden /></button>
             </div>
           )}
@@ -661,6 +662,14 @@ export function WorkflowView({ workflowId }: Props) {
     />
     </>
   )
+}
+
+/** A person-facing name for an input contract: its name, else its dataset's, never a bare ID. */
+export function inputName(workflow: { inputContracts: { id: string; name: string }[] }, contractId: string, datasetName?: string): string {
+  const contract = workflow.inputContracts.find((candidate) => candidate.id === contractId)
+  if (contract?.name && contract.name !== contractId) return contract.name
+  if (datasetName) return datasetName
+  return contractId === workflow.inputContracts[0]?.id ? 'primary input' : contract?.name || contractId
 }
 
 /** Per-step metrics of a run, keyed by step ID. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError, toApiError } from '../index'
-import { errorMessage } from '../../lib/errors'
+import { errorDetails, errorMessage, plainError } from '../../lib/errors'
 
 describe('toApiError', () => {
   it('keeps the status and message of a backend rejection', () => {
@@ -19,9 +19,23 @@ describe('toApiError', () => {
 
 describe('errorMessage', () => {
   it('reads Errors, strings and message objects', () => {
-    expect(errorMessage(new ApiError(404, 'dataset not found'))).toBe('dataset not found')
-    expect(errorMessage('plain')).toBe('plain')
-    expect(errorMessage({ message: 'shaped' })).toBe('shaped')
+    expect(errorMessage(new ApiError(404, 'dataset not found'))).toBe('Dataset not found')
+    expect(errorMessage('plain')).toBe('Plain')
+    expect(errorMessage({ message: 'shaped' })).toBe('Shaped')
     expect(errorMessage(42)).toBe('42')
+    expect(errorDetails(new ApiError(404, 'dataset not found'))).toBe('dataset not found')
+  })
+})
+
+describe('plainError', () => {
+  it('rewrites known backend messages as sentences', () => {
+    expect(plainError('step "New step": transform: op is required'))
+      .toBe('Step "New step" has no operation yet. Choose one, or remove the step.')
+    expect(plainError('compare findings matched fail_on')).toBe('The comparison found differences that held back the output.')
+  })
+
+  it('drops internal package prefixes from other messages', () => {
+    expect(plainError('step "Trim": duckdb: column "x" not found')).toBe('Step "Trim": Column "x" not found')
+    expect(plainError('snapshot: path is required')).toBe('Path is required')
   })
 })

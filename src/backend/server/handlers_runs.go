@@ -226,7 +226,7 @@ func (s *Server) recordCompare(ctx context.Context, run *domain.Run, planned wor
 	}
 	run.CheckFailure = &domain.RunCheckFailure{
 		StepID: planned.Step.ID, StepName: planned.Step.Name,
-		SnapshotID: findings.ID, Check: "fail_on", Summary: "compare findings matched fail_on",
+		SnapshotID: findings.ID, Check: "fail_on", Summary: gateSummary(triggers),
 		Triggers: triggers,
 	}
 	return &FindingGateError{RunID: run.ID, Triggers: triggers}
@@ -253,6 +253,38 @@ func (s *Server) runStep(ctx context.Context, run *domain.Run, planned workflow.
 		err = failure
 	}
 	return nil, fmt.Errorf("step %q: %w", label, err)
+}
+
+// gateSummary says in plain words which findings held back a run's output,
+// e.g. "3 value differences and 1 missing record held back the output".
+func gateSummary(triggers []domain.CompareGateTrigger) string {
+	words := map[string][2]string{
+		domain.CompareValueDiscrepancy: {"value difference", "value differences"},
+		domain.CompareMissing:          {"missing record", "missing records"},
+		domain.CompareUnexpected:       {"unexpected record", "unexpected records"},
+		domain.CompareDuplicateKey:     {"duplicate key", "duplicate keys"},
+		domain.CompareTolerated:        {"difference within tolerance", "differences within tolerance"},
+		domain.CompareMatch:            {"matching record", "matching records"},
+	}
+	parts := make([]string, 0, len(triggers))
+	for _, trigger := range triggers {
+		forms, ok := words[trigger.Category]
+		if !ok {
+			forms = [2]string{trigger.Category, trigger.Category}
+		}
+		word := forms[1]
+		if trigger.Count == 1 {
+			word = forms[0]
+		}
+		parts = append(parts, fmt.Sprintf("%d %s", trigger.Count, word))
+	}
+	switch len(parts) {
+	case 0:
+		return "The comparison's findings held back the output"
+	case 1:
+		return parts[0] + " held back the output"
+	}
+	return strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1] + " held back the output"
 }
 
 func compareGateTriggers(stepID string, summary domain.CompareSummary) []domain.CompareGateTrigger {

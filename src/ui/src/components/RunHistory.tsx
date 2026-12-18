@@ -11,6 +11,7 @@ import type { Run } from '../types'
 import { errorMessage } from '../lib/errors'
 import { compareEligible, INITIAL_HISTORY_LIMIT } from '../views/workflow/RunBar'
 import { blockingCompareStep } from '../lib/verification'
+import { ErrorText } from './ErrorText'
 
 interface Props {
   workflowId: string
@@ -136,7 +137,7 @@ export function RunHistory({ workflowId, refreshKey, onOpenDataset, onExportData
             {!run.provenance && run.status !== 'running' && <p className="mt-1 text-gray-400">Run provenance is unavailable.</p>}
             {blocked && <p className="mt-1 text-gray-400">The comparison found blockers; output was held back.</p>}
             {run.checkFailure && !blocked && <CheckFailureDetails run={run} onOpen={onOpenDataset} />}
-            {run.status === 'failed' && !run.checkFailure && run.error && <p className="mt-1 text-gray-400 line-clamp-2" title={run.error}>{run.error}</p>}
+            {run.status === 'failed' && !run.checkFailure && run.error && <p className="mt-1 text-gray-400 line-clamp-2"><ErrorText raw={run.error} /></p>}
             {run.status === 'failed' && !run.checkFailure && <div className="mt-1 text-xs"><FixSuggestions run={run} /></div>}
             {drift.length > 0 && (
               <details className="mt-1">

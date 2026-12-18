@@ -2,6 +2,7 @@ import { AlertTriangle, CheckCircle2, Loader2, ShieldAlert, XCircle } from 'luci
 import { blockingCompareStep, blockingFindingCount, hasCompareEvidence, verificationVerdict } from '../../lib/verification'
 import type { Run } from '../../types'
 import { EmptiedBadge } from './EmptiedBadge'
+import { ErrorText } from '../../components/ErrorText'
 
 export function formatDuration(ns: number): string {
   const ms = ns / 1_000_000
@@ -112,7 +113,7 @@ export function RunBar({ run, onOpenDetails, compareStepIds = [], onOpenFindings
         <button type="button" className="btn-ghost px-2 py-0.5 text-xs flex-none" onClick={onCancel}>Cancel run</button>
       )}
       {(run.status === 'failed' || run.status === 'cancelled') && !blockedStep && (
-        <span className="truncate text-danger" title={run.error}>{run.error || `Run ${run.status}`}</span>
+        run.error ? <ErrorText raw={run.error} truncate className="text-danger" /> : <span className="text-danger">{`Run ${run.status}`}</span>
       )}
       <button type="button" className="btn-ghost ml-auto px-2 py-0.5 text-xs flex-none" onClick={onOpenDetails}>
         Details

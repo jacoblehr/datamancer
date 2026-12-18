@@ -6,6 +6,7 @@ import { RunStatusBadge, formatDuration } from './RunBar'
 import { blockingCompareStep } from '../../lib/verification'
 import { opLabel } from './stepText'
 import type { Run } from '../../types'
+import { ErrorText } from '../../components/ErrorText'
 
 interface Props {
   workflowId: string
@@ -35,7 +36,7 @@ export function RunsPanel({ workflowId, run, logs, onOpenDataset, onExportDatase
             <p className="text-xs text-gray-400">The comparison found blockers, so no output was published. Findings and source rows are kept.</p>
           )}
           {run.status === 'failed' && run.error && !blocked && (
-            <p className="rounded border border-danger/30 bg-danger/10 px-2 py-1.5 text-xs text-danger break-words">{run.error}</p>
+            <p className="rounded border border-danger/30 bg-danger/10 px-2 py-1.5 text-xs text-danger"><ErrorText raw={run.error} /></p>
           )}
           <div className="rounded-lg border border-surface-border">
             <RunSummary run={run} defaultOpen />

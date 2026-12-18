@@ -7,6 +7,7 @@ import type { FindingRow, FindingsPage, Run, SourceRowsResponse, WorkflowStep } 
 import { categoryDeltas, categoryLabel, comparePairs, completeKey, findingCell, findingMeasure, findingIdentity, queryKeyIfComplete, rerunFindingStatus, serializeCompleteKey, sourceGroupLabel, summaryCategories } from './compareFindings'
 import { originStatusApplies } from './compareInvestigation'
 import { displayValue as display, earlierSteps, FindingDrawer } from './FindingDrawer'
+import { ErrorText } from '../../components/ErrorText'
 
 const PAGE_SIZE = 100
 
@@ -44,7 +45,7 @@ function UnfinishedRun({ run, originFinding, busy, onOpenRunDetails, onRunCompar
   const failed = run.status === 'failed'
   return <StateCard title={failed ? 'Comparison run failed' : 'Comparison run cancelled'}>
     <p className="mt-2 text-sm text-gray-400">Run {run.id} {failed ? 'failed' : 'was cancelled'} before findings were recorded.</p>
-    {failed && <p role="alert" className="mt-3 break-words rounded border border-danger/40 bg-danger/10 px-3 py-2 text-left text-xs text-danger">{run.error || 'No error details were recorded for this run.'}</p>}
+    {failed && <p role="alert" className="mt-3 break-words rounded border border-danger/40 bg-danger/10 px-3 py-2 text-left text-xs text-danger">{run.error ? <ErrorText raw={run.error} /> : 'No error details were recorded for this run.'}</p>}
     {originFinding && <p className="mt-3 text-xs text-warning">The finding you started from has not been checked; fix the problem and run the comparison again.</p>}
     <div className="mt-4 flex justify-center gap-2">
       {onOpenRunDetails && <button type="button" className="btn-ghost text-xs" onClick={onOpenRunDetails}>View run details</button>}
