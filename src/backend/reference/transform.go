@@ -12,19 +12,16 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
 	"datamancer/src/backend/domain"
 	"datamancer/src/backend/transform"
-
-	"github.com/google/uuid"
 )
 
 // Apply is the in-memory reference for operations with a parity model.
 // It returns a new dataset without mutating the input.
 // If spec.Columns is non-empty, the same op is applied to each column in-place
 // (OutputColumn is ignored for multi-column transforms).
-func Apply(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, error) {
+func Apply(ds *domain.RowSet, spec domain.TransformSpec) (*domain.RowSet, error) {
 	if spec.Op == domain.OpSQL || spec.Op == domain.OpJoin || spec.Op == domain.OpUnion || spec.Op == domain.OpReplaceFromInput ||
 		spec.Op == domain.OpDerived || spec.Op == domain.OpFilterRows || shapeOp(spec.Op) {
 		return nil, fmt.Errorf("transform: %s steps run only in DuckDB", spec.Op)
@@ -46,7 +43,7 @@ func Apply(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, erro
 	return applyCells(ds, spec)
 }
 
-func applyCells(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, error) {
+func applyCells(ds *domain.RowSet, spec domain.TransformSpec) (*domain.RowSet, error) {
 	targets := effectiveColumns(spec)
 	if len(targets) == 0 {
 		return nil, fmt.Errorf("transform: column is required")
@@ -238,7 +235,7 @@ func shapeOp(op domain.TransformOp) bool {
 	return false
 }
 
-func applyDedupRows(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, error) {
+func applyDedupRows(ds *domain.RowSet, spec domain.TransformSpec) (*domain.RowSet, error) {
 	keepLast := false
 	if keep, _ := spec.Params["keep"].(string); keep == "last" {
 		keepLast = true
@@ -284,7 +281,7 @@ func applyDedupRows(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Data
 // Params:
 //   - column (string): column to sort by
 //   - direction (string): "asc" (default) or "desc"
-func applySortRows(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, error) {
+func applySortRows(ds *domain.RowSet, spec domain.TransformSpec) (*domain.RowSet, error) {
 	column, _ := spec.Params["column"].(string)
 	direction, _ := spec.Params["direction"].(string)
 	if direction == "" {
@@ -312,7 +309,7 @@ func applySortRows(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Datas
 //   - start (int): 0-based start index (default 0)
 //   - end (int): exclusive end index; -1 means EOF (default -1)
 //   - count (int): alternative to end — keep this many rows from start
-func applySliceRows(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, error) {
+func applySliceRows(ds *domain.RowSet, spec domain.TransformSpec) (*domain.RowSet, error) {
 	start := int(transform.IntParam(spec.Params, "start", 0))
 	count := int(transform.IntParam(spec.Params, "count", -1))
 	end := int(transform.IntParam(spec.Params, "end", -1))
@@ -336,22 +333,14 @@ func applySliceRows(ds *domain.Dataset, spec domain.TransformSpec) (*domain.Data
 }
 
 // copyDataset implements a no-op transform, preserving the source row count.
-func copyDataset(ds *domain.Dataset) *domain.Dataset {
+func copyDataset(ds *domain.RowSet) *domain.RowSet {
 	out := datasetFromRows(ds, copyRows(ds.Rows), ds.Columns)
 	out.RowCount = ds.RowCount
 	return out
 }
 
-func datasetFromRows(ds *domain.Dataset, rows []domain.Row, columns []domain.Column) *domain.Dataset {
-	return &domain.Dataset{
-		ID:        uuid.NewString(),
-		Name:      ds.Name,
-		Columns:   columns,
-		Rows:      rows,
-		RowCount:  int64(len(rows)),
-		CreatedAt: time.Now(),
-		SourceID:  ds.ID,
-	}
+func datasetFromRows(ds *domain.RowSet, rows []domain.Row, columns []domain.Column) *domain.RowSet {
+	return &domain.RowSet{Name: ds.Name, Columns: columns, Rows: rows, RowCount: int64(len(rows))}
 }
 
 // CompareSortValues is a total order: nulls, then numbers by value, then text

@@ -5,13 +5,11 @@ import "time"
 // Row is a single data row — a map of column name → value.
 type Row = map[string]any
 
-// Dataset is an immutable table. Persisted datasets live in a Parquet
-// snapshot and carry no Rows; Rows holds only bounded preview pages.
+// Dataset is an immutable table whose rows live in a Parquet snapshot.
 type Dataset struct {
 	ID        string    `json:"id"`
 	Name      string    `json:"name"`
 	Columns   []Column  `json:"columns"`
-	Rows      []Row     `json:"rows,omitempty"`
 	RowCount  int64     `json:"rowCount"`
 	CreatedAt time.Time `json:"createdAt"`
 	// SourceID is the ID of the dataset this was derived from (if any).
@@ -28,6 +26,15 @@ type Dataset struct {
 	// copied through derived snapshots so post-binding validation sees the same
 	// source policy as the importer.
 	Meta map[string]string `json:"meta,omitempty"`
+}
+
+// RowSet is a bounded set of rows held in memory, such as a preview page.
+type RowSet struct {
+	ID       string   `json:"id,omitempty"`
+	Name     string   `json:"name"`
+	Columns  []Column `json:"columns"`
+	Rows     []Row    `json:"rows"`
+	RowCount int64    `json:"rowCount"`
 }
 
 // Dataset.Meta keys shared across packages.

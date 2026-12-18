@@ -15,19 +15,18 @@ func TestDatasetsStoreMetadataOnly(t *testing.T) {
 	}
 	defer s.Close()
 	ds := &domain.Dataset{ID: "d1", ProjectID: "p1", Name: "data", RowCount: 1, SnapshotPath: "/x.parquet",
-		Columns: []domain.Column{{Name: "id", Type: domain.ColumnTypeInteger}},
-		Rows:    []domain.Row{{"id": int64(1)}}}
+		Columns: []domain.Column{{Name: "id", Type: domain.ColumnTypeInteger}}}
 	if err := s.SaveDataset(ds); err != nil {
 		t.Fatal(err)
 	}
-	if len(ds.Rows) != 1 {
+	if ds.SnapshotPath != "/x.parquet" {
 		t.Fatal("SaveDataset must not modify its argument")
 	}
 	got, err := s.GetDataset("d1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Rows != nil || got.RowCount != 1 || got.SnapshotPath != "/x.parquet" || len(got.Columns) != 1 {
+	if got.RowCount != 1 || got.SnapshotPath != "/x.parquet" || len(got.Columns) != 1 {
 		t.Fatalf("metadata: %+v", got)
 	}
 	if _, err := s.GetDataset("missing"); !errors.Is(err, ErrDatasetNotFound) {

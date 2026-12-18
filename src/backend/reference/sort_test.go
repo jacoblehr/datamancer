@@ -12,7 +12,7 @@ import (
 // order is nulls, numbers by value, then text; ties keep their original order.
 func TestSortRowsUsesTotalOrder(t *testing.T) {
 	values := []any{"9a", "10", nil, "9", "abc", "1.0", "1", "-2", "+Inf"}
-	ds := &domain.Dataset{Columns: []domain.Column{{Name: "v"}}}
+	ds := &domain.RowSet{Columns: []domain.Column{{Name: "v"}}}
 	for _, v := range values {
 		ds.Rows = append(ds.Rows, domain.Row{"v": v})
 	}

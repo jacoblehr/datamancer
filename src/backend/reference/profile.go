@@ -38,13 +38,13 @@ type numberedValue struct {
 }
 
 // Profile profiles rows held in memory.
-func Profile(ds *domain.Dataset) *domain.Profile {
+func Profile(ds *domain.RowSet) *domain.Profile {
 	return profiler.Finish(ds.ID, int64(len(ds.Rows)), Summarize(ds), Duplicates(ds))
 }
 
 // Duplicates counts rows identical to an earlier row, comparing raw texts
 // with nil distinct from any text.
-func Duplicates(ds *domain.Dataset) int64 {
+func Duplicates(ds *domain.RowSet) int64 {
 	seen := make(map[string]bool, len(ds.Rows))
 	var dups int64
 	for _, row := range ds.Rows {
@@ -102,7 +102,7 @@ func calendarDate(v string) (time.Time, bool) {
 }
 
 // Summarize computes column summaries for rows held in memory.
-func Summarize(ds *domain.Dataset) []profiler.ColumnSummary {
+func Summarize(ds *domain.RowSet) []profiler.ColumnSummary {
 	summaries := make([]profiler.ColumnSummary, 0, len(ds.Columns))
 	for _, col := range ds.Columns {
 		summaries = append(summaries, summarizeColumn(col.Name, ds.Rows))

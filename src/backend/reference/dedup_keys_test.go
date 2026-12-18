@@ -8,7 +8,7 @@ import (
 )
 
 func TestDedupKeysDoNotCollideOnDelimitersOrNullStrings(t *testing.T) {
-	ds := &domain.Dataset{Columns: []domain.Column{{Name: "a"}, {Name: "b"}}, RowCount: 4, Rows: []domain.Row{
+	ds := &domain.RowSet{Columns: []domain.Column{{Name: "a"}, {Name: "b"}}, RowCount: 4, Rows: []domain.Row{
 		{"a": "a|b", "b": "c"}, {"a": "a", "b": "b|c"}, {"a": nil, "b": ""}, {"a": "<nil>", "b": ""},
 	}}
 	got, err := Apply(ds, domain.TransformSpec{Op: domain.OpDedupRows})

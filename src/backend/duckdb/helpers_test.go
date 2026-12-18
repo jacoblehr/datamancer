@@ -17,7 +17,7 @@ func TransformSQL(path string, columns []domain.Column, spec domain.TransformSpe
 }
 
 // LoadRows reads a table (at most previewRows rows when positive).
-func (s *Store) LoadRows(ctx context.Context, tableName string, previewRows int) (*domain.Dataset, error) {
+func (s *Store) LoadRows(ctx context.Context, tableName string, previewRows int) (*domain.RowSet, error) {
 	limit := ""
 	if previewRows > 0 {
 		limit = fmt.Sprintf(" LIMIT %d", previewRows)
@@ -36,7 +36,7 @@ func (s *Store) LoadRows(ctx context.Context, tableName string, previewRows int)
 	if err != nil {
 		return nil, err
 	}
-	ds := &domain.Dataset{Name: tableName, Rows: found, RowCount: int64(len(found))}
+	ds := &domain.RowSet{Name: tableName, Rows: found, RowCount: int64(len(found))}
 	for _, name := range names {
 		ds.Columns = append(ds.Columns, domain.Column{Name: name, Type: domain.ColumnTypeString})
 	}

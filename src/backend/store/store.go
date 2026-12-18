@@ -578,17 +578,14 @@ func (s *Store) GetProfile(datasetID string) (*domain.Profile, error) {
 
 // ── Datasets ──────────────────────────────────────────────────────────────────
 
-// SaveDataset persists metadata and materialized rows. Disk-backed CSV imports
-// store a private snapshot path instead of embedding their rows in SQLite.
 // SaveDataset stores dataset metadata. Row data lives only in the dataset's
-// Parquet snapshot; any Rows on ds are not stored.
+// Parquet snapshot.
 func (s *Store) SaveDataset(ds *domain.Dataset) error {
 	now := time.Now()
 	if ds.CreatedAt.IsZero() {
 		ds.CreatedAt = now
 	}
 	meta := *ds
-	meta.Rows = nil
 	meta.SnapshotPath = s.relativePath(ds.SnapshotPath)
 	data, err := json.Marshal(&meta)
 	if err != nil {

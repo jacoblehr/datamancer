@@ -65,8 +65,8 @@ func TestApplyRefusesDuckDBOnlyOperations(t *testing.T) {
 	}
 }
 
-func dataset(columns []domain.Column, rows []domain.Row) *domain.Dataset {
-	return &domain.Dataset{
+func dataset(columns []domain.Column, rows []domain.Row) *domain.RowSet {
+	return &domain.RowSet{
 		ID:       "dataset-1",
 		Name:     "test.csv",
 		Columns:  columns,

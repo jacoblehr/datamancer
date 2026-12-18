@@ -35,7 +35,7 @@ func TestCompileRejectsUnsupportedEnabledStepsBeforeExecution(t *testing.T) {
 }
 
 func TestUnknownOperationFailsEvenWithNoRows(t *testing.T) {
-	ds := &domain.Dataset{Columns: []domain.Column{{Name: "name"}}}
+	ds := &domain.RowSet{Columns: []domain.Column{{Name: "name"}}}
 	spec := domain.TransformSpec{Column: "name", Op: "not-real"}
 	if _, err := reference.Apply(ds, spec); err == nil {
 		t.Fatal("unknown transform succeeded on empty data")

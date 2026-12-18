@@ -18,7 +18,7 @@ var textOpValues = []any{
 	"abc123def456", "no digits", "user@example.com", "2024-01-02", "a\nb", "ﬁne ﬂow", "İstanbul ılık", "123",
 }
 
-func textOpsFixture(t *testing.T, values []any) (*Store, string, *domain.Dataset) {
+func textOpsFixture(t *testing.T, values []any) (*Store, string, *domain.RowSet) {
 	t.Helper()
 	s := openTestStore(t)
 	ctx := t.Context()
@@ -47,7 +47,7 @@ func textOpsFixture(t *testing.T, values []any) (*Store, string, *domain.Dataset
 	return s, path, ds
 }
 
-func assertSQLMatchesGo(t *testing.T, s *Store, path string, ds *domain.Dataset, spec domain.TransformSpec) {
+func assertSQLMatchesGo(t *testing.T, s *Store, path string, ds *domain.RowSet, spec domain.TransformSpec) {
 	t.Helper()
 	query, err := TransformSQL(path, ds.Columns, spec, ds.RowCount)
 	if err != nil {

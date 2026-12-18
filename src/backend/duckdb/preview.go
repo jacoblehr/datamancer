@@ -13,8 +13,8 @@ import (
 // PreviewResult is a transform preview: the first rows of the input and of the
 // real result, and a summary computed over the whole dataset.
 type PreviewResult struct {
-	Before  *domain.Dataset    `json:"before"`
-	After   *domain.Dataset    `json:"after"`
+	Before  *domain.RowSet     `json:"before"`
+	After   *domain.RowSet     `json:"after"`
 	Summary domain.DiffSummary `json:"summary"`
 }
 
@@ -93,7 +93,7 @@ func rowBytesSQL(columns []domain.Column) string {
 	return strings.Join(terms, "+")
 }
 
-func (s *Store) previewRows(ctx context.Context, source string, columns []domain.Column, limit int, maxBytes int64) (*domain.Dataset, error) {
+func (s *Store) previewRows(ctx context.Context, source string, columns []domain.Column, limit int, maxBytes int64) (*domain.RowSet, error) {
 	page := fmt.Sprintf("(%s LIMIT %d)", source, limit)
 	if rowBytes := rowBytesSQL(columns); rowBytes != "" {
 		var size int64
@@ -113,7 +113,10 @@ func (s *Store) previewRows(ctx context.Context, source string, columns []domain
 	if err != nil {
 		return nil, err
 	}
-	return &domain.Dataset{Rows: found, RowCount: int64(len(found))}, nil
+	if found == nil {
+		found = []domain.Row{}
+	}
+	return &domain.RowSet{Rows: found, RowCount: int64(len(found))}, nil
 }
 
 // alignedChanges compares input and output row by row (same order and count):

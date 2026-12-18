@@ -12,18 +12,16 @@ import (
 func exprFixture(t *testing.T) (*Store, string, *domain.Dataset) {
 	t.Helper()
 	s := openTestStore(t)
-	ctx := t.Context()
 	ds := snapshotOf(t, s, "items", `SELECT * FROM (VALUES
 		(1, 4.0, 'Ada',  DATE '2024-01-31', TRUE),
 		(2, 2.5, 'bob',  DATE '2024-02-29', FALSE),
 		(3, 10.0, NULL,  DATE '2024-03-15', NULL),
 		(NULL, 1.0, 'cy', NULL, TRUE),
 		(5, NULL, '',    DATE '2025-12-01', FALSE)) v(qty, price, name, d, flag)`)
-	_ = ctx
 	return s, ds.SnapshotPath, ds
 }
 
-func runExpr(t *testing.T, s *Store, path string, ds *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, error) {
+func runExpr(t *testing.T, s *Store, path string, ds *domain.Dataset, spec domain.TransformSpec) (*domain.RowSet, error) {
 	t.Helper()
 	ctx := t.Context()
 	query, err := TransformSQL(path, ds.Columns, spec, ds.RowCount)
@@ -49,7 +47,7 @@ func filter(expr, mode string) domain.TransformSpec {
 	return domain.TransformSpec{Op: domain.OpFilterRows, Params: params}
 }
 
-func column(t *testing.T, out *domain.Dataset, name string) []string {
+func column(t *testing.T, out *domain.RowSet, name string) []string {
 	t.Helper()
 	var values []string
 	for _, row := range out.Rows {

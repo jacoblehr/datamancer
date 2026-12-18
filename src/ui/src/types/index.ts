@@ -27,13 +27,21 @@ export interface Dataset {
   id: string
   name: string
   columns: Column[]
-  rows?: Row[]
   rowCount: number
   createdAt: string
   sourceId?: string
   /** Where the dataset was imported from (file path or database query). */
   source?: DatasetSource
   meta?: Record<string, string>
+}
+
+/** A bounded page of rows held in memory, such as a transform preview. */
+export interface RowSet {
+  id?: string
+  name: string
+  columns: Column[]
+  rows: Row[]
+  rowCount: number
 }
 
 export type DatasetSourceType = 'file' | 'sqlite' | 'parquet'
@@ -339,8 +347,8 @@ export interface DiffSummary {
 }
 
 export interface DiffResult {
-  before: Dataset
-  after: Dataset
+  before: RowSet
+  after: RowSet
   summary: DiffSummary
 }
 

@@ -8,7 +8,7 @@ import (
 	"datamancer/src/backend/domain"
 )
 
-func runShape(t *testing.T, s *Store, input *domain.Dataset, spec domain.TransformSpec) (*domain.Dataset, error) {
+func runShape(t *testing.T, s *Store, input *domain.Dataset, spec domain.TransformSpec) (*domain.RowSet, error) {
 	t.Helper()
 	ctx := t.Context()
 	query, cleanup, err := s.TransformRelation(ctx, input, spec, nil)
@@ -29,7 +29,7 @@ func runShape(t *testing.T, s *Store, input *domain.Dataset, spec domain.Transfo
 	return ds, err
 }
 
-func columnNames(ds *domain.Dataset) string {
+func columnNames(ds *domain.RowSet) string {
 	var names []string
 	for _, c := range ds.Columns {
 		names = append(names, c.Name)

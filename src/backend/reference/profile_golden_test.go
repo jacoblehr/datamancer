@@ -10,10 +10,10 @@ import (
 
 // summaryFixture mixes numbers, dates, booleans, emails, URLs, whitespace,
 // case variants, blanks and nulls so every counter in summarizeColumn moves.
-func summaryFixture() *domain.Dataset {
+func summaryFixture() *domain.RowSet {
 	values := []any{"1", "2", "3", "400", " 5 ", "3.5", "-2", "abc", "ABC", "Abc", "", nil, "true", "no", "2024-01-02",
 		"2024-01-02T10:11:12Z", "01/02/2024", "02-01-2024", "a@b.com", "bad@", "https://x.org", "http://y", "1e3", "1,000", "ß", "日本語"}
-	ds := &domain.Dataset{Columns: []domain.Column{{Name: "v"}, {Name: "w"}}}
+	ds := &domain.RowSet{Columns: []domain.Column{{Name: "v"}, {Name: "w"}}}
 	for i, v := range values {
 		ds.Rows = append(ds.Rows, domain.Row{"v": v, "w": float64(i * i % 17)})
 	}

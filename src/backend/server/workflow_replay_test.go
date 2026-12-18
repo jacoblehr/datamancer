@@ -124,7 +124,7 @@ func TestRecurringFileReplayWithReviewedHeadersAndRestart(t *testing.T) {
 	}
 	previewID := previewInput.ID
 	var lastPreview struct {
-		After domain.Dataset `json:"after"`
+		After domain.RowSet `json:"after"`
 	}
 	for _, step := range wf.Steps {
 		body := map[string]any{"datasetId": previewID, "spec": step.Config, "stepId": step.ID}

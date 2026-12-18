@@ -138,8 +138,8 @@ function DiffValue({ value }: { value: string }) {
 }
 
 function DiffTable({ diff, srcCol, outCol, showChangedOnly }: { diff: DiffResult; srcCol: string; outCol: string; showChangedOnly: boolean }) {
-  const beforeRows = diff.before.rows ?? []
-  const afterRows = diff.after.rows ?? []
+  const beforeRows = diff.before.rows
+  const afterRows = diff.after.rows
 
   const allPairs = beforeRows.map((beforeRow, i) => {
     const afterRow = afterRows[i] ?? {}

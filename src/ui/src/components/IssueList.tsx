@@ -143,7 +143,7 @@ function FixComparison({ result, column }: { result: DiffResult; column: string 
       {sides.map(([label, data]) => (
         <section key={label} className="min-w-0 rounded border border-surface-border p-2">
           <h3>{label} · {data.rowCount} rows in preview</h3>
-          {column && (data.rows ?? []).slice(0, 8).map((row, index) => {
+          {column && data.rows.slice(0, 8).map((row, index) => {
             const text = row[column] == null ? '(empty)' : JSON.stringify(row[column])
             return <p key={index} className="truncate font-mono text-gray-400" title={text}>{text}</p>
           })}

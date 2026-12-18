@@ -102,8 +102,8 @@ func importLifecycleCSV(t *testing.T, s *Server, dir string) domain.Dataset {
 	}
 	var ds domain.Dataset
 	lifecycleRequest(t, s, http.MethodPost, "/import", map[string]any{"filePath": path, "projectId": "project-1"}, &ds)
-	if ds.RowCount != 3 || len(ds.Rows) != 0 {
-		t.Fatalf("import: row count %d, inline rows %d", ds.RowCount, len(ds.Rows))
+	if ds.RowCount != 3 {
+		t.Fatalf("import: row count %d", ds.RowCount)
 	}
 	return ds
 }
@@ -139,7 +139,7 @@ func TestCSVImportProfilePreviewCommitExport(t *testing.T) {
 	body := map[string]any{"datasetId": ds.ID, "stepId": "trim-name", "previewRows": 2,
 		"spec": map[string]any{"column": "name", "op": "trim"}}
 	var preview struct {
-		After domain.Dataset `json:"after"`
+		After domain.RowSet `json:"after"`
 	}
 	lifecycleRequest(t, s, http.MethodPost, "/transform/preview", body, &preview)
 	if preview.After.RowCount != 2 || len(preview.After.Rows) != 2 || preview.After.Rows[0]["name"] != "Alice" {
@@ -147,7 +147,7 @@ func TestCSVImportProfilePreviewCommitExport(t *testing.T) {
 	}
 	var committed domain.Dataset
 	commitTransform(t, s, body, &committed)
-	if committed.RowCount != 3 || len(committed.Rows) != 0 {
+	if committed.RowCount != 3 {
 		t.Fatalf("commit: %+v", committed)
 	}
 	if committed.ProjectID != ds.ProjectID || committed.SourceID != ds.ID {
