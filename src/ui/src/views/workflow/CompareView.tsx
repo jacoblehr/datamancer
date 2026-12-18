@@ -4,6 +4,7 @@ import { workflowApi } from '../../api/workflow'
 import { errorMessage } from '../../lib/errors'
 import type { CompareSummary, FindingRow, FindingsPage, Run, SourceRowsResponse, WorkflowStep } from '../../types'
 import { alignSourceColumns, categoryDeltas, categoryLabel, completeKey, queryKeyIfComplete, rerunFindingStatus, serializeCompleteKey, sourceGroupLabel, summaryCategories } from './compareFindings'
+import { originStatusApplies } from './compareInvestigation'
 
 const PAGE_SIZE = 100
 
@@ -85,7 +86,7 @@ export function CompareView({ run, step, originFinding, originRunId, onEditField
   useEffect(() => {
     let current = true
     setRerunStatus(null)
-    const isPersistedRerun = Boolean(originFinding && run?.previousRunId && run.status === 'succeeded' && summary)
+    const isPersistedRerun = Boolean(originFinding && originStatusApplies(run, originRunId, step.id))
     if (!isPersistedRerun || !run || !originFinding || !originKey) return () => { current = false }
     void workflowApi.findings(run.id, step.id, { key: originKey }).then((response) => {
       if (current) setRerunStatus(rerunFindingStatus(originFinding, response.page.rows ?? [], true))

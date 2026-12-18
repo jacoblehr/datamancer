@@ -22,7 +22,9 @@ interface Options {
   inputContext: string
   /** Records walkthrough progress; the hook only names the milestones. */
   mark: (milestone: 'run' | 'february') => void
-  /** A run finished: the view shows its result. */
+  /** Any terminal run, including failed/unmatched results, becomes the current immutable result. */
+  onTerminal?: (run: Run) => void
+  /** A successful run finished: the view shows its result. */
   onSucceeded: (run: Run) => void
   /** Some input needs a column mapping decision before the run can start. */
   onNeedsReview: () => void
@@ -35,7 +37,7 @@ interface Options {
  * the column-review step when an input needs a decision, and following the run
  * to completion. The workbench owns what is on screen; this owns the run.
  */
-export function useWorkflowRun({ workflowId, primaryId, referenceMap, referencePairs, inputContext, mark, onSucceeded, onNeedsReview, onReviewCleared }: Options) {
+export function useWorkflowRun({ workflowId, primaryId, referenceMap, referencePairs, inputContext, mark, onTerminal, onSucceeded, onNeedsReview, onReviewCleared }: Options) {
   const loadWorkflow = useWorkflowStore((s) => s.loadWorkflow)
   const datasets = useDatasetStore((s) => s.datasets)
   const projectDatasets = useProjectStore((s) => s.projectDatasets)
@@ -95,6 +97,7 @@ export function useWorkflowRun({ workflowId, primaryId, referenceMap, referenceP
       if (isCurrent()) setRun(started)
       const completed = await pollUntilDone(started, (r) => { if (isCurrent()) setRun(r) })
       if (!isCurrent()) return
+      onTerminal?.(completed)
       if (completed.status === 'succeeded') {
         setLastRun(completed)
         onSucceeded(completed)

@@ -1,0 +1,96 @@
+import type { FindingRow, Run } from '../../types'
+
+export interface PendingRerun {
+  originRunId: string
+  stepId: string
+  inputContextKey: string
+}
+
+export interface InvestigationState {
+  selectedCompareRun: Run | null
+  selectedCompareStepId: string | null
+  originFinding: FindingRow | null
+  originRunId: string | null
+  inputContextKey: string
+  pendingRerun: PendingRerun | null
+  resetToDefault: boolean
+}
+
+export type InvestigationAction =
+  | { type: 'NEW_TERMINAL_RUN'; run: Run }
+  | { type: 'SELECT_HISTORICAL_RUN'; run: Run; stepId: string }
+  | { type: 'SELECT_STEP'; stepId: string; latestRun: Run | null }
+  | { type: 'INPUT_CONTEXT_CHANGED'; inputContextKey: string }
+  | { type: 'RERUN_REQUESTED'; originFinding: FindingRow; originRunId: string; stepId: string; inputContextKey: string }
+
+export function initialInvestigationState(inputContextKey: string): InvestigationState {
+  return {
+    selectedCompareRun: null,
+    selectedCompareStepId: null,
+    originFinding: null,
+    originRunId: null,
+    inputContextKey,
+    pendingRerun: null,
+    resetToDefault: false,
+  }
+}
+
+export function investigationReducer(state: InvestigationState, action: InvestigationAction): InvestigationState {
+  switch (action.type) {
+    case 'NEW_TERMINAL_RUN': {
+      const directOrigin = state.pendingRerun
+        && state.pendingRerun.inputContextKey === state.inputContextKey
+        && state.pendingRerun.originRunId === action.run.previousRunId
+      return {
+        ...state,
+        selectedCompareRun: action.run,
+        selectedCompareStepId: state.pendingRerun?.stepId ?? state.selectedCompareStepId,
+        originFinding: directOrigin ? state.originFinding : null,
+        originRunId: directOrigin ? state.originRunId : null,
+        pendingRerun: null,
+        resetToDefault: false,
+      }
+    }
+    case 'SELECT_HISTORICAL_RUN':
+      return {
+        ...state,
+        selectedCompareRun: action.run,
+        selectedCompareStepId: action.stepId,
+        originFinding: null,
+        originRunId: null,
+        pendingRerun: null,
+        resetToDefault: false,
+      }
+    case 'SELECT_STEP': {
+      const changed = state.selectedCompareStepId !== null && state.selectedCompareStepId !== action.stepId
+      return {
+        ...state,
+        selectedCompareRun: state.selectedCompareRun ?? action.latestRun,
+        selectedCompareStepId: action.stepId,
+        originFinding: changed ? null : state.originFinding,
+        originRunId: changed ? null : state.originRunId,
+        pendingRerun: changed ? null : state.pendingRerun,
+        resetToDefault: false,
+      }
+    }
+    case 'INPUT_CONTEXT_CHANGED':
+      if (state.inputContextKey === action.inputContextKey) return state
+      return {
+        ...initialInvestigationState(action.inputContextKey),
+        resetToDefault: true,
+      }
+    case 'RERUN_REQUESTED':
+      return {
+        ...state,
+        originFinding: action.originFinding,
+        originRunId: action.originRunId,
+        pendingRerun: { originRunId: action.originRunId, stepId: action.stepId, inputContextKey: action.inputContextKey },
+        resetToDefault: false,
+      }
+  }
+}
+
+export function originStatusApplies(run: Run | null, originRunId: string | null | undefined, stepId: string): boolean {
+  return Boolean(run?.status === 'succeeded' && run.previousRunId && originRunId
+    && run.previousRunId === originRunId && run.compareSummaries?.[stepId])
+}

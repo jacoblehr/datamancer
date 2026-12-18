@@ -30,6 +30,7 @@ import { errorMessage } from '../lib/errors'
 import { referenceInputIds } from './workflow/runInputs'
 import { useWorkflowInputs } from './workflow/useWorkflowInputs'
 import { useWorkflowRun } from './workflow/useWorkflowRun'
+import { useCompareInvestigation } from './workflow/useCompareInvestigation'
 import { InputsSection, inputControlName } from './workflow/InputsSection'
 import { WorkflowInputChooser } from './workflow/WorkflowInputChooser'
 import { CursorBar } from './workflow/CursorBar'
@@ -44,7 +45,7 @@ import { StepTogglePreview } from './workflow/StepTogglePreview'
 import { SampleChecklist } from './workflow/SampleChecklist'
 import { useSampleChecklist } from './workflow/useSampleChecklist'
 import { useToast } from '../components/ToastProvider'
-import type { FindingRow, Run, StepCursor, StepMetrics, TransformSpec, WorkflowStep } from '../types'
+import type { Run, StepCursor, StepMetrics, TransformSpec, WorkflowStep } from '../types'
 
 interface Props {
   workflowId: string
@@ -87,9 +88,6 @@ export function WorkflowView({ workflowId }: Props) {
 
   const [mode, setMode] = useState<PanelMode>('grid')
   const [activeStep, setActiveStep] = useState<WorkflowStep | null>(null)
-  const [selectedCompareRun, setSelectedCompareRun] = useState<Run | null>(null)
-  const [originFinding, setOriginFinding] = useState<FindingRow | null>(null)
-  const [originRunId, setOriginRunId] = useState<string | null>(null)
   const [cursor, setCursor] = useState<StepCursor>({ kind: 'input' })
   const [inspector, setInspector] = useState<Inspector | null>(null)
   // The cursor bar hosts the grid's search and controls, saving the grid a row.
@@ -113,6 +111,8 @@ export function WorkflowView({ workflowId }: Props) {
   const pendingSpecRef = useRef<TransformSpec | null>(null)
 
   const inputContext = JSON.stringify([workflowId, primaryId, referencePairs])
+  const investigation = useCompareInvestigation(inputContext)
+  const { selectedCompareRun, originFinding, originRunId } = investigation
 
   // Only compute what is on screen: the step editor shows the step's input instead.
   const view = useStepCursor(workflowId, steps, mode === 'transform' ? null : primaryId, referenceMap, cursor)
@@ -126,8 +126,8 @@ export function WorkflowView({ workflowId }: Props) {
     handleRun, handleBindingConfirm, updateReviewMapping, onAutomatedRun,
   } = useWorkflowRun({
     workflowId, primaryId, referenceMap, referencePairs, inputContext, mark,
-    onSucceeded: (completedRun) => {
-      setSelectedCompareRun(completedRun)
+    onTerminal: investigation.newTerminalRun,
+    onSucceeded: () => {
       setCursor({ kind: 'end' })
       setActiveStep(null)
       setMode('grid')
@@ -140,8 +140,11 @@ export function WorkflowView({ workflowId }: Props) {
   // ── Loading and resets ─────────────────────────────────────────────────
   useEffect(() => { loadWorkflow(workflowId) }, [workflowId, loadWorkflow])
   useEffect(() => {
-    setMode((current) => current === 'binding' ? 'grid' : current)
-  }, [inputContext])
+    if (!investigation.resetToDefault) return
+    setMode('grid')
+    setActiveStep(null)
+    setCursor({ kind: 'input' })
+  }, [investigation.resetToDefault])
   useEffect(() => { setDirty(workflowId, dirty) }, [workflowId, dirty, setDirty])
   // A removed step can't stay selected.
   useEffect(() => {
@@ -223,7 +226,8 @@ export function WorkflowView({ workflowId }: Props) {
     guard(() => {
       setActiveStep(step)
       setCursor({ kind: 'through', stepId: step.id })
-      const selectedRun = run ?? lastRun
+      investigation.selectStep(step.id, run ?? lastRun)
+      const selectedRun = investigation.selectedCompareRun ?? run ?? lastRun
       setMode(step.config.op === 'compare' && selectedRun?.status === 'succeeded' && selectedRun.compareSummaries?.[step.id] ? 'compare' : 'transform')
       mark('step')
     })
@@ -233,11 +237,7 @@ export function WorkflowView({ workflowId }: Props) {
     const step = steps.find((candidate) => candidate.id === stepId)
     if (!step || selectedRun.status !== 'succeeded') return
     guard(() => {
-      if (selectedCompareRun?.id !== selectedRun.id) {
-        setOriginFinding(null)
-        setOriginRunId(null)
-      }
-      setSelectedCompareRun(selectedRun)
+      investigation.selectHistoricalRun(selectedRun, stepId)
       setActiveStep(step)
       setCursor({ kind: 'through', stepId })
       setMode('compare')
@@ -363,18 +363,19 @@ export function WorkflowView({ workflowId }: Props) {
         originFinding={originFinding}
         originRunId={originRunId ?? undefined}
         onEditField={(_, finding) => {
-          setOriginFinding(finding ?? null)
-          setOriginRunId(compareRun.id)
+          if (finding) investigation.requestRerun(finding, compareRun.id, activeStep.id)
           setMode('transform')
         }}
         onEditKey={(finding) => {
-          setOriginFinding(finding ?? null)
-          setOriginRunId(compareRun.id)
+          if (finding) investigation.requestRerun(finding, compareRun.id, activeStep.id)
           setMode('transform')
         }}
         onGoToStep={() => setMode('transform')}
         onOpenRunDetails={() => setInspector('runs')}
-        onRunComparison={() => void handleRunRef.current()}
+        onRunComparison={() => {
+          if (originFinding && originRunId) investigation.requestRerun(originFinding, originRunId, activeStep.id)
+          void handleRunRef.current()
+        }}
         busy={running || bindingBusy} />
     }
     const bar = mode === 'transform' ? stepInput : view
