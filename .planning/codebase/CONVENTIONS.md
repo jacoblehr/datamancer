@@ -30,7 +30,7 @@ last_mapped_at: 2026-12-14
 **Formatting:**
 - Go code follows standard `gofmt` formatting and conventional grouped imports, as demonstrated by `src/backend/recipe/recipe_test.go`.
 - TypeScript uses concise single-quote imports, no semicolons, trailing commas where multiline, and compact arrow functions. Match the established formatting in `src/ui/src/api/__tests__/apiError.test.ts` and `src/ui/src/views/workflow/ScanDraft.test.tsx`.
-- React uses functional components and hooks. Keep backend/IPC access in `src/ui/src/api/`, consistent with the project conventions recorded in `.serena/memories/style_conventions.md`.
+- React uses functional components and hooks. Keep backend/IPC access in `src/ui/src/api/`.
 
 **Linting:**
 - Run `make lint`; it runs `npm run lint`, `go vet ./...`, and staticcheck from `Makefile`.

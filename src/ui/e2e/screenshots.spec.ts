@@ -43,8 +43,9 @@ test('README profile and step preview', async ({ page, backend }) => {
   await page.screenshot({ path: docs('profile.png'), animations: 'disabled' })
 
   await page.getByRole('button', { name: /^1 Trim whitespace/ }).click()
-  await page.getByRole('button', { name: 'Preview', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Save step', exact: true })).toBeEnabled()
+  // The preview follows the step's settings; a saved step shows its own operation.
+  await expect(page.getByRole('status').filter({ hasText: 'Preview up to date' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Change operation…' })).toBeVisible()
   await page.screenshot({ path: docs('step-preview.png'), animations: 'disabled' })
 })
 

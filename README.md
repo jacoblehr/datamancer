@@ -49,8 +49,9 @@ to get its path, then open it in a browser.
 
 ### Compare in the desktop app
 
-1. From a workflow's input grid, choose **Compare with…** and select or import another dataset. Confirm the key and
-   field mappings. Datamancer creates a separate comparison workflow without changing the original. If you're starting
+1. From a workflow's data grid, choose **Compare with…** and select or import another dataset. Datamancer proposes
+   field mappings across case and common spellings (`e_mail`, `qty`/`quantity`) and flags pairs whose types differ.
+   Confirm the key and field mappings. Datamancer creates a separate comparison workflow without changing the original. If you're starting
    from files, choose **Compare two exports** from Home instead.
 2. Run the workflow, then select **Compare** or **Open findings**. A run marked **Verified with blockers** keeps its
    findings available without publishing normal output. Open a finding to inspect both original records and the recorded
@@ -86,7 +87,8 @@ Open **Profile** to see missing values, potential issues, and distributions. Sel
 
 #### Preview a cleanup step
 
-Select a step and choose **Preview** to see exactly what changes. Here, one Trim step applies to three columns.
+Select a step to see exactly what it changes; the preview follows its settings as you edit them. Here, one Trim step
+applies to three columns. **Change operation…** switches a saved step to another operation.
 
 ![Trim step with customer, email, and region selected and a before-and-after preview of changed rows](docs/screenshots/step-preview.png)
 
@@ -104,12 +106,12 @@ see [repeatable fixes](docs/REPEATABLE-FIXES.md).
 | Area | Available today |
 |---|---|
 | **Import** | CSV, TSV, XLSX, JSON and Parquet files, and SQLite tables or queries. Each import becomes an immutable Parquet snapshot, with column types read from every row: amounts become exact decimals, and leading zeros and long IDs stay text. |
-| **Explore** | Paged grid with search, filters, sorting and pinning; turn a filter or sort into a step. **Profile** shows types, null and distinct rates, patterns, issues with suggested fixes, and distribution charts. |
-| **Build workflows** | Ordered steps you can preview, toggle and reorder. **Suggest steps** proposes steps, with columns chosen, from the issues found in the data. |
+| **Explore** | Paged grid with search, filters, sorting and pinning; turn a filter or sort into a step. Right-click a cell (or press Shift+F10) to show or hide its value, or make that a step. **Profile** shows types, null and distinct rates, patterns, issues with suggested fixes, and distribution charts. |
+| **Build workflows** | Ordered steps you can preview, toggle and reorder. **Suggest steps** proposes steps, with columns chosen, from the issues found in the data. **Ctrl+K** runs the workflow, switches views, jumps to a column, or adds a step: type "trim email". |
 | **Rerun safely** | Named inputs with contracts (types, required columns, aliases). A renamed column asks for a mapping instead of failing; drift against earlier runs is reported per column. |
 | **Check and explain** | Checks for duplicate keys, fill rate, row counts and emptied values stop a run before publishing, and a join refuses a reference that repeats a key instead of multiplying rows. **Suggest a fix** explains a failed run from its record and proposes a step. |
 | **Compare datasets** | Match two inputs by mapped keys and fields and apply numeric tolerances. The optional **Compare** tab retains findings and source rows even when the gate rejects output. Export full findings as CSV or JSON lines, or share a readiness report without raw values. |
-| **Runs** | Live progress, comparison across runs of the same workflow, replay from captured snapshots, and a self-contained HTML run report. Every run keeps the recipe it ran; track recipe changes in git. |
+| **Runs** | Live progress, comparison across runs of the same workflow, replay from captured snapshots, and a self-contained HTML run report. Every run keeps the recipe it ran, and the run bar and Home say when the recipe has changed since; track recipe changes in git. |
 | **Export** | CSV, XLSX, Parquet, or a SQLite table (replace, append or upsert by key). Existing output files are never overwritten by automation. Headless runs can also write an OpenLineage event. |
 | **Automate** | Watch an inbox folder and run each new, settled file. For schedules, run the workflow's recipe file from cron, Task Scheduler or CI. |
 
@@ -145,7 +147,8 @@ The desktop watches while it is open. To watch without a window, close the app a
 against the same data directory (`DATAMANCER_DATA_DIR`, default `~/.datamancer`). One process may write to a data
 directory at a time.
 
-To run on a schedule, call the workflow's recipe file from your scheduler (**Recipe** shows the full command).
+To run on a schedule, call the workflow's recipe file from your scheduler (**Recipe** shows the recipe, opens it in
+your editor, and gives the full command).
 Use the [CLI build above](#compare-two-customer-exports-from-the-cli) and put the binary on your `PATH` or invoke it by absolute path:
 
 ```bash
