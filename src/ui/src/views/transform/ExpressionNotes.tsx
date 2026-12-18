@@ -5,7 +5,7 @@ import { Field } from './Field'
 export const expressionPlaceholder = { derived: 'round(quantity * unit_price, 2)', filter: "status IN ('paid', 'shipped') AND amount > 0" }
 
 /** SQL syntax and behavior shown under every expression field. */
-export function ExpressionNotes({ filter }: { filter?: boolean }) {
+function ExpressionNotes({ filter }: { filter?: boolean }) {
   return (
     <>
       <p className="mt-1 text-2xs text-gray-500">

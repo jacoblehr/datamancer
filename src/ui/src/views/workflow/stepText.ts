@@ -154,7 +154,7 @@ export function describeConfig(config: Config | undefined): string {
   }
 }
 
-export function describeStep(step: WorkflowStep): string {
+function describeStep(step: WorkflowStep): string {
   return describeConfig(step.config as Config)
 }
 

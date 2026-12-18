@@ -9,7 +9,7 @@ export function formatDuration(ns: number): string {
 }
 
 /** Total values that steps left empty during a run. */
-export function emptiedValues(run: Run): number {
+function emptiedValues(run: Run): number {
   return (run.stepMetrics ?? []).reduce(
     (sum, m) => sum + Object.values(m.newNulls ?? {}).reduce((a, n) => a + n, 0),
     0,

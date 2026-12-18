@@ -1,7 +1,7 @@
 import { AlertTriangle } from 'lucide-react'
 
 /** "11 values emptied", or "11 values emptied in email": the one wording used everywhere. */
-export function emptiedLabel(count: number, column?: string): string {
+function emptiedLabel(count: number, column?: string): string {
   return `${count.toLocaleString()} value${count === 1 ? '' : 's'} emptied${column ? ` in ${column}` : ''}`
 }
 

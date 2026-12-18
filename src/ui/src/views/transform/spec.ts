@@ -11,7 +11,7 @@ export function picksColumns(op: TransformOp): boolean {
 }
 
 export interface Aggregation { fn: string; column: string; as: string; equals?: string }
-export function aggregationsFromParams(params: unknown): Aggregation[] {
+function aggregationsFromParams(params: unknown): Aggregation[] {
   const list = params && typeof params === 'object' ? (params as Record<string, unknown>).aggregations : undefined
   if (!Array.isArray(list) || list.length === 0) return [{ fn: 'count', column: '', as: '' }]
   return list.map((item) => {
@@ -49,7 +49,7 @@ export function pairsFromParams(params: unknown): EnumPair[] {
  * The params each operation reads: the step catalog's params (checked by a Go
  * contract test) plus `dataset`, the fixed-dataset form of join and union.
  */
-export const OP_PARAMS: Record<TransformOp, readonly string[]> = {
+const OP_PARAMS: Record<TransformOp, readonly string[]> = {
   trim: [],
   lowercase: [],
   uppercase: [],
@@ -135,7 +135,7 @@ function buildParams(op: TransformOp, params: Record<string, string>, enumPairs:
   return Object.keys(out).length ? out : undefined
 }
 
-export function stringifyParams(value: unknown): Record<string, string> {
+function stringifyParams(value: unknown): Record<string, string> {
   if (!value || typeof value !== 'object') return {}
   return Object.fromEntries(
     Object.entries(value as Record<string, unknown>)

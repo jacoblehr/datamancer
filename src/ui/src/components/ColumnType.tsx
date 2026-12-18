@@ -6,7 +6,7 @@ import { Braces, Calendar, Hash, HelpCircle, ToggleLeft, Type, type LucideIcon }
  * (success, warning, danger, info) keep their meaning, and a date column is
  * not a warning.
  */
-export const COLUMN_TYPES: Record<string, { label: string; glyph: string; Icon: LucideIcon }> = {
+const COLUMN_TYPES: Record<string, { label: string; glyph: string; Icon: LucideIcon }> = {
   string: { label: 'String', glyph: 'T', Icon: Type },
   integer: { label: 'Integer', glyph: '#', Icon: Hash },
   float: { label: 'Float', glyph: '~', Icon: Hash },

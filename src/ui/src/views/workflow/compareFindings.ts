@@ -17,7 +17,7 @@ export function findingIdentity(row: FindingRow): string {
   return [row.category ?? '', serializeCompleteKey(completeKey(row)), row.field ?? ''].join('|')
 }
 
-export function findingValues(row: FindingRow): string {
+function findingValues(row: FindingRow): string {
   return JSON.stringify([row.category ?? '', row.fieldResult ?? '', row.expected ?? null, row.actual ?? null])
 }
 
