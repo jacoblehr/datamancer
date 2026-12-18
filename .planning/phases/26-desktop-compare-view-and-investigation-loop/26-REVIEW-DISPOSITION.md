@@ -2,8 +2,8 @@
 phase: 26-desktop-compare-view-and-investigation-loop
 review: 26-REVIEW.md
 updated: 2026-12-18
-review_round: 3
-open: 0
+review_round: 4
+open: 1
 ---
 
 # Phase 26 — Code Review Disposition
@@ -19,3 +19,4 @@ open: 0
 | R2-WR-04 | warning | The primary `Run comparison` button is not wired to run anything | fixed | `44225ec` | CompareView CTA test; compare Playwright scenario |
 | R3-WR-01 | warning | Originating-finding status is not limited to the rerun it originated from (no previousRunId === originRunId check; origin kept across step changes) | fixed | `c1842b5`, `7151ac8` | `npm run test --workspace=src/ui -- compareInvestigation CompareView`; `npm run e2e --workspace=src/ui -- compare` |
 | R3-WR-02 | warning | Historical run selection lost on step navigation; selected run/origin not invalidated on input-context change | fixed | `7151ac8` | `npm run test --workspace=src/ui`; `npm run e2e --workspace=src/ui -- compare` |
+| R4-WR-01 | warning | Old compare evidence can flash for one render after changing inputs (INPUT_CONTEXT_CHANGED dispatched from a passive effect) | open | — | — |
