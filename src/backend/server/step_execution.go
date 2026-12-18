@@ -18,47 +18,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// Budgets for work held in Go memory (the bounded Go transform path).
-const (
-	maxGoRows        = 50_000
-	maxGoCells       = 1_000_000
-	maxGoValueBytes  = 16 << 20
-	maxColumns       = 1024
-	operationTimeout = 2 * time.Minute
-)
-
-var errMaterializationLimit = errors.New("Go materialization limit exceeded")
-var errDatasetExecution = errors.New("dataset execution failed")
-
-func materializationShape(ds *domain.Dataset, limit int) error {
-	if len(ds.Columns) > maxColumns {
-		return fmt.Errorf("%w: more than 1024 columns", errMaterializationLimit)
-	}
-	rows := ds.RowCount
-	if limit > 0 && rows > int64(limit) {
-		rows = int64(limit)
-	}
-	if rows > maxGoRows || (len(ds.Columns) > 0 && rows > maxGoCells/int64(len(ds.Columns))) {
-		return fmt.Errorf("%w: %d rows / %d columns; use disk-backed transforms or a smaller input", errMaterializationLimit, rows, len(ds.Columns))
-	}
-	return nil
-}
-
-func materializedBytes(rows []domain.Row) error {
-	var size int
-	for _, row := range rows {
-		encoded, err := json.Marshal(row)
-		if err != nil {
-			return err
-		}
-		size += len(encoded)
-		if size > maxGoValueBytes {
-			return fmt.Errorf("%w: more than 16 MiB of row values", errMaterializationLimit)
-		}
-	}
-	return nil
-}
-
 // sqlDataset publishes a fresh immutable snapshot, never a dependency on an
 // evictable view. DuckDB owns all intermediate execution and spill memory.
 func (s *Server) sqlDataset(ctx context.Context, input *domain.Dataset, query, cacheID string, meta map[string]string) (_ *domain.Dataset, err error) {

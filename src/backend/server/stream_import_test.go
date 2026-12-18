@@ -21,7 +21,7 @@ import (
 func TestStreamedImportsBecomeSnapshots(t *testing.T) {
 	dir := t.TempDir()
 	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
-	const n = maxGoRows + 1
+	const n = maxPageRows + 1
 
 	xlsxPath := filepath.Join(dir, "large.xlsx")
 	book := excelize.NewFile()

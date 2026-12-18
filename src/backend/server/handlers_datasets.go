@@ -95,11 +95,11 @@ func (s *Server) handleQueryRows(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "this dataset has no snapshot to search")
 		return
 	}
-	if err := materializationShape(meta, q.Limit); err != nil {
+	if err := checkPageShape(meta, q.Limit); err != nil {
 		s.writeErr(w, err)
 		return
 	}
-	page, err := s.duckDB.QueryGridPage(r.Context(), meta.SnapshotPath, meta.Columns, q, maxGoValueBytes)
+	page, err := s.duckDB.QueryGridPage(r.Context(), meta.SnapshotPath, meta.Columns, q, maxPageBytes)
 	if err != nil {
 		s.writeInputErr(w, err)
 		return
@@ -148,21 +148,21 @@ func (s *Server) getDatasetPage(ctx context.Context, id string, offset, limit in
 	if err != nil {
 		return nil, 0, err
 	}
-	if err := materializationShape(meta, limit); err != nil {
+	if err := checkPageShape(meta, limit); err != nil {
 		return nil, 0, err
 	}
 	size, err := s.duckDB.SnapshotPageValueBytes(ctx, meta.SnapshotPath, meta.Columns, offset, limit)
 	if err != nil {
 		return nil, 0, err
 	}
-	if size > maxGoValueBytes {
-		return nil, 0, fmt.Errorf("%w: page exceeds 16 MiB; request fewer rows", errMaterializationLimit)
+	if size > maxPageBytes {
+		return nil, 0, fmt.Errorf("%w: page exceeds 16 MiB; request fewer rows", errResultTooLarge)
 	}
 	rows, err := s.duckDB.PageSnapshotRows(ctx, meta.SnapshotPath, offset, limit)
 	if err != nil {
 		return nil, 0, err
 	}
-	if err := materializedBytes(rows); err != nil {
+	if err := checkPageBytes(rows); err != nil {
 		return nil, 0, err
 	}
 	return rows, meta.RowCount, nil

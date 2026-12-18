@@ -194,7 +194,7 @@ func (s *Server) persistDataset(ds *domain.Dataset) error {
 		return fmt.Errorf("refusing to persist dataset %q without a snapshot", ds.ID)
 	}
 	if len(ds.Columns) > maxColumns {
-		return fmt.Errorf("%w: more than 1024 columns", errMaterializationLimit)
+		return fmt.Errorf("%w: more than %d columns", errResultTooLarge, maxColumns)
 	}
 	if err := s.store.SaveDataset(ds); err != nil {
 		return err

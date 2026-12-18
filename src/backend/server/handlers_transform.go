@@ -29,13 +29,13 @@ func (s *Server) handleTransformPreview(w http.ResponseWriter, r *http.Request) 
 		s.writeErr(w, err)
 		return
 	}
-	if err := materializationShape(ds, rows); err != nil {
+	if err := checkPageShape(ds, rows); err != nil {
 		s.writeErr(w, err)
 		return
 	}
 	// The real transform runs over the whole snapshot; only the first rows of
 	// input and result, and full-data counts, come back.
-	diff, err := s.duckDB.Preview(r.Context(), ds, req.Spec, s.datasetResolver(r.Context()), rows, maxGoValueBytes)
+	diff, err := s.duckDB.Preview(r.Context(), ds, req.Spec, s.datasetResolver(r.Context()), rows, maxPageBytes)
 	if err != nil {
 		s.writeInputErr(w, err)
 		return

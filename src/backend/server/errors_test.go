@@ -26,7 +26,7 @@ func TestErrorResponses(t *testing.T) {
 	}{
 		{"workflow problem", workflowProblem{status: http.StatusConflict, message: "stale revision"}, false, http.StatusConflict, "stale revision", ""},
 		{"busy", errSnapshotBusy, false, http.StatusConflict, errSnapshotBusy.Error(), ""},
-		{"limit", fmt.Errorf("%w: too many columns", errMaterializationLimit), true, http.StatusRequestEntityTooLarge, "too many columns", ""},
+		{"limit", fmt.Errorf("%w: too many columns", errResultTooLarge), true, http.StatusRequestEntityTooLarge, "too many columns", ""},
 		{"page", duckdb.ErrPageTooLarge, true, http.StatusRequestEntityTooLarge, "page", ""},
 		{"deadline", context.DeadlineExceeded, true, http.StatusGatewayTimeout, "time budget", ""},
 		{"cancelled", context.Canceled, false, http.StatusRequestTimeout, "cancelled", ""},

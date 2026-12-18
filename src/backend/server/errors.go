@@ -30,7 +30,7 @@ func (s *Server) writeErrOr(w http.ResponseWriter, err error, fallback int) {
 		writeError(w, problem.status, problem.message)
 	case errors.Is(err, errSnapshotBusy):
 		writeError(w, http.StatusConflict, err.Error())
-	case errors.Is(err, errMaterializationLimit), errors.Is(err, duckdb.ErrPageTooLarge):
+	case errors.Is(err, errResultTooLarge), errors.Is(err, duckdb.ErrPageTooLarge):
 		writeError(w, http.StatusRequestEntityTooLarge, err.Error())
 	case errors.Is(err, context.DeadlineExceeded):
 		writeError(w, http.StatusGatewayTimeout, "operation exceeded its time budget")

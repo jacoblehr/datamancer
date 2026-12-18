@@ -155,7 +155,7 @@ func (s *Server) compareReportData(run *domain.Run) []*report.CompareData {
 			if metaErr != nil || summary.FindingsDataset == "" {
 				continue
 			}
-			page, err := s.duckDB.QueryFindingsPage(context.Background(), meta.SnapshotPath, duckdb.FindingsQuery{Category: counts[i].name, Limit: 1}, maxGoValueBytes)
+			page, err := s.duckDB.QueryFindingsPage(context.Background(), meta.SnapshotPath, duckdb.FindingsQuery{Category: counts[i].name, Limit: 1}, maxPageBytes)
 			if err == nil {
 				counts[i].total = page.Total
 			}
@@ -184,7 +184,7 @@ func (s *Server) compareReportData(run *domain.Run) []*report.CompareData {
 			nonempty--
 			cat := report.CompareCategory{Name: c.name, Total: c.total}
 			if metaErr == nil && summary.FindingsDataset != "" {
-				page, err := s.duckDB.QueryFindingsPage(context.Background(), meta.SnapshotPath, duckdb.FindingsQuery{Category: c.name, Limit: allocation}, maxGoValueBytes)
+				page, err := s.duckDB.QueryFindingsPage(context.Background(), meta.SnapshotPath, duckdb.FindingsQuery{Category: c.name, Limit: allocation}, maxPageBytes)
 				if err == nil {
 					for _, row := range page.Rows {
 						cat.Samples = append(cat.Samples, report.CompareSample{Key: reportKey(row), ExpectedRawKey: reportText(row["expected_raw_key"]), ActualRawKey: reportText(row["actual_raw_key"]), Field: reportText(row["field"]), Expected: reportText(row["expected"]), Actual: reportText(row["actual"]), Delta: reportText(row["delta"]), Tolerance: reportText(row["tolerance"]), Reason: reportText(row["reason"])})

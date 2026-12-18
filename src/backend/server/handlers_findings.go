@@ -41,7 +41,7 @@ func (s *Server) handleGetFindings(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, err)
 		return
 	}
-	page, err := s.duckDB.QueryFindingsPage(r.Context(), findings.SnapshotPath, q, maxGoValueBytes)
+	page, err := s.duckDB.QueryFindingsPage(r.Context(), findings.SnapshotPath, q, maxPageBytes)
 	if err != nil {
 		s.writeInputErr(w, err)
 		return
@@ -99,7 +99,7 @@ func (s *Server) handleGetSourceRows(w http.ResponseWriter, r *http.Request) {
 		if len(ordinals) == 0 {
 			continue
 		}
-		found, total, err := s.duckDB.QuerySnapshotOrdinals(r.Context(), paths[side], ordinals, sourceRowsPerSideLimit, maxGoValueBytes)
+		found, total, err := s.duckDB.QuerySnapshotOrdinals(r.Context(), paths[side], ordinals, sourceRowsPerSideLimit, maxPageBytes)
 		if err != nil {
 			s.writeInputErr(w, err)
 			return

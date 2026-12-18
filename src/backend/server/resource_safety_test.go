@@ -15,12 +15,12 @@ import (
 
 func TestPageByteBudgetIsCheckedInsideDuckDB(t *testing.T) {
 	s, _ := lifecycleServer(t, filepath.Join(t.TempDir(), "metadata.db"))
-	query := fmt.Sprintf("SELECT repeat('x', %d) AS value FROM range(2)", maxGoValueBytes/2+1)
+	query := fmt.Sprintf("SELECT repeat('x', %d) AS value FROM range(2)", maxPageBytes/2+1)
 	ds, err := s.sqlDataset(t.Context(), &domain.Dataset{ID: "generated", Name: "wide values"}, query, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.getDatasetPage(t.Context(), ds.ID, 0, 2); !errors.Is(err, errMaterializationLimit) {
+	if _, _, err := s.getDatasetPage(t.Context(), ds.ID, 0, 2); !errors.Is(err, errResultTooLarge) {
 		t.Fatalf("oversized page not refused: %v", err)
 	}
 	rows, total, err := s.getDatasetPage(t.Context(), ds.ID, 1, 1)

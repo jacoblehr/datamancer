@@ -33,8 +33,8 @@ func TestSnapshotPublicationRollsBackRejectedMetadata(t *testing.T) {
 		t.Fatal(err)
 	}
 	ds := &domain.Dataset{ID: "too-wide"}
-	if err := s.publishDatasetSnapshot(ctx, ds, view); !errors.Is(err, errMaterializationLimit) {
-		t.Fatalf("publish error = %v, want materialization limit", err)
+	if err := s.publishDatasetSnapshot(ctx, ds, view); !errors.Is(err, errResultTooLarge) {
+		t.Fatalf("publish error = %v, want result-too-large", err)
 	}
 	if _, err := os.Stat(s.store.DatasetSnapshotPath(ds.ID)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("snapshot should not remain after rejected metadata: %v", err)
@@ -55,7 +55,7 @@ func largeCSV(t *testing.T, s *Server, dir string) domain.Dataset {
 	if err := writer.Write([]string{"name", "email", "group"}); err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i <= maxGoRows; i++ {
+	for i := 0; i <= maxPageRows; i++ {
 		if err := writer.Write([]string{" Alice ", "ALICE@example.com", strconv.Itoa(i % 100)}); err != nil {
 			t.Fatal(err)
 		}
@@ -76,14 +76,14 @@ func TestLargeCleanupAndExportsNeverRequireGoMaterialization(t *testing.T) {
 	dir := t.TempDir()
 	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
 	ds := largeCSV(t, s, dir)
-	if _, _, err := s.getDatasetPage(t.Context(), ds.ID, 0, 0); !errors.Is(err, errMaterializationLimit) {
+	if _, _, err := s.getDatasetPage(t.Context(), ds.ID, 0, 0); !errors.Is(err, errResultTooLarge) {
 		t.Fatal("unbounded Go loads must be refused")
 	}
 	var committed domain.Dataset
 	commitTransform(t, s, map[string]any{
 		"datasetId": ds.ID, "stepId": "trim", "spec": domain.TransformSpec{Column: "name", Op: domain.OpTrim},
 	}, &committed)
-	if committed.RowCount != maxGoRows+1 || committed.SnapshotPath == "" {
+	if committed.RowCount != maxPageRows+1 || committed.SnapshotPath == "" {
 		t.Fatalf("disk commit: %+v", committed)
 	}
 	if got := lifecycleRows(t, s, committed.ID); len(got.Rows) != 100 || got.Rows[0]["name"] != "Alice" {
@@ -93,19 +93,19 @@ func TestLargeCleanupAndExportsNeverRequireGoMaterialization(t *testing.T) {
 	var profile domain.Profile
 	lifecycleRequest(t, s, http.MethodPost, "/profile/"+committed.ID, map[string]any{}, &profile)
 	// Exact over every row, computed in DuckDB (the dataset exceeds the Go cap).
-	if profile.TotalRows != maxGoRows+1 || len(profile.ColumnProfiles) != 3 {
+	if profile.TotalRows != maxPageRows+1 || len(profile.ColumnProfiles) != 3 {
 		t.Fatalf("profile must cover all rows: %+v", profile)
 	}
 	name, group := profile.ColumnProfiles[0], profile.ColumnProfiles[2]
-	if len(name.TopValues) != 1 || name.TopValues[0].Count != maxGoRows+1 {
+	if len(name.TopValues) != 1 || name.TopValues[0].Count != maxPageRows+1 {
 		t.Fatalf("name top values: %+v", name.TopValues)
 	}
 	// group cycles 0..99, so "0" appears ceil(50001/100) = 501 times.
 	if group.InferredType != domain.ColumnTypeInteger || group.TopValues[0].Value != "0" || group.TopValues[0].Count != 501 {
 		t.Fatalf("group profile: %+v", group)
 	}
-	if profile.DuplicateRows != maxGoRows+1-100 {
-		t.Fatalf("duplicates = %d, want %d", profile.DuplicateRows, maxGoRows+1-100)
+	if profile.DuplicateRows != maxPageRows+1-100 {
+		t.Fatalf("duplicates = %d, want %d", profile.DuplicateRows, maxPageRows+1-100)
 	}
 
 	for _, format := range []string{"csv", "parquet", "xlsx"} {
@@ -133,13 +133,13 @@ func TestLargeCleanupAndExportsNeverRequireGoMaterialization(t *testing.T) {
 				count++
 			}
 			file.Close()
-			if count != maxGoRows+2 {
+			if count != maxPageRows+2 {
 				t.Fatalf("exported %d CSV records", count)
 			}
 		case "parquet":
 			var imported domain.Dataset
 			lifecycleRequest(t, s, http.MethodPost, "/import", map[string]any{"filePath": path}, &imported)
-			if imported.RowCount != maxGoRows+1 || imported.SnapshotPath == "" {
+			if imported.RowCount != maxPageRows+1 || imported.SnapshotPath == "" {
 				t.Fatalf("Parquet round trip: %+v", imported)
 			}
 		case "xlsx":
@@ -173,7 +173,7 @@ func TestLargeCleanupAndExportsNeverRequireGoMaterialization(t *testing.T) {
 		t.Fatal(err)
 	}
 	run := replayRun(t, s, wf.ID, "main", ds.ID, nil)
-	if run.Status != domain.RunStatusSucceeded || run.Metrics.RowsIn != maxGoRows+1 || run.Metrics.RowsOut != 100 {
+	if run.Status != domain.RunStatusSucceeded || run.Metrics.RowsIn != maxPageRows+1 || run.Metrics.RowsOut != 100 {
 		t.Fatalf("large run: %+v", run)
 	}
 }
@@ -187,7 +187,7 @@ func TestLargeTransformsWithoutNativeSQLStayDiskBacked(t *testing.T) {
 	commitTransform(t, s, map[string]any{
 		"datasetId": ds.ID, "stepId": "parse", "spec": domain.TransformSpec{Column: "name", Op: domain.OpParseDate},
 	}, &parsed)
-	if parsed.RowCount != maxGoRows+1 || parsed.SnapshotPath == "" {
+	if parsed.RowCount != maxPageRows+1 || parsed.SnapshotPath == "" {
 		t.Fatalf("parse_date should stay disk-backed: %+v", parsed)
 	}
 	// A SQL expression runs in DuckDB, disk-backed and without the Go row
@@ -197,7 +197,7 @@ func TestLargeTransformsWithoutNativeSQLStayDiskBacked(t *testing.T) {
 		"datasetId": ds.ID, "stepId": "split",
 		"spec": domain.TransformSpec{Op: domain.OpDerived, OutputColumn: "first", Params: map[string]any{"expression": `split_part(name, ' ', 1)`}},
 	}, &split)
-	if split.RowCount != maxGoRows+1 || split.SnapshotPath == "" {
+	if split.RowCount != maxPageRows+1 || split.SnapshotPath == "" {
 		t.Fatalf("split should stay disk-backed: %+v", split)
 	}
 	wf := &domain.Workflow{ID: "split-large", Steps: []domain.WorkflowStep{{ID: "split", Type: domain.StepTypeTransform, Enabled: true, Config: domain.StepConfig{"op": "derived", "outputColumn": "first", "params": map[string]any{"expression": `split_part(name, ' ', 1)`}}}}}
@@ -205,7 +205,7 @@ func TestLargeTransformsWithoutNativeSQLStayDiskBacked(t *testing.T) {
 		t.Fatal(err)
 	}
 	run := replayRun(t, s, wf.ID, "main", ds.ID, nil)
-	if run.Status != domain.RunStatusSucceeded || run.Metrics.RowsOut != maxGoRows+1 {
+	if run.Status != domain.RunStatusSucceeded || run.Metrics.RowsOut != maxPageRows+1 {
 		t.Fatalf("large split run: %+v", run)
 	}
 }

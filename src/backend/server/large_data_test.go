@@ -97,7 +97,7 @@ func TestLargeDataEnvelope(t *testing.T) {
 		"sort (desc)": {SortCol: "amount", SortDir: "desc", Limit: 100},
 	} {
 		start = time.Now()
-		page, err := s.duckDB.QueryGridPage(t.Context(), snapshot, cols, q, maxGoValueBytes)
+		page, err := s.duckDB.QueryGridPage(t.Context(), snapshot, cols, q, maxPageBytes)
 		if err != nil {
 			t.Fatal(err)
 		}
