@@ -239,6 +239,23 @@ func checkStep(report *Report, n int, step recipe.StepSpec, inputs map[string]bo
 	}
 }
 
+var compareReservedAdapterNames = map[string]bool{
+	"fieldResult":    true,
+	"rowCount":       true,
+	"expectedRowIds": true,
+	"actualRowIds":   true,
+	"expectedRawKey": true,
+	"actualRawKey":   true,
+	"expectedType":   true,
+	"actualType":     true,
+}
+
+func rejectReservedCompareName(field, name string, fail func(field, format string, args ...any)) {
+	if compareReservedAdapterNames[name] {
+		fail(field, "column %q uses a name reserved for compare UI adapter metadata", name)
+	}
+}
+
 func validateCompare(params map[string]any, inputs map[string]bool, fail func(field, format string, args ...any)) {
 	input, _ := params["input"].(string)
 	if input == "" {
@@ -270,6 +287,8 @@ func validateCompare(params map[string]any, inputs map[string]bool, fail func(fi
 				fail(fmt.Sprintf("params.keys[%d]", i), "needs non-empty expected and actual column names")
 				continue
 			}
+			rejectReservedCompareName(fmt.Sprintf("params.keys[%d].expected", i), expected, fail)
+			rejectReservedCompareName(fmt.Sprintf("params.keys[%d].actual", i), actual, fail)
 			if seenExpected[expected] || seenActual[actual] {
 				fail(fmt.Sprintf("params.keys[%d]", i), "key columns must be unique")
 			}
@@ -309,6 +328,8 @@ func validateCompare(params map[string]any, inputs map[string]bool, fail func(fi
 				fail(fmt.Sprintf("params.fields[%d]", i), "needs non-empty expected and actual column names")
 				continue
 			}
+			rejectReservedCompareName(fmt.Sprintf("params.fields[%d].expected", i), expected, fail)
+			rejectReservedCompareName(fmt.Sprintf("params.fields[%d].actual", i), actual, fail)
 			if seenExpected[expected] {
 				fail(fmt.Sprintf("params.fields[%d]", i), "field is mapped more than once")
 			}
