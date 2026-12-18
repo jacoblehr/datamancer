@@ -122,6 +122,11 @@ export const workflowApi = {
     return api('POST', `/runs/${runId}/report`, { outputPath })
   },
 
+  /** Cancel a queued or running run. */
+  cancelRun(runId: string): Promise<Run> {
+    return api('POST', `/runs/${encodeURIComponent(runId)}/cancel`)
+  },
+
   getRun(runId: string): Promise<Run> {
     return api('GET', `/runs/${runId}`)
   },
@@ -137,6 +142,11 @@ export const workflowApi = {
 
   sourceRows(runId: string, stepId: string, ids: string[]): Promise<SourceRowsResponse> {
     return api('GET', `/runs/${encodeURIComponent(runId)}/compare/${encodeURIComponent(stepId)}/source-rows?ids=${encodeURIComponent(ids.join(','))}`)
+  },
+
+  /** Write a compare step's findings to outputPath as canonical CSV (.csv) or JSON lines (.json). */
+  exportFindings(runId: string, stepId: string, outputPath: string): Promise<{ outputPath: string }> {
+    return api('POST', `/runs/${encodeURIComponent(runId)}/compare/${encodeURIComponent(stepId)}/export`, { outputPath })
   },
 
   /** Export a dataset to the given output path. */

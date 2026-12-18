@@ -4,14 +4,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"datamancer/src/backend/domain"
 	"datamancer/src/backend/duckdb"
-	"datamancer/src/backend/exporter"
 )
 
 // handleGetFindings returns only the immutable findings snapshot owned by the
@@ -227,55 +225,42 @@ func (s *Server) sourceRowSnapshotPaths(r *http.Request, run *domain.Run, step *
 
 var errFindingsNotFound = fmt.Errorf("compare step findings not found")
 
-func (s *Server) findingsSnapshot(r *http.Request) (string, error) {
+// findingsDataset is the findings snapshot a run's compare step produced.
+func (s *Server) findingsDataset(r *http.Request) (*domain.Dataset, error) {
 	run, err := s.store.GetRun(r.PathValue("id"))
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	summary, ok := run.CompareSummaries[r.PathValue("stepId")]
 	if !ok || summary.FindingsDataset == "" {
-		return "", errFindingsNotFound
+		return nil, errFindingsNotFound
 	}
-	meta, err := s.dataset(summary.FindingsDataset)
-	if err != nil {
-		return "", err
-	}
-	if meta.SnapshotPath == "" {
-		return "", errFindingsNotFound
-	}
-	return meta.SnapshotPath, nil
+	return s.dataset(summary.FindingsDataset)
 }
 
-func (s *Server) handleExportFindingsCSV(w http.ResponseWriter, r *http.Request) {
-	s.handleExportFindings(w, r, ".csv")
-}
-func (s *Server) handleExportFindingsJSON(w http.ResponseWriter, r *http.Request) {
-	s.handleExportFindings(w, r, ".json")
-}
-
-func (s *Server) handleExportFindings(w http.ResponseWriter, r *http.Request, format string) {
-	path, err := s.findingsSnapshot(r)
-	if err != nil {
-		if errors.Is(err, errFindingsNotFound) {
-			writeError(w, http.StatusNotFound, err.Error())
-		} else {
-			s.writeLookupError(w, err)
-		}
+// handleExportFindings writes a compare step's findings to outputPath as
+// canonical CSV (.csv) or newline-delimited JSON (.json, .ndjson), byte-identical
+// for identical findings.
+func (s *Server) handleExportFindings(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		OutputPath string `json:"outputPath"`
+	}
+	if err := readBody(w, r, &req); err != nil || req.OutputPath == "" {
+		writeError(w, http.StatusBadRequest, "outputPath is required")
 		return
 	}
-	rows, err := s.duckDB.QuerySnapshot(r.Context(), path)
-	if err != nil {
-		s.queryError(w, err)
+	findings, err := s.findingsDataset(r)
+	switch {
+	case errors.Is(err, errFindingsNotFound):
+		writeError(w, http.StatusNotFound, err.Error())
+		return
+	case err != nil:
+		s.writeLookupError(w, err)
 		return
 	}
-	contentTypes := map[string]string{".csv": "text/csv; charset=utf-8", ".json": "application/x-ndjson; charset=utf-8"}
-	w.Header().Set("Content-Type", contentTypes[format])
-	w.Header().Set("Content-Disposition", "attachment; filename=\"findings"+format+"\"")
-	w.Header().Add("Trailer", "X-Datamancer-Stream-Error")
-	streamErr := exporter.StreamFindings(r.Context(), rows, format, w)
-	closeErr := rows.Close()
-	if err := errors.Join(streamErr, closeErr); err != nil {
-		log.Printf("findings export %s/%s failed after response started: %v", r.PathValue("id"), r.PathValue("stepId"), err)
-		w.Header().Set("X-Datamancer-Stream-Error", "findings export failed")
+	if err := s.exportFindings(r.Context(), findings, req.OutputPath); err != nil {
+		s.stepError(w, err)
+		return
 	}
+	writeJSON(w, http.StatusOK, map[string]string{"outputPath": req.OutputPath})
 }

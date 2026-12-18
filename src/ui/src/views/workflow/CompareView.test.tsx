@@ -106,6 +106,11 @@ describe('CompareView', () => {
     expect(html).not.toContain('Changed')
   })
 
+  it('offers a findings export only when the workflow provides one', () => {
+    expect(renderToStaticMarkup(<CompareView run={run} step={step} onExportFindings={() => undefined} />)).toContain('Export findings')
+    expect(renderToStaticMarkup(<CompareView run={run} step={step} />)).not.toContain('Export findings')
+  })
+
   it('labels a first run without exposing a finding status', () => {
     const html = renderToStaticMarkup(<CompareView run={run} step={step} />)
     expect(html).toContain('First run, nothing to compare against')

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, Check } from 'lucide-react'
+import { AlertTriangle, Check, Download } from 'lucide-react'
 import { workflowApi } from '../../api/workflow'
 import { errorMessage } from '../../lib/errors'
 import type { CompareSummary, FindingRow, FindingsPage, Run, SourceRowsResponse, WorkflowStep } from '../../types'
@@ -25,6 +25,8 @@ interface Props {
   onGoToStep?: (stepId: string, finding?: FindingRow) => void
   onOpenRunDetails?: () => void
   onRunComparison?: () => void
+  /** Save every finding of this run's step to a file. */
+  onExportFindings?: () => void
   busy?: boolean
 }
 
@@ -60,7 +62,7 @@ function findingStateLabel(row: FindingRow): string | undefined {
   return undefined
 }
 
-export function CompareView({ run, step, steps = [], originFinding, originRunId, onEditField, onEditKey, onGoToStep, onOpenRunDetails, onRunComparison, busy = false }: Props) {
+export function CompareView({ run, step, steps = [], originFinding, originRunId, onEditField, onEditKey, onGoToStep, onOpenRunDetails, onRunComparison, onExportFindings, busy = false }: Props) {
   const summary = run?.compareSummaries?.[step.id]
   const eligible = run?.status === 'succeeded'
   const hasPersistedSummary = Boolean(summary)
@@ -152,7 +154,7 @@ export function CompareView({ run, step, steps = [], originFinding, originRunId,
   if (!hasPersistedSummary) return <div className="flex h-full items-center justify-center p-8"><div className="max-w-md rounded-lg border border-surface-border bg-surface-raised p-6 text-center"><h2 className="text-lg font-semibold text-gray-100">Compare findings unavailable</h2><p className="mt-2 text-sm text-gray-400">Can't compare with the previous run: the compare step has no findings in this run</p>{onOpenRunDetails && <button type="button" className="btn-ghost mt-4 text-xs" onClick={onOpenRunDetails}>View run details</button>}</div></div>
 
   return <div className="flex h-full min-h-0 flex-col overflow-hidden p-4 text-sm">
-    <div className="mb-3 flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-lg font-semibold text-gray-100">Run comparison</h2><p className="text-xs text-gray-400">Run {run.id} · Expected is the current dataset; Actual is the named reference input.</p></div><button type="button" className="btn-primary text-xs" disabled={busy || !onRunComparison} onClick={onRunComparison}><Check size={13} aria-hidden /> Run comparison</button></div>
+    <div className="mb-3 flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-lg font-semibold text-gray-100">Run comparison</h2><p className="text-xs text-gray-400">Run {run.id} · Expected is the current dataset; Actual is the named reference input.</p></div><div className="flex gap-2">{onExportFindings && <button type="button" className="btn-ghost text-xs" onClick={onExportFindings}><Download size={13} aria-hidden /> Export findings</button>}<button type="button" className="btn-primary text-xs" disabled={busy || !onRunComparison} onClick={onRunComparison}><Check size={13} aria-hidden /> Run comparison</button></div></div>
     <div role="status" className="mb-3 rounded border border-surface-border bg-surface-raised/60 px-3 py-2 text-xs text-gray-400">{!run.previousRunId || !previousSummary ? 'First run, nothing to compare against' : <>Compared with the previous run: {Object.entries(categoryDeltas(previousSummary, summary!)).map(([name, delta]) => <span key={name} className="ml-3 text-warning">{name} {delta > 0 ? '+' : ''}{delta}</span>)}{rerunStatus && <strong className={`ml-3 ${rerunStatus === 'Cleared' ? 'text-success' : 'text-warning'}`}>{rerunStatus}</strong>}</>}</div>
     <div className="mb-3 grid grid-cols-2 gap-2 @lg:grid-cols-5">{categories.map((item) => <button key={item.id} type="button" aria-pressed={category === item.id} onClick={() => { setCategory(category === item.id ? '' : item.id); setOffset(0) }} className={`rounded border px-3 py-2 text-left ${category === item.id ? 'border-brand bg-brand/10' : 'border-surface-border bg-surface-raised'}`}><span className="block text-xs text-gray-400">{item.label}</span><span className="tabular-nums text-lg text-gray-100">{item.count.toLocaleString()}</span></button>)}</div>
     <div className="mb-3 flex flex-wrap items-end gap-2 rounded border border-surface-border bg-surface-raised/60 p-3"><label className="space-y-1 text-xs text-gray-400">Field<select className="field-input block" value={field} onChange={(e) => { setField(e.target.value); setOffset(0) }}><option value="">All fields</option>{fields.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>{keyColumns.map((name) => <label key={name} className="space-y-1 text-xs text-gray-400">{name}<input className="field-input-mono block" value={keys[name] ?? ''} onChange={(e) => { const value = e.target.value; setKeys((current) => ({ ...current, [name]: value })); setOffset(0) }} placeholder="Exact value" /></label>)}<span className="text-2xs text-gray-500">Exact composite-key search requires every key value.</span></div>

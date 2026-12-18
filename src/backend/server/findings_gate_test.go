@@ -153,13 +153,14 @@ steps:
 		return rec.Body.Bytes()
 	}
 	export := func(runID string) []byte {
-		req := httptest.NewRequest(http.MethodGet, "/runs/"+runID+"/compare/compare/findings.csv", nil)
-		rec := httptest.NewRecorder()
-		s.mux.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("export %s status = %d, body = %s", runID, rec.Code, rec.Body.String())
+		out := filepath.Join(t.TempDir(), "findings.csv")
+		var written map[string]string
+		lifecycleRequest(t, s, http.MethodPost, "/runs/"+runID+"/compare/compare/export", map[string]string{"outputPath": out}, &written)
+		data, err := os.ReadFile(out)
+		if err != nil || written["outputPath"] != out {
+			t.Fatalf("export %s: %v %v", runID, written, err)
 		}
-		return rec.Body.Bytes()
+		return data
 	}
 	originalQuery, replayQuery := query(original.ID), query(replayed.ID)
 	if !bytes.Contains(originalQuery, []byte(`"missing":1`)) || !bytes.Contains(replayQuery, []byte(`"missing":1`)) {

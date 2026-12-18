@@ -295,6 +295,20 @@ export function WorkflowView({ workflowId }: Props) {
     }
   }
 
+  async function exportFindings(runId: string, stepId: string, defaultName: string) {
+    const savePath = await saveDialog({
+      defaultPath: `${defaultName}-findings.csv`,
+      filters: [{ name: 'CSV', extensions: ['csv'] }, { name: 'JSON lines', extensions: ['json'] }],
+    })
+    if (!savePath) return
+    try {
+      await workflowApi.exportFindings(runId, stepId, savePath)
+      toast.success(`Exported findings to ${savePath.split(/[\\/]/).pop() ?? savePath}`)
+    } catch (err) {
+      toast.error(errorMessage(err))
+    }
+  }
+
   function focusInputControl(referenceId?: string) {
     const control = inputControlsRef.current?.elements.namedItem(inputControlName(referenceId))
     if (control instanceof HTMLSelectElement) control.focus()
@@ -385,6 +399,7 @@ export function WorkflowView({ workflowId }: Props) {
           })
         }}
         onOpenRunDetails={() => setInspector('runs')}
+        onExportFindings={() => void exportFindings(compareRun.id, activeStep.id, wf.name)}
         onRunComparison={() => {
           if (originFinding && originRunId) investigation.requestRerun(originFinding, originRunId, activeStep.id)
           void handleRunRef.current()
@@ -572,7 +587,8 @@ export function WorkflowView({ workflowId }: Props) {
               <button type="button" className="icon-btn ml-auto h-6 w-6" onClick={dismissRunError} aria-label="Dismiss"><X size={12} aria-hidden /></button>
             </div>
           )}
-          {run && <RunBar run={run} compareStepIds={compareStepIds} onOpenFindings={(stepId) => openFindings(run, stepId)} onOpenDetails={() => setInspector('runs')} />}
+          {run && <RunBar run={run} compareStepIds={compareStepIds} onOpenFindings={(stepId) => openFindings(run, stepId)} onOpenDetails={() => setInspector('runs')}
+            onCancel={() => workflowApi.cancelRun(run.id).catch((err: unknown) => toast.error(errorMessage(err)))} />}
         </>
       ) : null}
     />

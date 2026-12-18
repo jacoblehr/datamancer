@@ -1,6 +1,8 @@
 package server
 
 import (
+	"bytes"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -93,16 +95,7 @@ func TestFindingsExportHandlesZeroRowsAndDateValues(t *testing.T) {
 	}
 	persist("date_findings", "date-findings", "run-date-findings")
 	persist("empty_findings", "empty-findings", "run-empty-findings")
-	get := func(run, suffix string) string {
-		t.Helper()
-		req := httptest.NewRequest(http.MethodGet, "/runs/"+run+"/compare/compare/findings"+suffix, nil)
-		rec := httptest.NewRecorder()
-		s.mux.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("%s status = %d, body = %s", suffix, rec.Code, rec.Body.String())
-		}
-		return rec.Body.String()
-	}
+	get := func(run, suffix string) string { return exportFindingsFile(t, s, run, suffix) }
 	dateCSV := get("run-date-findings", ".csv")
 	if !strings.Contains(dateCSV, "2025-01-02") || !strings.Contains(dateCSV, "2025-01-03") {
 		t.Fatalf("date values were not serialized through findings export: %s", dateCSV)
@@ -149,15 +142,7 @@ func TestFindingsExportPublicSeamIsCompleteAndDeterministic(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	get := func(suffix string) string {
-		req := httptest.NewRequest(http.MethodGet, "/runs/run-export/compare/compare/findings"+suffix, nil)
-		rec := httptest.NewRecorder()
-		s.mux.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("%s status = %d, body = %s", suffix, rec.Code, rec.Body.String())
-		}
-		return rec.Body.String()
-	}
+	get := func(suffix string) string { return exportFindingsFile(t, s, "run-export", suffix) }
 	csv1, csv2 := get(".csv"), get(".csv")
 	if csv1 != csv2 {
 		t.Fatal("repeated CSV exports differ")
@@ -180,5 +165,48 @@ func TestFindingsExportPublicSeamIsCompleteAndDeterministic(t *testing.T) {
 	}
 	if strings.Contains(json1, "run-export") {
 		t.Fatal("JSON leaked volatile run metadata")
+	}
+	for _, out := range []string{filepath.Join(t.TempDir(), "findings.xlsx"), filepath.Join(filepath.Dir(path), "findings.csv")} {
+		data, _ := json.Marshal(map[string]string{"outputPath": out})
+		rec := httptest.NewRecorder()
+		s.mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/runs/run-export/compare/compare/export", bytes.NewReader(data)))
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("%s: status %d, want 400: %s", out, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+// exportFindingsFile exports a run's compare findings to a file with the
+// given extension and returns its contents.
+func exportFindingsFile(t *testing.T, s *Server, runID, ext string) string {
+	t.Helper()
+	out := filepath.Join(t.TempDir(), "findings"+ext)
+	lifecycleRequest(t, s, http.MethodPost, "/runs/"+runID+"/compare/compare/export", map[string]string{"outputPath": out}, nil)
+	data, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func TestFindingsExportRequiresAPathAndFindings(t *testing.T) {
+	st := openTestStore(t)
+	s := newTestServer(t, st, events.New())
+	if err := st.SaveRun(&domain.Run{ID: "run-missing", WorkflowID: "wf", Status: domain.RunStatusSucceeded, StartedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		body map[string]string
+		want int
+	}{
+		{map[string]string{}, http.StatusBadRequest},
+		{map[string]string{"outputPath": filepath.Join(t.TempDir(), "f.csv")}, http.StatusNotFound},
+	} {
+		data, _ := json.Marshal(tc.body)
+		rec := httptest.NewRecorder()
+		s.mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/runs/run-missing/compare/compare/export", bytes.NewReader(data)))
+		if rec.Code != tc.want {
+			t.Errorf("%v: status %d, want %d: %s", tc.body, rec.Code, tc.want, rec.Body.String())
+		}
 	}
 }

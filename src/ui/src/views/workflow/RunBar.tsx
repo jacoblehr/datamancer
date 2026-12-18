@@ -39,10 +39,12 @@ interface Props {
   onOpenDetails: () => void
   compareStepIds?: string[]
   onOpenFindings?: (stepId: string) => void
+  /** Cancel the run while it is pending or running. */
+  onCancel?: () => void
 }
 
 /** One-line status of the latest run, below the data view. */
-export function RunBar({ run, onOpenDetails, compareStepIds = [], onOpenFindings }: Props) {
+export function RunBar({ run, onOpenDetails, compareStepIds = [], onOpenFindings, onCancel }: Props) {
   const drift = run.drift?.length ?? 0
   const emptied = emptiedValues(run)
   return (
@@ -78,6 +80,9 @@ export function RunBar({ run, onOpenDetails, compareStepIds = [], onOpenFindings
           <span className="live-dot" aria-hidden />
           Running · {run.phase.replace(/_/g, ' ')}
         </span>
+      )}
+      {run.status === 'running' && onCancel && (
+        <button type="button" className="btn-ghost px-2 py-0.5 text-xs flex-none" onClick={onCancel}>Cancel run</button>
       )}
       {(run.status === 'failed' || run.status === 'cancelled') && (
         <span className="truncate text-danger" title={run.error}>{run.error || `Run ${run.status}`}</span>

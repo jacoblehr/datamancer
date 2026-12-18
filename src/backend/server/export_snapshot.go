@@ -83,6 +83,39 @@ func (s *Server) exportSnapshot(ctx context.Context, id string, target domain.Da
 	return publishExport(tmp, target.FilePath, noReplace)
 }
 
+// exportFindings renders a findings snapshot with exporter.StreamFindings and
+// moves it into place at destination.
+func (s *Server) exportFindings(ctx context.Context, findings *domain.Dataset, destination string) error {
+	s.snapshotWork.RLock()
+	defer s.snapshotWork.RUnlock()
+	format := strings.ToLower(filepath.Ext(destination))
+	if format == ".ndjson" {
+		format = ".json"
+	}
+	if format != ".csv" && format != ".json" {
+		return fmt.Errorf("unsupported findings export format %q; use .csv or .json", filepath.Ext(destination))
+	}
+	if err := s.checkOutsideSnapshots(findings.ID, destination); err != nil {
+		return err
+	}
+	file, err := os.CreateTemp(filepath.Dir(destination), ".datamancer-export-*")
+	if err != nil {
+		return err
+	}
+	tmp := file.Name()
+	defer os.Remove(tmp)
+	rows, err := s.duckDB.QuerySnapshot(ctx, findings.SnapshotPath)
+	if err != nil {
+		file.Close() //nolint:errcheck
+		return err
+	}
+	err = errors.Join(exporter.StreamFindings(ctx, rows, format, file), rows.Close(), file.Close())
+	if err != nil {
+		return err
+	}
+	return publishExport(tmp, destination, false)
+}
+
 // checkOutsideSnapshots refuses export destinations inside the private
 // snapshot directory: an export must never overwrite a dataset's snapshot.
 func (s *Server) checkOutsideSnapshots(id, destination string) error {
