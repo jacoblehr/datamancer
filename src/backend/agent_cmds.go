@@ -157,9 +157,12 @@ type StepSummary struct {
 
 // RunSummary is the machine-readable outcome of a run.
 type RunSummary struct {
-	OK           bool                    `json:"ok"`
-	ExitCode     int                     `json:"exitCode"`
-	Error        string                  `json:"error,omitempty"`
+	OK       bool   `json:"ok"`
+	ExitCode int    `json:"exitCode"`
+	Error    string `json:"error,omitempty"`
+	// Reason says why a failed run exited as it did: "needs-review" (exit 2),
+	// "gate", "check" or "drift" (all exit 3), or "failed" (exit 1).
+	Reason       string                  `json:"reason,omitempty"`
 	Output       string                  `json:"output,omitempty"`
 	RowsIn       int64                   `json:"rowsIn"`
 	RowsOut      int64                   `json:"rowsOut"`
@@ -174,6 +177,7 @@ func summarizeRun(result *server.HeadlessResult, runErr error) RunSummary {
 	if runErr != nil {
 		summary.ExitCode = runExitCode(runErr)
 		summary.Error = runErr.Error()
+		summary.Reason = runReason(runErr)
 	}
 	if result == nil {
 		return summary

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -295,6 +296,7 @@ func TestRunCommandExitCodes(t *testing.T) {
 		want int
 	}{
 		{"no arguments", nil, exitUsage},
+		{"help", []string{"--help"}, exitOK},
 		{"missing input", []string{"--recipe", recipe, "--out", out}, exitUsage},
 		{"both --out and --target-file", []string{"--recipe", recipe, "--input", good, "--out", out, "--target-file", "t.json"}, exitUsage},
 		{"unknown flag", []string{"--recipe", recipe, "--input", good, "--out", out, "--nope"}, exitUsage},
@@ -308,5 +310,21 @@ func TestRunCommandExitCodes(t *testing.T) {
 		if got := runCommand(tc.args); got != tc.want {
 			t.Errorf("%s: exit %d, want %d", tc.name, got, tc.want)
 		}
+	}
+}
+
+func TestRunReason(t *testing.T) {
+	gate := &server.FindingGateError{RunID: "r"}
+	if got := runReason(gate); got != "gate" {
+		t.Errorf("gate reason = %q", got)
+	}
+	if got := runReason(server.ErrInputDrift); got != "drift" {
+		t.Errorf("drift reason = %q", got)
+	}
+	if got := runReason(errors.New("boom")); got != "failed" {
+		t.Errorf("default reason = %q", got)
+	}
+	if got := summarizeRun(nil, gate); got.Reason != "gate" || got.ExitCode != exitDrift {
+		t.Errorf("summary = %+v", got)
 	}
 }

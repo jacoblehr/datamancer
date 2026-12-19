@@ -24,7 +24,7 @@ and the output row count; no cell values), both including for rejected runs.
 
 Exit codes: `0` success, `1` failure, `2` needs a column mapping decision, `3` rejected by a data check (an `assert`
 step, a join whose reference repeats a key, an emptied-values limit, or a [compare findings gate](#compare-steps))
-or by `--fail-on-drift`, `64` invalid CLI arguments. Exit `3` leaves the destination and previous baseline untouched. Drift is advisory without
+or by `--fail-on-drift`, `64` invalid CLI arguments. Exit `3` leaves the destination and previous baseline untouched. With `--json`, a failed run's `reason` field tells the causes apart: `gate`, `check` or `drift` (exit 3), `needs-review` (exit 2) or `failed` (exit 1). Drift is advisory without
 `--fail-on-drift`. In **Contract**, set an emptied-values limit (`max_emptied` on a recipe column) to fail when the
 run reports more newly emptied values than allowed. Steps that keep every row in place (cleaning, parsing and
 validation steps, `cast`, and a `derived` expression that replaces a column) are counted row by row, so values a step

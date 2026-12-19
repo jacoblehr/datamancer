@@ -27,6 +27,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -251,7 +252,15 @@ func runCommand(args []string) int {
 	asJSON := flags.Bool("json", false, "print a JSON run summary on stdout (exit codes are unchanged)")
 	dry := flags.Bool("dry-run", false, "run on a scratch copy and print JSON with the first --limit result rows; nothing is written or remembered")
 	limit := flags.Int("limit", 10, "with --dry-run: rows of the result to return (1-100)")
+	const usageLine = "usage: datamancer-backend run --recipe FILE --input FILE [--input NAME=FILE ...] (--out FILE | --target-file JSON | --dry-run) [--data-dir DIR] [--fail-on-drift] [--report FILE] [--lineage FILE] [--json]"
+	flags.Usage = func() {} // errors and help are printed below
 	parseErr := flags.Parse(args)
+	if errors.Is(parseErr, flag.ErrHelp) {
+		fmt.Println(usageLine)
+		flags.SetOutput(os.Stdout)
+		flags.PrintDefaults()
+		return exitOK
+	}
 	if parseErr == nil && *dry {
 		if *recipePath == "" || len(inputs) == 0 || *limit < 1 || *limit > 100 || flags.NArg() != 0 ||
 			*output != "" || *targetFile != "" || *dataDir != "" || *failOnDrift || *reportPath != "" || *lineagePath != "" {
@@ -260,8 +269,26 @@ func runCommand(args []string) int {
 		}
 		return dryRun(*recipePath, inputs, *limit)
 	}
-	if parseErr != nil || *recipePath == "" || len(inputs) == 0 || (*output == "") == (*targetFile == "") || flags.NArg() != 0 {
-		fmt.Fprintln(os.Stderr, "usage: datamancer-backend run --recipe FILE --input FILE [--input NAME=FILE ...] (--out FILE | --target-file JSON | --dry-run) [--data-dir DIR] [--fail-on-drift] [--report FILE] [--lineage FILE] [--json]")
+	problem := ""
+	switch {
+	case parseErr != nil:
+		problem = "" // the flag package already named it
+	case *recipePath == "":
+		problem = "missing --recipe"
+	case len(inputs) == 0:
+		problem = "missing --input"
+	case *output == "" && *targetFile == "":
+		problem = "need exactly one of --out or --target-file (or --dry-run)"
+	case *output != "" && *targetFile != "":
+		problem = "--out and --target-file cannot be combined"
+	case flags.NArg() != 0:
+		problem = "unexpected argument " + strconv.Quote(flags.Arg(0))
+	}
+	if parseErr != nil || problem != "" {
+		if problem != "" {
+			fmt.Fprintln(os.Stderr, "run: "+problem)
+		}
+		fmt.Fprintln(os.Stderr, usageLine)
 		return exitUsage
 	}
 	var target *domain.DatasetSource
@@ -331,6 +358,22 @@ func runExitCode(err error) int {
 		return exitDrift
 	default:
 		return exitFailed
+	}
+}
+
+// runReason names the cause behind a failed run's exit code, for --json.
+func runReason(err error) string {
+	switch {
+	case server.IsBindingNotReady(err):
+		return "needs-review"
+	case server.IsFindingGate(err):
+		return "gate"
+	case server.IsCheckFailed(err):
+		return "check"
+	case errors.Is(err, server.ErrInputDrift):
+		return "drift"
+	default:
+		return "failed"
 	}
 }
 
