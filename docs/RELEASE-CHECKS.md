@@ -1,5 +1,14 @@
 # Release checks
 
+## Preparing 0.1.0
+
+Use the [draft release notes](releases/v0.1.0.md). The desktop, Tauri bundle and UI manifests already declare `0.1.0`. The planned source tag is `v0.1.0`; don't create it until the release commit is selected and the gates below pass.
+
+1. Start from a clean checkout of the proposed release commit and run `npm ci`. Regenerate and review the notices as described below. If a change is needed, include it before selecting the release commit.
+2. Require green CI on the exact commit, including the browser suite and Linux package smoke. Build native candidates from that same commit, and keep the checksums and installed-app verification records with the artifacts.
+3. Check that every published installer includes `LICENSE` and `THIRD-PARTY-NOTICES.md` (the Debian package installs the licence as `copyright`). Complete the rollback, signing/notarization and staged update gates before public distribution. Unsigned CI candidates are not releases.
+4. After sign-off, tag the verified commit as `v0.1.0`. Publish the finalized notes with the corresponding source link and SHA-256 checksums for the **final** installers; regenerate the checksums after signing. Keep the README's CI candidates clearly marked as unsigned until official downloads are available.
+
 ## Licence obligations (every release)
 
 Datamancer is AGPL-3.0-only; see [licensing notes](LICENSING.md).
@@ -31,7 +40,7 @@ rm -rf -- "$scratch"
 
 ## Candidate artifacts
 
-Run [Desktop bundle candidates](../.github/workflows/desktop-bundles.yml) manually in GitHub Actions on the commit under test. Download `datamancer-linux-x64-candidate`, `datamancer-macos-arm64-candidate`, and `datamancer-windows-x64-candidate` from the **same** run and attempt. Each contains the native installer, `BUILD-INFO.txt`, `SHA256SUMS`, and its automated smoke log. Linux installs the staged `.deb` and tests the packaged CLI and startup; macOS and Windows test the build-tree sidecar only. Check the job result even if an artifact exists: candidates and logs are retained if a smoke check fails. These are not signed production releases.
+Pushes to `main` run the [desktop bundle matrix](../.github/workflows/desktop-bundles.yml) in [CI](https://github.com/jacoblehr/datamancer/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush). To test another ref or rebuild a candidate, run **Desktop bundle candidates** manually in GitHub Actions. Sign in to GitHub and use the run's **Artifacts** section to download `datamancer-linux-x64-candidate`, `datamancer-macos-arm64-candidate`, and `datamancer-windows-x64-candidate` from the **same** run and attempt. Each contains the native installer, `BUILD-INFO.txt`, `SHA256SUMS`, and its automated smoke log. Linux installs the staged `.deb` and tests the packaged CLI and startup; macOS and Windows test the build-tree sidecar only. Check the job result even if an artifact exists: candidates and logs are retained if a smoke check fails. These are not signed production releases.
 
 For local native builds, install Xcode Command Line Tools on macOS; on Windows install the Visual Studio C++ build tools, WebView2 and MSYS2 UCRT64 GCC (put `C:\msys64\ucrt64\bin` on `PATH` and set `CGO_ENABLED=1`). Then run `npm ci` and `npm run build`.
 

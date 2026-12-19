@@ -1,6 +1,7 @@
 name: Desktop bundle candidates
 
 on:
+  workflow_call:
   workflow_dispatch:
 
 permissions:

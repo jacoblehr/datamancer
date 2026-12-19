@@ -79,8 +79,15 @@ jobs:
             src/ui/playwright-report
             src/ui/test-results
 
+  desktop-candidates:
+    name: Desktop bundle candidates
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/desktop-bundles.yml
+
   tauri:
     name: Linux package
+    # Main already builds and smoke-tests Linux in the desktop candidate matrix.
+    if: github.event_name != 'push' || github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
