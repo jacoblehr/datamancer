@@ -5,7 +5,18 @@ set -euo pipefail
 bin_dir=$(realpath "${1:-/usr/bin}")
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 work=$(mktemp -d)
-trap 'rm -rf -- "$work"' EXIT
+cleanup_work() {
+  # The document portal may still be unmounting its FUSE directory after
+  # D-Bus exits. Never descend into that mount; give it time to disappear.
+  for ((attempt = 0; attempt < 20; attempt++)); do
+    if rm -rf --one-file-system -- "$work" 2>/dev/null; then
+      return 0
+    fi
+    sleep 0.25
+  done
+  rm -rf --one-file-system -- "$work"
+}
+trap cleanup_work EXIT
 
 "$bin_dir/datamancer-backend" run \
   --data-dir "$work/cli" \

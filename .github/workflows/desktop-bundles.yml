@@ -57,10 +57,10 @@ jobs:
         name: Set up DuckDB's CGO compiler
         shell: pwsh
         run: |
-          if (!(Test-Path C:\msys64\ucrt64\bin\gcc.exe)) {
-            & C:\msys64\usr\bin\bash.exe -lc 'pacman --noconfirm --needed -S mingw-w64-ucrt-x86_64-gcc'
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
+          # DuckDB's prebuilt archive needs the emulated TLS symbols in GCC 15's libstdc++.
+          # GCC 16 on the runner no longer provides them.
+          & C:\msys64\usr\bin\bash.exe -lc 'pacman --noconfirm --needed -U https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-gcc-libs-15.2.0-14-any.pkg.tar.zst https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-gcc-15.2.0-14-any.pkg.tar.zst'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           'C:\msys64\ucrt64\bin' >> $env:GITHUB_PATH
       - name: Test data directory writer exclusion
         run: go test ./src/backend -run '^TestDataDirectoryWriterExclusion$' -count=1

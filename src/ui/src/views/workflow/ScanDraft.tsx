@@ -5,7 +5,7 @@ import { transformApi } from '../../api/transform'
 import { Dialog } from '../../components/Dialog'
 import type { DiffResult } from '../../types'
 import { errorMessage } from '../../lib/errors'
-import { chosenSteps, defaultSelection, isExisting, previewSpec, type StepDraft } from './scanDraft'
+import { chosenSteps, defaultSelection, isExisting, previewSpec, type StepDraft } from './scanDraftSteps'
 
 /**
  * Suggest steps: drafts cleanup steps from the dataset's issue scan, with

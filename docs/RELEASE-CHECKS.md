@@ -42,7 +42,7 @@ rm -rf -- "$scratch"
 
 Pushes to `main` run the [desktop bundle matrix](../.github/workflows/desktop-bundles.yml) in [CI](https://github.com/jacoblehr/datamancer/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush). To test another ref or rebuild a candidate, run **Desktop bundle candidates** manually in GitHub Actions. Sign in to GitHub and use the run's **Artifacts** section to download `datamancer-linux-x64-candidate`, `datamancer-macos-arm64-candidate`, and `datamancer-windows-x64-candidate` from the **same** run and attempt. Each contains the native installer, `BUILD-INFO.txt`, `SHA256SUMS`, and its automated smoke log. Linux installs the staged `.deb` and tests the packaged CLI and startup; macOS and Windows test the build-tree sidecar only. Check the job result even if an artifact exists: candidates and logs are retained if a smoke check fails. These are not signed production releases.
 
-For local native builds, install Xcode Command Line Tools on macOS; on Windows install the Visual Studio C++ build tools, WebView2 and MSYS2 UCRT64 GCC (put `C:\msys64\ucrt64\bin` on `PATH` and set `CGO_ENABLED=1`). Then run `npm ci` and `npm run build`.
+For local native builds, install Xcode Command Line Tools on macOS; on Windows install the Visual Studio C++ build tools, WebView2 and MSYS2 UCRT64 GCC 15 (the bundled DuckDB archive requires its emulated TLS symbols; put `C:\msys64\ucrt64\bin` on `PATH` and set `CGO_ENABLED=1`). Then run `npm ci` and `npm run build`.
 
 ## Clean installed-app check
 

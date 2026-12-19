@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { DraftItem } from '../../api/recipes'
 import { ScanDraft } from './ScanDraft'
-import { chosenSteps, coveredKeys, defaultSelection, previewSpec, stepKey } from './scanDraft'
+import { chosenSteps, coveredKeys, defaultSelection, previewSpec, stepKey } from './scanDraftSteps'
 
 const steps: DraftItem[] = [
   { name: 'Trim name', op: 'trim', column: 'name', reason: 'whitespace', config: { op: 'trim', column: 'name' } },

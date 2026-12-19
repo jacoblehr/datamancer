@@ -11,7 +11,7 @@ Build a workflow in the desktop app, preview each step, and save it as a YAML re
 terminal or in CI, with exit codes for failed checks, to repeat a migration rehearsal on every new export.
 Datamancer processes data where it runs and doesn't require uploading it to a service. Workflow runs don't modify source data.
 
-**Try a prebuilt installer:** Sign in to GitHub, open a [successful CI run on `main`](https://github.com/jacoblehr/datamancer/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush+is%3Asuccess), and download the `datamancer-*-candidate` artifact for Linux x64, macOS ARM64, or Windows x64. Unzip it to find the installer and `SHA256SUMS`. If a run has no candidate artifacts, try a newer run or [build from source](#build-from-source).
+**Try a prebuilt installer:** Sign in to GitHub and open a [CI run on `main`](https://github.com/jacoblehr/datamancer/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush). Check that the desktop candidate job for your platform passed, then download its `datamancer-*-candidate` artifact for Linux x64, macOS ARM64, or Windows x64. Unzip it to find the installer and `SHA256SUMS`. If no passing candidate is available for your platform, [build from source](#build-from-source).
 
 These are unsigned test builds, not official releases. Linux packaging has an automated smoke test; clean installed-app verification is still pending. See the [draft 0.1.0 release notes](docs/releases/v0.1.0.md) and [release checks](docs/RELEASE-CHECKS.md).
 
