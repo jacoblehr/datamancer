@@ -27,7 +27,7 @@ Done in the repository:
 - **Trademark:** [TRADEMARKS.md](../TRADEMARKS.md) states that the name is not licensed for modified versions. It is a statement of intent, not a registered mark.
 - **Reproducible dependencies:** `Cargo.lock` is now committed. It was ignored before, so Rust dependency versions were not pinned for an application build.
 
-Still to do when a release is cut: macOS and Windows installers must carry the same two files (the `.deb` configuration is in `src-tauri/tauri.conf.json`; macOS `dmg` and Windows `nsis` are enabled for CI candidate builds, but are not released builds yet).
+The macOS and Windows Tauri bundle configurations also include both files as app resources. On macOS they are in `Datamancer.app/Contents/Resources/licenses/`; on Windows they are in the installed app's `licenses/` directory. Verify the copies in the final installers before publishing.
 
 ## If you plan dual licensing or paid editions
 

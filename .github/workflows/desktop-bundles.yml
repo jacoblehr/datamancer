@@ -109,8 +109,22 @@ jobs:
           set -euo pipefail
           {
             sudo apt-get install -y "$PWD"/candidate/*.deb &&
+              cmp LICENSE /usr/share/doc/datamancer/copyright &&
+              cmp THIRD-PARTY-NOTICES.md /usr/share/doc/datamancer/THIRD-PARTY-NOTICES.md &&
               bash scripts/smoke-linux-package.sh
           } 2>&1 | tee candidate/smoke-linux.log
+      - if: runner.os == 'macOS'
+        name: Verify licence files in the disk image
+        shell: bash
+        run: |
+          set -euo pipefail
+          mount_dir=$(mktemp -d)
+          trap 'rmdir "$mount_dir"' EXIT
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount_dir" candidate/*.dmg
+          trap 'hdiutil detach "$mount_dir"; rmdir "$mount_dir"' EXIT
+          notices="$mount_dir/Datamancer.app/Contents/Resources/licenses"
+          cmp LICENSE "$notices/LICENSE"
+          cmp THIRD-PARTY-NOTICES.md "$notices/THIRD-PARTY-NOTICES.md"
       - if: runner.os != 'Linux'
         name: Smoke-test built sidecar (not the installer)
         shell: bash
