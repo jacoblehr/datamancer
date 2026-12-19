@@ -11,9 +11,12 @@ Build a workflow in the desktop app, preview each step, and save it as a YAML re
 terminal or in CI, with exit codes for failed checks, to repeat a migration rehearsal on every new export.
 Datamancer processes data where it runs and doesn't require uploading it to a service. Workflow runs don't modify source data.
 
-**Try a prebuilt installer:** Sign in to GitHub and open a [CI run on `main`](https://github.com/jacoblehr/datamancer/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush). Check that the desktop candidate job for your platform passed, then download its `datamancer-*-candidate` artifact for Linux x64, macOS ARM64, or Windows x64. Unzip it to find the installer and `SHA256SUMS`. If no passing candidate is available for your platform, [build from source](#build-from-source).
+**[Download Datamancer 0.1.0](https://github.com/jacoblehr/datamancer/releases/tag/v0.1.0)** for Linux x64 (`.deb`),
+macOS ARM64 (`.dmg`), or Windows x64 (`.exe`). The release page includes notes and `SHA256SUMS` to verify your download.
 
-These are unsigned test builds, not official releases. Linux packaging has an automated smoke test; clean installed-app verification is still pending. See the [draft 0.1.0 release notes](docs/releases/v0.1.0.md) and [release checks](docs/RELEASE-CHECKS.md).
+This is an **unsigned prerelease**, not a stable release. CI smoke-tested the Linux package; clean installed-app
+verification is still pending. For development builds, see [CI candidates](docs/RELEASE-CHECKS.md#candidate-artifacts)
+or [build from source](#build-from-source).
 
 [Try a sample](#try-it) · [Features](#features) · [Automation](#automate-recurring-runs) · [Headless runs](docs/guides/headless.md) · [Build from source](#build-from-source) · [Roadmap](docs/ROADMAP.md)
 
@@ -68,7 +71,8 @@ rehearsal; if the mapping or policy changed, absence of an old finding is not pr
 
 ### Explore a workflow in the desktop app
 
-Start the app from a CI installer or [build it from source](#build-from-source), then choose **Open sample** for the guided
+[Download the prerelease](https://github.com/jacoblehr/datamancer/releases/tag/v0.1.0) or [build from source](#build-from-source),
+then choose **Open sample** for the guided
 [monthly orders workflow](examples/sample-orders/README.md): a 12-step
 cleanup, a price list to join, and next month's export. Run it, switch to **Result**, then use **Runs** to compare it
 with the next month's run. The home screen also offers [contact cleanup](examples/sample-contacts/README.md),
