@@ -291,6 +291,12 @@
 }
 
 @layer utilities {
+  /* Keep pane contents from shifting when a vertical scrollbar appears. */
+  .overflow-auto,
+  .overflow-y-auto {
+    scrollbar-gutter: stable;
+  }
+
   /* Stagger delay helpers for list children */
   .stagger-0  { animation-delay: 0ms; }
   .stagger-1  { animation-delay: 25ms; }
