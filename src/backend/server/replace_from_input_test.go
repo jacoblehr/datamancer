@@ -158,6 +158,30 @@ func TestReplaceFromInputRunAndReplay(t *testing.T) {
 	}
 }
 
+func TestReplaceFromInputDraftInsertsAtChosenPosition(t *testing.T) {
+	config := domain.StepConfig{"op": "replace_from_input", "column": "label", "params": map[string]any{"input": "fix", "key": "id", "value": "replacement"}}
+	index := 1
+	for _, preview := range []bool{true, false} {
+		wf := &domain.Workflow{Steps: []domain.WorkflowStep{
+			{ID: "before", Position: 0, Enabled: true},
+			{ID: "after", Position: 1, Enabled: true},
+		}}
+		id, err := applyReplacementDraft(wf, replacementDraft{InsertAt: &index, Config: config}, preview)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []string{"before", id, "after"}
+		if len(wf.Steps) != len(want) {
+			t.Fatalf("got %d steps, want %d", len(wf.Steps), len(want))
+		}
+		for i, step := range wf.Steps {
+			if step.ID != want[i] || step.Position != i {
+				t.Fatalf("preview=%t: step %d = %+v, want %q at position %d", preview, i, step, want[i], i)
+			}
+		}
+	}
+}
+
 func TestReplaceFromInputDraftNamesOnlyUnnamedSteps(t *testing.T) {
 	config := domain.StepConfig{"op": "replace_from_input", "column": "label", "params": map[string]any{"input": "fix", "key": "id", "value": "replacement"}}
 	for _, tc := range []struct{ name, want string }{

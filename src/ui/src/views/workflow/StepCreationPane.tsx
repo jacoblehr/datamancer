@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentProps } from 'react'
+import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
 import { X } from 'lucide-react'
 import { useStepCursor } from '../../hooks/useStepCursor'
 import type { StepCursor, WorkflowStep } from '../../types'
@@ -7,7 +7,7 @@ import { StepEditorPane } from './StepEditorPane'
 import { matchStepTargets, stepTargetConfig, stepTargets, type StepTarget } from './stepDraftCommands'
 import { describeConfig } from './stepText'
 
-type Props = Omit<ComponentProps<typeof StepEditorPane>, 'step' | 'stepInput' | 'draft' | 'allowReplacement'> & {
+type Props = Omit<ComponentProps<typeof StepEditorPane>, 'step' | 'stepInput' | 'draft'> & {
   cursor: StepCursor
   index: number
   focusedColumn: string | null
@@ -30,7 +30,11 @@ export function StepCreationPane({ cursor, index, focusedColumn, preset, ...edit
   // it against a different schema at the insertion point.
   const missingColumn = target?.column && !columns.includes(target.column)
   const needsChoice = !preset && !choice && matches.length > 1
-  const config = target ? stepTargetConfig(target) : {}
+  const op = target?.op
+  const column = target?.column ?? ''
+  // The editor treats a new config reference as a form reset. Match results
+  // are rebuilt on rerender, so seed the form by the target's values instead.
+  const config = useMemo(() => op ? stepTargetConfig({ op, column }) : {}, [op, column])
   const step: WorkflowStep = { id: 'new-step-draft', position: index, type: 'transform', name: 'New step', enabled: true, config }
   const editorKey = target ? JSON.stringify([target.op, target.column]) : 'operation-picker'
 
@@ -55,8 +59,7 @@ export function StepCreationPane({ cursor, index, focusedColumn, preset, ...edit
         : missingColumn || (query.trim() && !target) ? <p role="status" className="p-4 text-sm text-gray-400">
           {missingColumn ? `Column “${target.column}” is not available at this position.` : 'No matching step. Try an operation and column, or clear the search to browse operations.'}
         </p>
-        : <StepEditorPane key={editorKey} {...editor} step={step} stepInput={stepInput} draft
-          allowReplacement={cursor.kind === 'end'} />}
+        : <StepEditorPane key={editorKey} {...editor} step={step} stepInput={stepInput} draft />}
     </div>
   </section>
 }

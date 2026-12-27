@@ -251,6 +251,7 @@ export interface MaterializeResult {
 
 export interface ReplacementDraft {
   stepId?: string
+  insertAt?: number
   config: {
     op: 'replace_from_input'
     column: string
