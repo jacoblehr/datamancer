@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { open as openDialog } from '@tauri-apps/plugin-dialog'
 import { HomeView } from './views/HomeView'
-import { CompareSetup, type CompareDraft } from './views/CompareSetup'
+import type { CompareDraft } from './views/CompareSetup'
 import { createComparison } from './lib/createComparison'
 import { WorkspaceView } from './views/WorkspaceView'
 import { useProjectStore } from './store/projectStore'
@@ -12,6 +12,7 @@ import { AutomationNotifier } from './components/AutomationNotifier'
 import { ToastProvider } from './components/ToastProvider'
 import { BackendStatusBanner } from './components/BackendStatusBanner'
 import { workflowApi } from './api/workflow'
+import { importApi } from './api/import'
 import { SELECTED_PRIMARY_INPUT } from './types'
 
 type Screen = 'home' | 'workspace'
@@ -19,7 +20,6 @@ type Screen = 'home' | 'workspace'
 export default function App() {
   useBackendEvents()
   const [screen, setScreen] = useState<Screen>('home')
-  const [compareSetup, setCompareSetup] = useState(false)
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null)
   const [initialTab, setInitialTab] = useState<Tab | null>(null)
   const { createProject, deleteProject, addProjectDataset, installSample } = useProjectStore()
@@ -45,6 +45,7 @@ export default function App() {
 
   /** A dropped file becomes a project with a workflow that already uses the file as its input. */
   async function handleImportFileToNewProject(filePath: string) {
+    await importApi.validateFile(filePath)
     const baseName = filePath.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, '') || 'Imported data'
     const project = await createProject(baseName)
     try {
@@ -106,15 +107,13 @@ export default function App() {
       <div className="h-full flex flex-col overflow-hidden">
         {screen === 'home' && (
           <HomeView
-            compareOpen={compareSetup}
             onOpenProject={openProject}
             onNewProject={handleNewProject}
-            onCompareExports={() => setCompareSetup(true)}
+            onPrepareComparison={prepareComparison}
             onImportFileToNewProject={handleImportFileToNewProject}
             onOpenSample={handleOpenSample}
           />
         )}
-        {screen === 'home' && compareSetup && <CompareSetup onClose={() => setCompareSetup(false)} onPrepare={prepareComparison} />}
         {screen === 'workspace' && activeProjectId && (
           <WorkspaceView projectId={activeProjectId} initialTab={initialTab} onBack={goHome} onOpenSample={handleOpenSample} />
         )}

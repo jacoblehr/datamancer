@@ -1,3 +1,5 @@
+import { mkdir, readdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './fixtures'
@@ -90,7 +92,7 @@ for (const width of layouts) {
     })
     await actions[0].focus()
     await page.keyboard.press('Enter')
-    await expect.poll(() => nativeCalls).toMatchObject([{ cmd: 'plugin:dialog|open', args: { options: { filters: [{ extensions: expect.arrayContaining(['csv', 'tsv']) }] } } }])
+    await expect.poll(() => nativeCalls).toMatchObject([{ cmd: 'plugin:dialog|open', args: { options: { filters: [{ extensions: ['csv', 'tsv', 'xlsx', 'json', 'parquet'] }] } } }])
     await expect(actions[0]).toBeEnabled()
     await actions[0].focus()
     await page.keyboard.press('Tab')
@@ -105,6 +107,7 @@ for (const width of layouts) {
     await expect.poll(() => nativeCalls[1]).toMatchObject({ cmd: 'plugin:dialog|open', args: { options: { directory: true } } })
 
     const about = page.getByRole('button', { name: 'About', exact: true })
+    await expect(about).toBeEnabled()
     await expect(page.getByText('Local-first.', { exact: true })).toBeHidden()
     await about.press('Enter')
     const dialog = page.getByRole('dialog', { name: 'About Datamancer' })
@@ -155,12 +158,25 @@ test('native drops anywhere on Home open one import, and unsupported drops creat
     }
     return writes
   })
-  await simulateDrag(page, 'enter', ['/tmp/unsupported.txt'], 10, 10)
-  await expect(page.getByText('Drop to open file')).toBeVisible()
-  await simulateDrag(page, 'drop', ['/tmp/unsupported.txt'], 10, 10)
-  await expect(page.getByRole('alert')).toHaveText('Choose a CSV, TSV, XLSX, XLS, JSON or Parquet file.')
-  expect(await writes.jsonValue()).toEqual([])
-  expect(await projectNames()).toEqual([])
+  const projectRoot = join(backend.dataDir, 'projects')
+  await mkdir(projectRoot, { recursive: true })
+  const legacyXls = join(backend.dataDir, 'legacy.xls')
+  const directory = join(backend.dataDir, 'not-a-file.csv')
+  await writeFile(legacyXls, 'Not an XLSX workbook')
+  await mkdir(directory)
+  for (const [path, message] of [
+    [legacyXls, 'Choose a CSV, TSV, XLSX, JSON or Parquet file.'],
+    [directory, 'Choose a regular file, not a folder or special file.'],
+    [join(backend.dataDir, 'missing.csv'), 'Could not access the selected file.'],
+  ]) {
+    await simulateDrag(page, 'enter', [path], 10, 10)
+    await expect(page.getByText('Drop to open file')).toBeVisible()
+    await simulateDrag(page, 'drop', [path], 10, 10)
+    await expect(page.getByRole('alert')).toHaveText(message)
+    expect(await projectNames()).toEqual([])
+    expect(await readdir(projectRoot)).toEqual([])
+  }
+  expect(await writes.jsonValue()).toEqual(Array<string>(3).fill('/import/validate-file'))
 
   const secondPath = fileURLToPath(new URL('./fixtures/replacement-customers.csv', import.meta.url))
   await simulateDrag(page, 'enter', [csvPath, secondPath], 790, 780)
@@ -174,4 +190,63 @@ test('native drops anywhere on Home open one import, and unsupported drops creat
   await expect(page.getByRole('button', { name: 'All projects' })).toBeVisible()
   expect((await writes.jsonValue()).filter((path) => path === '/projects' || path === '/import')).toEqual(['/projects', '/import'])
   expect(await projectNames()).toEqual(['legacy-customers'])
+  expect(await readdir(projectRoot)).toEqual(['legacy-customers'])
+})
+
+test('Home serializes Compare, file drops and other launch actions', async ({ page, backend }) => {
+  const seed = await fetch(`http://127.0.0.1:${backend.port}/projects`, {
+    method: 'POST', headers: { Authorization: `Bearer ${backend.token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'Existing project' }),
+  })
+  expect(seed.ok).toBe(true)
+  let imports = 0
+  let releaseImport!: () => void
+  const delayed = new Promise<void>((resolve) => { releaseImport = resolve })
+  await page.exposeFunction('__delayHomeImport', () => { imports++; return delayed })
+  await page.goto('/')
+  await page.evaluate(() => {
+    const shim = window as unknown as {
+      __datamancerBackend: (method: string, path: string, body: unknown) => Promise<unknown>
+      __delayHomeImport: () => Promise<void>
+    }
+    const call = shim.__datamancerBackend
+    shim.__datamancerBackend = async (method, path, body) => {
+      if (method === 'POST' && path === '/import') await shim.__delayHomeImport()
+      return call(method, path, body)
+    }
+  })
+  const compare = page.getByRole('button', { name: 'Compare two exports', exact: true })
+  const dialog = page.getByRole('dialog', { name: 'Compare two exports' })
+  const project = page.getByRole('button', { name: 'Open Existing project', exact: true })
+  await expect(project).toBeEnabled()
+  // Ensure the native bridge listener is ready before the modal opens.
+  await simulateDrag(page, 'enter', [csvPath], 10, 10)
+  await expect(page.getByText('Drop to open file')).toBeVisible()
+  await compare.click()
+  await expect(dialog).toBeVisible()
+  await simulateDrag(page, 'drop', [csvPath], 10, 10)
+  await expect(dialog).toBeVisible()
+  await expect(page.getByRole('status')).not.toHaveText('Opening file…')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+
+  try {
+    await compare.evaluate((button: HTMLButtonElement, path) => {
+      const shim = window as unknown as { __emitTauriEvent: (event: string, payload: unknown) => void }
+      shim.__emitTauriEvent('tauri://drag-drop', { paths: [path], position: { x: 10, y: 10 } })
+      // Attempt to launch Compare before React can render the disabled button.
+      button.click()
+    }, csvPath)
+    await expect.poll(() => imports).toBe(1)
+    for (const button of [compare, project, page.getByRole('button', { name: 'Open sample', exact: true }),
+      page.getByRole('button', { name: 'Open file', exact: true }), page.getByRole('button', { name: 'New project', exact: true })]) {
+      await expect(button).toBeDisabled()
+    }
+    await expect(dialog).toBeHidden()
+    await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible()
+  } finally {
+    releaseImport()
+  }
+  await expect(page.getByRole('button', { name: 'All projects' })).toBeVisible()
+  expect(imports).toBe(1)
 })

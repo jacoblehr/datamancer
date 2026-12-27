@@ -12,33 +12,35 @@ import { RunHealth } from '../components/RunHealth'
 import { Dialog } from '../components/Dialog'
 import { projectApi } from '../api/project'
 import { errorMessage } from '../lib/errors'
+import { CompareSetup, type CompareDraft } from './CompareSetup'
 
-const dataExtensions = ['csv', 'tsv', 'xlsx', 'xls', 'json', 'parquet']
-const dataFormats = 'CSV, TSV, XLSX, XLS, JSON or Parquet'
+const dataExtensions = ['csv', 'tsv', 'xlsx', 'json', 'parquet']
+const dataFormats = 'CSV, TSV, XLSX, JSON or Parquet'
 const sourceUrl = 'https://github.com/jacoblehr/datamancer'
 
 interface Props {
   onOpenProject: (projectId: string) => void
   onNewProject: () => Promise<void>
-  onCompareExports: () => void
+  onPrepareComparison: (legacy: string, replacement: string) => Promise<CompareDraft>
   onImportFileToNewProject: (filePath: string) => Promise<void>
   onOpenSample: (id?: string) => Promise<void>
-  compareOpen: boolean
 }
 
-export function HomeView({ onOpenProject, onNewProject, onCompareExports, onImportFileToNewProject, onOpenSample, compareOpen }: Props) {
+type Launch = 'file' | 'compare' | 'project' | 'sample' | 'about'
+
+export function HomeView({ onOpenProject, onNewProject, onPrepareComparison, onImportFileToNewProject, onOpenSample }: Props) {
   const { projects, loadProjects, deleteProject } = useProjectStore()
   const toast = useToast()
-  const importInFlight = useRef(false)
+  const launchRef = useRef<Launch | null>(null)
+  const [launch, setLaunch] = useState<Launch | null>(null)
   const [dragging, setDragging] = useState(false)
-  const [loading, setLoading] = useState(false)
   const [importError, setImportError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [sampleLoading, setSampleLoading] = useState<string | null>(null)
   const [packs, setPacks] = useState<SamplePack[]>([])
   const [overviews, setOverviews] = useState<Record<string, ProjectOverview>>({})
-  const [about, setAbout] = useState(false)
+  const busy = launch === 'file' || launch === 'project' || launch === 'sample'
 
   useEffect(() => {
     projectApi.listSamples().then(setPacks).catch(() => setPacks([]))
@@ -51,34 +53,39 @@ export function HomeView({ onOpenProject, onNewProject, onCompareExports, onImpo
       .catch(() => { /* the project list still works without overviews */ })
   }, [loadProjects])
 
+  // Native drop callbacks and React clicks can arrive before the next render.
+  function beginLaunch(next: Launch) {
+    if (launchRef.current) return false
+    launchRef.current = next
+    setLaunch(next)
+    setDragging(false)
+    return true
+  }
+
+  function endLaunch() {
+    launchRef.current = null
+    setLaunch(null)
+  }
+
   async function openFile(filePath?: string) {
-    if (importInFlight.current) return
-    importInFlight.current = true
-    setLoading(true)
+    if (!beginLaunch('file')) return
     setImportError(null)
     try {
       const selected = filePath ?? await openDialog({
         multiple: false,
         filters: [{ name: 'Data files', extensions: dataExtensions }],
       })
-      if (typeof selected !== 'string') return
-      const extension = /\.([^.\\/]+)$/.exec(selected)?.[1].toLowerCase()
-      if (!extension || !dataExtensions.includes(extension)) {
-        setImportError(`Choose a ${dataFormats} file.`)
-        return
-      }
-      await onImportFileToNewProject(selected)
+      if (typeof selected === 'string') await onImportFileToNewProject(selected)
     } catch (err) {
       setImportError(errorMessage(err))
     } finally {
-      setLoading(false)
-      importInFlight.current = false
+      endLaunch()
     }
   }
 
   const handleNativeDrag = useEffectEvent((hovering: boolean, path?: string) => {
-    setDragging(hovering && !compareOpen)
-    if (path && !compareOpen) void openFile(path)
+    setDragging(hovering && !launchRef.current)
+    if (path) void openFile(path)
   })
   useEffect(() => {
     if (!isTauri()) return
@@ -98,6 +105,7 @@ export function HomeView({ onOpenProject, onNewProject, onCompareExports, onImpo
   }, [])
 
   async function openSample(id: string) {
+    if (!beginLaunch('sample')) return
     setSampleLoading(id)
     try {
       await onOpenSample(id)
@@ -105,14 +113,18 @@ export function HomeView({ onOpenProject, onNewProject, onCompareExports, onImpo
       toast.error(errorMessage(err))
     } finally {
       setSampleLoading(null)
+      endLaunch()
     }
   }
 
   async function newProject() {
+    if (!beginLaunch('project')) return
     try {
       await onNewProject()
     } catch (err) {
       toast.error(errorMessage(err))
+    } finally {
+      endLaunch()
     }
   }
 
@@ -138,8 +150,8 @@ export function HomeView({ onOpenProject, onNewProject, onCompareExports, onImpo
     .filter((p) => p.name.toLowerCase().includes(query.trim().toLowerCase()))
   const samples = packs.length ? packs : [{ id: 'orders', projectName: 'Sample: monthly orders', summary: 'Walk through a monthly orders cleanup.' }]
   const actions = [
-    { label: 'Open file', description: 'Start with a data file', icon: FolderOpen, run: () => void openFile(), disabled: loading },
-    { label: 'Compare two exports', description: 'Reconcile two data exports', icon: Files, run: onCompareExports },
+    { label: 'Open file', description: 'Start with a data file', icon: FolderOpen, run: () => void openFile() },
+    { label: 'Compare two exports', description: 'Reconcile two data exports', icon: Files, run: () => beginLaunch('compare') },
     { label: 'New project', description: 'Start from a project folder', icon: Plus, run: () => void newProject() },
   ]
 
@@ -149,15 +161,15 @@ export function HomeView({ onOpenProject, onNewProject, onCompareExports, onImpo
         <header className="flex items-center justify-between gap-4">
           <h1 className="text-2xl font-semibold tracking-tight text-gray-100">Home</h1>
           <div className="flex items-center gap-2">
-            <button type="button" className="btn-ghost text-xs" onClick={() => setAbout(true)}>About</button>
+            <button type="button" className="btn-ghost text-xs" disabled={busy} onClick={() => beginLaunch('about')}>About</button>
             <SettingsMenu className="icon-btn h-8 w-8 border border-surface-border bg-surface-raised/60" />
           </div>
         </header>
 
         <section aria-label="Start a project">
           <div className="grid grid-cols-3 gap-3">
-            {actions.map(({ label, description, icon: Icon, run, disabled }) => (
-              <button key={label} type="button" aria-label={label} disabled={disabled} onClick={run}
+            {actions.map(({ label, description, icon: Icon, run }) => (
+              <button key={label} type="button" aria-label={label} disabled={busy} onClick={run}
                 className="panel-soft flex flex-col items-start gap-2 px-4 py-4 text-left hover:border-brand/50 hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-60">
                 <Icon size={19} className="text-brand" aria-hidden />
                 <span className="text-sm font-semibold text-gray-100">{label}</span>
@@ -166,7 +178,7 @@ export function HomeView({ onOpenProject, onNewProject, onCompareExports, onImpo
             ))}
           </div>
           <p role="status" className="mt-2.5 text-xs text-gray-400">
-            {loading ? 'Opening file…' : `Drop a ${dataFormats} file anywhere on Home.`}
+            {launch === 'file' ? 'Opening file…' : `Drop a ${dataFormats} file anywhere on Home.`}
           </p>
           {importError && <p role="alert" className="mt-2 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-xs text-danger">{importError}</p>}
         </section>
@@ -176,7 +188,7 @@ export function HomeView({ onOpenProject, onNewProject, onCompareExports, onImpo
           <ul className="grid auto-cols-fr grid-flow-col gap-2">
             {samples.map((pack) => (
               <li key={pack.id} className="min-w-0">
-                <button type="button" onClick={() => void openSample(pack.id)} disabled={sampleLoading !== null}
+                <button type="button" onClick={() => void openSample(pack.id)} disabled={busy}
                   aria-describedby={pack.id === 'orders' ? 'orders-sample-name' : undefined}
                   title={pack.summary}
                   className="panel-soft relative flex h-full w-full items-center justify-center px-2 py-2 text-center text-xs font-medium text-gray-200 hover:border-brand/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-60">
@@ -211,7 +223,8 @@ export function HomeView({ onOpenProject, onNewProject, onCompareExports, onImpo
             <ul className="panel-soft divide-y divide-surface-border">
               {filtered.map((project) => (
                 <ProjectRow key={project.id} project={project} overview={overviews[project.id]}
-                  onOpen={() => onOpenProject(project.id)} onDelete={() => setDeletingId(project.id)}
+                  disabled={busy} onOpen={() => { if (beginLaunch('project')) onOpenProject(project.id) }}
+                  onDelete={() => setDeletingId(project.id)}
                   confirming={deletingId === project.id} onConfirm={() => void confirmDeleteProject(project.id, project.name)}
                   onCancel={() => setDeletingId(null)} />
               ))}
@@ -224,7 +237,8 @@ export function HomeView({ onOpenProject, onNewProject, onCompareExports, onImpo
           <span className="rounded-lg border border-brand bg-surface-raised px-5 py-3 text-sm font-semibold text-gray-100">Drop to open file</span>
         </div>
       )}
-      <Dialog open={about} onClose={() => setAbout(false)} title="About Datamancer">
+      {launch === 'compare' && <CompareSetup onClose={endLaunch} onPrepare={onPrepareComparison} />}
+      <Dialog open={launch === 'about'} onClose={endLaunch} title="About Datamancer">
         <p className="mt-3 text-sm text-gray-300">Transform, compare and verify your data. Save each workflow as a recipe and rerun it on the next export, here or from the command line.</p>
         <p className="mt-3 text-sm text-gray-300"><strong>Local-first.</strong> Your data and workflows stay on your machine.</p>
         <p className="mt-3 text-xs text-gray-400">
@@ -232,16 +246,17 @@ export function HomeView({ onOpenProject, onNewProject, onCompareExports, onImpo
           <a className="text-brand underline" href={sourceUrl} target="_blank" rel="noreferrer" onClick={openSource}>Source code and licence notices</a>
         </p>
         <div className="mt-4 flex justify-end">
-          <button type="button" className="btn-ghost text-xs" onClick={() => setAbout(false)}>Close</button>
+          <button type="button" className="btn-ghost text-xs" onClick={endLaunch}>Close</button>
         </div>
       </Dialog>
     </main>
   )
 }
 
-function ProjectRow({ project, overview, onOpen, onDelete, confirming, onConfirm, onCancel }: {
+function ProjectRow({ project, overview, disabled, onOpen, onDelete, confirming, onConfirm, onCancel }: {
   project: Project
   overview?: ProjectOverview
+  disabled: boolean
   onOpen: () => void
   onDelete: () => void
   confirming: boolean
@@ -260,13 +275,13 @@ function ProjectRow({ project, overview, onOpen, onDelete, confirming, onConfirm
           <p className="mb-1 text-xs font-semibold text-danger">Remove "{project.name}" from Datamancer?</p>
           <p className="mb-2 text-xs text-gray-400">Its run history is deleted. The project folder, with its recipe and data files, stays on disk.</p>
           <div className="flex gap-2">
-            <button type="button" className="btn-danger px-2.5 py-1 text-xs" onClick={onConfirm}>Remove</button>
+            <button type="button" className="btn-danger px-2.5 py-1 text-xs" disabled={disabled} onClick={onConfirm}>Remove</button>
             <button type="button" className="btn-ghost border border-surface-border px-2.5 py-1 text-xs" onClick={onCancel}>Cancel</button>
           </div>
         </div>
       ) : (
         <>
-          <button type="button" onClick={onOpen} aria-label={`Open ${name}`}
+          <button type="button" onClick={onOpen} disabled={disabled} aria-label={`Open ${name}`}
             className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_7rem_minmax(0,14rem)_auto] items-center gap-3 rounded px-3 py-2.5 text-left hover:bg-surface-overlay/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand">
             <Boxes size={16} className="text-gray-500" aria-hidden />
             <span className="truncate text-sm font-medium text-gray-100" title={name}>{name}</span>
@@ -274,7 +289,7 @@ function ProjectRow({ project, overview, onOpen, onDelete, confirming, onConfirm
             {run ? <RunHealth run={run} compact /> : <span className="text-xs text-gray-400">No runs yet</span>}
             <ArrowRight size={14} className="text-gray-500" aria-hidden />
           </button>
-          <button type="button" aria-label={`Delete ${project.name}`} onClick={onDelete}
+          <button type="button" aria-label={`Delete ${project.name}`} disabled={disabled} onClick={onDelete}
             className="icon-btn mr-2 h-7 w-7 shrink-0 text-gray-500 hover:bg-danger/20 hover:text-danger">
             <Trash2 size={13} aria-hidden />
           </button>
