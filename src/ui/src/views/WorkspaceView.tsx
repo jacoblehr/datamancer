@@ -42,6 +42,7 @@ import { RunHealth } from '../components/RunHealth'
 import type { Tab } from '../store/tabStore'
 import { errorMessage } from '../lib/errors'
 import { matchesQuery, usePaletteStore, type PaletteCommand } from '../store/paletteStore'
+import { matchStepTargets } from './workflow/stepDraftCommands'
 import { datasetsDir } from '../lib/projectFolders'
 
 interface Props {
@@ -648,12 +649,14 @@ function CommandPalette({
 }) {
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
+  const [keyboardChoice, setKeyboardChoice] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     if (!open) return
     setQuery('')
     setActiveIndex(0)
+    setKeyboardChoice(false)
     window.setTimeout(() => inputRef.current?.focus(), 0)
   }, [open])
 
@@ -760,10 +763,18 @@ function CommandPalette({
   ]
 
   const needle = query.trim().toLowerCase()
-  // Every typed word must match; long per-column lists wait for a query. At most 60 rows render.
-  const filtered = (needle
-    ? items.filter((item) => matchesQuery(`${item.label} ${item.meta} ${item.keywords}`, needle))
-    : items.filter((item) => !item.searchOnly)).slice(0, 60)
+  const stepCommands = contextual.flatMap((command) => command.stepTarget ? [{ ...command.stepTarget, id: command.id }] : [])
+  const stepMatches = needle && stepCommands.length ? matchStepTargets(needle, stepCommands) : null
+  const matchingIds = new Set(stepMatches?.map(({ id }) => id))
+  const stepIds = new Set(stepCommands.map(({ id }) => id))
+  // Typed steps lead; other commands and resources retain their normal search.
+  const matches = needle ? items.filter((item) => stepMatches && stepIds.has(item.id)
+    ? matchingIds.has(item.id)
+    : matchesQuery(`${item.label} ${item.meta} ${item.keywords}`, needle)) : items.filter((item) => !item.searchOnly)
+  if (matchingIds.size) matches.sort((a, b) => Number(matchingIds.has(b.id)) - Number(matchingIds.has(a.id)))
+  const filtered = matches.slice(0, 60)
+  const ambiguousStep = Boolean(needle) && matches.filter((item) => stepIds.has(item.id)).length > 1
+  const mustChoose = ambiguousStep && !keyboardChoice && stepIds.has(filtered[activeIndex]?.id)
 
   useEffect(() => {
     setActiveIndex((idx) => Math.min(idx, Math.max(0, filtered.length - 1)))
@@ -787,25 +798,32 @@ function CommandPalette({
             role="combobox"
             aria-expanded
             aria-controls="command-results"
-            aria-activedescendant={filtered[activeIndex] ? `command-${filtered[activeIndex].id}` : undefined}
+            aria-activedescendant={!mustChoose && filtered[activeIndex] ? `command-${filtered[activeIndex].id}` : undefined}
             className="h-11 w-full bg-transparent pl-10 pr-4 text-sm text-gray-100 outline-none placeholder:text-gray-500"
             placeholder={contextual.length ? 'Run, add a step ("trim email"), go to a column, or open…' : 'Open dataset, workflow, or action...'}
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => {
+              setQuery(event.target.value)
+              setActiveIndex(0)
+              setKeyboardChoice(false)
+            }}
             onKeyDown={(event) => {
               if (event.key === 'ArrowDown') {
                 event.preventDefault()
-                setActiveIndex((idx) => Math.min(idx + 1, filtered.length - 1))
+                setKeyboardChoice(true)
+                setActiveIndex((idx) => Math.max(0, Math.min(idx + (mustChoose ? 0 : 1), filtered.length - 1)))
               } else if (event.key === 'ArrowUp') {
                 event.preventDefault()
+                setKeyboardChoice(true)
                 setActiveIndex((idx) => Math.max(idx - 1, 0))
               } else if (event.key === 'Enter' && filtered[activeIndex]) {
                 event.preventDefault()
-                void runItem(filtered[activeIndex])
+                if (!mustChoose) void runItem(filtered[activeIndex])
               }
             }}
           />
         </div>
+        {ambiguousStep && <p className="px-4 pt-2 text-xs text-gray-400" role="status">Choose a step with the arrow keys or click it to preview.</p>}
         <div id="command-results" role="listbox" className="max-h-[55vh] overflow-y-auto p-1.5">
           {filtered.length === 0 ? (
             <div className="px-3 py-8 text-center text-xs text-gray-500">No commands or resources match.</div>
@@ -821,11 +839,11 @@ function CommandPalette({
                 <button
                   id={`command-${item.id}`}
                   role="option"
-                  aria-selected={index === activeIndex}
+                  aria-selected={!mustChoose && index === activeIndex}
                   tabIndex={-1}
                   data-focus-skip
                   className={`flex w-full items-center gap-3 rounded-md px-3 py-1.5 text-left transition-colors ${
-                    index === activeIndex ? 'bg-surface-overlay text-gray-100' : 'text-gray-400 hover:bg-surface-overlay/70 hover:text-gray-100'
+                    !mustChoose && index === activeIndex ? 'bg-surface-overlay text-gray-100' : 'text-gray-400 hover:bg-surface-overlay/70 hover:text-gray-100'
                   }`}
                   onMouseEnter={() => setActiveIndex(index)}
                   onClick={() => void runItem(item)}

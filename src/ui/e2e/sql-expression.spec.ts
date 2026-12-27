@@ -26,7 +26,7 @@ test('a derived column with a typed SQL expression: choose, preview, save', asyn
   await page.getByPlaceholder('new column name').fill('amount_with_tax')
   // The preview follows the form, with no button to press.
   await expect(page.getByRole('button', { name: 'Preview', exact: true })).toHaveCount(0)
-  const save = page.getByRole('button', { name: 'Save step' })
+  const save = page.getByRole('button', { name: 'Confirm step' })
   await expect(save).toBeEnabled()
 
   // Hold the replacement preview at the bridge so the previous success
@@ -57,10 +57,12 @@ test('a derived column with a typed SQL expression: choose, preview, save', asyn
   await save.click()
   await expect(page.getByText('Step saved.')).toBeVisible()
   await expect(page.getByText(/^amount_with_tax_final = round\(/).first()).toBeVisible()
-  // Once saved, the step edits its own settings; other operations are one click away.
+  // The draft is gone. The saved step still has its own editor.
+  await expect(page.getByRole('region', { name: 'New step draft' })).toHaveCount(0)
+  await page.getByRole('button', { name: /^Edit step 13$/ }).click()
   await expect(page.getByRole('button', { name: 'Change operation…' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Advanced', exact: true })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Saved', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Save step', exact: true })).toBeDisabled()
 
   // A disallowed function is refused with a message, not run.
   await page.getByRole('button', { name: 'Add step' }).last().click()
@@ -69,5 +71,5 @@ test('a derived column with a typed SQL expression: choose, preview, save', asyn
   await page.getByPlaceholder('round(quantity * unit_price, 2)').fill('random()')
   await page.getByPlaceholder('new column name').fill('noise')
   await expect(page.getByText(/"random" is not allowed/).first()).toBeVisible()
-  await expect(page.getByText('14 steps').first()).toBeVisible() // the second step exists but was not saved as valid
+  await expect(page.getByText('13 steps').first()).toBeVisible() // the invalid draft is not a saved step
 })

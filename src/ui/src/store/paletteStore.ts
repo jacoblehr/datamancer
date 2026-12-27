@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { TransformOp } from '../types'
 
 /** A command the open view offers in the Ctrl+K palette. */
 export interface PaletteCommand {
@@ -11,6 +12,7 @@ export interface PaletteCommand {
   kind: 'run' | 'view' | 'column' | 'step'
   /** Listed only once the person types, so a long list doesn't bury the rest. */
   searchOnly?: boolean
+  stepTarget?: { op: TransformOp; column: string; selected?: boolean }
   run: () => void | Promise<void>
 }
 

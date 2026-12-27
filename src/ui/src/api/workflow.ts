@@ -26,6 +26,8 @@ function normalizeFindingsResponse(response: FindingsResponse): FindingsResponse
   return { ...response, page: { ...response.page, rows: (response.page.rows ?? []).map(normalizeFindingRow) } }
 }
 
+export type DraftRecipe = { version: number; fingerprint?: string }
+
 export const workflowApi = {
   list(): Promise<Workflow[]> {
     return api('GET', '/workflows')
@@ -48,8 +50,8 @@ export const workflowApi = {
   },
 
   /** Appends a step, or inserts it at `insertAt`. */
-  addStep(workflowId: string, step: Partial<WorkflowStep>, insertAt?: number): Promise<WorkflowStep> {
-    return api('POST', `/workflows/${workflowId}/steps`, insertAt === undefined ? step : { ...step, insertAt })
+  addStep(workflowId: string, step: Partial<WorkflowStep>, insertAt?: number, expectedRecipe?: DraftRecipe): Promise<WorkflowStep> {
+    return api('POST', `/workflows/${workflowId}/steps`, { ...step, insertAt, expectedRecipe })
   },
 
   removeStep(workflowId: string, stepId: string): Promise<void> {
@@ -89,8 +91,8 @@ export const workflowApi = {
     return api('POST', `/workflows/${workflowId}/materialize`, { datasetId, references, draftReplacement })
   },
 
-  saveReplacement(workflowId: string, referenceId: string, draft: ReplacementDraft): Promise<Workflow> {
-    return api('POST', `/workflows/${workflowId}/replacements`, { referenceId, ...draft })
+  saveReplacement(workflowId: string, referenceId: string, draft: ReplacementDraft, expectedRecipe?: DraftRecipe): Promise<Workflow> {
+    return api('POST', `/workflows/${workflowId}/replacements`, { referenceId, ...draft, expectedRecipe })
   },
 
   /** Remember the datasets selected for the workflow's inputs (not a recipe change). */

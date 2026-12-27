@@ -25,7 +25,8 @@ type replacementDraft struct {
 func (s *Server) handleSaveReplacement(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		replacementDraft
-		ReferenceID string `json:"referenceId"`
+		ReferenceID    string       `json:"referenceId"`
+		ExpectedRecipe *draftRecipe `json:"expectedRecipe,omitempty"`
 	}
 	if err := readBody(w, r, &req); err != nil || req.ReferenceID == "" {
 		writeError(w, http.StatusBadRequest, "select a replacement dataset")
@@ -36,6 +37,9 @@ func (s *Server) handleSaveReplacement(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	wf := s.editRecipe(w, r, func(wf *domain.Workflow) error {
+		if err := req.ExpectedRecipe.check(wf); err != nil {
+			return err
+		}
 		if _, err := applyReplacementDraft(wf, req.replacementDraft, false); err != nil {
 			return workflowProblem{http.StatusBadRequest, err.Error()}
 		}

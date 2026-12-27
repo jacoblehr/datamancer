@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import type { DraftRecipe } from '../../api/workflow'
 import { useToast } from '../../components/ToastProvider'
 import { errorMessage } from '../../lib/errors'
 import { useTabStore } from '../../store/tabStore'
@@ -84,8 +85,12 @@ export function useStepMutations({ workflowId, steps, cursor, activeStepId, edit
     })
   }
 
+  function createStep(step: Partial<WorkflowStep>, insertAt?: number, expectedRecipe?: DraftRecipe) {
+    return addStep(workflowId, { type: 'transform', enabled: true, ...step }, insertAt, expectedRecipe)
+  }
+
   async function addNewStep(step: Partial<WorkflowStep>, insertAt?: number) {
-    const created = await addStep(workflowId, { type: 'transform', enabled: true, ...step }, insertAt)
+    const created = await createStep(step, insertAt)
     if (!created.config?.op) {
       discardBlank.current()
       blankStepRef.current = created.id
@@ -124,5 +129,5 @@ export function useStepMutations({ workflowId, steps, cursor, activeStepId, edit
     })
   }
 
-  return { mutate, removeStepWithUndo, addNewStep, insertStepsAtCursor, handleApplyFix }
+  return { mutate, removeStepWithUndo, createStep, addNewStep, insertStepsAtCursor, handleApplyFix }
 }
