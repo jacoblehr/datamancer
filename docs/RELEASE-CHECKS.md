@@ -62,10 +62,14 @@ Use a disposable VM or test account on each target with no prior Datamancer inst
 
 | Target | Tester OS/version | Installer SHA-256 | Clean install & launch | Sample run & export | Relaunch & re-export | Evidence / blocker |
 | --- | --- | --- | --- | --- | --- | --- |
-| Linux x64 | — | — | blocked | blocked | blocked | Clean installed-app test not yet recorded. |
+| Linux x64 | Debian 13.8 x64 | `f3d431e0a8b6318c8425a1c5033032a113608c0d9788f04e6c2dc2b160233371` | pass (isolated install) | pass | pass | Datamancer `0.1.0` (`amd64`); native dialog display failed under Xvfb/X11. See below. |
 | macOS ARM64 | — | — | blocked | blocked | blocked | Native installed-app test not yet recorded. |
 | Windows x64 | — | — | blocked | blocked | blocked | Native installed-app test not yet recorded. |
 
-**Local preflight:** On Debian 13 x64, the bundle built, the staged installer checksum verified, and the extracted package passed the CLI and Xvfb startup smoke. This was not a clean installation or an interactive sample test and does not close any matrix entry.
+**Linux x64, tagged `v0.1.0` prerelease:** The published checksum matched `Datamancer_0.1.0_amd64.deb`. The release package was installed with `dpkg --root` in an unprivileged user namespace with an isolated package database, then launched under Xvfb/X11 with a fresh `DATAMANCER_DATA_DIR`. This was a package install, not an extraction-only check or a system-wide `apt` install. The app created `datamancer.db`; the Statement reconciliation January export matched the documented CSV byte for byte. After quitting the app and its sidecar, reopening and exporting the same saved run without rerunning it produced an identical CSV.
+
+**Linux native rehearsal:** Data stayed selected until Compare was opened manually. The rejected run, findings export, readiness report, and unchanged rerun behaved as expected. **Native dialog display: fail under Xvfb/X11.** From a result, choose **Export → Export CSV**, or from the input grid use **Compare with… → Choose replacement export**. The native dialog contents were black or transparent, although keyboard-based file selection and saving worked. This has not been rechecked on a regular graphical Linux desktop.
+
+**Earlier local preflight:** On Debian 13 x64, the bundle built, the staged installer checksum verified, and the extracted package passed the CLI and Xvfb startup smoke. That preflight was not an installed-app check.
 
 Public release still requires the [release-readiness gates](archive/ROADMAP-PLAN.md#phase-10--release-readiness), including rollback rehearsal, signing/notarization, and staged update verification.
