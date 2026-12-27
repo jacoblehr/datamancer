@@ -58,7 +58,7 @@ export function ReplaceFromInputEditor({ workflow, step, saveDraft, primaryId, i
   const suggestedTargets = fields.key && refColumns.includes(fields.key)
     ? mainColumns.filter((c) => c !== fields.key && refColumns.includes(c)) : []
   const draft: ReplacementDraft = {
-    stepId: saveDraft ? undefined : step.id,
+    ...(saveDraft ? { insertAt: step.position } : { stepId: step.id }),
     config: { op: 'replace_from_input', column: fields.target, params: { input: name, key: fields.key, value: fields.value } },
   }
   const boundReferences = { ...references, [name]: referenceId }

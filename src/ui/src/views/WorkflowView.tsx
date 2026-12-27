@@ -125,8 +125,8 @@ export function WorkflowView({ workflowId }: Props) {
   const draftRef = useRef<StepDraft | null>(null)
   const confirmingDraft = useRef<StepDraft | null>(null)
   const closeDraft = useCallback(() => { draftRef.current = null; setDraft(null) }, [])
-  const { mutate, removeStepWithUndo, createStep, addNewStep, insertStepsAtCursor, handleApplyFix } = useStepMutations({
-    workflowId, steps, cursor, activeStepId: activeStep?.id, editing: mode === 'transform',
+  const { mutate, removeStepWithUndo, createStep, insertStepsAtCursor, handleApplyFix } = useStepMutations({
+    workflowId, steps, cursor, activeStepId: activeStep?.id,
     onSelect: (step, edit) => {
       setActiveStep(step)
       setCursor({ kind: 'through', stepId: step.id })
@@ -711,10 +711,7 @@ export function WorkflowView({ workflowId }: Props) {
           guard(() => mutate(reorderStep(workflowId, id, sorted[swapIdx].position)))
         }}
         onMove={(id, index) => guard(() => mutate(reorderStep(workflowId, id, index)))}
-        onInsertAfter={(id) => guard(() => {
-          const index = [...steps].sort((a, b) => a.position - b.position).findIndex((s) => s.id === id)
-          mutate(addNewStep({ name: 'New step', config: {} }, index + 1))
-        })}
+        onInsertAfter={primaryId ? (id) => openStepDraft({ kind: 'through', stepId: id }) : undefined}
         onToggle={(id, enabled) => guard(() => {
           const step = steps.find((candidate) => candidate.id === id)
           if (step) setPendingToggle({ id, name: step.name, enabled })

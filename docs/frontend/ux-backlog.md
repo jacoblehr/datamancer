@@ -54,9 +54,10 @@ that needs a design decision first.
 - **Compare setup** maps fields across case and common spellings, and flags pairs whose types differ.
 - **Type glyphs** have a legend in their tooltip; **reduced motion** stops stream-in, scan and pulse animations.
 
-- **Typed step creation:** Plus drafts a step at the end; Ctrl+K drafts at the current data position. Type `trim` to use
-  the selected column or `uppercase email` to name it explicitly. Choose among ambiguous matches, preview the change,
-  then confirm to save. Closing or leaving the draft does not change the recipe (`e2e/add-step.spec.ts`).
+- **Typed step creation:** Plus drafts a step at the end, Insert after drafts immediately after the selected step, and
+  Ctrl+K drafts at the current data position. Type `trim` to use the selected column or `uppercase email` to name it
+  explicitly. Choose among ambiguous matches, preview the change, then confirm to save. Closing or leaving the draft
+  does not change the recipe (`e2e/add-step.spec.ts`).
 - **Compare findings:**
   - Missing and Unexpected rows say which side lacks the record.
   - Values drop the engine type tag (`DOUBLE:250.0` → `250.0`), and DECIMAL padding is trimmed.

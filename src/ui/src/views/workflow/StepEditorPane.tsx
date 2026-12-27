@@ -10,7 +10,6 @@ type Props = {
   step: WorkflowStep
   /** Unsaved steps do not have a server ID or a saved position yet. */
   draft?: boolean
-  allowReplacement?: boolean
   saveDraftReplacement?: ComponentProps<typeof ReplaceFromInputEditor>['saveDraft']
   /** The data flowing into the step. */
   stepInput: StepCursorState
@@ -28,7 +27,7 @@ type Props = {
 
 /** The centre pane while a step is being edited. */
 export function StepEditorPane({
-  workflow, step, draft, allowReplacement = true, saveDraftReplacement, stepInput, primaryId, references, projectDatasets,
+  workflow, step, draft, saveDraftReplacement, stepInput, primaryId, references, projectDatasets,
   findDataset, onUpdateStep, onSpecChange, onDirtyChange, onReplacementSaved, onCancel,
 }: Props) {
   if (!stepInput.datasetId) return <CentreMessage loading={stepInput.loading} error={stepInput.error} />
@@ -65,6 +64,6 @@ export function StepEditorPane({
     onUpdateStep={onUpdateStep}
     onSpecChange={onSpecChange}
     onDirtyChange={onDirtyChange}
-    renderReplaceFromInput={allowReplacement && canReplaceFromInput ? renderReplaceFromInput : undefined}
+    renderReplaceFromInput={canReplaceFromInput ? renderReplaceFromInput : undefined}
   />
 }
