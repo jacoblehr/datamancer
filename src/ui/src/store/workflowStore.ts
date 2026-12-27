@@ -1,12 +1,12 @@
 import { create } from 'zustand'
-import { workflowApi } from '../api/workflow'
+import { workflowApi, type DraftRecipe } from '../api/workflow'
 import type { Workflow, WorkflowStep } from '../types'
 
 interface WorkflowState {
   byId: Record<string, Workflow>
   acceptWorkflow: (wf: Workflow) => void
   loadWorkflow: (id: string) => Promise<void>
-  addStep: (id: string, step: Partial<WorkflowStep>, insertAt?: number) => Promise<WorkflowStep>
+  addStep: (id: string, step: Partial<WorkflowStep>, insertAt?: number, expectedRecipe?: DraftRecipe) => Promise<WorkflowStep>
   removeStep: (id: string, stepId: string) => Promise<void>
   reorderStep: (id: string, stepId: string, position: number) => Promise<void>
   updateStep: (id: string, stepId: string, patch: Partial<WorkflowStep>) => Promise<void>
@@ -33,8 +33,8 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
     }
   },
 
-  addStep: async (id, step, insertAt) => {
-    const added = await workflowApi.addStep(id, step, insertAt)
+  addStep: async (id, step, insertAt, expectedRecipe) => {
+    const added = await workflowApi.addStep(id, step, insertAt, expectedRecipe)
     await get().loadWorkflow(id)
     return added
   },

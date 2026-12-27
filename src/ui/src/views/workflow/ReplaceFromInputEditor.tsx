@@ -10,6 +10,7 @@ import { errorMessage } from '../../lib/errors'
 type Props = {
   workflow: Workflow
   step: WorkflowStep
+  saveDraft?: (referenceId: string, draft: ReplacementDraft) => Promise<Workflow>
   primaryId: string
   input: Dataset
   references: Record<string, string>
@@ -31,7 +32,7 @@ function Field({ label, value, names, onChange }: {
   </label>
 }
 
-export function ReplaceFromInputEditor({ workflow, step, primaryId, input, references, projectDatasets, onSave, onCancel }: Props) {
+export function ReplaceFromInputEditor({ workflow, step, saveDraft, primaryId, input, references, projectDatasets, onSave, onCancel }: Props) {
   const { datasets, loadDataset, rememberDataset } = useDatasetStore()
   const saved = step.config.op === 'replace_from_input' ? step.config as ReplacementDraft['config'] : undefined
   const contracts = workflow.inputContracts ?? []
@@ -57,7 +58,7 @@ export function ReplaceFromInputEditor({ workflow, step, primaryId, input, refer
   const suggestedTargets = fields.key && refColumns.includes(fields.key)
     ? mainColumns.filter((c) => c !== fields.key && refColumns.includes(c)) : []
   const draft: ReplacementDraft = {
-    stepId: step.id,
+    stepId: saveDraft ? undefined : step.id,
     config: { op: 'replace_from_input', column: fields.target, params: { input: name, key: fields.key, value: fields.value } },
   }
   const boundReferences = { ...references, [name]: referenceId }
@@ -89,10 +90,11 @@ export function ReplaceFromInputEditor({ workflow, step, primaryId, input, refer
   }
 
   async function saveStep() {
+    if (!current || busy) return
     setBusy(true)
     setError(null)
     try {
-      const updated = await workflowApi.saveReplacement(workflow.id, referenceId, draft)
+      const updated = await (saveDraft ? saveDraft(referenceId, draft) : workflowApi.saveReplacement(workflow.id, referenceId, draft))
       onSave(updated, name, referenceId)
     } catch (err) {
       setError(errorMessage(err))
@@ -126,7 +128,7 @@ export function ReplaceFromInputEditor({ workflow, step, primaryId, input, refer
       </div>}
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className="btn-secondary text-xs" disabled={!ready} onClick={() => void previewStep()}>Preview replacement</button>
-        <button type="button" className="btn-primary text-xs" disabled={!current} onClick={() => void saveStep()}>Save step</button>
+        <button type="button" className="btn-primary text-xs" disabled={!current} onClick={() => void saveStep()}>{saveDraft ? 'Confirm step' : 'Save step'}</button>
         <button type="button" className="btn-ghost text-xs" onClick={onCancel}>Cancel</button>
         {busy && <span className="text-xs text-gray-400" role="status">Working…</span>}
       </div>
