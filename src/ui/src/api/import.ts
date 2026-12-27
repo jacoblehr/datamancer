@@ -2,6 +2,11 @@ import { api } from './index'
 import type { Dataset, DatasetSource, GridPage, GridQuery, PagedRows } from '../types'
 
 export const importApi = {
+  /** Check that a launcher path is a supported regular file before creating a project. */
+  validateFile(filePath: string): Promise<void> {
+    return api('POST', '/import/validate-file', { filePath })
+  },
+
   /** Import a file from the local filesystem into a Dataset. */
   importFile(filePath: string, projectId?: string): Promise<Dataset> {
     return api('POST', '/import', { filePath, ...(projectId ? { projectId } : {}) })
