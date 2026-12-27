@@ -119,31 +119,82 @@ func (s *Store) assignRecipePath(wf *domain.Workflow) error {
 	return nil
 }
 
-// writeRecipeFile replaces the workflow's recipe file atomically.
-func (s *Store) writeRecipeFile(q recipeQueryer, wf *domain.Workflow) error {
+// stagedRecipe is a recipe written beside its file and not yet published. A nil
+// value stands for a workflow without a recipe file.
+type stagedRecipe struct {
+	root      *os.Root
+	tmp, leaf string
+}
+
+// publish atomically replaces the recipe file with the staged text.
+func (r *stagedRecipe) publish() error {
+	if r == nil {
+		return nil
+	}
+	return r.root.Rename(r.tmp, r.leaf)
+}
+
+// discard removes anything left unpublished.
+func (r *stagedRecipe) discard() {
+	if r != nil {
+		_ = r.root.Remove(r.tmp) // already gone once published
+		r.root.Close()
+	}
+}
+
+// previous reads the recipe file publish would replace; nil means there is none.
+func (r *stagedRecipe) previous() ([]byte, error) {
+	if r == nil {
+		return nil, nil
+	}
+	text, err := r.root.ReadFile(r.leaf)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	return text, err
+}
+
+// restore puts back what previous returned.
+func (r *stagedRecipe) restore(text []byte) error {
+	if r == nil {
+		return nil
+	}
+	if text == nil {
+		return r.root.Remove(r.leaf)
+	}
+	if err := writeTemp(r.root, r.tmp, string(text)); err != nil {
+		return err
+	}
+	return r.publish()
+}
+
+func (s *Store) stageRecipeFile(q recipeQueryer, wf *domain.Workflow) (*stagedRecipe, error) {
 	root, leaf, err := s.workflowRecipe(q, wf)
 	if err != nil || root == nil {
-		return err
+		return nil, err
 	}
-	defer root.Close()
+	staged := &stagedRecipe{root: root, tmp: ".recipe-" + uuid.NewString() + ".tmp", leaf: leaf}
 	text, err := recipe.Encode(wf)
-	if err != nil {
-		return err
+	if err == nil {
+		err = writeTemp(root, staged.tmp, text)
 	}
-	name := ".recipe-" + uuid.NewString() + ".tmp"
+	if err != nil {
+		staged.discard()
+		return nil, err
+	}
+	return staged, nil
+}
+
+func writeTemp(root *os.Root, name, text string) error {
 	tmp, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		return err
 	}
-	defer root.Remove(name)
 	if _, err := tmp.WriteString(text); err != nil {
 		tmp.Close()
 		return err
 	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return root.Rename(name, leaf)
+	return tmp.Close()
 }
 
 // applyRecipeFile replaces wf's definition with its recipe file. Captured
