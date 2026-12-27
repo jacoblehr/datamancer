@@ -106,6 +106,7 @@ export default function App() {
       <div className="h-full flex flex-col overflow-hidden">
         {screen === 'home' && (
           <HomeView
+            compareOpen={compareSetup}
             onOpenProject={openProject}
             onNewProject={handleNewProject}
             onCompareExports={() => setCompareSetup(true)}
