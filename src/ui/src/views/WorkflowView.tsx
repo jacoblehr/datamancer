@@ -164,7 +164,7 @@ export function WorkflowView({ workflowId }: Props) {
   const checklist = useSampleChecklist(activeProject?.id, activeProject?.sample === 'orders')
   const { mark } = checklist
   const {
-    running, run, lastRun, runError, dismissRunError, bindingBusy, activeBinding, reviewReferenceId, cancelReview,
+    running, run, lastRun, blockedRun, runError, dismissRunError, bindingBusy, activeBinding, reviewReferenceId, cancelReview,
     handleRun, handleBindingConfirm, updateReviewMapping, onAutomatedRun,
   } = useWorkflowRun({
     workflowId, primaryId, referenceMap, referencePairs, inputContext, mark,
@@ -306,8 +306,8 @@ export function WorkflowView({ workflowId }: Props) {
     guard(() => {
       setActiveStep(step)
       setCursor({ kind: 'through', stepId: step.id })
-      investigation.selectStep(step.id, run ?? lastRun)
-      const selectedRun = contextInvestigation.selectedCompareRun ?? run ?? lastRun
+      investigation.selectStep(step.id, run ?? blockedRun ?? lastRun)
+      const selectedRun = contextInvestigation.selectedCompareRun ?? run ?? blockedRun ?? lastRun
       setMode(step.config.op === 'compare' && mode === 'compare' && hasCompareEvidence(selectedRun, step.id) ? 'compare' : 'transform')
     })
   }
@@ -338,7 +338,7 @@ export function WorkflowView({ workflowId }: Props) {
   }
 
   function showCompare() {
-    const candidate = selectedCompareRun ?? run ?? lastRun
+    const candidate = selectedCompareRun ?? run ?? blockedRun ?? lastRun
     const step = steps.find((item) => item.id === activeStep?.id && item.config.op === 'compare')
       ?? steps.find((item) => item.config.op === 'compare' && hasCompareEvidence(candidate, item.id))
       ?? steps.find((item) => item.config.op === 'compare')

@@ -120,6 +120,23 @@ test('a default-gated comparison leaves Data selected and can be opened, inspect
   await expect(drawer).toContainText('Persistent vs. previous comparison')
 })
 
+test('reopening the tab of a blocked run keeps its comparison', async ({ page, backend: _backend }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: /migration rehearsal/i }).click()
+  await page.getByRole('button', { name: 'Run', exact: true }).click()
+  await expect(page.getByRole('contentinfo')).toContainText('Verified with blockers')
+
+  const compare = page.getByRole('tab', { name: 'Compare', exact: true })
+  await expect(compare).toBeVisible()
+  await page.keyboard.press('Control+w')
+  await expect(compare).toHaveCount(0)
+  await page.getByRole('button', { name: 'Compare legacy and replacement customers (sample)', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeEnabled()
+  await compare.click()
+  await expect(page.getByRole('heading', { name: 'Run comparison' })).toBeVisible()
+  await expect(page.getByRole('row').filter({ hasText: 'Unexpected' })).toContainText('C-004')
+})
+
 test('an existing data view can start a separate comparison with a dataset in the project', async ({ page, backend: _backend }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Monthly orders', exact: true }).click()
