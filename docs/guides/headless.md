@@ -166,6 +166,20 @@ fields:
 
 Findings then show the expression results, not the original text.
 
+### Dates written in different formats
+
+To compare dates that the two files write differently, read each side with `strptime` and its own format:
+
+```yaml
+fields:
+  - expected: order_date      # 31/12/2025
+    actual: order_date        # 12/31/2025
+    expected_expression: "CAST(strptime(NULLIF(TRIM(order_date), ''), '%d/%m/%Y') AS DATE)"
+    actual_expression: "CAST(strptime(NULLIF(TRIM(order_date), ''), '%m/%d/%Y') AS DATE)"
+```
+
+Use `strptime`, not `try_strptime`: `strptime` fails the run on a value it cannot read, while `try_strptime` turns it into an empty value, and two empty values compare as equal. If one side is already imported as a date (`2025-12-31`), set the expression on the text side only.
+
 ### Cleaning the reference
 
 Steps placed before the `compare` step clean only the expected side. To clean the reference dataset, list the transforms in the compare step's `reference_steps`; a second workflow pipeline for it does not exist. (A field's `actual_expression` can convert that one compared value, but not a key and not the dataset.)
