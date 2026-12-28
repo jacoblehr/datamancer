@@ -189,7 +189,9 @@ mod tests {
 pub fn open_recipe_file(path: String) -> Result<(), BackendError> {
     let file = std::path::Path::new(&path);
     if !path.ends_with(".recipe.yaml") || !file.is_file() {
-        return Err(BackendError::local("Only an existing recipe file can be opened"));
+        return Err(BackendError::local(
+            "Only an existing recipe file can be opened",
+        ));
     }
     #[cfg(target_os = "windows")]
     let mut command = {
