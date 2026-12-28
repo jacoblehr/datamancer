@@ -2,7 +2,10 @@ package reference
 
 import (
 	"encoding/json"
+	"maps"
+	"math"
 	"os"
+	"slices"
 	"testing"
 
 	"datamancer/src/backend/domain"
@@ -40,7 +43,32 @@ func TestSummarizeGolden(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(got) != string(want) {
+	var gotValue, wantValue any
+	if err := json.Unmarshal(got, &gotValue); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(want, &wantValue); err != nil {
+		t.Fatal(err)
+	}
+	if !sameJSON(gotValue, wantValue) {
 		t.Fatalf("Summarize output changed; diff the output against %s", path)
+	}
+}
+
+// sameJSON compares decoded JSON, allowing numbers to differ in their last
+// bits: arm64 fuses a multiply and add that amd64 rounds separately.
+func sameJSON(a, b any) bool {
+	switch a := a.(type) {
+	case float64:
+		b, ok := b.(float64)
+		return ok && math.Abs(a-b) <= 1e-12*math.Max(1, math.Abs(b))
+	case []any:
+		b, ok := b.([]any)
+		return ok && slices.EqualFunc(a, b, sameJSON)
+	case map[string]any:
+		b, ok := b.(map[string]any)
+		return ok && maps.EqualFunc(a, b, sameJSON)
+	default:
+		return a == b
 	}
 }
