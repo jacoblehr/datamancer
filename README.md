@@ -151,7 +151,8 @@ data (Parquet snapshots) and its run records stay in its data directory (`~/.dat
 In a workflow, open **Automate**, choose an inbox folder and a filename pattern such as `incoming-*.{csv,json,parquet}`.
 Files already in the folder are skipped. A file runs once it has not changed for three seconds; write elsewhere and
 rename into the inbox for a reliable hand-off. Output goes to a fixed directory outside the inbox. Use `{input}` or a
-date placeholder in the filename, not the directory. An existing file is never replaced. **Inbox jobs** lets you retry an attempt or approve a column mapping.
+date placeholder in the filename, not the directory. The inbox never replaces an existing output file.
+**Inbox jobs** lets you retry an attempt or approve a column mapping.
 
 ![Workflow automation panel with settings for a watched inbox, file matching, and output](docs/screenshots/automation.png)
 
@@ -179,6 +180,9 @@ columns declared in the recipe apply to both. From a source checkout, use the
 datamancer-backend run --recipe ~/Datamancer/Orders/workflows/monthly.recipe.yaml \
   --input ~/Datamancer/Orders/datasets/incoming.csv --out clean.csv --fail-on-drift
 ```
+
+Unlike the inbox, `run --out` replaces an existing file without asking. **If `--out` points at an input file, that input is
+overwritten.** See [scheduling](docs/guides/headless.md#scheduling) for cron and launchd examples.
 
 See [headless runs](docs/guides/headless.md) for inputs, exit codes, regression cases, resource limits, backups, and
 the machine-readable commands (`steps`, `test`, `inspect`, `run --dry-run`) that scripts and coding
