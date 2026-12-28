@@ -14,7 +14,9 @@ labelled prerelease on **all three platforms**, including Linux.
 new version in `src/ui/package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `Cargo.lock` and
 `src-tauri/tauri.conf.json`, and draft notes under `docs/releases/`, titled
 `# Datamancer <version>: data migration verification`. Don't create the tag until the release commit is
-selected and the checks below pass.
+selected and the checks below pass. CI runs `npm run check:versions` and fails if these files disagree.
+
+Main builds use the same version, so their installers are named `Datamancer_<version>-main.<sha7>_<arch>` and their `BUILD-INFO.txt` says they are not a published release. Release installers have no `-main.<sha>` infix.
 
 Only the previous database schema version upgrades, and an unknown version is refused (`initSchema` in
 `src/backend/store/store.go`), so bump `SchemaVersion` at most once per release.
