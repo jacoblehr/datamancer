@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ignoreRepeatedEnter } from '../../lib/inputModality'
 import clsx from 'clsx'
-import { Activity, FileCode2, FolderInput, GitCompare, History, Loader2, Pencil, Play, ScrollText, Table2 } from 'lucide-react'
+import { Activity, FileCode2, FolderInput, GitCompare, History, ListOrdered, Loader2, Pencil, Play, ScrollText, Table2 } from 'lucide-react'
 import type { Inspector, PanelMode, ViewMode } from './workbenchModes'
 
 const VIEW_TABS: ReadonlyArray<{ mode: ViewMode; label: string; Icon: typeof Table2 }> = [
@@ -17,7 +17,7 @@ export const INSPECTORS: ReadonlyArray<{ id: Inspector; label: string; Icon: typ
 ]
 
 export function WorkflowToolbar({ name, mode, inspector, running, bindingBusy, runDisabledReason,
-  onRename, onShowView, onShowCompare, onInspectorChange, onRun }: {
+  onRename, onShowView, onShowCompare, onInspectorChange, onRun, stepsHidden = false, onToggleSteps }: {
   name: string
   mode: PanelMode
   inspector: Inspector | null
@@ -29,6 +29,8 @@ export function WorkflowToolbar({ name, mode, inspector, running, bindingBusy, r
   onShowCompare?: () => void
   onInspectorChange: (inspector: Inspector | null) => void
   onRun: () => void
+  stepsHidden?: boolean
+  onToggleSteps?: () => void
 }) {
   // The step editor shows data (the step's input and preview), so Data stays selected.
   const shownView: PanelMode = mode === 'transform' ? 'grid' : mode
@@ -47,6 +49,14 @@ export function WorkflowToolbar({ name, mode, inspector, running, bindingBusy, r
   return (
     <div className="@container h-full w-full min-w-0">
     <div className="flex h-full w-full min-w-0 items-center gap-2">
+      {onToggleSteps && (
+        <button type="button" className="btn-ghost flex-none gap-1.5 px-2 py-1 text-xs" onClick={onToggleSteps}
+          aria-label={stepsHidden ? 'Show steps' : 'Hide steps'} title={stepsHidden ? 'Show steps' : 'Hide steps'}>
+          <ListOrdered size={14} aria-hidden />
+          {/* Named while the rail is away, so it is easy to find again. */}
+          <span className={stepsHidden ? undefined : 'hidden @5xl:inline'}>{stepsHidden ? 'Show steps' : 'Hide steps'}</span>
+        </button>
+      )}
       {editingName ? (
         <form onSubmit={(e) => { e.preventDefault(); void saveName() }} className="flex items-center">
           <input

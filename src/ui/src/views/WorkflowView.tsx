@@ -52,6 +52,7 @@ import { StepCreationPane } from './workflow/StepCreationPane'
 import type { StepTarget } from './workflow/stepDraftCommands'
 import { StepTogglePreview } from './workflow/StepTogglePreview'
 import { SampleChecklist } from './workflow/SampleChecklist'
+import { useStepRail } from './workflow/useStepRail'
 import { useSampleChecklist } from './workflow/useSampleChecklist'
 import { useToast } from '../components/ToastProvider'
 import { usePaletteStore, type PaletteCommand } from '../store/paletteStore'
@@ -93,6 +94,7 @@ export function WorkflowView({ workflowId }: Props) {
     ({ loadDataset, importFile, importSource, datasets }) => ({ loadDataset, importFile, importSource, datasets }),
   ))
   const inputControlsRef = useRef<HTMLFieldSetElement>(null)
+  const stepRail = useStepRail()
   const [inputImport, setInputImport] = useState<{ path: string; referenceId?: string } | null>(null)
   const { addProjectDataset, projectDatasets, activeProject } = useProjectStore()
   const { updateTabTitle, openTab, setDirty } = useTabStore()
@@ -437,8 +439,12 @@ export function WorkflowView({ workflowId }: Props) {
   }
 
   function focusInputControl(referenceId?: string) {
-    const control = inputControlsRef.current?.elements.namedItem(inputControlName(referenceId))
-    if (control instanceof HTMLSelectElement) control.focus()
+    stepRail.reveal()
+    // A hidden rail is on screen only from the next frame.
+    requestAnimationFrame(() => {
+      const control = inputControlsRef.current?.elements.namedItem(inputControlName(referenceId))
+      if (control instanceof HTMLSelectElement) control.focus()
+    })
   }
 
   // ── Derived display state ──────────────────────────────────────────────
@@ -832,10 +838,12 @@ export function WorkflowView({ workflowId }: Props) {
     )}
     <Layout
       topBar={<WorkflowToolbar name={wf.name} mode={mode} inspector={inspector}
+        stepsHidden={stepRail.hidden} onToggleSteps={stepRail.toggle}
         running={running} bindingBusy={bindingBusy} runDisabledReason={runDisabledReason}
         onRename={handleSaveName} onShowView={showView} onShowCompare={compareStepIds.length ? showCompare : undefined}
         onInspectorChange={setInspector} onRun={() => void handleRunRef.current()} />}
-      left={left}
+      // The unsaved-changes question lives in the rail, so it shows the rail while it waits.
+      left={stepRail.hidden && !pendingNav ? undefined : left}
       center={renderCentre()}
       right={inspector && <div ref={inspectorRef} className="contents"><WorkflowInspector inspector={inspector} workflow={wf}
         primary={findDataset(primaryId)} referenceIds={referenceIds}

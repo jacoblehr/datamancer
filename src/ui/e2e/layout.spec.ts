@@ -39,6 +39,8 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 1440, height: 900
 for (const width of [800, 1024, 1440]) {
   test(`toolbar and data controls do not overlap at ${width}px`, async ({ page, backend }) => {
     void backend
+    // The rail open is the tightest the data controls get.
+    await page.addInitScript(() => localStorage.setItem('workflow-steps-hidden', '0'))
     await page.goto('/')
     await page.getByRole('button', { name: /migration rehearsal/i }).click()
     await expect(page.getByRole('button', { name: 'Suggest steps' })).toBeVisible()
@@ -55,6 +57,35 @@ for (const width of [800, 1024, 1440]) {
           .every((x) => el.contains(document.elementFromPoint(x, box.top + box.height / 2)))
       }), { message: String(control), timeout: 5_000 }).toBe(true)
     }
+  })
+}
+
+for (const width of [800, 1024]) {
+  test(`the step rail can be hidden and shown at ${width}px, and the choice is remembered`, async ({ page, backend }) => {
+    void backend
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/')
+    await page.getByRole('button', { name: /migration rehearsal/i }).click()
+    const main = page.getByRole('main')
+    const rail = page.getByRole('button', { name: 'Add step' })
+    // Collapsed by default below 1024px only.
+    await expect(rail).toHaveCount(width < 1024 ? 0 : 1)
+    if (width >= 1024) await page.getByRole('button', { name: 'Hide steps' }).click()
+    await expect(rail).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Suggest steps' })).toBeVisible()
+    const collapsed = (await main.boundingBox())!.width
+
+    const show = page.getByRole('button', { name: 'Show steps' })
+    await show.focus()
+    await page.keyboard.press('Enter')
+    const hide = page.getByRole('button', { name: 'Hide steps' })
+    await expect(hide).toBeFocused()
+    await expect(rail).toBeVisible()
+    expect(collapsed - (await main.boundingBox())!.width).toBeGreaterThanOrEqual(250)
+
+    await page.reload()
+    await page.getByRole('button', { name: /migration rehearsal/i }).first().click()
+    await expect(rail).toBeVisible()
   })
 }
 
