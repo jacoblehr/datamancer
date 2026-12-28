@@ -134,6 +134,62 @@ test('a default-gated comparison leaves Data selected and can be opened, inspect
   await expect(drawer).toContainText('Persistent vs. previous comparison')
 })
 
+test('reopening the tab of a blocked run keeps its comparison', async ({ page, backend: _backend }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: /migration rehearsal/i }).click()
+  await page.getByRole('button', { name: 'Run', exact: true }).click()
+  await expect(page.getByRole('contentinfo')).toContainText('Verified with blockers')
+
+  const compare = page.getByRole('tab', { name: 'Compare', exact: true })
+  await expect(compare).toBeVisible()
+  await page.keyboard.press('Control+w')
+  await expect(compare).toHaveCount(0)
+  await page.getByRole('button', { name: 'Compare legacy and replacement customers (sample)', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeEnabled()
+  await compare.click()
+  await expect(verdictHeading(page)).toHaveText('Verified with blockers')
+  await expect(page.getByRole('row').filter({ hasText: 'Unexpected' })).toContainText('C-004')
+})
+
+test('a reopened tab does not show an older pass in place of a newer blocked run', async ({ page, backend }) => {
+  await page.goto('/')
+  const { workflowId } = await installCompareFixture(backend)
+  await page.reload()
+  await page.getByText('Flagship customer compare (e2e)', { exact: true }).click()
+  const workflow = page.getByRole('button', { name: 'Flagship customer compare (e2e)', exact: true })
+  await workflow.click()
+  const run = page.getByRole('button', { name: 'Run', exact: true })
+  const runBar = page.getByRole('contentinfo')
+  await run.click()
+  await expect(runBar).toContainText('Succeeded')
+
+  // Tighten the gate so that the next run of the same inputs is blocked.
+  const url = `http://127.0.0.1:${backend.port}/workflows/${workflowId}`
+  const headers = { Authorization: `Bearer ${backend.token}`, 'Content-Type': 'application/json' }
+  const recipe = await (await fetch(url, { headers })).json() as { steps: { id: string; config: Record<string, unknown> }[] }
+  const step = recipe.steps.find((candidate) => candidate.config.op === 'compare')!
+  const updated = await fetch(`${url}/steps/${step.id}`, { method: 'PUT', headers, body: JSON.stringify({ config: { ...step.config, params: { ...step.config.params as object, fail_on: ['value_discrepancy'] } } }) })
+  expect(updated.ok).toBe(true)
+  await run.click()
+  await expect(runBar).toContainText('Verified with blockers')
+
+  const compare = page.getByRole('tab', { name: 'Compare', exact: true })
+  await page.keyboard.press('Control+w')
+  await expect(compare).toHaveCount(0)
+  await workflow.click()
+  await expect(run).toBeEnabled()
+
+  // The inspector and the step list, before Compare has selected any run.
+  const runs = page.getByRole('button', { name: 'Runs', exact: true })
+  await runs.click()
+  await expect(page.locator('section[aria-labelledby="latest-run"]')).toContainText('found blockers')
+  await runs.click()
+  await expect(page.getByRole('heading', { name: 'History' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Open findings' }).click()
+  await expect(verdictHeading(page)).toHaveText('Verified with blockers')
+  await expect(page.getByRole('region', { name: 'Verified with blockers' })).toContainText('legacy rows')
+})
+
 test('an existing data view can start a separate comparison with a dataset in the project', async ({ page, backend: _backend }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Monthly orders', exact: true }).click()

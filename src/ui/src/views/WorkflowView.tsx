@@ -171,7 +171,7 @@ export function WorkflowView({ workflowId }: Props) {
   const stepRail = useStepRail(checklist.visible)
   const { mark } = checklist
   const {
-    running, run, lastRun, runError, dismissRunError, bindingBusy, activeBinding, reviewReferenceId, cancelReview,
+    running, run, lastRun, blockedRun, runError, dismissRunError, bindingBusy, activeBinding, reviewReferenceId, cancelReview,
     handleRun, handleBindingConfirm, updateReviewMapping, onAutomatedRun,
   } = useWorkflowRun({
     workflowId, primaryId, referenceMap, referencePairs, inputContext, mark,
@@ -318,8 +318,8 @@ export function WorkflowView({ workflowId }: Props) {
     guard(() => {
       setActiveStep(step)
       setCursor({ kind: 'through', stepId: step.id })
-      investigation.selectStep(step.id, run ?? lastRun)
-      const selectedRun = contextInvestigation.selectedCompareRun ?? run ?? lastRun
+      investigation.selectStep(step.id, run ?? blockedRun ?? lastRun)
+      const selectedRun = contextInvestigation.selectedCompareRun ?? run ?? blockedRun ?? lastRun
       setMode(step.config.op === 'compare' && mode === 'compare' && hasCompareEvidence(selectedRun, step.id) ? 'compare' : 'transform')
     })
   }
@@ -352,7 +352,7 @@ export function WorkflowView({ workflowId }: Props) {
   }
 
   function showCompare() {
-    const candidate = selectedCompareRun ?? run ?? lastRun
+    const candidate = selectedCompareRun ?? run ?? blockedRun ?? lastRun
     const step = steps.find((item) => item.id === activeStep?.id && item.config.op === 'compare')
       ?? steps.find((item) => item.config.op === 'compare' && hasCompareEvidence(candidate, item.id))
       ?? steps.find((item) => item.config.op === 'compare')
@@ -772,7 +772,7 @@ export function WorkflowView({ workflowId }: Props) {
         steps={steps}
         activeStepId={mode === 'transform' || cursor.kind === 'through' ? activeStep?.id ?? null : null}
         metrics={stepMetrics}
-        compareRun={investigationContextValid ? (selectedCompareRun ?? run ?? lastRun) : null}
+        compareRun={investigationContextValid ? (selectedCompareRun ?? run ?? blockedRun ?? lastRun) : null}
         onOpenFindings={onCompare ? undefined : openFindings}
         onSelect={selectStep}
         onAdd={primaryId ? () => openStepDraft({ kind: 'end' }) : undefined}
@@ -848,7 +848,7 @@ export function WorkflowView({ workflowId }: Props) {
       right={inspector && <div ref={inspectorRef} className="contents"><WorkflowInspector inspector={inspector} workflow={wf}
         primary={findDataset(primaryId)} referenceIds={referenceIds}
         references={referenceIds.map((id) => [id, findDataset(inputs.references[id])] as const)}
-        run={investigationContextValid ? (selectedCompareRun ?? run ?? lastRun) : null} logs={runLogs} acceptWorkflow={acceptWorkflow}
+        run={investigationContextValid ? (selectedCompareRun ?? run ?? blockedRun ?? lastRun) : null} logs={runLogs} acceptWorkflow={acceptWorkflow}
         onOpenDataset={(id, title) => openTab({ id, type: 'dataset', resourceId: id, title })}
         onExportDataset={(id) => void exportDataset(id, `${stripDataExtension(wf.name)}-output`)}
         onAutomatedRun={onAutomatedRun} onCopied={() => mark('headless')} onClose={() => setInspector(null)}
