@@ -95,9 +95,15 @@ test('a default-gated comparison leaves Data selected and can be opened, inspect
   await expect(page.getByRole('tab', { name: 'Data', exact: true })).toHaveAttribute('aria-selected', 'true')
   await page.getByRole('tab', { name: 'Compare', exact: true }).click()
   await expect(page.getByText('Verified with blockers')).toHaveCount(1)
-  // A run from here reports here, and focus lands on its result.
-  await page.getByRole('button', { name: 'Run', exact: true }).click()
-  await expect(verdictHeading(page)).toBeFocused()
+  // The header control survives the result update and keeps focus.
+  const runLabel = page.getByRole('region', { name: 'Verified with blockers' }).locator('[title^="Run "]')
+  const previousRun = (await runLabel.getAttribute('title')) ?? ''
+  expect(previousRun).toMatch(/^Run \S+$/)
+  const headerRun = page.getByRole('button', { name: 'Run', exact: true })
+  await headerRun.click()
+  await expect(runLabel).not.toHaveAttribute('title', previousRun)
+  await expect(runLabel).toHaveAttribute('title', /^Run \S+$/)
+  await expect(headerRun).toBeFocused()
   await page.getByRole('button', { name: /open finding: balance/i }).click()
   const drawer = page.getByRole('dialog', { name: 'Original source rows' })
   await expect(drawer).toContainText('25000')
@@ -216,6 +222,7 @@ test('an existing data view can start a separate comparison with a dataset in th
   await expect(page.getByRole('tab', { name: 'Data', exact: true })).toHaveAttribute('aria-selected', 'true')
   await page.getByRole('tab', { name: 'Compare', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'No comparison yet' })).toBeVisible()
+  // The first result replaces the focused inline trigger, so the verdict receives focus.
   await page.getByRole('button', { name: 'Run comparison', exact: true }).click()
   await expect(verdictHeading(page)).toBeFocused()
   await expect(verdictHeading(page)).toHaveText('Verified with blockers')

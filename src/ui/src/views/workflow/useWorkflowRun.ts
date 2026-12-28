@@ -134,17 +134,17 @@ export function useWorkflowRun({ workflowId, primaryId, referenceMap, referenceP
   }
 
   /** Execute only approvals tied to this workflow's selected inputs. */
-  async function executeRun([primary, ...lookups]: InputBinding[]) {
+  async function executeRun([primary, ...lookups]: InputBinding[], onSubmitted?: () => void) {
     if (!ownsInputContext() || !primaryId || primary.datasetId !== primaryId) return
     const files = { ...referenceMap, [primary.contractId]: primaryId }
     const approvals = lookups.length ? Object.fromEntries(lookups.map((b) => [b.contractId, b])) : undefined
     // Drift warnings can contain sample values and are not needed to reuse a reviewed mapping.
     const approved = ({ driftWarnings: _drift, ...binding }: InputBinding) => binding
     const referenceBindings = approvals && Object.fromEntries(Object.entries(approvals).map(([key, value]) => [key, approved(value)]))
-    await submit(inputContext, { inputFiles: files, binding: approved(primary), referenceBindings })
+    await submit(inputContext, { inputFiles: files, binding: approved(primary), referenceBindings }, { onSubmitted })
   }
 
-  async function reviewOrRun(bindings: InputBinding[]) {
+  async function reviewOrRun(bindings: InputBinding[], onSubmitted?: () => void) {
     if (bindings.some((b) => b.status !== 'ready')) {
       setPendingBindings(bindings)
       onNeedsReview()
@@ -152,7 +152,7 @@ export function useWorkflowRun({ workflowId, primaryId, referenceMap, referenceP
     }
     setPendingBindings(null)
     onReviewCleared()
-    await executeRun(bindings)
+    await executeRun(bindings, onSubmitted)
   }
 
   async function withBindingCheck(check: () => Promise<void>) {
@@ -171,13 +171,13 @@ export function useWorkflowRun({ workflowId, primaryId, referenceMap, referenceP
     }
   }
 
-  async function handleRun() {
+  async function handleRun(onSubmitted?: () => void) {
     if (!primaryId) return
     await withBindingCheck(async () => {
       const bindings = await checkRunInputs(workflowId, primaryId, referencePairs)
       if (!ownsInputContext()) return
       void loadWorkflow(workflowId)
-      await reviewOrRun(bindings)
+      await reviewOrRun(bindings, onSubmitted)
     })
   }
 

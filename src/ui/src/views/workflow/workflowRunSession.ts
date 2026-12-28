@@ -20,7 +20,7 @@ interface RunSession {
   attach: () => () => void
   reconcile: () => void
   dismiss: () => void
-  submit: (inputContext: string, submission: Submission, start?: () => Promise<Run>) => Promise<void>
+  submit: (inputContext: string, submission: Submission, options?: { start?: () => Promise<Run>; onSubmitted?: () => void }) => Promise<void>
   confirmRestart: () => Promise<void>
   cancel: () => Promise<void>
 }
@@ -219,11 +219,12 @@ function createRunSession(workflowId: string) {
         check()
       },
       dismiss() { if (get().tracking.kind === 'gone') settle('idle') },
-      async submit(inputContext, submission, start = () => runSubmission(workflowId, submission)) {
+      async submit(inputContext, submission, { start = () => runSubmission(workflowId, submission), onSubmitted } = {}) {
         if (runControlsLocked(get().tracking.kind) || activeSessions.has(workflowId)) return
         if (activeSessions.size >= ACTIVE_WORKFLOWS_MAX) throw new Error('Too many unresolved workflows. Check their run status before starting another.')
         activeSessions.set(workflowId, session)
         set({ tracking: { kind: 'submitting', run: null, inputContext }, cancelNotice: null })
+        onSubmitted?.()
         await post({ kind: 'unconfirmed', inputContext, submission }, start, 'initial')
       },
       async confirmRestart() {

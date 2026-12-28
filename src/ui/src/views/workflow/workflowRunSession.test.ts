@@ -38,7 +38,7 @@ async function open() {
 }
 
 async function start(session: ReturnType<typeof workflowRunSession>, run = record('pending')) {
-  await session.getState().submit('input-context', submission, async () => run)
+  await session.getState().submit('input-context', submission, { start: async () => run })
 }
 
 const unavailable = new ApiError(503, 'offline')
@@ -80,8 +80,10 @@ describe('workflow run status', () => {
     expect(read).toHaveBeenCalledTimes(6)
     expect(session.getState().tracking).toMatchObject({ kind: 'unknown', run: { status: 'pending' } })
     const duplicate = vi.fn(async () => record('running', 'duplicate'))
-    await session.getState().submit('changed-input', submission, duplicate)
+    const onSubmitted = vi.fn()
+    await session.getState().submit('changed-input', submission, { start: duplicate, onSubmitted })
     expect(duplicate).not.toHaveBeenCalled()
+    expect(onSubmitted).not.toHaveBeenCalled()
     read.mockResolvedValue(record('failed'))
     await vi.advanceTimersByTimeAsync(7000)
     expect(session.getState().tracking).toMatchObject({ kind: 'terminal', run: { status: 'failed' } })
@@ -107,7 +109,7 @@ describe('workflow run status', () => {
     list.mockImplementation(async (_workflow, _limit, _before, options) => options?.status === 'running' ? [record('running', 'existing')] : [])
     const session = await open()
     const duplicate = vi.fn(async () => record('running'))
-    await session.getState().submit('context', submission, duplicate)
+    await session.getState().submit('context', submission, { start: duplicate })
     expect(duplicate).not.toHaveBeenCalled()
     read.mockResolvedValue({ ...record('failed', 'existing'), error: 'interrupted' })
     session.getState().reconcile()

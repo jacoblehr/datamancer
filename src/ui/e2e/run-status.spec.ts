@@ -106,10 +106,14 @@ test('Compare preserves findings during long waits and recovers without another 
       await page.screenshot({ path: join(directory, `compare-unknown-${theme}-${width}.png`) })
     }
   }
+  // A same-view control chosen while the inline run was pending keeps focus.
+  const compareTab = page.getByRole('tab', { name: 'Compare', exact: true })
+  await compareTab.focus()
   await setMode('online')
   await page.clock.runFor(16_000)
   await expect(status).toHaveCount(0)
   await expect(summary.getByRole('button', { name: 'Run comparison' })).toBeEnabled()
+  await expect(compareTab).toBeFocused()
 
   async function setMode(mode: string) {
     await page.evaluate((value) => { (window as unknown as { runStatusTest: { mode: string } }).runStatusTest.mode = value }, mode)
@@ -165,6 +169,10 @@ for (const selection of ['default', 'historical'] as const) {
     if (selection === 'historical') {
       await page.getByRole('button', { name: 'Runs', exact: true }).click()
       await page.locator('section[aria-labelledby="run-history"]').getByRole('button', { name: 'Open findings' }).click()
+    } else {
+      // Discovery did not originate from a focused inline trigger.
+      await page.getByRole('tab', { name: 'Compare', exact: true }).blur()
+      await expect(page.locator('body')).toBeFocused()
     }
 
     await page.evaluate(() => { (window as unknown as { failDiscoveredRun: boolean }).failDiscoveredRun = true })
@@ -174,6 +182,7 @@ for (const selection of ['default', 'historical'] as const) {
       await expect(page.getByText('Run interrupted before comparison', { exact: true })).toBeVisible()
       await expect(priorPass).toHaveCount(0)
       await expect(page.getByRole('table', { name: 'Compare findings' })).toHaveCount(0)
+      await expect(page.locator('body')).toBeFocused()
     } else {
       await expect(priorPass.getByRole('status').filter({ hasText: 'Showing historical evidence. The newer run failed.' })).toBeVisible()
       await expect(priorPass).toBeVisible()

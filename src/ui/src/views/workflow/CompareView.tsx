@@ -33,7 +33,7 @@ interface Props {
   onEditKey?: (finding?: FindingRow) => void
   onGoToStep?: (stepId: string, finding?: FindingRow) => void
   onOpenRunDetails?: () => void
-  onRunComparison?: () => void
+  onRunComparison?: (trigger: HTMLButtonElement) => void
   /** Save every finding of this run's step to a file. */
   onExportFindings?: () => void
   onExportReadiness?: () => void
@@ -52,7 +52,7 @@ function StateCard({ title, children }: { title: string; children: React.ReactNo
 }
 
 /** A rerun that did not succeed stays a distinct run: show its own outcome and error, never a finding status. */
-function UnfinishedRun({ run, originFinding, busy, trackingStatus, onOpenRunDetails, onRunComparison, config, onEditField }: { run: Run; originFinding?: FindingRow | null; busy: boolean; trackingStatus?: React.ReactNode; onOpenRunDetails?: () => void; onRunComparison?: () => void; config?: Record<string, unknown>; onEditField?: (field?: string) => void }) {
+function UnfinishedRun({ run, originFinding, busy, trackingStatus, onOpenRunDetails, onRunComparison, config, onEditField }: { run: Run; originFinding?: FindingRow | null; busy: boolean; trackingStatus?: React.ReactNode; onOpenRunDetails?: () => void; onRunComparison?: (trigger: HTMLButtonElement) => void; config?: Record<string, unknown>; onEditField?: (field?: string) => void }) {
   if (run.status === 'pending' || run.status === 'running') {
     return <StateCard title="Comparison running"><p role="status" className="mt-2 text-sm text-gray-400">Run {run.id} is still running. Findings open here when it finishes.</p></StateCard>
   }
@@ -66,7 +66,7 @@ function UnfinishedRun({ run, originFinding, busy, trackingStatus, onOpenRunDeta
     <div className="mt-4 flex flex-wrap justify-center gap-2">
       {known && onEditField && <button type="button" className="btn-primary text-xs" onClick={() => onEditField(known.field)}>Edit field mapping</button>}
       {onOpenRunDetails && <button type="button" className="btn-ghost text-xs" onClick={onOpenRunDetails}>View run details</button>}
-      {onRunComparison && <button type="button" className={`${known && onEditField ? 'btn-ghost' : 'btn-primary'} text-xs`} aria-disabled={busy} aria-describedby={trackingStatus ? RUN_TRACKING_DESCRIPTION_ID : undefined} onClick={() => { if (!busy) onRunComparison() }}><Check size={13} aria-hidden /> Run comparison</button>}
+      {onRunComparison && <button type="button" className={`${known && onEditField ? 'btn-ghost' : 'btn-primary'} text-xs`} aria-disabled={busy} aria-describedby={trackingStatus ? RUN_TRACKING_DESCRIPTION_ID : undefined} onClick={(event) => { if (!busy) onRunComparison(event.currentTarget) }}><Check size={13} aria-hidden /> Run comparison</button>}
     </div>
   </StateCard>
 }
@@ -237,7 +237,7 @@ export function CompareView({ run, newerRun, step, steps = [], originFinding, or
   }
 
   if (run && !eligible && run.status !== 'succeeded') return <UnfinishedRun run={run} originFinding={originFinding} busy={busy} trackingStatus={trackingStatus} onOpenRunDetails={onOpenRunDetails} onRunComparison={onRunComparison} config={step.config} onEditField={onEditField} />
-  if (!run) return <StateCard title="No comparison yet"><p className="mt-2 text-sm text-gray-400">Run the comparison to see its findings here.</p>{trackingStatus}{onRunComparison && <button type="button" className="btn-primary mt-3 aria-disabled:opacity-60" aria-disabled={busy} aria-describedby={trackingStatus ? RUN_TRACKING_DESCRIPTION_ID : undefined} onClick={() => { if (!busy) onRunComparison() }}>Run comparison</button>}</StateCard>
+  if (!run) return <StateCard title="No comparison yet"><p className="mt-2 text-sm text-gray-400">Run the comparison to see its findings here.</p>{trackingStatus}{onRunComparison && <button type="button" className="btn-primary mt-3 aria-disabled:opacity-60" aria-disabled={busy} aria-describedby={trackingStatus ? RUN_TRACKING_DESCRIPTION_ID : undefined} onClick={(event) => { if (!busy) onRunComparison(event.currentTarget) }}>Run comparison</button>}</StateCard>
   if (!hasPersistedSummary) return <div className="flex h-full items-center justify-center p-8"><div className="max-w-md rounded-lg border border-surface-border bg-surface-raised p-6 text-center"><h2 data-compare-summary tabIndex={-1} className="text-lg font-semibold text-gray-100">Compare findings unavailable</h2><p className="mt-2 text-sm text-gray-400">Can't compare with the previous run: the compare step has no findings in this run</p>{trackingStatus}{onOpenRunDetails && <button type="button" className="btn-ghost mt-4 text-xs" onClick={onOpenRunDetails}>View run details</button>}</div></div>
 
   return <div className="flex h-full min-h-0 flex-col overflow-hidden p-4 text-sm">
@@ -249,7 +249,7 @@ export function CompareView({ run, newerRun, step, steps = [], originFinding, or
           <p>{summary!.expectedRows.toLocaleString()} legacy rows · {summary!.actualRows.toLocaleString()} replacement rows · {summary!.fieldsCompared} mapped fields</p>
           <p className="text-gray-500" title={`Run ${run.id}`}>{runStarted(run)} · Legacy (expected) · Replacement (actual)</p>
         </div>
-        <div className="flex flex-wrap gap-2">{onExportReadiness && <button type="button" className="btn-ghost text-xs" onClick={onExportReadiness}>Save readiness report</button>}{onExportFindings && <button type="button" className="btn-ghost text-xs" onClick={onExportFindings}><Download size={13} aria-hidden /> Export findings</button>}<button type="button" className="btn-primary text-xs aria-disabled:opacity-60" aria-disabled={busy || !onRunComparison} aria-describedby={trackingStatus ? RUN_TRACKING_DESCRIPTION_ID : undefined} onClick={() => { if (!busy) onRunComparison?.() }}><Check size={13} aria-hidden /> Run comparison</button></div>
+        <div className="flex flex-wrap gap-2">{onExportReadiness && <button type="button" className="btn-ghost text-xs" onClick={onExportReadiness}>Save readiness report</button>}{onExportFindings && <button type="button" className="btn-ghost text-xs" onClick={onExportFindings}><Download size={13} aria-hidden /> Export findings</button>}<button type="button" className="btn-primary text-xs aria-disabled:opacity-60" aria-disabled={busy || !onRunComparison} aria-describedby={trackingStatus ? RUN_TRACKING_DESCRIPTION_ID : undefined} onClick={(event) => { if (!busy) onRunComparison?.(event.currentTarget) }}><Check size={13} aria-hidden /> Run comparison</button></div>
       </div>
       {newerRun && <p role="status" className="mt-2 font-medium text-gray-200" title={`Run ${newerRun.id}`}>
         Showing historical evidence. The newer run {newerRun.status === 'cancelled' ? 'was cancelled' : newerRun.status}.

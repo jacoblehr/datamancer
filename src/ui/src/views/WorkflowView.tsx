@@ -46,6 +46,7 @@ import { ResultButton } from './workflow/ResultButton'
 import { UnsavedChangesNotice } from './workflow/UnsavedChangesNotice'
 import { RunBar, ranEarlierRecipe } from './workflow/RunBar'
 import { RunTracking, trackingUnknown } from './workflow/RunTracking'
+import { isUnconfirmed } from './workflow/workflowRunSession'
 import { ScanDraft } from './workflow/ScanDraft'
 import { coveredKeys } from './workflow/scanDraftSteps'
 import { StepEditorPane } from './workflow/StepEditorPane'
@@ -74,6 +75,13 @@ type StepDraft = {
 
 interface Props {
   workflowId: string
+}
+
+type InlineCompareFocus = {
+  trigger: HTMLButtonElement
+  stepId: string
+  inputContext: string
+  terminalRunId: string | null
 }
 
 function matchesDraftRecipe(workflow: { version: number; recipeSha256?: string } | null, recipe: DraftRecipe) {
@@ -118,8 +126,8 @@ export function WorkflowView({ workflowId }: Props) {
   const referencePairs = useMemo(() => referenceIds.map((id) => [id, inputs.references[id] ?? ''] as const), [referenceIds, inputs.references])
 
   const [mode, setMode] = useState<PanelMode>('grid')
-  // A finished run reports here; it reads the view showing now, not the one the run started from.
   const [focusSummary, setFocusSummary] = useState(false)
+  const inlineCompareFocus = useRef<InlineCompareFocus | null>(null)
   const summaryFocused = useCallback(() => setFocusSummary(false), [])
   const [activeStep, setActiveStep] = useState<WorkflowStep | null>(null)
   const [cursor, setCursor] = useState<StepCursor>({ kind: 'input' })
@@ -175,7 +183,13 @@ export function WorkflowView({ workflowId }: Props) {
     knownId, cancelling, checking, cancelNotice, confirmRestart, retryStatus, dismissMissing, cancelRun, replayRun,
   } = useWorkflowRun({
     workflowId, primaryId, referenceMap, referencePairs, inputContext, mark,
-    onTerminal: investigation.newTerminalRun,
+    onTerminal: (terminal, source) => {
+      const request = inlineCompareFocus.current
+      // Check ownership before the result replaces the focused trigger.
+      inlineCompareFocus.current = source === 'submitted' && request && document.activeElement === request.trigger
+        ? { ...request, terminalRunId: terminal.id } : null
+      investigation.newTerminalRun(terminal, source)
+    },
     onSucceeded: () => {
       if (mode === 'compare' || mode === 'transform' || mode === 'binding' || currentDraft || dirty) return
       setCursor({ kind: 'end' })
@@ -211,6 +225,22 @@ export function WorkflowView({ workflowId }: Props) {
       ?? document.querySelector<HTMLElement>('[data-next-action="run"]:enabled')
     next?.focus()
   }, [loaded, busy, run, activeBinding, primaryId, trackingKind])
+  const onCompare = mode === 'compare' && investigationContextValid && Boolean(activeStep && primaryId) && !currentDraft
+  useEffect(() => {
+    const request = inlineCompareFocus.current
+    if (!request) return
+    if (!onCompare || request.stepId !== activeStep?.id || request.inputContext !== inputContext
+        || trackingKind === 'idle' || trackingKind === 'gone' || trackingKind === 'checkingSubmit' || isUnconfirmed(trackingKind)) {
+      inlineCompareFocus.current = null
+      return
+    }
+    if (!request.terminalRunId || request.terminalRunId !== compareRun?.id) return
+    inlineCompareFocus.current = null
+    // Only repair focus lost to the page when the inline control was removed.
+    if (!request.trigger.isConnected && document.activeElement === document.body) {
+      document.getElementById('compare-summary')?.focus()
+    }
+  }, [onCompare, activeStep?.id, inputContext, trackingKind, compareRun?.id])
   useEffect(() => {
     if (cancelNotice === 'finishedFirst') toast.info('The run finished before it could be cancelled.')
   }, [cancelNotice, toast])
@@ -262,7 +292,7 @@ export function WorkflowView({ workflowId }: Props) {
   }
 
   // ── Keyboard shortcuts ─────────────────────────────────────────────────
-  const handleRunRef = useRef<() => Promise<void>>(() => Promise.resolve())
+  const handleRunRef = useRef<(onSubmitted?: () => void) => Promise<void>>(() => Promise.resolve())
   const shortcutRef = useRef({ busy: false, primaryId, mode, guard, draft: currentDraft })
   shortcutRef.current = { busy, primaryId, mode, guard, draft: currentDraft }
   useEffect(() => {
@@ -306,7 +336,7 @@ export function WorkflowView({ workflowId }: Props) {
   }
   const wf = workflow
 
-  handleRunRef.current = () => new Promise<void>((resolve) => guard(() => { void handleRun().then(resolve) }))
+  handleRunRef.current = (onSubmitted) => new Promise<void>((resolve) => guard(() => { void handleRun(onSubmitted).then(resolve) }))
 
   // ── Editing ────────────────────────────────────────────────────────────
   async function handleSaveName(name: string) {
@@ -561,7 +591,6 @@ export function WorkflowView({ workflowId }: Props) {
     })
   }
 
-  const onCompare = mode === 'compare' && investigationContextValid && Boolean(activeStep && primaryId) && !currentDraft
   // Editing is reached from the selected step, not a view tab of its own.
   const activeStepNumber = activeStep ? [...steps].sort((a, b) => a.position - b.position).findIndex((s) => s.id === activeStep.id) + 1 : 0
   const stepAction = mode === 'transform' ? (
@@ -653,9 +682,13 @@ export function WorkflowView({ workflowId }: Props) {
         onOpenRunDetails={() => setInspector('runs')}
         onExportFindings={compareRun ? () => void exportFindings(compareRun.id, activeStep.id, wf.name) : undefined}
         onExportReadiness={compareRun ? () => void exportReadiness(compareRun.id) : undefined}
-        onRunComparison={() => {
+        onRunComparison={(trigger) => {
           if (compareOriginFinding && compareOriginRunId) investigation.requestRerun(compareOriginFinding, compareOriginRunId, activeStep.id)
-          void handleRunRef.current()
+          void handleRunRef.current(() => {
+            if (document.activeElement === trigger) {
+              inlineCompareFocus.current = { trigger, inputContext, stepId: activeStep.id, terminalRunId: null }
+            }
+          })
         }}
         busy={busy} trackingStatus={trackingStatus} trackingKind={trackingKind} />
     }
