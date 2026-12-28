@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { FindingRow, Run } from '../../types'
 import { blockingCompareStep, blockingFindingCount } from '../../lib/verification'
-import { comparePairs, findingCell, findingMeasure, pairSourceColumns, untagged } from './compareFindings'
+import { categoryLabel, comparePairs, findingCell, findingMeasure, pairSourceColumns, untagged } from './compareFindings'
 import { FindingsTable, valueClass } from './CompareView'
 import { SourceRecords } from './FindingDrawer'
 import { RunBar } from './RunBar'
@@ -144,5 +144,28 @@ describe('findings table layout', () => {
     expect(html).toContain('<div class="line-clamp-4"></div>')
     expect(html).toContain('Delta </span><span class="font-mono tabular-nums">\u2014</span>')
     expect(html).toContain('Tolerance </span><span class="font-mono tabular-nums">0.01</span>')
+  })
+})
+
+describe('matched keys and field verdicts', () => {
+  const legacy = { id: 1, amount: 10, note: 'a' }
+  const replacement = { id: 1, amount: 12, note: 'b' }
+  const pairs = [{ expected: 'id', actual: 'id' }, { expected: 'amount', actual: 'amount' }, { expected: 'note', actual: 'note' }]
+  const drawer = (finding: FindingRow) => renderToStaticMarkup(<SourceRecords finding={finding} pairs={pairs}
+    source={{ rows: { 'e:1': legacy, 'a:1': replacement }, totals: { expected: 1, actual: 1 } }} />)
+  const ids = { expectedRowIds: ['e:1'], actualRowIds: ['a:1'] }
+
+  it('never shows a matched key as absent and marks no field', () => {
+    const match: FindingRow = { id: 'm', category: 'match', ...ids }
+    expect([categoryLabel(match.category), findingCell(match, 'expected'), findingCell(match, 'actual')]).toEqual(['Key matched', 'Present', 'Present'])
+    expect(valueClass(match, 'expected')).not.toMatch(/bg-(danger|warning)/)
+    expect(drawer(match)).not.toMatch(/bg-(danger|warning)|Absent/)
+  })
+
+  it.each([['different', 'Different', 'bg-danger'], ['tolerated', 'Tolerated', 'bg-warning']] as const)('marks only the %s pair, with a text label', (fieldResult, label, tone) => {
+    const html = drawer({ id: 'f', category: 'value_discrepancy', fieldResult, field: 'amount', ...ids })
+    expect(html).toContain(`>${label}</span>`)
+    // The label and the two values of the one pair.
+    expect(html.split(`${tone}/10`)).toHaveLength(4)
   })
 })

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { catalogApi, type CookbookItem } from '../../api/catalog'
 import { Field } from './Field'
+import { exampleForColumn } from '../../lib/compareParse'
 
 export const expressionPlaceholder = { derived: 'round(quantity * unit_price, 2)', filter: "status IN ('paid', 'shipped') AND amount > 0" }
 
@@ -18,17 +19,19 @@ function ExpressionNotes({ filter }: { filter?: boolean }) {
   )
 }
 
-export function ExpressionField({ label, params, placeholder, onChange, filter }: {
+export function ExpressionField({ label, params, placeholder, onChange, filter, column }: {
   label: string
   params: Record<string, string>
   placeholder: string
   onChange: (value: string) => void
   filter?: boolean
+  /** The column an inserted example should read, in place of its stand-in name. */
+  column?: string
 }) {
   return (
     <Field label={label}>
       <input className="field-input-mono" value={params.expression ?? ''} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} />
-      <ExampleChooser filter={Boolean(filter)} onPick={onChange} />
+      <ExampleChooser filter={Boolean(filter)} onPick={(expression) => onChange(exampleForColumn(expression, column))} />
       <ExpressionNotes filter={filter} />
     </Field>
   )
