@@ -398,6 +398,10 @@ func runCommand(args []string) int {
 			return exitUsage
 		}
 	}
+	if problem := reportClash(*recipePath, outPath, reportFile, readinessFile, lineageFile); problem != "" {
+		fmt.Fprintln(os.Stderr, "run: "+problem)
+		return exitUsage
+	}
 	if *dataDir == "" {
 		home, err := os.UserHomeDir()
 		if err != nil {
@@ -490,6 +494,102 @@ func inputSameAs(output string, inputs inputFlags) (string, bool, error) {
 		}
 	}
 	return "", false, nil
+}
+
+// reportClash explains why a report would replace the recipe, the --out file or
+// another report, or returns "". The reports are written after --out, in the
+// order --report, --readiness-report, --lineage. Devices and pipes keep nothing,
+// so they never clash.
+func reportClash(recipe, out, report, readiness, lineage string) string {
+	type destination struct {
+		flag, path string
+		replaces   bool // renamed into place: a symlink there is replaced, not followed
+	}
+	reports := []destination{{"--report", report, false}, {"--readiness-report", readiness, true}, {"--lineage", lineage, false}}
+	clash := func(later, earlier destination) string {
+		return fmt.Sprintf("%s %q is the same file as %s %q; choose a different %s path", later.flag, later.path, earlier.flag, earlier.path, later.flag)
+	}
+	for i, later := range reports {
+		if later.path == "" {
+			continue
+		}
+		info, statErr := os.Stat(later.path)
+		if statErr == nil && !info.Mode().IsRegular() {
+			continue
+		}
+		chain := linkChain(later.path)
+		sameAsExisting := func(path string) bool {
+			other, err := os.Stat(path)
+			return err == nil && statErr == nil && os.SameFile(info, other)
+		}
+		// The recipe and the export are refused however the report reaches them.
+		for _, kept := range []destination{{"--recipe", recipe, false}, {"--out", out, false}} {
+			if kept.path != "" && (sameAsExisting(kept.path) || slices.ContainsFunc(linkChain(kept.path), func(name string) bool {
+				return slices.ContainsFunc(chain, func(other string) bool { return sameName(name, other) })
+			})) {
+				return clash(later, kept)
+			}
+		}
+		// Between reports, refuse only if the later write lands on the earlier one.
+		reached := chain
+		if later.replaces {
+			reached = chain[:1]
+		}
+		for _, earlier := range reports[:i] {
+			if earlier.path == "" {
+				continue
+			}
+			names := linkChain(earlier.path)
+			written := names[len(names)-1]
+			if earlier.replaces {
+				written = names[0]
+			}
+			if slices.ContainsFunc(reached, func(name string) bool { return sameName(name, written) }) ||
+				!earlier.replaces && !later.replaces && sameAsExisting(earlier.path) {
+				return clash(later, earlier)
+			}
+		}
+	}
+	return ""
+}
+
+// linkChain lists the names path goes through: itself, then each symlink target,
+// ending with the file a write would reach, whether or not it exists yet.
+// Directories are resolved as the operating system would.
+func linkChain(path string) []string {
+	var names []string
+	for range 40 {
+		if !filepath.IsAbs(path) {
+			if wd, err := os.Getwd(); err == nil {
+				path = wd + string(os.PathSeparator) + path // not Join: it would cancel "link/.."
+			}
+		}
+		dir, base := filepath.Split(path)
+		if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+			dir = resolved
+		}
+		name := filepath.Join(dir, base)
+		names = append(names, name)
+		target, err := os.Readlink(name)
+		if err != nil {
+			break
+		}
+		if !filepath.IsAbs(target) {
+			target = dir + string(os.PathSeparator) + target
+		}
+		path = target
+	}
+	return names
+}
+
+// sameName compares two linkChain names.
+// ponytail: assumes macOS and Windows volumes ignore letter case, the default;
+// probe the filesystem if case-sensitive volumes there matter.
+func sameName(a, b string) bool {
+	if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
+		return strings.EqualFold(a, b)
+	}
+	return a == b
 }
 
 // runExitCode maps a failed run to the documented exit codes.

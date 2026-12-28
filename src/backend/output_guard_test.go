@@ -173,3 +173,94 @@ func TestRunCommandRefusesOutputThatIsAnInput(t *testing.T) {
 		t.Fatalf("output not replaced: %q, %v", got, err)
 	}
 }
+
+func TestRunCommandRefusesReportsThatReplaceEachOtherOrTheRecipeOrOutput(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("USERPROFILE", dir)
+	t.Chdir(dir)
+	const recipe = "version: workflow.v1\nname: Report guard\nsteps:\n  - id: trim\n    op: trim\n    column: value\n"
+	for name, body := range map[string]string{"recipe.yaml": recipe, "in.csv": "id,value\n1, a \n", "old.html": "old"} {
+		if err := os.WriteFile(name, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir("sub", 0700); err != nil {
+		t.Fatal(err)
+	}
+	for link, target := range map[string]string{
+		"recipe.html": "recipe.yaml", "out.html": "out.csv", "to-ready.html": "ready.html",
+		"to-new.html": "new.html", "sub/up.html": "../new.html",
+	} {
+		if err := os.Symlink(target, link); err != nil {
+			t.Skip("symlinks unavailable:", err)
+		}
+	}
+	if err := os.Link("old.html", "hard.html"); err != nil {
+		t.Skip("hard links unavailable:", err)
+	}
+	run := func(args ...string) (int, string) {
+		t.Helper()
+		reader, writer, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		old := os.Stderr
+		os.Stderr = writer
+		code := runCommand(append([]string{"--recipe", "recipe.yaml", "--input", "in.csv", "--data-dir", filepath.Join(dir, "data")}, args...))
+		os.Stderr = old
+		_ = writer.Close()
+		text, _ := io.ReadAll(reader)
+		_ = reader.Close()
+		return code, string(text)
+	}
+	absolute := func(name string) string { return filepath.Join(dir, name) }
+	for _, c := range []struct {
+		args           []string
+		later, earlier string
+	}{
+		{[]string{"--report", "recipe.yaml"}, "--report", "--recipe"},
+		{[]string{"--report", absolute("recipe.yaml")}, "--report", "--recipe"},
+		{[]string{"--readiness-report", "recipe.html"}, "--readiness-report", "--recipe"},
+		{[]string{"--lineage", "sub/../recipe.yaml"}, "--lineage", "--recipe"},
+		{[]string{"--report", "out.csv"}, "--report", "--out"},
+		{[]string{"--readiness-report", "out.html"}, "--readiness-report", "--out"},
+		{[]string{"--lineage", absolute("out.csv")}, "--lineage", "--out"},
+		{[]string{"--lineage", "{input}.out.csv", "--out", "in.out.csv"}, "--lineage", "--out"},
+		{[]string{"--report", "new.html", "--readiness-report", "new.html"}, "--readiness-report", "--report"},
+		{[]string{"--report", "to-new.html", "--lineage", "sub/up.html"}, "--lineage", "--report"},
+		{[]string{"--report", "to-ready.html", "--readiness-report", "ready.html"}, "--readiness-report", "--report"},
+		{[]string{"--report", "old.html", "--lineage", "hard.html"}, "--lineage", "--report"},
+		{[]string{"--readiness-report", "ready.html", "--lineage", "to-ready.html"}, "--lineage", "--readiness-report"},
+		{[]string{"--readiness-report", "to-new.html", "--lineage", "to-new.html"}, "--lineage", "--readiness-report"},
+	} {
+		code, text := run(append([]string{"--out", "out.csv"}, c.args...)...)
+		if code != exitUsage || !strings.Contains(text, "run: "+c.later+" ") || !strings.Contains(text, "is the same file as "+c.earlier+" ") {
+			t.Fatalf("%v: exit = %d, stderr = %s", c.args, code, text)
+		}
+		for _, untouched := range []string{"data", "out.csv", "in.out.csv", "new.html", "ready.html"} {
+			if _, err := os.Stat(untouched); !os.IsNotExist(err) {
+				t.Fatalf("%v: refused run created %s: %v", c.args, untouched, err)
+			}
+		}
+		if got, err := os.ReadFile("recipe.yaml"); err != nil || string(got) != recipe {
+			t.Fatalf("recipe changed: %q, %v", got, err)
+		}
+	}
+	// Nothing is lost here: devices keep nothing, and the readiness report
+	// replaces a symlink or hard link without touching what it pointed to.
+	for _, args := range [][]string{
+		{"--report", os.DevNull, "--lineage", os.DevNull},
+		{"--report", "ready.html", "--readiness-report", "to-ready.html"},
+		{"--report", "old.html", "--readiness-report", "hard.html"},
+	} {
+		if code, text := run(append([]string{"--out", "out.csv"}, args...)...); code != exitOK {
+			t.Fatalf("%v: exit = %d, stderr = %s", args, code, text)
+		}
+	}
+	for _, name := range []string{"ready.html", "old.html"} {
+		if got, err := os.ReadFile(name); err != nil || !strings.Contains(string(got), "<html") {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+}
