@@ -41,6 +41,7 @@ jobs:
     # extensions, and extension autoloading is off.
     name: Go backend (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
