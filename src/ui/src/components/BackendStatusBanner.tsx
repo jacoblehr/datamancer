@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { listen } from '@tauri-apps/api/event'
 import { AlertTriangle, Loader2 } from 'lucide-react'
 import { retryBackendEventStream, useEventStreamStatus, type EventStreamStatus } from '../hooks/useBackendEvents'
@@ -31,11 +31,36 @@ export function BackendStatusBanner() {
   const view: BannerState | null = state.kind !== 'ok'
     ? state
     : eventStatus === 'live' ? null : { kind: 'events', status: eventStatus }
+
+  // Focus handling: a focused control that unmounts would drop focus to the body.
+  // Its cleanup sets this flag before the DOM removal; the effect after commit then
+  // moves focus to the container while the banner remains, or to the view heading once it clears.
+  const containerRef = useRef<HTMLDivElement>(null)
+  const focusedControlRemovedRef = useRef(false)
+  const onFocusedControlRemoved = useCallback(() => { focusedControlRemovedRef.current = true }, [])
+  useEffect(() => {
+    if (!focusedControlRemovedRef.current) return
+    focusedControlRemovedRef.current = false
+    if (view) containerRef.current?.focus()
+    else focusViewHeading()
+  })
+
   return (
-    <div role="status" className={view ? `${BANNER_LAYOUT} ${bannerTone(view)}` : ''}>
-      {view && <BackendStatusMessage state={view} />}
+    <div ref={containerRef} role="status" tabIndex={-1} className={view ? `${BANNER_LAYOUT} ${bannerTone(view)}` : ''}>
+      {view && <BackendStatusMessage state={view} onFocusedControlRemoved={onFocusedControlRemoved} />}
     </div>
   )
+}
+
+/**
+ * Moves focus to the current view's main heading, or its root when no heading is
+ * present. The target is set to tabIndex -1 so it takes focus without joining the tab order.
+ */
+function focusViewHeading() {
+  const target = document.querySelector<HTMLElement>('main h1') ?? document.querySelector<HTMLElement>('[data-view-root]')
+  if (!target) return
+  if (!target.hasAttribute('tabindex')) target.tabIndex = -1
+  target.focus()
 }
 
 export function bannerTone(state: BannerState): string {
@@ -43,8 +68,8 @@ export function bannerTone(state: BannerState): string {
 }
 
 /** Message content for the banner container. Shell states and event loss share it. */
-export function BackendStatusMessage({ state }: { state: BannerState }) {
-  if (state.kind === 'events') return <EventStreamMessage status={state.status} />
+export function BackendStatusMessage({ state, onFocusedControlRemoved }: { state: BannerState; onFocusedControlRemoved?: () => void }) {
+  if (state.kind === 'events') return <EventStreamMessage status={state.status} onFocusedControlRemoved={onFocusedControlRemoved} />
   const failed = state.kind === 'failed'
   return (
     <>
@@ -58,14 +83,24 @@ export function BackendStatusMessage({ state }: { state: BannerState }) {
   )
 }
 
-function EventStreamMessage({ status }: { status: Exclude<EventStreamStatus, 'live'> }) {
+function EventStreamMessage({ status, onFocusedControlRemoved }: { status: Exclude<EventStreamStatus, 'live'>; onFocusedControlRemoved?: () => void }) {
   const reconnecting = status === 'reconnecting'
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  // Captured at mount: the button node stays the same across stopped and reconnecting.
+  // Layout cleanup runs before the DOM removal, so activeElement still reports the button.
+  useLayoutEffect(() => {
+    const button = buttonRef.current
+    return () => {
+      if (button && document.activeElement === button) onFocusedControlRemoved?.()
+    }
+  }, [onFocusedControlRemoved])
   return (
     <>
       {reconnecting ? <Loader2 size={13} className="animate-spin" aria-hidden /> : <AlertTriangle size={13} aria-hidden />}
       <span>{reconnecting ? 'Reconnecting…' : 'Live updates are off. Run log messages and automation notices may not appear.'}</span>
       {/* aria-disabled rather than disabled keeps focus on the button while an attempt runs. */}
       <button
+        ref={buttonRef}
         type="button"
         className="btn-secondary px-2 py-0.5 text-xs aria-disabled:pointer-events-none aria-disabled:opacity-60"
         aria-disabled={reconnecting}
