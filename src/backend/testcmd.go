@@ -28,7 +28,7 @@ func testCommand(args []string) int {
 	casesDir := flags.String("cases", "", "directory of case folders, each holding case.json")
 	asJSON := flags.Bool("json", false, "print a JSON report on stdout")
 	if err := flags.Parse(args); err != nil || *recipePath == "" || flags.NArg() != 0 {
-		fmt.Fprintln(os.Stderr, "usage: datamancer-backend test --recipe FILE [--cases DIR] [--json]")
+		fmt.Fprintln(os.Stderr, testUsage)
 		return exitUsage
 	}
 	// Every test starts with the structural check; without cases it is the

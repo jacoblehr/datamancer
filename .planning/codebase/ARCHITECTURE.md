@@ -153,7 +153,7 @@ Datamancer is a local-first desktop data workflow application. The React UI runs
 
 **Desktop backend sidecar:**
 - Location: `src/backend/main.go`
-- Triggers: Tauri sidecar launch with no CLI arguments.
+- Triggers: Tauri sidecar launch with the `serve` argument.
 - Responsibilities: Resolve data directory, acquire writer lock, open SQLite/DuckDB/server, run automation and garbage collection, and serve authenticated IPC.
 
 **Headless backend CLI:**
