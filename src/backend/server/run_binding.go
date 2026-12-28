@@ -204,7 +204,16 @@ func (s *Server) boundSnapshot(ctx context.Context, raw *domain.Dataset, project
 		return cached, nil
 	}
 	query := bindingQuery(raw, contract, resolved)
-	return s.sqlDataset(ctx, &source, query, cacheID, meta)
+	renames := make(map[string]any, len(resolved.ColumnMappings))
+	for _, mapping := range resolved.ColumnMappings {
+		if !mapping.Missing {
+			renames[mapping.ActualName] = mapping.ExpectedName
+		}
+	}
+	kinds := duckdb.TransformTimestampKinds(raw, nil, domain.TransformSpec{
+		Op: domain.OpRenameColumns, Params: map[string]any{"mapping": renames},
+	})
+	return s.sqlDatasetWithTimestamps(ctx, &source, query, cacheID, meta, kinds, nil)
 }
 
 func bindingQuery(raw *domain.Dataset, contract domain.InputContract, resolved domain.InputBinding) string {

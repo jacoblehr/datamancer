@@ -3,6 +3,7 @@ package importer
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -463,6 +464,11 @@ func openSQL(ctx context.Context, source domain.DatasetSource) (*RowStream, erro
 		db.Close()
 		return nil, err
 	}
+	rows, err = sqliteTemporalText(ctx, db, rows, query)
+	if err != nil {
+		db.Close()
+		return nil, fmt.Errorf("importer/%s: read original timestamp values: %w", source.Type, err)
+	}
 	name := source.Name
 	if name == "" {
 		name = source.Table
@@ -488,14 +494,48 @@ func openSQL(ctx context.Context, source domain.DatasetSource) (*RowStream, erro
 			return nil, err
 		}
 		for i, v := range values {
-			switch t := v.(type) {
-			case []byte:
+			if t, ok := v.([]byte); ok {
 				values[i] = string(t)
-			case time.Time:
-				values[i] = t.Format(time.RFC3339Nano)
 			}
 		}
 		return values, nil
 	}
 	return stream, nil
+}
+
+// trailingSemicolon matches a statement's end and any comments after it, which
+// cannot follow the statement inside a subquery.
+var trailingSemicolon = regexp.MustCompile(`;(\s|--[^\n]*|/\*([^*]|\*+[^*/])*\*+/)*$`)
+
+// sqliteTemporalText prevents the driver from converting declared date/time
+// text to time.Time (where an absent offset becomes indistinguishable from Z).
+// SQLite's unary + leaves the storage value intact but removes its declared
+// type. Positional CTE names also work for aliased or repeated result names.
+func sqliteTemporalText(ctx context.Context, db *sql.DB, rows *sql.Rows, query string) (*sql.Rows, error) {
+	types, err := rows.ColumnTypes()
+	if err != nil {
+		rows.Close()
+		return nil, err
+	}
+	names := make([]string, len(types))
+	projection := make([]string, len(types))
+	var rewrite bool
+	for i, column := range types {
+		name := fmt.Sprintf("c%d", i)
+		names[i], projection[i] = name, name
+		switch strings.ToUpper(column.DatabaseTypeName()) {
+		// The declared types modernc.org/sqlite reads as time.Time.
+		case "DATE", "DATETIME", "TIMESTAMP":
+			projection[i] = "+" + name
+			rewrite = true
+		}
+	}
+	if !rewrite {
+		return rows, nil
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	query = trailingSemicolon.ReplaceAllString(query, "")
+	return db.QueryContext(ctx, "WITH datamancer_timestamp_source("+strings.Join(names, ",")+") AS (\n"+query+"\n) SELECT "+strings.Join(projection, ",")+" FROM datamancer_timestamp_source")
 }

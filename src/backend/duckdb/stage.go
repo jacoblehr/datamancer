@@ -13,6 +13,7 @@ import (
 
 	duckdbdriver "github.com/marcboeker/go-duckdb"
 
+	"datamancer/src/backend/domain"
 	"datamancer/src/backend/transform"
 )
 
@@ -133,8 +134,9 @@ func StageText(v any) (string, bool) {
 // digits.
 const (
 	stagedDate     = `^[0-9]{4}-[0-9]{2}-[0-9]{2}$`
-	stagedTime     = `^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]{1,6})?)?`
-	stagedZone     = `(Z|[+-][0-9]{2}(:?[0-9]{2})?)$`
+	stagedMinute   = `^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}`
+	stagedTime     = stagedMinute + `(:[0-9]{2}(\.[0-9]{1,6})?)?`
+	stagedZone     = `(Z|[+-]([01][0-9]|2[0-3])(:?[0-5][0-9])?)$`
 	maxDecimalSize = 38
 )
 
@@ -184,7 +186,7 @@ func temporalChecks(v, alias string) (tests, aggregates []string) {
 		v + " IS NOT NULL",
 		match(stagedDate) + " AND TRY_CAST(" + v + " AS DATE) IS NOT NULL",
 		match(stagedTime+"$") + " AND TRY_CAST(" + v + " AS TIMESTAMP) IS NOT NULL",
-		match(stagedTime+stagedZone) + " AND TRY_CAST(" + v + " AS TIMESTAMP) IS NOT NULL",
+		match(stagedTime+stagedZone) + " AND TRY_CAST(" + withOffsetSeconds(v) + " AS TIMESTAMP) IS NOT NULL",
 	}
 	for i := range tests {
 		tests[i] = "(" + tests[i] + ") AS " + name(i)
@@ -219,47 +221,23 @@ func inferStagedType(integer, decimal bool, intDigits, scale int64, double, bool
 	return "VARCHAR"
 }
 
-// TypedProjection selects a staged table's (or view's) VARCHAR columns cast
-// to inferred types. It scans the relation once, and once more when some
-// columns could be numbers, dates or times.
-// TemporalProvenance reports source temporal semantics before VARCHAR staging
-// is cast into DuckDB timestamps. Unknown/mixed values are deliberately not
-// labeled, so callers can apply the conservative validation policy.
-func (s *Store) TemporalProvenance(ctx context.Context, table string) map[string]string {
-	columns, err := s.describeRaw(ctx, quoteIdent(table))
-	if err != nil {
-		return nil
-	}
-	out := map[string]string{}
-	for _, column := range columns {
-		if column == SourceOrdinalColumn {
-			continue
-		}
-		v := quoteIdent(column)
-		var date, naive, zoned bool
-		query := "SELECT coalesce(bool_and(regexp_full_match(" + v + ", " + quoteLiteral(stagedDate) + ")), false), coalesce(bool_and(regexp_full_match(" + v + ", " + quoteLiteral(stagedTime+"$") + ")), false), coalesce(bool_and(regexp_full_match(" + v + ", " + quoteLiteral(stagedTime+stagedZone) + ")), false) FROM " + quoteIdent(table) + " WHERE " + v + " IS NOT NULL"
-		if err := s.db.QueryRowContext(ctx, query).Scan(&date, &naive, &zoned); err != nil {
-			continue
-		}
-		switch {
-		case date:
-			out[column] = "date"
-		case zoned:
-			out[column] = "timezone-aware"
-		case naive:
-			out[column] = "naive"
-		}
-	}
-	return out
+// withOffsetSeconds supplies the seconds DuckDB requires before an offset.
+func withOffsetSeconds(value string) string {
+	return "regexp_replace(" + value + ", " + quoteLiteral("("+stagedMinute+")"+stagedZone) + `, '\1:00\2')`
 }
 
+// TypedProjection selects staged VARCHAR columns cast to inferred types.
 func (s *Store) TypedProjection(ctx context.Context, table string) (string, error) {
-	return s.typedProjection(ctx, quoteIdent(table))
+	return s.TypedProjectionWithProvenance(ctx, table, nil)
 }
 
-// typedProjection is TypedProjection over any relation (a quoted name or a
-// table function call).
-func (s *Store) typedProjection(ctx context.Context, relation string) (string, error) {
+// TypedProjectionWithProvenance also records timestamp kinds in metadata before
+// the cast erases the distinction between local times and UTC instants.
+func (s *Store) TypedProjectionWithProvenance(ctx context.Context, table string, meta map[string]string) (string, error) {
+	return s.typedProjection(ctx, quoteIdent(table), meta)
+}
+
+func (s *Store) typedProjection(ctx context.Context, relation string, meta map[string]string) (string, error) {
 	columns, err := s.describeRaw(ctx, relation)
 	if err != nil {
 		return "", err
@@ -353,7 +331,18 @@ func (s *Store) typedProjection(ctx context.Context, relation string) (string, e
 		case "BOOLEAN":
 			selected[i] = "lower(" + v + ") = 'true' AS " + v
 		default:
-			selected[i] = "CAST(" + v + " AS " + typ + ") AS " + v
+			value := v
+			if typ == "TIMESTAMP" {
+				kind := domain.TimestampNaive
+				if r.zoned {
+					kind = domain.TimestampZoned
+					value = withOffsetSeconds(v)
+				}
+				if meta != nil {
+					meta[domain.MetaTemporal+c] = kind
+				}
+			}
+			selected[i] = "CAST(" + value + " AS " + typ + ") AS " + v
 		}
 	}
 	return "SELECT " + strings.Join(selected, ", ") + " FROM " + relation, nil
