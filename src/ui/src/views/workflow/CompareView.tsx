@@ -53,12 +53,17 @@ function UnfinishedRun({ run, originFinding, busy, onOpenRunDetails, onRunCompar
     </div>
   </StateCard>
 }
+// Status text on the findings table's tints, where the shared danger and warning tokens fall below 4.5:1.
+// Written as values because shades are local to this table: red-400 dark, red-800 and amber-800 light.
+const RED_TEXT = 'text-[rgb(248_113_113)] [[data-theme=light]_&]:text-[rgb(153_27_27)]'
+const AMBER_TEXT = 'text-warning [[data-theme=light]_&]:text-[rgb(146_64_14)]'
+
 export function valueClass(row: FindingRow, side: 'expected' | 'actual'): string {
-  if (row.fieldResult === 'tolerated') return 'bg-warning/10 text-warning'
+  if (row.fieldResult === 'tolerated') return `bg-warning/10 ${AMBER_TEXT}`
   // A missing or unexpected record is wrong only on the side that lacks it.
-  if (row.category === 'missing') return side === 'actual' ? 'bg-danger/10 text-danger' : 'text-gray-300'
-  if (row.category === 'unexpected') return side === 'expected' ? 'bg-danger/10 text-danger' : 'text-gray-300'
-  if (row.fieldResult === 'different' || row.category === 'duplicate_key') return 'bg-danger/10 text-danger'
+  if (row.category === 'missing') return side === 'actual' ? `bg-danger/10 ${RED_TEXT}` : 'text-gray-300'
+  if (row.category === 'unexpected') return side === 'expected' ? `bg-danger/10 ${RED_TEXT}` : 'text-gray-300'
+  if (row.fieldResult === 'different' || row.category === 'duplicate_key') return `bg-danger/10 ${RED_TEXT}`
   return side === 'expected' || side === 'actual' ? 'text-gray-300' : ''
 }
 
@@ -79,6 +84,31 @@ function findingStateLabel(row: FindingRow): string | undefined {
   if (row.fieldResult === 'tolerated') return 'Tolerated'
   if (row.fieldResult === 'different') return 'Different'
   return undefined
+}
+
+/** Four fixed columns that fit the narrowest pane, so both compared values are visible without sideways scrolling. */
+export function FindingsTable({ rows, keyColumns, selected, onSelect }:
+  { rows: FindingRow[]; keyColumns: string[]; selected: FindingRow | null; onSelect: (row: FindingRow) => void }) {
+  return <table className="w-full min-w-[28rem] table-fixed text-left text-xs [overflow-wrap:anywhere]">
+    <caption className="sr-only">Compare findings</caption>
+    <colgroup><col className="w-[31%]" /><col className="w-[24%]" /><col className="w-[24%]" /><col className="w-[21%]" /></colgroup>
+    <thead className="sticky top-0 z-10 bg-surface-overlay text-gray-400"><tr>
+      {['Finding', 'Legacy', 'Replacement', 'Delta / tolerance'].map((label) => <th key={label} scope="col" className="px-2 py-2 align-top">{label}</th>)}
+    </tr></thead>
+    <tbody>{rows.map((row, index) => <tr key={`${index}-${serializeCompleteKey(completeKey(row))}`} aria-selected={selected === row} onClick={() => onSelect(row)} className={`cursor-pointer border-t border-surface-border/50 hover:bg-surface-raised/60 ${selected === row ? 'bg-brand/10' : ''}`}>
+      <th scope="row" className="px-2 py-2 text-left align-top font-normal">
+        <button type="button" className="text-left text-gray-100 underline-offset-2 hover:underline" aria-label={`Open finding: ${row.field ?? categoryLabel(row.category)}, key ${Object.values(completeKey(row)).map(display).join(', ')}`} onClick={(e) => { e.stopPropagation(); onSelect(row) }}>{row.field ?? categoryLabel(row.category)}</button>
+        {findingStateLabel(row) ? <span className={`ml-2 rounded px-1.5 py-0.5 text-2xs ${row.fieldResult === 'tolerated' ? `bg-warning/10 ${AMBER_TEXT}` : `bg-danger/10 ${RED_TEXT}`}`}>{findingStateLabel(row)}</span> : null}
+        {sourceGroupLabel(row) ? <span className="block text-gray-400">({sourceGroupLabel(row)})</span> : null}
+        {keyColumns.map((name) => <span key={name} className="block"><span className="text-gray-400">{name}: </span><span className="font-mono tabular-nums">{display(row[name])}</span></span>)}
+      </th>
+      {(['expected', 'actual'] as const).map((side) => <td key={side} className={`px-2 py-2 align-top font-mono tabular-nums ${valueClass(row, side)}`} title={typedTitle(row, side)}><div className="line-clamp-4">{findingCell(row, side)}</div></td>)}
+      <td className="px-2 py-2 align-top">
+        <div><span className="text-gray-400">Delta </span><span className="font-mono tabular-nums">{findingMeasure(row.delta)}</span></div>
+        <div><span className="text-gray-400">Tolerance </span><span className="font-mono tabular-nums">{findingMeasure(row.tolerance)}</span></div>
+      </td>
+    </tr>)}</tbody>
+  </table>
 }
 
 export function CompareView({ run, step, steps = [], originFinding, originRunId, onEditField, onEditKey, onGoToStep, onOpenRunDetails, onRunComparison, onExportFindings, onExportReadiness, busy = false }: Props) {
@@ -219,7 +249,7 @@ export function CompareView({ run, step, steps = [], originFinding, originRunId,
     {error && <div role="alert" className="mb-3 flex items-center gap-2 rounded border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger"><AlertTriangle size={14} aria-hidden /><span className="flex-1">Findings could not be loaded. Check the backend connection and try again.</span><button type="button" className="btn-ghost text-xs" onClick={() => void load()}>Retry loading findings</button></div>}
     {loading && <div role="status" className="mb-2 text-xs text-info">Loading findings…</div>}
     {!loading && page && page.rows.length === 0 && <div className="flex flex-1 items-center justify-center rounded border border-surface-border"><div className="text-center"><h3 className="font-semibold text-gray-100">No findings for this run</h3><p className="mt-1 text-xs text-gray-400">This comparison returned no findings, or no findings match the current filters. Clear the filters or choose another run.</p></div></div>}
-    {page && page.rows.length > 0 && <div className="min-h-0 flex-1 overflow-auto rounded border border-surface-border"><table className="min-w-[900px] w-full text-left text-xs"><thead className="sticky top-0 z-10 bg-surface-overlay text-gray-400"><tr>{keyColumns.map((name) => <th key={name} className="px-3 py-2 font-mono">{name}</th>)}<th className="px-3 py-2">Field</th><th className="px-3 py-2">Legacy</th><th className="px-3 py-2">Replacement</th><th className="px-3 py-2">Delta</th><th className="px-3 py-2">Tolerance</th></tr></thead><tbody>{page.rows.map((row, index) => <tr key={`${index}-${serializeCompleteKey(completeKey(row))}`} aria-selected={selected === row} onClick={() => void selectFinding(row)} className={`cursor-pointer border-t border-surface-border/50 hover:bg-surface-raised/60 ${selected === row ? 'bg-brand/10' : ''}`}>{keyColumns.map((name) => <td key={name} className="max-w-40 truncate px-3 py-2 font-mono" title={String(row[name] ?? '')}>{display(row[name])}</td>)}<td className="px-3 py-2"><button type="button" className="text-left text-gray-100 underline-offset-2 hover:underline" aria-label={`Open finding: ${row.field ?? categoryLabel(row.category)}, key ${Object.values(completeKey(row)).map(display).join(', ')}`} onClick={(e) => { e.stopPropagation(); void selectFinding(row) }}>{row.field ?? categoryLabel(row.category)}</button>{findingStateLabel(row) ? <span className={`ml-2 rounded px-1.5 py-0.5 text-2xs ${row.fieldResult === 'tolerated' ? 'bg-warning/10 text-warning' : 'bg-danger/10 text-danger'}`}>{findingStateLabel(row)}</span> : null}{sourceGroupLabel(row) ? <span className="ml-1 text-gray-500">({sourceGroupLabel(row)})</span> : null}</td><td className={`max-w-48 truncate px-3 py-2 ${valueClass(row, 'expected')}`} title={typedTitle(row, 'expected')}>{findingCell(row, 'expected')}</td><td className={`max-w-48 truncate px-3 py-2 ${valueClass(row, 'actual')}`} title={typedTitle(row, 'actual')}>{findingCell(row, 'actual')}</td><td className="px-3 py-2 tabular-nums">{findingMeasure(row.delta)}</td><td className="px-3 py-2 tabular-nums">{findingMeasure(row.tolerance)}</td></tr>)}</tbody></table></div>}
+    {page && page.rows.length > 0 && <div className="min-h-0 flex-1 overflow-auto rounded border border-surface-border"><FindingsTable rows={page.rows} keyColumns={keyColumns} selected={selected} onSelect={(row) => void selectFinding(row)} /></div>}
     <div className="flex items-center justify-between border-t border-surface-border py-2 text-xs text-gray-400"><span>{page ? `${page.offset + 1}-${Math.min(page.offset + page.rows.length, page.total)} of ${page.total}` : 'No findings loaded'}</span><div className="flex gap-1"><button type="button" className="btn-ghost" disabled={offset === 0 || loading} onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}>Previous</button><button type="button" className="btn-ghost" disabled={!page || offset + PAGE_SIZE >= page.total || loading} onClick={() => setOffset(offset + PAGE_SIZE)}>Next</button></div></div>
     {selected && <FindingDrawer finding={selected} source={detail} trend={findingTrend} loading={detailLoading} goToSteps={earlierSteps(steps, step)} pairs={comparePairs(step.config)}
       onClose={() => { detailRequestRef.current += 1; setSelected(null); setDetail(null); setDetailLoading(false) }}
