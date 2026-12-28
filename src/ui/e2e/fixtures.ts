@@ -4,7 +4,7 @@
  *
  * The Rust shell normally proxies `invoke_backend` with the launch token;
  * here a Node-side function does the same, so no CORS or token reaches the
- * page. Native dialogs and OS events are not available.
+ * page. Native dialogs and OS events can be simulated through the shim.
  */
 import { test as base, type Page } from '@playwright/test'
 import { execFileSync, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
@@ -116,9 +116,26 @@ async function installTauriShim(page: Page, backend: Backend) {
   })
   await page.addInitScript(({ port, token }) => {
     let callbackId = 0
+    let listenerId = 0
+    const listeners = new Map<number, { event: string; handler: number }>()
     // SAFETY: the shim adds untyped globals (Tauri internals, callbacks and the
     // exposed backend function) that the app reads by name.
     const w = window as unknown as Record<string, unknown>
+    w.isTauri = true
+    w.__emitTauriEvent = (event: string, payload: unknown) => {
+      for (const [id, subscription] of listeners) {
+        if (subscription.event !== event) continue
+        const callback = w[`_${subscription.handler}`] as (value: unknown) => void
+        callback({ event, payload, id })
+      }
+    }
+    w.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
+      unregisterListener(_event: string, id: number) {
+        const subscription = listeners.get(id)
+        if (subscription) delete w[`_${subscription.handler}`]
+        listeners.delete(id)
+      },
+    }
     w.__TAURI_INTERNALS__ = {
       metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main', windowLabel: 'main' } },
       transformCallback(callback: (value: unknown) => void) {
@@ -134,7 +151,12 @@ async function installTauriShim(page: Page, backend: Backend) {
           return result.value
         }
         if (cmd === 'get_backend_connection') return { port, token }
-        if (cmd.startsWith('plugin:event|')) return callbackId
+        if (cmd === 'plugin:event|listen') {
+          const id = ++listenerId
+          listeners.set(id, { event: String(args.event), handler: Number(args.handler) })
+          return id
+        }
+        if (cmd === 'plugin:event|unlisten') return
         if (cmd.startsWith('plugin:notification|')) return cmd.endsWith('is_permission_granted') ? false : 'denied'
         throw new Error(`e2e: Tauri command ${cmd} is not available in the browser`)
       },

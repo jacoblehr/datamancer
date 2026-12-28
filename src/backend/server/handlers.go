@@ -10,6 +10,7 @@ func (s *Server) registerRoutes() {
 	// Import
 	s.mux.HandleFunc("POST /import", s.handleImport)
 	s.mux.HandleFunc("POST /import/preview", s.handleImportPreview)
+	s.mux.HandleFunc("POST /import/validate-file", s.handleValidateImportFile)
 
 	// Datasets
 	s.mux.HandleFunc("GET /datasets/{id}", s.handleGetDataset)
