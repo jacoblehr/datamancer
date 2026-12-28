@@ -52,3 +52,26 @@ func TestCheckSteps(t *testing.T) {
 		}
 	}
 }
+
+// Empty, spaces, tabs, and Unicode whitespace or invisible characters are blank
+// for nonblank; a real value and a null are handled as the rule defines them.
+func TestNonblankTreatsUnicodeWhitespaceAsBlank(t *testing.T) {
+	s := openTestStore(t)
+	data := snapshotOf(t, s, "blanks", `SELECT * FROM (VALUES
+		(1, ''), (2, '   '), (3, chr(9)), (4, chr(160)), (5, chr(8195)),
+		(6, chr(8203)), (7, chr(65279)), (8, NULL), (9, 'x'), (10, ' x ')) v(id, code)`)
+	spec := domain.TransformSpec{Op: domain.OpAssert, Params: map[string]any{"check": "nonblank", "column": "code"}}
+	_, err := runShape(t, s, data, spec)
+	if err == nil || !strings.Contains(err.Error(), "check failed: 8 blank value(s) of code") {
+		t.Fatalf("want 8 blank values (7 whitespace or invisible, 1 null), got %v", err)
+	}
+	failure := CheckFailureOf(spec)
+	n, err := s.CheckFailureCount(t.Context(), data.SnapshotPath, failure)
+	if err != nil || n != 8 {
+		t.Fatalf("count: got %d, %v; want 8", n, err)
+	}
+	positions, total, err := s.CheckFailureRows(t.Context(), data.SnapshotPath, failure, 6, 3)
+	if err != nil || total != 8 || len(positions) != 2 || positions[0] != 7 || positions[1] != 8 {
+		t.Fatalf("page 7-8 of 8 blank rows: got %v total %d err %v", positions, total, err)
+	}
+}
