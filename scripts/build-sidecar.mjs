@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { writeVersionSyso } from './windows-version-resource.mjs'
 
 // Build from source before starting/bundling Tauri. Do not accidentally run a
 // checked-in sidecar from an earlier revision. Native host builds only: DuckDB
@@ -21,8 +22,13 @@ const dir = process.argv[2] ? resolve(process.argv[2]) : join(root, 'src-tauri',
 mkdirSync(dir, { recursive: true })
 const binary = join(dir, `datamancer-backend-${target}${goOS === 'windows' ? '.exe' : ''}`)
 console.log(`Building Go sidecar: ${binary}`)
-execFileSync('go', ['build', '-o', binary, './src/backend'], {
-  cwd: root,
-  env: { ...process.env, GOOS: goOS, GOARCH: goArch },
-  stdio: 'inherit',
-})
+const removeSyso = goOS === 'windows' ? writeVersionSyso(root, goArch) : null
+try {
+  execFileSync('go', ['build', '-o', binary, './src/backend'], {
+    cwd: root,
+    env: { ...process.env, GOOS: goOS, GOARCH: goArch },
+    stdio: 'inherit',
+  })
+} finally {
+  removeSyso?.()
+}

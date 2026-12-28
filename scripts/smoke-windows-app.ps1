@@ -19,6 +19,12 @@ foreach ($name in 'LICENSE', 'THIRD-PARTY-NOTICES.md') {
     }
 }
 
+$config = Get-Content "$repo\src-tauri\tauri.conf.json" -Raw | ConvertFrom-Json
+$info = (Get-Item (Join-Path $dir 'datamancer-backend.exe')).VersionInfo
+if ($info.ProductName -ne $config.productName -or $info.ProductVersion -ne $config.version) {
+    throw "Sidecar version resource is '$($info.ProductName)' '$($info.ProductVersion)'."
+}
+
 & (Join-Path $dir 'datamancer-backend.exe') run --data-dir "$work\cli" `
     --recipe "$repo\examples\monthly-customers.recipe.yaml" `
     --input "$repo\examples\monthly-customers-next.csv" --out "$work\clean.csv"
