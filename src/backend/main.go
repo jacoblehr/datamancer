@@ -1,6 +1,6 @@
 // Datamancer backend.
 //
-//	datamancer-backend                 serve the desktop app: an authenticated HTTP
+//	datamancer-backend serve           serve the desktop app: an authenticated HTTP
 //	                                 IPC server on a random loopback port; prints
 //	                                 TOKEN=<hex> and PORT=<n> for the Tauri shell
 //	datamancer-backend run ...         run a recipe headlessly (see runCommand);
@@ -8,6 +8,9 @@
 //	datamancer-backend test ...        check a recipe, optionally against cases
 //	datamancer-backend inspect|steps   machine-readable helpers for scripts and agents
 //	                                 (see agent_cmds.go)
+//	datamancer-backend --help          list the commands; a bare invocation prints the
+//	                                 same list and fails. Neither, nor any
+//	                                 subcommand's --help, touches a directory
 //	datamancer-backend automate       watch configured inboxes without a window
 //	datamancer-backend restore <file>  restore a backup into the data directory
 //	datamancer-backend restore --verify <file>
@@ -54,39 +57,99 @@ const (
 
 func main() { os.Exit(dispatch(os.Args[1:])) }
 
+const usage = `usage: datamancer-backend <command>
+
+  serve                        serve the desktop app (started by the desktop shell)
+  run ...                      run a recipe headlessly
+  test ...                     check a recipe, optionally against cases
+  inspect ...                  scan an input file
+  steps [--json | --schema]    list the recipe step types
+  automate                     watch configured inboxes without a window
+  restore [--verify] <archive> restore or check a backup
+
+Use "datamancer-backend <command> --help" for details.`
+
+const (
+	serveUsage    = "usage: datamancer-backend serve\n\nServes the desktop app on a random loopback port and prints TOKEN and PORT.\nData directory: DATAMANCER_DATA_DIR, default ~/.datamancer."
+	automateUsage = "usage: datamancer-backend automate\n\nWatches the configured inboxes until interrupted.\nData directory: DATAMANCER_DATA_DIR, default ~/.datamancer."
+	restoreUsage  = "usage: datamancer-backend restore [--verify] <archive>\n\nRestores a backup into the data directory (DATAMANCER_DATA_DIR, default ~/.datamancer).\nWith --verify, checks the archive without restoring it."
+	testUsage     = "usage: datamancer-backend test --recipe FILE [--cases DIR] [--json]"
+	stepsUsage    = "usage: datamancer-backend steps [--json | --schema]"
+	inspectUsage  = "usage: datamancer-backend inspect --input FILE [--samples | --draft [--out FILE] [--json]]"
+)
+
+func isHelp(arg string) bool {
+	return arg == "-h" || arg == "--h" || arg == "-help" || arg == "--help"
+}
+
 func dispatch(args []string) int {
-	if len(args) > 0 {
-		switch args[0] {
-		case "run":
-			return runCommand(args[1:])
-		case "test":
-			return testCommand(args[1:])
-		case "steps":
-			return stepsCommand(args[1:])
-		case "inspect":
-			return inspectCommand(args[1:])
+	if len(args) == 0 {
+		fmt.Fprintln(os.Stderr, usage)
+		return exitUsage
+	}
+	command, rest := args[0], args[1:]
+	if command == "help" || isHelp(command) {
+		fmt.Println(usage)
+		return exitOK
+	}
+	// Help is answered before anything opens or creates a directory. run
+	// prints its own from its flag set, which does neither.
+	help := map[string]string{
+		"serve": serveUsage, "automate": automateUsage, "restore": restoreUsage,
+		"test": testUsage, "steps": stepsUsage, "inspect": inspectUsage,
+	}
+	if text, ok := help[command]; ok && slices.ContainsFunc(rest, isHelp) {
+		fmt.Println(text)
+		return exitOK
+	}
+	switch command {
+	case "run":
+		return runCommand(rest)
+	case "test":
+		return testCommand(rest)
+	case "steps":
+		return stepsCommand(rest)
+	case "inspect":
+		return inspectCommand(rest)
+	case "serve":
+		if len(rest) == 0 {
+			return withDataDir(func(dataDir string) int {
+				runDesktop(dataDir)
+				return exitOK
+			})
+		}
+	case "automate":
+		if len(rest) == 0 {
+			return withDataDir(func(dataDir string) int {
+				return commandResult(runAutomationWorker(dataDir))
+			})
+		}
+	case "restore":
+		// Verification needs no data directory.
+		if len(rest) == 2 && rest[0] == "--verify" {
+			return commandResult(verifyArchive(rest[1]))
+		}
+		// A leading dash is a mistyped flag, not an archive name.
+		if len(rest) == 1 && !strings.HasPrefix(rest[0], "-") {
+			return withDataDir(func(dataDir string) int {
+				return commandResult(restoreArchive(rest[0], dataDir))
+			})
 		}
 	}
-	// Verification needs no data directory.
-	if len(args) == 3 && args[0] == "restore" && args[1] == "--verify" {
-		return commandResult(verifyArchive(args[2]))
+	if text, ok := help[command]; ok {
+		fmt.Fprintln(os.Stderr, text)
+	} else {
+		fmt.Fprintln(os.Stderr, usage)
 	}
+	return exitUsage
+}
+
+func withDataDir(fn func(dataDir string) int) int {
 	dataDir, err := resolveDataDir()
 	if err != nil {
 		return commandResult(fmt.Errorf("resolve data dir: %w", err))
 	}
-	switch {
-	case len(args) == 0:
-		runDesktop(dataDir)
-		return exitOK
-	case len(args) == 2 && args[0] == "restore":
-		return commandResult(restoreArchive(args[1], dataDir))
-	case len(args) == 1 && args[0] == "automate":
-		return commandResult(runAutomationWorker(dataDir))
-	default:
-		fmt.Fprintln(os.Stderr, "usage: datamancer-backend [run ... | test ... | inspect ... | steps ... | automate | restore [--verify] <archive>]")
-		return exitUsage
-	}
+	return fn(dataDir)
 }
 
 func commandResult(err error) int {

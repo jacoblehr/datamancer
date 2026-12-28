@@ -74,7 +74,7 @@ function backendBinary(): string {
 function startBackend(): Promise<{ backend: Backend; child: ChildProcessWithoutNullStreams }> {
   const dataDir = mkdtempSync(join(tmpdir(), 'datamancer-e2e-data-'))
   // Projects go under the temporary data directory, never the real ~/Datamancer.
-  const child = spawn(backendBinary(), [], { env: { ...process.env, DATAMANCER_DATA_DIR: dataDir, DATAMANCER_PROJECTS_DIR: join(dataDir, 'projects') } })
+  const child = spawn(backendBinary(), ['serve'], { env: { ...process.env, DATAMANCER_DATA_DIR: dataDir, DATAMANCER_PROJECTS_DIR: join(dataDir, 'projects') } })
   return new Promise((resolvePromise, reject) => {
     let out = ''
     let token = ''

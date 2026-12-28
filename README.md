@@ -144,7 +144,8 @@ A project is a folder you choose (or one Datamancer makes under `~/Datamancer`).
 Choosing a folder that already has recipes in `workflows/`, such as a git clone, opens them as the project's workflows.
 Datamancer ignores symlinked recipe files; `workflows/` and `datasets/` must be real directories.
 Removing a project from Datamancer deletes its run history but leaves the folder alone. Datamancer's own copies of imported
-data (Parquet snapshots) and its run records stay in its data directory (`~/.datamancer`).
+data (Parquet snapshots) stay in its data directory (`~/.datamancer`). To delete everything, see
+[removing your data](docs/data-privacy-security.md#removing-your-data).
 
 ## Automate recurring runs
 
@@ -210,6 +211,11 @@ To run tests, use `go test ./...` and `npm test`.
 The [development guide](docs/guides/development.md) covers project layout, linting, end-to-end and property tests.
 The [architecture overview](docs/architecture/overview.md) explains how the React UI, Tauri shell and Go/DuckDB sidecar
 fit together.
+
+## Data, privacy and security
+
+Data is processed locally and is not encrypted at rest. See [data, privacy and security](docs/data-privacy-security.md)
+for what is stored, where, and how to remove it.
 
 ## Licence
 

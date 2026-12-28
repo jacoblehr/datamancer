@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -47,6 +49,9 @@ func Open(dbPath string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("store: resolve database path: %w", err)
 	}
+	if err := restrictDatabase(dbPath); err != nil {
+		return nil, fmt.Errorf("store: open %q: %w", dbPath, err)
+	}
 	db, err := sql.Open("sqlite", dbPath)
 	if err != nil {
 		return nil, fmt.Errorf("store: open %q: %w", dbPath, err)
@@ -73,6 +78,33 @@ func Open(dbPath string) (*Store, error) {
 
 // Created reports whether Open made a new, empty database.
 func (s *Store) Created() bool { return s.created }
+
+// restrictDatabase keeps the metadata database, which holds data values,
+// readable and writable by its owner only. A new file is created that way
+// before SQLite opens it (the -wal and -shm files inherit its mode); group and
+// other access is removed from existing ones.
+func restrictDatabase(dbPath string) error {
+	file, err := os.OpenFile(dbPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err == nil {
+		return file.Close()
+	}
+	if !errors.Is(err, fs.ErrExist) {
+		return err
+	}
+	// Only the mode is changed: opening and closing an existing database here
+	// could drop SQLite's locks on it.
+	for _, path := range []string{dbPath, dbPath + "-wal", dbPath + "-shm"} {
+		info, err := os.Stat(path)
+		if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o077 == 0 {
+			continue
+		}
+		// A file owned by someone else cannot be changed; keep working with it.
+		if err := os.Chmod(path, info.Mode().Perm()&0o600); err != nil {
+			log.Printf("store: could not restrict %s: %v", path, err)
+		}
+	}
+	return nil
+}
 
 // Close shuts down the database connection.
 func (s *Store) Close() error { return s.db.Close() }

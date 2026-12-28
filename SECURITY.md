@@ -6,6 +6,8 @@ Please report suspected vulnerabilities privately through
 [GitHub security advisories](https://github.com/jacoblehr/datamancer/security/advisories/new) rather than a public issue.
 Include the affected version or commit, steps to reproduce, and the impact you observed.
 
+For what Datamancer stores and how to remove it, see [data, privacy and security](docs/data-privacy-security.md).
+
 ## Threat model
 
 Datamancer is a local desktop app and CLI. The Go backend listens on the loopback interface only, and every request
