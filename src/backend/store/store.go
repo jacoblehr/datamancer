@@ -473,7 +473,8 @@ func (s *Store) DeleteWorkflow(id string) error {
 
 // ── Runs ──────────────────────────────────────────────────────────────────────
 
-// SaveRun inserts or updates a run record.
+// SaveRun inserts or updates a run record. Inserting needs the owning workflow;
+// a record already stored can always be updated, so it can be closed.
 func (s *Store) SaveRun(run *domain.Run) error {
 	if run.ID == "" {
 		run.ID = uuid.New().String()
@@ -488,13 +489,16 @@ func (s *Store) SaveRun(run *domain.Run) error {
 	}
 	result, err := s.db.Exec(`
 		INSERT INTO runs (id, workflow_id, status, data, started_at, finished_at)
-		SELECT ?, id, ?, ?, ?, ? FROM workflows WHERE id = ?
+		SELECT ?, ?, ?, ?, ?, ?
+		WHERE EXISTS (SELECT 1 FROM workflows WHERE id = ?)
+			OR EXISTS (SELECT 1 FROM runs WHERE id = ? AND workflow_id = ?)
 		ON CONFLICT(id) DO UPDATE SET
 			status=excluded.status,
 			data=excluded.data,
 			finished_at=excluded.finished_at
 		WHERE runs.workflow_id = excluded.workflow_id`,
-		run.ID, string(run.Status), string(data), sortable(run.StartedAt), finishedAt, run.WorkflowID,
+		run.ID, run.WorkflowID, string(run.Status), string(data), sortable(run.StartedAt), finishedAt,
+		run.WorkflowID, run.ID, run.WorkflowID,
 	)
 	return requireWorkflowWrite(result, err, "run", run.WorkflowID)
 }

@@ -12,8 +12,8 @@ import (
 	"datamancer/src/backend/domain"
 )
 
-// A blocked first file must time out without spending the second file's
-// budget. Both manual entry points must accept while the lane is still held.
+// Time queued for the run slot is not charged to a file; time spent in the slot
+// is, per file. Both manual entry points must accept while the slot is held.
 func TestInboxExecutionLimitIsPerJob(t *testing.T) {
 	for _, mode := range []string{"scheduled", "manual"} {
 		t.Run(mode, func(t *testing.T) {
@@ -39,8 +39,8 @@ func TestInboxExecutionLimitIsPerJob(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			unblock := occupyInboxRunLane(t, s)
 			base := "/workflows/" + wfID + "/automation"
+			unblock := occupyInboxRunLane(t, s)
 			if mode == "manual" {
 				requireInboxAccepted(t, s, base+"/run")
 			} else {
@@ -52,8 +52,14 @@ func TestInboxExecutionLimitIsPerJob(t *testing.T) {
 				}()
 				defer func() { cancel(); <-done }()
 			}
+			// Hold the first run in the slot, past its limit, once it gets there.
+			runID := awaitQueuedInboxRun(t, s, wfID, "")
+			time.Sleep(s.inboxJobTimeLimit + 200*time.Millisecond)
+			if run, err := s.store.GetRun(runID); err != nil || run.Status != domain.RunStatusRunning {
+				t.Fatalf("queued run was cut off: %+v, %v", run, err)
+			}
+			overrunInboxRun(s, unblock)
 			job := awaitTimedOutInboxJob(t, s, wfID, 1)
-			unblock()
 			awaitInboxIdle(t, s, wfID)
 			if data, err := os.ReadFile(filepath.Join(dir, "second.csv")); err != nil || string(data) != "name\nGrace\n" {
 				t.Fatalf("healthy job did not publish after the first exhausted its budget: %q, %v", data, err)
@@ -65,12 +71,41 @@ func TestInboxExecutionLimitIsPerJob(t *testing.T) {
 			if mode == "manual" {
 				unblockRetry := occupyInboxRunLane(t, s)
 				requireInboxAccepted(t, s, base+"/jobs/"+job.ID+"/retry")
+				awaitQueuedInboxRun(t, s, wfID, job.Event.RunID)
+				overrunInboxRun(s, unblockRetry)
 				awaitTimedOutInboxJob(t, s, wfID, 2)
-				unblockRetry()
 				awaitInboxIdle(t, s, wfID)
 			}
 		})
 	}
+}
+
+// awaitQueuedInboxRun returns the running record of a run other than previous.
+func awaitQueuedInboxRun(t *testing.T, s *Server, workflowID, previous string) string {
+	t.Helper()
+	for range 1000 {
+		runs, err := s.store.ListRuns(workflowID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, run := range runs {
+			if run.ID != previous && run.Status == domain.RunStatusRunning {
+				return run.ID
+			}
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal("no inbox run was queued within 5s")
+	return ""
+}
+
+// overrunInboxRun gives the queued run the slot and stalls it there, on the
+// snapshot lock, until its time limit has passed.
+func overrunInboxRun(s *Server, unblock func()) {
+	s.snapshotWork.Lock()
+	defer s.snapshotWork.Unlock()
+	unblock()
+	time.Sleep(s.inboxJobTimeLimit + 200*time.Millisecond)
 }
 
 func requireInboxAccepted(t *testing.T, s *Server, path string) {
@@ -111,7 +146,7 @@ func awaitTimedOutInboxJob(t *testing.T, s *Server, workflowID string, attempts 
 		for _, job := range jobs {
 			if job.Event.File == "in.csv" && job.Attempts == attempts {
 				if !strings.Contains(job.Event.Message, "per-job execution limit (2s)") || job.Event.RunID == "" {
-					t.Fatalf("timed-out scheduled attempt lacks run ID or named limit: %+v", job)
+					t.Fatalf("timed-out attempt lacks run ID or named limit: %+v", job)
 				}
 				return job
 			}

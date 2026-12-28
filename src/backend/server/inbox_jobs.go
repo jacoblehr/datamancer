@@ -106,10 +106,6 @@ func inboxFileReady(job *domain.AutomationJob, now time.Time) bool {
 }
 
 func (s *Server) attemptInboxJob(parent context.Context, a *domain.Automation, wf *domain.Workflow, job *domain.AutomationJob, now time.Time, review *reviewedInboxRun) (domain.AutomationEvent, error) {
-	// Import, scheduling, execution and export share one budget for this file,
-	// not for the whole batch. Persist the outcome even when that budget ends.
-	ctx, cancel := context.WithTimeoutCause(parent, s.inboxJobTimeLimit, errInboxJobTimeLimit)
-	defer cancel()
 	job.State, job.UpdatedAt = domain.AutomationRunning, now
 	job.Attempts++
 	job.Event = domain.AutomationEvent{At: now, File: filepath.Base(job.Path), Status: job.State}
@@ -120,17 +116,23 @@ func (s *Server) attemptInboxJob(parent context.Context, a *domain.Automation, w
 		return domain.AutomationEvent{}, err
 	}
 	ev := job.Event
-	if ctx.Err() == nil {
-		if inboxFileReady(job, now) {
-			ev = s.runAutomationFile(ctx, a, wf, job, now, review)
-		} else {
-			ev.Status, ev.Message = domain.AutomationFailed, "File changed or disappeared before import; check the inbox."
-		}
+	var ended error // why a phase's context ended, if one did
+	if parent.Err() != nil {
+		ended = context.Cause(parent)
+	} else if inboxFileReady(job, now) {
+		ev, ended = s.runAutomationFile(parent, a, wf, job, now, review)
+	} else {
+		ev.Status, ev.Message = domain.AutomationFailed, "File changed or disappeared before import; check the inbox."
 	}
-	if ctx.Err() != nil && ev.Status != domain.AutomationSucceeded {
+	if ended != nil && ev.Status != domain.AutomationSucceeded {
 		ev.Status, ev.Message = domain.AutomationInterrupted, "Attempt interrupted. Check the output before retrying."
-		if errors.Is(context.Cause(ctx), errInboxJobTimeLimit) {
-			ev.Message = fmt.Sprintf("%s (%s). Check the output before retrying.", errInboxJobTimeLimit, s.inboxJobTimeLimit)
+		if errors.Is(ended, errInboxJobTimeLimit) {
+			// Without a run ID the limit ended the import, before any output.
+			next := "Check the output before retrying."
+			if ev.RunID == "" {
+				next = "Reading the file took too long; no output was written."
+			}
+			ev.Message = fmt.Sprintf("%s (%s). %s", errInboxJobTimeLimit, s.inboxJobTimeLimit, next)
 		}
 	}
 	job.State = ev.Status
