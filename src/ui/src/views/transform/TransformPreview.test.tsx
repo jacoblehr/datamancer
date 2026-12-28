@@ -51,7 +51,8 @@ describe('TransformPreview', () => {
   })
 
   it('counts the preview rows on one line', () => {
-    const text = render('trim', ['1'], { totalRows: 39, changedRows: 19 }).replace(/<[^>]+>/g, '')
-    expect(text).toContain('39 rows · 19 changed · 0 new · 0 removed')
+    const html = render('trim', ['1'], { totalRows: 39, changedRows: 19 })
+    const line = html.slice(html.indexOf('data-testid="preview-summary"')).split('</p>')[0]
+    expect(line).toMatch(/>39 rows<\/span>.* · .*>19 changed<\/span> · .*>0 new<\/span> · .*>0 removed<\/span>/)
   })
 })
