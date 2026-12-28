@@ -1,5 +1,8 @@
 # Headless runs
 
+Release packages include `datamancer-backend`; see
+[where it is installed](../../README.md#automate-recurring-runs) on each system.
+
 `workflow.v1` is the only supported recipe format. These YAML recipes run without the desktop app, using the same engine and column-matching rules:
 
 ```bash
