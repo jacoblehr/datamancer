@@ -37,7 +37,7 @@ func TestGarbageCollectionKeepsHistoryAndRecentCache(t *testing.T) {
 		_, err := s.store.GetDataset(id)
 		return err == nil
 	}
-	orphan := filepath.Join(dir, "datasets", "orphan.parquet")
+	orphan := filepath.Join(dir, "datasets", strings.Repeat("a", 64)+".parquet")
 	if err := os.WriteFile(orphan, []byte("x"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +206,7 @@ func TestDataDirectoryIsPortable(t *testing.T) {
 // Spill directories go under <data>/tmp and stale ones are swept at startup.
 func TestStartupSweepsStaleSpillDirectories(t *testing.T) {
 	dir := t.TempDir()
-	stale := filepath.Join(dir, "tmp", "datamancer-duckdb-crashed")
+	stale := filepath.Join(dir, "tmp", "datamancer-duckdb-4242")
 	if err := os.MkdirAll(stale, 0700); err != nil {
 		t.Fatal(err)
 	}
