@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -133,6 +134,36 @@ func TestDataDirectoryWriterExclusion(t *testing.T) {
 	stop(true)
 	startWriter(t, dir)(false)
 	startWriter(t, dir)(false)
+}
+
+func TestAutomateLogsStoppedOnInterrupt(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("cannot send an interrupt to a child process on Windows")
+	}
+	cmd := writerCommand(t, filepath.Join(t.TempDir(), "state"), "automate")
+	stderr, err := cmd.StderrPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	var lines []string
+	scanner := bufio.NewScanner(stderr)
+	for scanner.Scan() {
+		lines = append(lines, scanner.Text())
+		if strings.Contains(scanner.Text(), "watching configured inboxes") {
+			if err := cmd.Process.Signal(os.Interrupt); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := cmd.Wait(); err != nil {
+		t.Fatalf("automate did not stop cleanly: %v\n%s", err, strings.Join(lines, "\n"))
+	}
+	if len(lines) == 0 || !strings.HasSuffix(lines[len(lines)-1], "datamancer-backend: stopped") {
+		t.Fatalf("no final stopped line:\n%s", strings.Join(lines, "\n"))
+	}
 }
 
 func assertWriterConflict(t *testing.T, dir string, args ...string) {
