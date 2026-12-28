@@ -15,6 +15,11 @@ func TestRunOverviewCountsWithoutDecodingOlderRuns(t *testing.T) {
 	}
 	defer s.Close()
 
+	for _, id := range []string{"wf", "other"} {
+		if err := s.SaveWorkflow(&domain.Workflow{ID: id, Name: id}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	start := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	for _, run := range []domain.Run{
 		{ID: "older", WorkflowID: "wf", Status: domain.RunStatusSucceeded, StartedAt: start},

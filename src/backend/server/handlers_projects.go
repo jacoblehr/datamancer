@@ -87,8 +87,8 @@ func (s *Server) handleUpdateProject(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDeleteProject(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if err := s.store.DeleteProject(id); err != nil {
-		s.internalError(w, err)
+	if err := s.deleteWhenQuiet(r.Context(), deletionScope{id: id, project: true}, func() error { return s.store.DeleteProject(id) }); err != nil {
+		s.writeErr(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

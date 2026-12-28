@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"os"
@@ -70,15 +69,14 @@ func (s *Server) handleReplayRun(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, err.Error())
 		return
 	}
-	if err := s.store.SaveRun(run); err != nil {
-		s.internalError(w, err)
-		return
-	}
 	// This queues the ordinary runner but never exports or modifies today's
 	// workflow, selected inputs, or later runs' drift baselines.
-	accepted := *run
-	s.submitRun(context.Background(), run, wf, runOptions{referenceBindings: refs})
-	writeJSON(w, http.StatusAccepted, &accepted)
+	accepted, err := s.queueWorkflowRun(r.Context(), run, wf, runOptions{referenceBindings: refs})
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, accepted)
 }
 
 func (s *Server) prepareReplay(original *domain.Run) (*domain.Workflow, *domain.Run, map[string]domain.InputBinding, error) {

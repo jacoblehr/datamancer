@@ -307,7 +307,8 @@ test('Home serializes Compare, file drops and other launch actions', async ({ pa
   await expect(dialog).toBeVisible()
   await simulateDrag(page, 'drop', [csvPath], 10, 10)
   await expect(dialog).toBeVisible()
-  await expect(page.getByRole('status')).not.toHaveText('Opening file…')
+  // The banner keeps an empty role="status" box mounted, so narrow to this message rather than every status region.
+  await expect(page.getByRole('status').filter({ hasText: 'Opening file…' })).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
 

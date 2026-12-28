@@ -105,6 +105,9 @@ func TestRunHistoryCursorUsesIndex(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = s.Close() })
 	start := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	if err := s.SaveWorkflow(&domain.Workflow{ID: "wf", Name: "wf"}); err != nil {
+		t.Fatal(err)
+	}
 	assertRunCursorPlan(t, s, start)
 	for _, id := range []string{"anchor", "older-at-same-time"} {
 		if err := s.SaveRun(&domain.Run{ID: id, WorkflowID: "wf", StartedAt: start}); err != nil {
