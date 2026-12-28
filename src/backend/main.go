@@ -35,6 +35,7 @@ import (
 	"datamancer/src/backend/backup"
 	"datamancer/src/backend/datalock"
 	"datamancer/src/backend/domain"
+	"datamancer/src/backend/duckdb"
 	"datamancer/src/backend/events"
 	"datamancer/src/backend/server"
 	"datamancer/src/backend/store"
@@ -306,7 +307,10 @@ func runCommand(args []string) int {
 	}
 	// Refuse before the data directory is opened, so nothing has run or changed.
 	outPath := server.ExpandOutputTemplate(*output, inputs[""], time.Now())
-	if input, same := inputSameAs(outPath, inputs); same && *output != "" {
+	if input, same, err := inputSameAs(outPath, inputs); err != nil {
+		fmt.Fprintln(os.Stderr, "datamancer:", err)
+		return exitFailed
+	} else if same && *output != "" {
 		fmt.Fprintf(os.Stderr, "run: --out %q is the same file as --input %q; choose a different --out path\n", outPath, input)
 		return exitUsage
 	}
@@ -366,10 +370,10 @@ func runCommand(args []string) int {
 }
 
 // inputSameAs reports the input that is the same file as output, however either
-// is spelled (relative path, symlink, hard link or letter case). Paths are made
-// absolute first, as RunHeadlessInputs does, so this checks the files it would
-// read and write.
-func inputSameAs(output string, inputs inputFlags) (string, bool) {
+// is spelled (relative path, symlink, hard link, letter case or a CSV or Parquet
+// pattern that matches it). Paths are made absolute first, as RunHeadlessInputs
+// does, so this checks the files it would read and write.
+func inputSameAs(output string, inputs inputFlags) (string, bool, error) {
 	stat := func(path string) (os.FileInfo, error) {
 		abs, err := filepath.Abs(path)
 		if err != nil {
@@ -379,14 +383,29 @@ func inputSameAs(output string, inputs inputFlags) (string, bool) {
 	}
 	outInfo, err := stat(output)
 	if err != nil {
-		return "", false // nothing there to overwrite
+		return "", false, nil // nothing there to overwrite
 	}
 	for _, input := range inputs {
-		if info, err := stat(input); err == nil && os.SameFile(outInfo, info) {
-			return input, true
+		files := []string{input}
+		// The importer reads these two formats through DuckDB, which expands patterns.
+		if ext := strings.ToLower(filepath.Ext(input)); ext == ".csv" || ext == ".parquet" {
+			abs, err := filepath.Abs(input)
+			if err != nil {
+				return "", false, err
+			}
+			matches, err := duckdb.Glob(context.Background(), abs)
+			if err != nil {
+				return "", false, err
+			}
+			files = append(files, matches...)
+		}
+		for _, file := range files {
+			if info, err := stat(file); err == nil && os.SameFile(outInfo, info) {
+				return input, true, nil
+			}
 		}
 	}
-	return "", false
+	return "", false, nil
 }
 
 // runExitCode maps a failed run to the documented exit codes.

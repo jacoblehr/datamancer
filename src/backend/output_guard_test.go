@@ -41,7 +41,7 @@ func TestRunCommandRefusesOutputThatIsAnInput(t *testing.T) {
 		_ = reader.Close()
 		return code, string(text)
 	}
-	refused := func(t *testing.T, out, named string, inputs ...string) {
+	refused := func(t *testing.T, out, victim string, inputs ...string) {
 		t.Helper()
 		args := []string{"--out", out}
 		for _, input := range inputs {
@@ -49,10 +49,11 @@ func TestRunCommandRefusesOutputThatIsAnInput(t *testing.T) {
 		}
 		code, text := run(args...)
 		if code != exitUsage || !strings.Contains(text, "is the same file as --input") ||
-			!strings.Contains(text, strings.ReplaceAll(filepath.Base(out), "{input}", "in")) || !strings.Contains(text, filepath.Base(named)) {
+			!strings.Contains(text, strings.ReplaceAll(filepath.Base(out), "{input}", "in")) ||
+			!strings.Contains(text, filepath.Base(inputs[len(inputs)-1][strings.Index(inputs[len(inputs)-1], "=")+1:])) {
 			t.Fatalf("--out %s: exit = %d, stderr = %s", out, code, text)
 		}
-		if got, err := os.ReadFile(named); err != nil || string(got) != source {
+		if got, err := os.ReadFile(victim); err != nil || string(got) != source {
 			t.Fatalf("source changed: %q, %v", got, err)
 		}
 		if _, err := os.Stat(filepath.Join(dir, "data")); !os.IsNotExist(err) {
@@ -80,6 +81,23 @@ func TestRunCommandRefusesOutputThatIsAnInput(t *testing.T) {
 		}
 		refused(t, "link.csv", "in.csv", "in.csv")
 		refused(t, "in.csv", "link.csv", "link.csv")
+	})
+	t.Run("pattern", func(t *testing.T) {
+		refused(t, "in.csv", "in.csv", "*.csv")
+		refused(t, "other.csv", "other.csv", "in.csv", "extra=o*.csv")
+		// b[1].csv alone is read literally; beside a1.csv, a[1].csv reads a1.csv.
+		write("b[1].csv", source)
+		refused(t, "b[1].csv", "b[1].csv", "b[1].csv")
+		write("a1.csv", source)
+		write("a[1].csv", source)
+		refused(t, "a1.csv", "a1.csv", "a[1].csv")
+		write("unmatched.csv", "stale\n")
+		if code, text := run("--input", "i*.csv", "--out", "unmatched.csv"); code != exitOK {
+			t.Fatalf("pattern not matching the output: exit = %d, stderr = %s", code, text)
+		}
+		if err := os.RemoveAll(filepath.Join(dir, "data")); err != nil {
+			t.Fatal(err)
+		}
 	})
 	t.Run("letter case", func(t *testing.T) {
 		if _, err := os.Stat("IN.CSV"); err != nil {
