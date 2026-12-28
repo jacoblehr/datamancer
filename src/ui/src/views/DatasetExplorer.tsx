@@ -11,6 +11,7 @@ import { useTabStore } from '../store/tabStore'
 import { describeConfig } from './workflow/stepText'
 import { SELECTED_PRIMARY_INPUT, type TransformSpec } from '../types'
 import { errorMessage } from '../lib/errors'
+import { stripDataExtension } from '../lib/format'
 
 type ExplorerTab = 'grid' | 'profile'
 
@@ -118,7 +119,7 @@ export function DatasetExplorer({ datasetId }: Props) {
             onApplyFix={(fix) => void newWorkflow(fix)}
             onExport={async (format) => {
               const savePath = await saveDialog({
-                defaultPath: `${dataset?.name ?? datasetId}.${format}`,
+                defaultPath: `${stripDataExtension(dataset?.name ?? datasetId)}.${format}`,
                 filters: [{ name: format.toUpperCase(), extensions: [format] }],
               })
               if (!savePath) return

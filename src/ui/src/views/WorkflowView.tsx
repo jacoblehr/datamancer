@@ -30,6 +30,7 @@ import { describeCursor, useStepCursor } from '../hooks/useStepCursor'
 import { workflowApi, type DraftRecipe } from '../api/workflow'
 import { ApiError } from '../api'
 import { errorMessage } from '../lib/errors'
+import { stripDataExtension } from '../lib/format'
 import { previewedReference, referenceInputIds } from './workflow/runInputs'
 import { needsJoinChoice } from './transform/spec'
 import { useWorkflowInputs } from './workflow/useWorkflowInputs'
@@ -388,7 +389,7 @@ export function WorkflowView({ workflowId }: Props) {
 
   async function exportDataset(datasetId: string, defaultName: string, format: 'csv' | 'xlsx' | 'parquet' = 'csv') {
     const savePath = await saveDialog({
-      defaultPath: `${defaultName}.${format}`,
+      defaultPath: `${stripDataExtension(defaultName)}.${format}`,
       filters: [{ name: format.toUpperCase(), extensions: [format] }],
     })
     if (!savePath) return
@@ -402,7 +403,7 @@ export function WorkflowView({ workflowId }: Props) {
 
   async function exportFindings(runId: string, stepId: string, defaultName: string) {
     const savePath = await saveDialog({
-      defaultPath: `${defaultName}-findings.csv`,
+      defaultPath: `${stripDataExtension(defaultName)}-findings.csv`,
       filters: [{ name: 'CSV', extensions: ['csv'] }, { name: 'JSON lines', extensions: ['json'] }],
     })
     if (!savePath) return
@@ -825,7 +826,7 @@ export function WorkflowView({ workflowId }: Props) {
         references={referenceIds.map((id) => [id, findDataset(inputs.references[id])] as const)}
         run={investigationContextValid ? (selectedCompareRun ?? run ?? lastRun) : null} logs={runLogs} acceptWorkflow={acceptWorkflow}
         onOpenDataset={(id, title) => openTab({ id, type: 'dataset', resourceId: id, title })}
-        onExportDataset={(id) => void exportDataset(id, `${wf.name}-output`)}
+        onExportDataset={(id) => void exportDataset(id, `${stripDataExtension(wf.name)}-output`)}
         onAutomatedRun={onAutomatedRun} onCopied={() => mark('headless')} onClose={() => setInspector(null)}
         compareStepIds={compareStepIds} onOpenFindings={openFindings} /></div>}
       rightPanelKey="workflow-inspector-width"
