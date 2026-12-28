@@ -26,7 +26,8 @@ import { useProjectStore } from '../store/projectStore'
 import { useTabStore } from '../store/tabStore'
 import { useRunStream } from '../hooks/useRunStream'
 import { describeCursor, useStepCursor } from '../hooks/useStepCursor'
-import { workflowApi } from '../api/workflow'
+import { workflowApi, type DraftRecipe } from '../api/workflow'
+import { ApiError } from '../api'
 import { errorMessage } from '../lib/errors'
 import { referenceInputIds } from './workflow/runInputs'
 import { useWorkflowInputs } from './workflow/useWorkflowInputs'
@@ -44,6 +45,8 @@ import { RunBar, ranEarlierRecipe } from './workflow/RunBar'
 import { ScanDraft } from './workflow/ScanDraft'
 import { coveredKeys } from './workflow/scanDraftSteps'
 import { StepEditorPane } from './workflow/StepEditorPane'
+import { StepCreationPane } from './workflow/StepCreationPane'
+import type { StepTarget } from './workflow/stepDraftCommands'
 import { StepTogglePreview } from './workflow/StepTogglePreview'
 import { SampleChecklist } from './workflow/SampleChecklist'
 import { useSampleChecklist } from './workflow/useSampleChecklist'
@@ -54,8 +57,22 @@ import { describeConfig } from './workflow/stepText'
 import type { Run, StepCursor, StepMetrics, TransformSpec, WorkflowStep } from '../types'
 import { ErrorText } from '../components/ErrorText'
 
+type StepDraft = {
+  id: number
+  context: string
+  recipe: DraftRecipe
+  tabId: string | null
+  cursor: StepCursor
+  focusedColumn: string | null
+  preset?: StepTarget
+}
+
 interface Props {
   workflowId: string
+}
+
+function matchesDraftRecipe(workflow: { version: number; recipeSha256?: string } | null, recipe: DraftRecipe) {
+  return workflow?.version === recipe.version && workflow.recipeSha256 === recipe.fingerprint
 }
 
 /**
@@ -103,8 +120,13 @@ export function WorkflowView({ workflowId }: Props) {
   const [gridToolsSlot, setGridToolsSlot] = useState<HTMLDivElement | null>(null)
   const [compareSetupOpen, setCompareSetupOpen] = useState(false)
   const [pendingToggle, setPendingToggle] = useState<{ id: string; name: string; enabled: boolean } | null>(null)
-  const { mutate, removeStepWithUndo, addNewStep, insertStepsAtCursor, handleApplyFix } = useStepMutations({
-    workflowId, steps, cursor, activeStepId: activeStep?.id, editing: mode === 'transform',
+  const [draft, setDraft] = useState<StepDraft | null>(null)
+  const draftSequence = useRef(0)
+  const draftRef = useRef<StepDraft | null>(null)
+  const confirmingDraft = useRef<StepDraft | null>(null)
+  const closeDraft = useCallback(() => { draftRef.current = null; setDraft(null) }, [])
+  const { mutate, removeStepWithUndo, createStep, insertStepsAtCursor, handleApplyFix } = useStepMutations({
+    workflowId, steps, cursor, activeStepId: activeStep?.id,
     onSelect: (step, edit) => {
       setActiveStep(step)
       setCursor({ kind: 'through', stepId: step.id })
@@ -121,6 +143,10 @@ export function WorkflowView({ workflowId }: Props) {
   const pendingSpecRef = useRef<TransformSpec | null>(null)
 
   const inputContext = JSON.stringify([workflowId, primaryId, referencePairs])
+  const currentDraft = draft && draft.context === inputContext && matchesDraftRecipe(workflow, draft.recipe) ? draft : null
+  useEffect(() => {
+    if (draft && !currentDraft && confirmingDraft.current !== draft) closeDraft()
+  }, [draft, currentDraft, closeDraft])
   const investigation = useCompareInvestigation(inputContext)
   const investigationContextValid = investigation.inputContextKey === inputContext
   const contextInvestigation = investigationForContext(investigation, inputContext)
@@ -140,12 +166,13 @@ export function WorkflowView({ workflowId }: Props) {
     workflowId, primaryId, referenceMap, referencePairs, inputContext, mark,
     onTerminal: investigation.newTerminalRun,
     onSucceeded: () => {
+      closeDraft()
       if (mode === 'compare') return
       setCursor({ kind: 'end' })
       setActiveStep(null)
       setMode('grid')
     },
-    onNeedsReview: () => setMode('binding'),
+    onNeedsReview: () => { closeDraft(); setMode('binding') },
     onReviewCleared: () => setMode((m) => m === 'binding' ? 'grid' : m),
   })
   const runLogs = useRunStream(run?.id ?? null)
@@ -184,9 +211,10 @@ export function WorkflowView({ workflowId }: Props) {
   // ── Unsaved step edits ─────────────────────────────────────────────────
   const onDirtyChange = useCallback((value: boolean) => setDirtyState(value), [])
   const guard = useCallback((action: () => void) => {
-    if (dirty) setPendingNav(() => action)
-    else action()
-  }, [dirty])
+    const navigate = () => { closeDraft(); action() }
+    if (dirty) setPendingNav(() => navigate)
+    else navigate()
+  }, [dirty, closeDraft])
 
   /** Continue to the navigation held back by unsaved edits. */
   function leaveStep(next: () => void) {
@@ -197,15 +225,16 @@ export function WorkflowView({ workflowId }: Props) {
 
   // ── Keyboard shortcuts ─────────────────────────────────────────────────
   const handleRunRef = useRef<() => Promise<void>>(() => Promise.resolve())
-  const shortcutRef = useRef({ busy: false, primaryId, mode, guard })
-  shortcutRef.current = { busy: running || bindingBusy, primaryId, mode, guard }
+  const shortcutRef = useRef({ busy: false, primaryId, mode, guard, draft: currentDraft })
+  shortcutRef.current = { busy: running || bindingBusy, primaryId, mode, guard, draft: currentDraft }
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const ctrl = e.ctrlKey || e.metaKey
+      const { busy, primaryId: input, mode: m, guard: g, draft: openDraft } = shortcutRef.current
+      if (e.key === 'Escape' && openDraft) { closeDraft(); return }
       const tag = (e.target as HTMLElement)?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
-      const { busy, primaryId: input, mode: m, guard: g } = shortcutRef.current
-      if (ctrl && e.key === 'Enter' && m !== 'transform' && m !== 'binding') {
+      if (ctrl && e.key === 'Enter' && !openDraft && m !== 'transform' && m !== 'binding') {
         e.preventDefault()
         if (!busy && input) void handleRunRef.current()
       }
@@ -215,7 +244,7 @@ export function WorkflowView({ workflowId }: Props) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [closeDraft])
 
   const stepMetrics = useMemoMetrics(run?.status === 'succeeded' ? run : lastRun)
 
@@ -392,9 +421,61 @@ export function WorkflowView({ workflowId }: Props) {
     ? describeCursor({ kind: 'before', stepId: activeStep.id }, steps).replace(/^Before step/, 'Input to step')
     : describeCursor(cursor, steps)
 
+  const columnFor = (pick: { datasetId: string; name: string } | null) => pick && pick.datasetId === displayDatasetId ? pick.name : null
+  const selectedColumn = columnFor(focusedColumn) ?? columnFor(inspectedColumn)
+
+  function openStepDraft(at: StepCursor, preset?: StepTarget) {
+    guard(() => {
+      const next = { id: ++draftSequence.current, context: inputContext, recipe: { version: wf.version, fingerprint: wf.recipeSha256 },
+        tabId: useTabStore.getState().activeTabId, cursor: at, focusedColumn: selectedColumn, preset }
+      draftRef.current = next
+      setDraft(next)
+    })
+  }
+
+  function assertCurrentDraft(candidate: StepDraft) {
+    if (draftRef.current !== candidate || shortcutRef.current.draft !== candidate ||
+        !matchesDraftRecipe(useWorkflowStore.getState().byId[workflowId], candidate.recipe) ||
+        useTabStore.getState().activeTabId !== candidate.tabId) {
+      throw new Error('The recipe or input changed. Open a new draft to preview it again.')
+    }
+  }
+
+  function finishDraft(candidate: StepDraft, created: WorkflowStep) {
+    if (draftRef.current !== candidate || useTabStore.getState().activeTabId !== candidate.tabId) return
+    closeDraft()
+    setActiveStep(created)
+    setCursor({ kind: 'through', stepId: created.id })
+    setMode('grid')
+    toast.success('Step saved.')
+  }
+
+  async function saveDraft<T>(candidate: StepDraft, save: () => Promise<T>) {
+    assertCurrentDraft(candidate)
+    if (confirmingDraft.current) throw new Error('A step is already being saved.')
+    confirmingDraft.current = candidate
+    try {
+      return await save()
+    } catch (err) {
+      if (draftRef.current === candidate && err instanceof ApiError && err.status === 409) {
+        toast.error(errorMessage(err))
+        await loadWorkflow(workflowId)
+        if (draftRef.current === candidate) closeDraft()
+      } else if (draftRef.current === candidate && shortcutRef.current.draft !== candidate) closeDraft()
+      throw err
+    } finally {
+      confirmingDraft.current = null
+    }
+  }
+
+  async function confirmDraft(candidate: StepDraft, { config, name }: Partial<WorkflowStep>) {
+    if (!config?.op) throw new Error('Choose an operation first.')
+    const created = await saveDraft(candidate, () => createStep({ name: name ?? describeConfig(config), config }, insertionIndex(steps, candidate.cursor), candidate.recipe))
+    finishDraft(candidate, created)
+  }
+
   paletteRef.current = () => {
     const shownColumns = shownDataset?.columns.map((column) => column.name) ?? []
-    const columnFor = (pick: { datasetId: string; name: string } | null) => pick && pick.datasetId === displayDatasetId ? pick.name : null
     return workflowCommands({
       runDisabledReason: running || bindingBusy ? 'A run is in progress' : runDisabledReason,
       run: () => void handleRunRef.current(),
@@ -404,19 +485,12 @@ export function WorkflowView({ workflowId }: Props) {
       showInput: () => showCursor({ kind: 'input' }),
       showResult: () => showCursor({ kind: 'end' }),
       columns: shownColumns,
-      focusedColumn: columnFor(focusedColumn) ?? columnFor(inspectedColumn),
+      focusedColumn: selectedColumn,
       goToColumn: (column) => guard(() => {
         setMode('grid')
         if (displayDatasetId) inspectColumn(displayDatasetId, column)
       }),
-      addColumnStep: (op, column) => guard(() => {
-        const config = { op, column, columns: [column] }
-        mutate(addNewStep({ name: describeConfig(config), config }, insertionIndex(steps, cursor)))
-      }),
-      addDedupStep: () => guard(() => {
-        const config = { op: 'dedup_rows', column: '', columns: [] }
-        mutate(addNewStep({ name: describeConfig(config), config }, insertionIndex(steps, cursor)))
-      }),
+      draftStep: (target) => openStepDraft(cursor, target),
     })
   }
 
@@ -436,6 +510,19 @@ export function WorkflowView({ workflowId }: Props) {
 
   // ── Centre ─────────────────────────────────────────────────────────────
   function renderCentre() {
+    if (currentDraft && primaryId) {
+      return <StepCreationPane key={currentDraft.id} workflow={wf} primaryId={primaryId} references={referenceMap}
+        projectDatasets={projectDatasets} findDataset={findDataset} cursor={currentDraft.cursor}
+        index={insertionIndex(steps, currentDraft.cursor)} focusedColumn={currentDraft.focusedColumn} preset={currentDraft.preset}
+        onCancel={closeDraft} onUpdateStep={(patch) => confirmDraft(currentDraft, patch)}
+        saveDraftReplacement={(referenceId, config) => saveDraft(currentDraft, () => workflowApi.saveReplacement(workflowId, referenceId, config, currentDraft.recipe))}
+        onReplacementSaved={(updated, inputName, referenceId) => {
+          acceptWorkflow(updated)
+          inputs.setReference(inputName, referenceId)
+          const created = updated.steps.find((step) => !steps.some((s) => s.id === step.id))
+          if (created) finishDraft(currentDraft, created)
+        }} />
+    }
     if (mode === 'binding' && activeBinding) {
       const reviewDataset = findDataset(activeBinding.datasetId)
       return (
@@ -614,7 +701,7 @@ export function WorkflowView({ workflowId }: Props) {
         compareRun={investigationContextValid ? (selectedCompareRun ?? run ?? lastRun) : null}
         onOpenFindings={openFindings}
         onSelect={selectStep}
-        onAdd={() => guard(() => mutate(addNewStep({ name: 'New step', config: {} })))}
+        onAdd={primaryId ? () => openStepDraft({ kind: 'end' }) : undefined}
         onRemove={(id) => guard(() => mutate(removeStepWithUndo(id)))}
         onReorder={(id, dir) => {
           const sorted = [...steps].sort((a, b) => a.position - b.position)
@@ -624,10 +711,7 @@ export function WorkflowView({ workflowId }: Props) {
           guard(() => mutate(reorderStep(workflowId, id, sorted[swapIdx].position)))
         }}
         onMove={(id, index) => guard(() => mutate(reorderStep(workflowId, id, index)))}
-        onInsertAfter={(id) => guard(() => {
-          const index = [...steps].sort((a, b) => a.position - b.position).findIndex((s) => s.id === id)
-          mutate(addNewStep({ name: 'New step', config: {} }, index + 1))
-        })}
+        onInsertAfter={primaryId ? (id) => openStepDraft({ kind: 'through', stepId: id }) : undefined}
         onToggle={(id, enabled) => guard(() => {
           const step = steps.find((candidate) => candidate.id === id)
           if (step) setPendingToggle({ id, name: step.name, enabled })

@@ -21,6 +21,7 @@ interface Props {
   /** The data as it arrives at this step (output of every earlier enabled step). */
   datasetId: string
   step: WorkflowStep
+  draft?: boolean
   onUpdateStep?: (patch: Partial<WorkflowStep>) => Promise<void>
   onSpecChange?: (spec: TransformSpec) => void
   renderReplaceFromInput?: () => ReactNode
@@ -54,7 +55,7 @@ function groupForOp(op: TransformOp): string {
  * params form (including map_enum table and parse_json key path),
  * live preview with warnings and per-column diff stats, commit.
  */
-export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onDirtyChange, renderReplaceFromInput }: Props) {
+export function TransformView({ datasetId, step, draft, onUpdateStep, onSpecChange, onDirtyChange, renderReplaceFromInput }: Props) {
   const { datasets } = useDatasetStore()
   const [form, setForm] = useState(() => readForm(step.config))
   const { op, columns, params, enumPairs, outputColumn, aggregations } = form
@@ -100,7 +101,8 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
     ? (op === 'union' || Boolean(params.on))
     : canPreview && Boolean(preview)
   // Nothing to save until the saved step is changed.
-  const canSave = ready && (edited || !savedOp)
+  const canSave = ready && (draft || edited || !savedOp)
+  const saveLabel = draft ? 'Confirm step' : 'Save step'
 
   function editForm(update: (current: typeof form) => Partial<typeof form>) {
     setForm((current) => ({ ...current, ...update(current) }))
@@ -192,6 +194,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
   })
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
+      if (draft && (e.defaultPrevented || (e.target instanceof Element && e.target.closest('[aria-modal="true"]')))) return
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key === 'Enter') {
         e.preventDefault()
         const a = latestAction.current
@@ -202,7 +205,7 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [])
+  }, [draft])
 
   const allCols = useMemo(() => dataset?.columns ?? [], [dataset?.columns])
   const filteredCols = useMemo(() => {
@@ -446,16 +449,16 @@ export function TransformView({ datasetId, step, onUpdateStep, onSpecChange, onD
             className="btn-primary text-xs flex-1 disabled:opacity-40"
             disabled={!canSave || committing || committed || !onUpdateStep}
             onClick={handleCommit}
-            title={usesNamedInput ? 'Save this step; runs use the selected reference input' : 'Save step (Ctrl+Enter)'}
+            title={usesNamedInput ? 'Save this step; runs use the selected reference input' : `${saveLabel} (Ctrl+Enter)`}
           >
             {committing ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <CheckCircle2 size={14} aria-hidden />}
-            {committing ? 'Saving…' : committed ? 'Saved' : 'Save step'}
+            {committing ? 'Saving…' : committed ? 'Saved' : saveLabel}
           </button>
         </div>
         <p className="text-xs text-gray-400 text-center">
           {!canPreview
             ? op === 'derived' ? 'Enter an expression and an output column to save.' : 'Choose at least one column to save.'
-            : savedOp && !edited ? 'Change a setting to save the step' : 'The preview updates as you edit; Ctrl+Enter saves'}
+            : savedOp && !draft && !edited ? 'Change a setting to save the step' : 'The preview updates as you edit; Ctrl+Enter saves'}
         </p>
       </div>
 

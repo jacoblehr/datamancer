@@ -15,17 +15,19 @@ import (
 const replacementChangesMeta = "replacementRowsChanged"
 
 type replacementDraft struct {
-	StepID string            `json:"stepId,omitempty"`
-	Config domain.StepConfig `json:"config"`
+	StepID   string            `json:"stepId,omitempty"`
+	InsertAt *int              `json:"insertAt,omitempty"`
+	Config   domain.StepConfig `json:"config"`
 }
 
 // handleSaveReplacement saves the configured replace_from_input step, its named
 // contract and the selected reference together. A draft with a stepId fills
-// that blank or existing step; one without appends a new step.
+// that blank or existing step; one without inserts or appends a new step.
 func (s *Server) handleSaveReplacement(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		replacementDraft
-		ReferenceID string `json:"referenceId"`
+		ReferenceID    string       `json:"referenceId"`
+		ExpectedRecipe *draftRecipe `json:"expectedRecipe,omitempty"`
 	}
 	if err := readBody(w, r, &req); err != nil || req.ReferenceID == "" {
 		writeError(w, http.StatusBadRequest, "select a replacement dataset")
@@ -36,6 +38,9 @@ func (s *Server) handleSaveReplacement(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	wf := s.editRecipe(w, r, func(wf *domain.Workflow) error {
+		if err := req.ExpectedRecipe.check(wf); err != nil {
+			return err
+		}
 		if _, err := applyReplacementDraft(wf, req.replacementDraft, false); err != nil {
 			return workflowProblem{http.StatusBadRequest, err.Error()}
 		}
@@ -53,7 +58,7 @@ func (s *Server) handleSaveReplacement(w http.ResponseWriter, r *http.Request) {
 }
 
 // applyReplacementDraft edits only the request's workflow copy. New steps are
-// previewed at the end; an existing replacement step is previewed in place.
+// previewed at their insertion point; existing steps are previewed in place.
 func applyReplacementDraft(wf *domain.Workflow, draft replacementDraft, preview bool) (string, error) {
 	if draft.Config["op"] != string(domain.OpReplaceFromInput) {
 		return "", fmt.Errorf("draft must be a %s step", domain.OpReplaceFromInput)
@@ -97,7 +102,16 @@ func applyReplacementDraft(wf *domain.Workflow, draft replacementDraft, preview 
 	for _, step := range wf.Steps {
 		position = max(position, step.Position+1)
 	}
-	wf.Steps = append(wf.Steps, domain.WorkflowStep{ID: id, Type: domain.StepTypeTransform, Name: replaceFromInputName(draft), Enabled: true, Position: position, Config: draft.Config})
+	step := domain.WorkflowStep{ID: id, Type: domain.StepTypeTransform, Name: replaceFromInputName(draft), Enabled: true, Position: position, Config: draft.Config}
+	if draft.InsertAt == nil {
+		wf.Steps = append(wf.Steps, step)
+	} else {
+		index := min(max(*draft.InsertAt, 0), len(wf.Steps))
+		wf.Steps = slices.Insert(wf.Steps, index, step)
+		for i := range wf.Steps {
+			wf.Steps[i].Position = i
+		}
+	}
 	return id, domain.ValidateReplacements(wf)
 }
 
