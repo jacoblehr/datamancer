@@ -58,7 +58,7 @@ npm exec --workspace=src/ui -- playwright install --with-deps chromium  # CLI su
 npm run e2e --workspace=src/ui
 ```
 
-The Playwright configuration starts Vite on port 5173 and a production preview on port 4173. Each test fixture builds and starts a real Go backend with a temporary `DATAMANCER_DATA_DIR`, while a browser-safe Tauri bridge stand-in forwards requests to that backend. Native dialogs and OS events are not covered by this browser scope. Use `E2E_BACKEND_LOGS=1` for backend stderr and `E2E_TRACE=1` for request tracing.
+The Playwright configuration starts Vite on port 5173 and a production preview on port 4173. It never reuses a server already listening on those ports: an occupied port fails the run instead of testing another checkout. Set `E2E_REUSE_SERVERS=1` to opt in to reuse, or `E2E_DEV_PORT` / `E2E_PREVIEW_PORT` to route to other ports. Each test fixture builds and starts a real Go backend with a temporary `DATAMANCER_DATA_DIR`, while a browser-safe Tauri bridge stand-in forwards requests to that backend. Native dialogs and OS events are not covered by this browser scope. Use `E2E_BACKEND_LOGS=1` for backend stderr and `E2E_TRACE=1` for request tracing.
 
 Run one browser file or test from `src/ui`:
 
