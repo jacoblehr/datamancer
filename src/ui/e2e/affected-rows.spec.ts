@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, rmSync } from 'node:fs'
+import { mkdirSync, readdirSync, renameSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
@@ -75,13 +75,14 @@ test('keyboard-only: open, page, return and focus; duplicate twins shown togethe
   await expect(page.getByRole('cell').filter({ hasText: 'AC-40' })).toHaveCount(2)
 })
 
-test('failure state shows its text and a keyboard-reachable retry', async ({ page, backend }) => {
+test('failure state shows its text, and retry keeps focus until the rows load', async ({ page, backend }) => {
   await importAffectedDataset(backend)
   await openProfile(page)
-  // Remove the immutable snapshot files after the profile loaded, so the rows query fails.
-  for (const file of readdirSync(backend.dataDir, { recursive: true }) as string[]) {
-    if (file.endsWith('.parquet')) rmSync(join(backend.dataDir, file))
-  }
+  // Move the immutable snapshot files away after the profile loaded, so the rows query fails.
+  const snapshots = (readdirSync(backend.dataDir, { recursive: true }) as string[])
+    .filter((file) => file.endsWith('.parquet'))
+    .map((file) => join(backend.dataDir, file))
+  for (const file of snapshots) renameSync(file, `${file}.away`)
   const opener = page.getByRole('button', { name: /^View affected rows: 130 rows in "code"/ })
   await opener.focus()
   await page.keyboard.press('Enter')
@@ -89,6 +90,18 @@ test('failure state shows its text and a keyboard-reachable retry', async ({ pag
   const retry = page.getByRole('button', { name: 'Try again' })
   await retry.focus()
   await expect(retry).toBeFocused()
+
+  // A retry that fails again leaves focus on the button.
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('Couldn’t load the affected rows.')).toBeVisible()
+  await expect(retry).toBeFocused()
+
+  // A retry that succeeds removes the button, so focus moves to the heading.
+  for (const file of snapshots) renameSync(`${file}.away`, file)
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('Rows 1–100 of 130')).toBeVisible()
+  await expect(retry).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: /^Affected rows: 130/ })).toBeFocused()
 })
 
 for (const width of [800, 1024, 1440]) {

@@ -33,17 +33,9 @@ func (s *Store) ProfileSnapshot(ctx context.Context, datasetID, path string, col
 	}
 	defer s.DropView(context.Background(), view) //nolint:errcheck
 
-	var rows, duplicates int64
-	distinct := "SELECT DISTINCT * EXCLUDE (__i) FROM " + view
-	if len(columns) == 0 {
-		distinct = "SELECT 1 FROM " + view + " LIMIT 1"
-	}
-	if err := s.db.QueryRowContext(ctx, "SELECT (SELECT count(*) FROM "+view+"), (SELECT count(*) FROM ("+distinct+"))").Scan(&rows, &duplicates); err != nil {
-		return nil, fmt.Errorf("duckdb: profile row counts: %w", err)
-	}
-	duplicates = rows - duplicates
-	if rows == 0 {
-		duplicates = 0
+	rows, duplicates, members, err := s.duplicateCounts(ctx, view, len(columns))
+	if err != nil {
+		return nil, err
 	}
 	summaries := make([]profiler.ColumnSummary, len(columns))
 	for i, column := range columns {
@@ -53,33 +45,25 @@ func (s *Store) ProfileSnapshot(ctx context.Context, datasetID, path string, col
 		}
 		summaries[i] = summary
 	}
-	members, err := s.duplicateMembers(ctx, view, len(columns), rows)
-	if err != nil {
-		return nil, err
-	}
 	return profiler.Finish(datasetID, rows, summaries, duplicates, members), nil
 }
 
-// duplicateMembers counts every row that shares its values with at least one
-// other row, over the same text columns DISTINCT compares. The window is
-// bounded by the snapshot, so memory stays inside DuckDB's engine limits.
-func (s *Store) duplicateMembers(ctx context.Context, view string, columns int, rows int64) (int64, error) {
-	if rows == 0 {
-		return 0, nil
+// duplicateCounts reports the view's rows, the rows that repeat an earlier one
+// (extra copies) and every row that shares its values with at least one other
+// row. It groups on rowDigestSQL, as the rows view does: a window, or grouping
+// on every column, holds whole rows and runs out of memory on large snapshots.
+func (s *Store) duplicateCounts(ctx context.Context, view string, columns int) (rows, extra, members int64, err error) {
+	keys := make([]string, columns)
+	for i := range keys {
+		keys[i] = "c" + strconv.Itoa(i)
 	}
-	over := "()"
-	if columns > 0 {
-		keys := make([]string, columns)
-		for i := range keys {
-			keys[i] = "c" + strconv.Itoa(i)
-		}
-		over = "(PARTITION BY " + strings.Join(keys, ", ") + ")"
+	query := "SELECT coalesce(sum(n), 0)::BIGINT, count(*), coalesce(sum(n) FILTER (WHERE n > 1), 0)::BIGINT " +
+		"FROM (SELECT count(*) AS n FROM " + view + " GROUP BY " + rowDigestSQL(keys) + ")"
+	var distinct int64
+	if err := s.db.QueryRowContext(ctx, query).Scan(&rows, &distinct, &members); err != nil {
+		return 0, 0, 0, fmt.Errorf("duckdb: profile duplicate rows: %w", err)
 	}
-	var members int64
-	if err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM (SELECT count(*) OVER "+over+" AS n FROM "+view+") WHERE n > 1").Scan(&members); err != nil {
-		return 0, fmt.Errorf("duckdb: profile duplicate rows: %w", err)
-	}
-	return members, nil
+	return rows, rows - distinct, members, nil
 }
 
 // goTextSQL is transform.Text of the column's values (NULL for nil): DuckDB's

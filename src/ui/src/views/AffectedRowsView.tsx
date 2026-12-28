@@ -29,10 +29,12 @@ interface Props {
  *
  * The pager and the live range stay mounted through loading and errors, so
  * the pressed button keeps focus. Ends are marked aria-disabled, not disabled,
- * for the same reason.
+ * for the same reason. Try again likewise stays mounted while it retries, and
+ * hands focus to the heading once the rows load and it goes away.
  */
 export function AffectedRowsView({ datasetId, datasetName, columns, issue, onBack }: Props) {
   const headingRef = useRef<HTMLHeadingElement>(null)
+  const retryRef = useRef<HTMLButtonElement>(null)
   const kind: AffectedRowsKind | null = affectedRowsKindOf(issue)
   // Whitespace and null-rate rows are about one column; duplicate rows compare whole rows.
   const column = kind === 'duplicate_rows' ? '' : (issue.column ?? '')
@@ -51,7 +53,13 @@ export function AffectedRowsView({ datasetId, datasetName, columns, issue, onBac
     let current = true
     setStatus('loading')
     profilerApi.affectedRows(datasetId, kind, column, offset, AFFECTED_PAGE_SIZE)
-      .then((next) => { if (current) { setPage(next); setStatus('ready') } })
+      .then((next) => {
+        if (!current) return
+        if (retryRef.current && document.activeElement === retryRef.current) headingRef.current?.focus()
+        setPage(next)
+        setFailure('')
+        setStatus('ready')
+      })
       .catch((err: unknown) => { if (current) { setFailure(errorMessage(err)); setStatus('error') } })
     return () => { current = false }
   }, [datasetId, kind, column, offset, attempt])
@@ -112,11 +120,23 @@ export function AffectedRowsView({ datasetId, datasetName, columns, issue, onBac
 
         <p role="status" className="text-xs text-gray-400">{busy ? 'Loading affected rows…' : ''}</p>
 
-        {status === 'error' && (
-          <div role="alert" className="text-xs text-danger mb-2">
-            <p>Couldn’t load the affected rows.</p>
-            <p className="text-gray-500 mt-1">{failure}</p>
-            <button type="button" className="btn-ghost border border-surface-border px-2.5 py-1 mt-2" onClick={() => setAttempt((n) => n + 1)}>
+        {failure && (
+          <div className="text-xs text-danger mb-2">
+            <div role="alert">
+              {status === 'error' && (
+                <>
+                  <p>Couldn’t load the affected rows.</p>
+                  <p className="text-gray-500 mt-1">{failure}</p>
+                </>
+              )}
+            </div>
+            <button
+              ref={retryRef}
+              type="button"
+              aria-disabled={busy}
+              className={`btn-ghost border border-surface-border px-2.5 py-1 mt-2 ${busy ? 'opacity-50' : ''}`}
+              onClick={() => { if (!busy) setAttempt((n) => n + 1) }}
+            >
               Try again
             </button>
           </div>

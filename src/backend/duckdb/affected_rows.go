@@ -3,8 +3,10 @@ package duckdb
 import (
 	"context"
 	"fmt"
-	"strconv"
+	"log"
 	"strings"
+
+	"github.com/google/uuid"
 
 	"datamancer/src/backend/domain"
 )
@@ -42,8 +44,8 @@ type AffectedRowsPage struct {
 // issue reports: whitespace uses the profiler's Whitespace predicate, and
 // duplicate rows counts every member of each group of identical rows.
 //
-// The total and the page are two statements over the same snapshot, so they
-// agree without a cache.
+// The total and the page are two statements over the same immutable rows, so
+// they agree without a cache.
 func (s *Store) QueryAffectedPage(ctx context.Context, path string, columns []domain.Column, q AffectedRowsQuery, maxValueBytes int64) (*AffectedRowsPage, error) {
 	if q.Offset < 0 || q.Limit <= 0 {
 		return nil, fmt.Errorf("duckdb: affected rows page needs offset >= 0 and limit > 0")
@@ -52,12 +54,21 @@ func (s *Store) QueryAffectedPage(ctx context.Context, path string, columns []do
 	if err != nil {
 		return nil, err
 	}
+	// Number rows as the profile does, not with file_row_number: that scan
+	// reads row groups on every thread at once and runs out of memory on wide
+	// snapshots that profiled within the same budget.
+	plan.base = numberedScan(plan.rowColumn)
 	var flagged string
+	args := []any{path}
 	switch q.Kind {
 	case AffectedKindWhitespace:
 		flagged, err = whitespaceFlagged(plan, columns, q.Column)
 	case AffectedKindDuplicateRows:
-		flagged = duplicateFlagged(plan, columns)
+		var drop func()
+		if flagged, drop, err = s.duplicateFlagged(ctx, plan, columns); err == nil {
+			defer drop()
+			args = nil // the snapshot has already been read
+		}
 	case AffectedKindNull:
 		flagged, err = nullFlagged(plan, columns, q.Column)
 	default:
@@ -68,11 +79,11 @@ func (s *Store) QueryAffectedPage(ctx context.Context, path string, columns []do
 	}
 
 	page := &AffectedRowsPage{Rows: []domain.Row{}, RowIndexes: []int64{}}
-	if err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM ("+flagged+")", path).Scan(&page.Total); err != nil {
+	if err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM ("+flagged+")", args...).Scan(&page.Total); err != nil {
 		return nil, fmt.Errorf("duckdb: count affected rows: %w", err)
 	}
 	rank := "SELECT pos FROM (" + flagged + ") ORDER BY ord, pos LIMIT ? OFFSET ?"
-	if page.RowIndexes, err = queryInt64s(ctx, s.db, rank, path, q.Limit, q.Offset); err != nil {
+	if page.RowIndexes, err = queryInt64s(ctx, s.db, rank, append(args, q.Limit, q.Offset)...); err != nil {
 		return nil, fmt.Errorf("duckdb: page affected rows: %w", err)
 	}
 	if len(page.RowIndexes) == 0 {
@@ -128,23 +139,39 @@ func whitespaceFlagged(plan gridPlan, columns []domain.Column, name string) (str
 // comparing the same text the profile's duplicate count uses. ord is the
 // group's first row, so each group is contiguous and rows keep snapshot order
 // within it.
-func duplicateFlagged(plan gridPlan, columns []domain.Column) string {
-	rowCol := quoteIdent(plan.rowColumn)
+//
+// The snapshot is read once into a temporary table of each row's position and
+// rowDigestSQL, which the returned query groups and joins; call drop when done.
+// A window over the rows, or a join that scans them twice, runs out of memory
+// on large snapshots.
+func (s *Store) duplicateFlagged(ctx context.Context, plan gridPlan, columns []domain.Column) (query string, drop func(), err error) {
 	texts := make([]string, len(columns))
-	keys := make([]string, len(columns))
 	for i, column := range columns {
-		texts[i] = goTextSQL(column) + " AS t" + strconv.Itoa(i)
-		keys[i] = "t" + strconv.Itoa(i)
+		texts[i] = goTextSQL(column)
 	}
-	inner := "SELECT " + rowCol
-	if len(texts) > 0 {
-		inner += ", " + strings.Join(texts, ", ")
+	table := "affected_" + strings.ReplaceAll(uuid.New().String(), "-", "_")
+	create := "CREATE TEMP TABLE " + table + " AS SELECT " + quoteIdent(plan.rowColumn) + " AS pos, " +
+		rowDigestSQL(texts) + " AS digest FROM (" + plan.base + ")"
+	if _, err := s.db.ExecContext(ctx, create, plan.path); err != nil {
+		return "", nil, fmt.Errorf("duckdb: find duplicate rows: %w", err)
 	}
-	inner += " FROM (" + plan.base + ")"
-	over := "()"
-	if len(keys) > 0 {
-		over = "(PARTITION BY " + strings.Join(keys, ", ") + ")"
+	drop = func() {
+		// Not ctx: a cancelled request must still free the table.
+		if _, err := s.db.ExecContext(context.Background(), "DROP TABLE IF EXISTS "+table); err != nil {
+			log.Printf("duckdb: drop %s: %v", table, err)
+		}
 	}
-	return "SELECT " + rowCol + " AS pos, ord FROM (SELECT " + rowCol + ", min(" + rowCol + ") OVER " + over +
-		" AS ord, count(*) OVER " + over + " AS n FROM (" + inner + ")) WHERE n > 1"
+	return "SELECT k.pos, g.ord FROM " + table + " k JOIN (SELECT digest, min(pos) AS ord FROM " + table +
+		" GROUP BY digest HAVING count(*) > 1) g ON k.digest = g.digest", drop, nil
+}
+
+// rowDigestSQL is a SHA-256 identifying a row by the text of its values. Each
+// value is encoded as its length, a colon and the text (NULL as "-"), so
+// different rows never share an encoding.
+func rowDigestSQL(texts []string) string {
+	parts := []string{"''"}
+	for _, text := range texts {
+		parts = append(parts, "coalesce(length("+text+") || ':' || "+text+", '-')")
+	}
+	return "sha256(" + strings.Join(parts, " || ") + ")"
 }
