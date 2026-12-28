@@ -41,32 +41,47 @@ function dispatch(event: BackendEvent) {
   handlers?.forEach((h) => h(event))
 }
 
-// ── Degraded state ────────────────────────────────────────────────────────────
+// ── Event stream status ───────────────────────────────────────────────────────
 
-// True once the reconnect budget is spent. Banners read it so the user sees that
-// live updates are stopped instead of silently stale.
-let eventStreamDegraded = false
-const degradedListeners: Set<() => void> = new Set()
+/**
+ * live: socket open, or no failure yet. stopped: the retry budget is spent and
+ * the user must act or wait for a restart. reconnecting: a manual or restart-driven
+ * attempt is running from the stopped state.
+ */
+export type EventStreamStatus = 'live' | 'stopped' | 'reconnecting'
 
-function setEventStreamDegraded(next: boolean) {
-  if (eventStreamDegraded === next) return
-  eventStreamDegraded = next
-  degradedListeners.forEach((listener) => listener())
+let eventStreamStatus: EventStreamStatus = 'live'
+const statusListeners: Set<() => void> = new Set()
+
+function setEventStreamStatus(next: EventStreamStatus) {
+  if (eventStreamStatus === next) return
+  eventStreamStatus = next
+  statusListeners.forEach((listener) => listener())
 }
 
-function subscribeEventStreamDegraded(listener: () => void): () => void {
-  degradedListeners.add(listener)
-  return () => { degradedListeners.delete(listener) }
+function subscribeEventStreamStatus(listener: () => void): () => void {
+  statusListeners.add(listener)
+  return () => { statusListeners.delete(listener) }
 }
 
-/** Returns true while live backend events are unavailable after the reconnect cap. */
-export function isEventStreamDegraded(): boolean {
-  return eventStreamDegraded
+export function getEventStreamStatus(): EventStreamStatus {
+  return eventStreamStatus
 }
 
-/** Returns true while live backend events are unavailable after the reconnect cap. */
-export function useEventStreamDegraded(): boolean {
-  return useSyncExternalStore(subscribeEventStreamDegraded, isEventStreamDegraded, () => false)
+/** Returns the current event stream status and re-renders when it changes. */
+export function useEventStreamStatus(): EventStreamStatus {
+  return useSyncExternalStore(subscribeEventStreamStatus, getEventStreamStatus, () => 'live')
+}
+
+// Reset-and-reconnect for the active stream; null when no stream is running.
+let retryActiveStream: (() => void) | null = null
+
+/**
+ * Resets the retry budget and reconnects. Only acts from the stopped state, so
+ * repeated clicks during an attempt do nothing.
+ */
+export function retryBackendEventStream() {
+  retryActiveStream?.()
 }
 
 // ── Hook ──────────────────────────────────────────────────────────────────────
@@ -132,8 +147,8 @@ export function startBackendEventStream(deps: BackendEventStreamDeps): () => voi
     if (unmounted || reconnectTimer) return
     if (attempts >= MAX_RECONNECT_ATTEMPTS) {
       // Fail visibly: stop retrying and tell the user live updates are down.
-      console.error(`Live backend events stopped after ${MAX_RECONNECT_ATTEMPTS} reconnect attempts; waiting for a backend restart.`)
-      setEventStreamDegraded(true)
+      console.error(`Live backend events stopped after ${MAX_RECONNECT_ATTEMPTS} reconnect attempts; waiting for a backend restart or a manual retry.`)
+      setEventStreamStatus('stopped')
       return
     }
     const delay = Math.min(BASE_RECONNECT_DELAY_MS * 2 ** attempts, MAX_RECONNECT_DELAY_MS)
@@ -173,7 +188,7 @@ export function startBackendEventStream(deps: BackendEventStreamDeps): () => voi
     ws.onopen = () => {
       if (attemptGeneration !== generation) return
       attempts = 0
-      setEventStreamDegraded(false)
+      setEventStreamStatus('live')
     }
 
     ws.onmessage = (msg) => {
@@ -199,8 +214,19 @@ export function startBackendEventStream(deps: BackendEventStreamDeps): () => voi
   // A restart means the old token and port are stale: reset the budget and reconnect now.
   function onBackendRestarted() {
     if (unmounted) return
+    startAttemptBudget()
+  }
+
+  // The user's Reconnect button and restart events both reset the budget. Only the
+  // stopped state moves to reconnecting, so a live or in-flight stream is untouched.
+  function startAttemptBudget() {
     attempts = 0
+    if (eventStreamStatus === 'stopped') setEventStreamStatus('reconnecting')
     void connect()
+  }
+  retryActiveStream = () => {
+    // Only the stopped state accepts a manual retry; live and in-flight attempts ignore it.
+    if (!unmounted && eventStreamStatus === 'stopped') startAttemptBudget()
   }
 
   // listen() rejects outside the Tauri shell; live updates then rely on the initial connect only.
@@ -210,6 +236,7 @@ export function startBackendEventStream(deps: BackendEventStreamDeps): () => voi
 
   return () => {
     unmounted = true
+    retryActiveStream = null
     generation++
     clearReconnectTimer()
     closeSocket()

@@ -4,7 +4,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   MAX_RECONNECT_ATTEMPTS,
-  isEventStreamDegraded,
+  getEventStreamStatus,
+  retryBackendEventStream,
   startBackendEventStream,
   type BackendEventStreamDeps,
 } from '../useBackendEvents'
@@ -114,7 +115,7 @@ describe('backend event stream reconnect policy', () => {
     await vi.advanceTimersByTimeAsync(10 * 60_000)
     await flush()
     expect(harness.lookupCalls).toHaveLength(MAX_RECONNECT_ATTEMPTS + 1)
-    expect(isEventStreamDegraded()).toBe(true)
+    expect(getEventStreamStatus()).toBe('stopped')
     expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining(`${MAX_RECONNECT_ATTEMPTS} reconnect attempts`))
     harness.stop()
   })
@@ -126,7 +127,7 @@ describe('backend event stream reconnect policy', () => {
     await flush()
     await vi.advanceTimersByTimeAsync(181_000)
     await flush()
-    expect(isEventStreamDegraded()).toBe(true)
+    expect(getEventStreamStatus()).toBe('stopped')
     const callsAtCap = harness.lookupCalls.length
 
     // The restart event resets the budget and reconnects immediately, without waiting for a timer.
@@ -137,33 +138,33 @@ describe('backend event stream reconnect policy', () => {
     expect(FakeSocket.instances).toHaveLength(1)
 
     latestSocket().onopen?.()
-    expect(isEventStreamDegraded()).toBe(false)
+    expect(getEventStreamStatus()).toBe('live')
     harness.stop()
   })
 
-  it('reports degraded only after the cap and clears when a socket opens', async () => {
+  it('reports stopped only after the cap and clears when a socket opens', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     let lookupsOk = true
     const harness = startHarness(() => lookupsOk)
     await flush()
     latestSocket().onopen?.()
-    expect(isEventStreamDegraded()).toBe(false)
+    expect(getEventStreamStatus()).toBe('live')
 
     // Socket drops and every later lookup fails: the degraded state appears only after the budget is spent.
     lookupsOk = false
     latestSocket().onclose?.()
     await vi.advanceTimersByTimeAsync(60_000)
     await flush()
-    expect(isEventStreamDegraded()).toBe(false)
+    expect(getEventStreamStatus()).toBe('live')
     await vi.advanceTimersByTimeAsync(181_000)
     await flush()
-    expect(isEventStreamDegraded()).toBe(true)
+    expect(getEventStreamStatus()).toBe('stopped')
 
     lookupsOk = true
     harness.restartHandler()
     await flush()
     latestSocket().onopen?.()
-    expect(isEventStreamDegraded()).toBe(false)
+    expect(getEventStreamStatus()).toBe('live')
     harness.stop()
   })
 
@@ -182,6 +183,59 @@ describe('backend event stream reconnect policy', () => {
     staleSocket.onclose?.()
     await vi.advanceTimersByTimeAsync(60_000)
     await flush()
+    expect(harness.lookupCalls).toHaveLength(lookupsBefore)
+    harness.stop()
+  })
+
+  it('manual retry from stopped resets the budget, shows reconnecting, and clears on open', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const harness = startHarness(() => false)
+    await flush()
+    await vi.advanceTimersByTimeAsync(181_000)
+    await flush()
+    expect(getEventStreamStatus()).toBe('stopped')
+    const callsAtCap = harness.lookupCalls.length
+
+    retryBackendEventStream()
+    await flush()
+    expect(getEventStreamStatus()).toBe('reconnecting')
+    expect(harness.lookupCalls).toHaveLength(callsAtCap + 1)
+    // A second click while the attempt runs must not start another lookup.
+    retryBackendEventStream()
+    await flush()
+    expect(harness.lookupCalls).toHaveLength(callsAtCap + 1)
+
+    // The failed attempt backs off again from the base delay: the budget was reset, not carried over.
+    await vi.advanceTimersByTimeAsync(1_000)
+    await flush()
+    expect(harness.lookupCalls).toHaveLength(callsAtCap + 2)
+    harness.stop()
+  })
+
+  it('returns to stopped when a manual retry exhausts the budget again', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const harness = startHarness(() => false)
+    await flush()
+    await vi.advanceTimersByTimeAsync(181_000)
+    await flush()
+    retryBackendEventStream()
+    await flush()
+    expect(getEventStreamStatus()).toBe('reconnecting')
+    await vi.advanceTimersByTimeAsync(181_000)
+    await flush()
+    expect(getEventStreamStatus()).toBe('stopped')
+    harness.stop()
+  })
+
+  it('ignores a manual retry while live', async () => {
+    const harness = startHarness(() => true)
+    await flush()
+    latestSocket().onopen?.()
+    const lookupsBefore = harness.lookupCalls.length
+    retryBackendEventStream()
+    await flush()
+    expect(getEventStreamStatus()).toBe('live')
+    // Retry only applies from stopped; a live stream is not reconnected by the button.
     expect(harness.lookupCalls).toHaveLength(lookupsBefore)
     harness.stop()
   })
