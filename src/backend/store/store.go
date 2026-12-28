@@ -76,6 +76,9 @@ func Open(dbPath string) (*Store, error) {
 	return s, nil
 }
 
+// Created reports whether Open made a new, empty database.
+func (s *Store) Created() bool { return s.created }
+
 // restrictDatabase keeps the metadata database, which holds data values,
 // readable and writable by its owner only. A new file is created that way
 // before SQLite opens it (the -wal and -shm files inherit its mode); group and
