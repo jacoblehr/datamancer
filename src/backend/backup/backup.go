@@ -28,7 +28,7 @@ import (
 const DatabaseName = "datamancer.db"
 
 // Create writes a backup of a live data directory to dest. db is an open
-// connection to the metadata database at dbPath.
+// connection to the metadata database in dataDir.
 func Create(ctx context.Context, db *sql.DB, dataDir, dest string) error {
 	tmpDir, err := os.MkdirTemp(filepath.Dir(dest), ".datamancer-backup-*")
 	if err != nil {
@@ -92,15 +92,18 @@ func Create(ctx context.Context, db *sql.DB, dataDir, dest string) error {
 		file.Close()
 		return err
 	}
+	archivedSnapshots := make(map[string]struct{})
 	for _, e := range entries {
+		name := "datasets/" + e.Name()
 		// Snapshots are immutable once published; temporary files are skipped.
-		if !e.Type().IsRegular() || !archiveSnapshotName("datasets/"+e.Name()) || strings.HasPrefix(e.Name(), ".") {
+		if !e.Type().IsRegular() || !archiveSnapshotName(name) || strings.HasPrefix(e.Name(), ".") {
 			continue
 		}
-		if err := add(data, "datasets/"+e.Name()); err != nil {
+		if err := add(data, name); err != nil {
 			file.Close()
 			return err
 		}
+		archivedSnapshots[name] = struct{}{}
 	}
 	if err := archive.Close(); err != nil {
 		file.Close()
@@ -112,6 +115,19 @@ func Create(ctx context.Context, db *sql.DB, dataDir, dest string) error {
 	}
 	if err := file.Close(); err != nil {
 		return err
+	}
+	// Check the exact database copy and paths written, not the live directory,
+	// which can change independently of either part of the archive.
+	capturedDB, err := sql.Open("sqlite", dbCopy)
+	if err != nil {
+		return fmt.Errorf("backup: open database copy: %w", err)
+	}
+	defer capturedDB.Close()
+	if err := verifySnapshotReferences(ctx, capturedDB, func(path string) bool {
+		_, archived := archivedSnapshots[path]
+		return archived
+	}); err != nil {
+		return fmt.Errorf("backup: %w", err)
 	}
 	return os.Rename(partial, dest)
 }
@@ -379,34 +395,49 @@ func verifyDataDir(dir string) error {
 	if integrity != "ok" {
 		return fmt.Errorf("restore: database failed its integrity check: %s", integrity)
 	}
-	rows, err := db.Query(`SELECT id, json_extract(data, '$.snapshotPath') FROM datasets
+	if err := verifySnapshotReferences(context.Background(), db, func(path string) bool {
+		info, err := root.Lstat(filepath.FromSlash(path))
+		return err == nil && info.Mode().IsRegular()
+	}); err != nil {
+		return fmt.Errorf("restore: %w", err)
+	}
+	return nil
+}
+
+// verifySnapshotReferences checks database references against archive paths.
+func verifySnapshotReferences(ctx context.Context, db *sql.DB, containsSnapshot func(string) bool) error {
+	rows, err := db.QueryContext(ctx, `SELECT id, json_extract(data, '$.snapshotPath') FROM datasets
 		WHERE coalesce(json_extract(data, '$.snapshotPath'), '') != ''`)
 	if err != nil {
-		return fmt.Errorf("restore: read datasets: %w", err)
+		return fmt.Errorf("read datasets: %w", err)
 	}
 	defer rows.Close()
-	var missing []string
+	var missingCount int
+	var firstMissingID string
 	for rows.Next() {
 		var id, path string
 		if err := rows.Scan(&id, &path); err != nil {
-			return err
+			return fmt.Errorf("read dataset snapshot reference: %w", err)
 		}
 		if filepath.IsAbs(path) {
-			return fmt.Errorf("restore: dataset %s records an absolute snapshot path", id)
+			return fmt.Errorf("dataset %q records an absolute snapshot path", id)
 		}
 		path = filepath.ToSlash(path)
 		if !archiveSnapshotName(path) {
-			return fmt.Errorf("restore: dataset %s records an invalid relative snapshot path", id)
+			return fmt.Errorf("dataset %q records an invalid relative snapshot path", id)
 		}
-		if info, err := root.Lstat(filepath.FromSlash(path)); err != nil || !info.Mode().IsRegular() {
-			missing = append(missing, id)
+		if !containsSnapshot(path) {
+			if missingCount == 0 {
+				firstMissingID = id
+			}
+			missingCount++
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return err
+		return fmt.Errorf("read datasets: %w", err)
 	}
-	if len(missing) > 0 {
-		return fmt.Errorf("restore: archive is missing %d dataset snapshot(s), e.g. dataset %s", len(missing), missing[0])
+	if missingCount > 0 {
+		return fmt.Errorf("archive is missing %d dataset snapshot(s), e.g. dataset %q", missingCount, firstMissingID)
 	}
 	return nil
 }
