@@ -87,9 +87,23 @@ func (s *Server) handleUpdateProject(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDeleteProject(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	// discard=true undoes a project whose first import failed: it also removes
+	// the folders created for it, so "nothing was saved" stays true.
+	var discarded *domain.Project
+	if r.URL.Query().Get("discard") == "true" {
+		p, err := s.store.GetProject(id)
+		if err != nil {
+			s.writeErr(w, err)
+			return
+		}
+		discarded = p
+	}
 	if err := s.store.DeleteProject(id); err != nil {
 		s.internalError(w, err)
 		return
+	}
+	if discarded != nil {
+		removeEmptyProjectFolders(discarded)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url'
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 
-interface Backend {
+export interface Backend {
   port: number
   token: string
   dataDir: string

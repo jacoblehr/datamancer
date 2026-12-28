@@ -260,14 +260,10 @@ test('a run that fails after comparing explains itself inside the summary at eve
   }
 })
 
-test('Open sample installs the invoice migration and finds what the migration broke', async ({ page, backend: _backend }) => {
+test('the invoice migration link installs the sample and finds what the migration broke', async ({ page, backend: _backend }) => {
   await page.goto('/')
-  const primary = page.getByRole('button', { name: 'Open sample', exact: true })
-  await expect(primary).toHaveAccessibleDescription('Start here Verify an invoice migration')
-  await expect(primary).toContainText('Start here', { useInnerText: true })
-  await expect(primary).not.toContainText(/recommended start|invoice migration/i, { useInnerText: true })
-  await expect(page.getByText('Verify a data migration:', { exact: false })).toBeVisible()
-  // Migration samples lead the gallery, and no sample is squeezed or clipped.
+  const primary = page.getByRole('button', { name: 'Try the invoice migration sample', exact: true })
+  // The other samples keep their order behind the customer export; none is squeezed or clipped.
   const gallery = page.getByRole('region', { name: 'Samples' }).getByRole('button')
   await expect(gallery).toHaveText([/^Open sample/, 'Balance migration', 'Migration rehearsal', 'Monthly orders',
     'Contact list cleanup', 'Reorder report', 'Statement reconciliation', 'Support response triage'])
@@ -290,7 +286,7 @@ test('a held Enter does not run the sample or open its findings', async ({ page,
   await page.goto('/')
   const run = page.getByRole('button', { name: 'Run', exact: true })
   const runBar = page.getByRole('contentinfo')
-  await page.getByRole('button', { name: 'Open sample', exact: true }).focus()
+  await page.getByRole('button', { name: 'Try the invoice migration sample', exact: true }).focus()
   // A second keyboard.down of a key already held is a key repeat.
   await page.keyboard.down('Enter')
   await expect(run).toBeFocused()
@@ -309,7 +305,7 @@ test('a held Enter does not run the sample or open its findings', async ({ page,
 
 test('opening a sample with the mouse leaves focus alone', async ({ page, backend: _backend }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: 'Open sample', exact: true }).click()
+  await page.getByRole('button', { name: 'Try the invoice migration sample', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeEnabled()
   await expect(page.getByText(/^Rows 1-\d+ of 240/)).toBeVisible()
   await expect(page.locator('body')).toBeFocused()
@@ -338,7 +334,7 @@ test('a typed tolerance is saved as a number the run accepts', async ({ page, ba
   await expect(page.getByText('Succeeded').first()).toBeVisible({ timeout: 30_000 })
 })
 
-for (const sample of ['Open sample', 'Balance migration', 'Migration rehearsal']) {
+for (const sample of ['Try the invoice migration sample', 'Balance migration', 'Migration rehearsal']) {
   test(`${sample}: legacy and replacement need no sideways scrolling`, async ({ page, backend: _backend }) => {
     await page.goto('/')
     await page.getByRole('button', { name: sample, exact: true }).click()
@@ -377,7 +373,7 @@ for (const width of [800, 1024, 1440]) {
     const floating = width < 1440
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/')
-    await page.getByRole('button', { name: 'Open sample', exact: true }).click()
+    await page.getByRole('button', { name: 'Try the invoice migration sample', exact: true }).click()
     await page.getByRole('button', { name: 'Run', exact: true }).click()
     const runBar = page.getByRole('contentinfo')
     await expect(runBar).toContainText('Verified with blockers')

@@ -106,14 +106,15 @@ rehearsal; if the mapping or policy changed, absence of an old finding is not pr
 ### Explore a workflow in the desktop app
 
 The invoice and balance migration samples are available in the Linux v0.1.1 prerelease and in source builds, but not in
-v0.1.0. With v0.1.1 or a [source build](#build-from-source), choose **Open sample** for the
+v0.1.0. With v0.1.1 or a [source build](#build-from-source), choose **Try the invoice migration sample** for the
 [invoice migration](examples/sample-invoice-migration/README.md) rehearsal, or **Monthly orders** under **Samples** for the guided
 [monthly orders workflow](examples/sample-orders/README.md): a 12-step
 cleanup, a price list to join, and next month's export. Run it, switch to **Result**, then use **Runs** to compare it
 with the next month's run. The home screen also offers a [balance migration](examples/sample-balance-migration/README.md),
 [contact cleanup](examples/sample-contacts/README.md),
 [stock reorder](examples/sample-inventory/README.md), [bank reconciliation](examples/sample-reconciliation/README.md)
-and [support triage](examples/sample-support/README.md). The [Step Lab](examples/step-lab/README.md) has a runnable
+and [support triage](examples/sample-support/README.md). **Open sample** opens a
+[customer export](examples/sample-customer-export/README.md) to explore and profile without creating a workflow. The [Step Lab](examples/step-lab/README.md) has a runnable
 lesson for every step.
 
 ![Datamancer home screen with the invoice migration sample and a gallery of sample workflows](docs/screenshots/sample-gallery.png)

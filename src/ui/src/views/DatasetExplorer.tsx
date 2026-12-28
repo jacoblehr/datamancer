@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react'
-import { Activity, Database, Layers, Loader2, Table2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Activity, Database, GitCompare, Layers, Loader2, Table2 } from 'lucide-react'
 import { save as saveDialog } from '@tauri-apps/plugin-dialog'
 import { GridView } from './GridView'
 import { ProfileView } from './ProfileView'
+import { CompareSetup, type CompareDraft } from './CompareSetup'
+import { createComparison } from '../lib/createComparison'
 import { useDatasetStore } from '../store/datasetStore'
 import { workflowApi } from '../api/workflow'
 import { useToast } from '../components/ToastProvider'
@@ -14,6 +16,14 @@ import { errorMessage } from '../lib/errors'
 import { stripDataExtension } from '../lib/format'
 
 type ExplorerTab = 'grid' | 'profile'
+
+/** A new workflow replaces this view; move lost focus to the tab that replaced it. */
+function focusOpenedTab() {
+  requestAnimationFrame(() => {
+    if (document.activeElement !== document.body) return
+    document.querySelector<HTMLElement>('[aria-label="Open workflows and datasets"] [aria-selected="true"]')?.focus()
+  })
+}
 
 interface Props {
   datasetId: string
@@ -33,9 +43,37 @@ export function DatasetExplorer({ datasetId }: Props) {
   const loadDataset = useDatasetStore((s) => s.loadDataset)
   const dataset = useDatasetStore((s) => s.datasets[datasetId])
   const toast = useToast()
-  const { activeProject, createWorkflowInProject } = useProjectStore()
+  const importFile = useDatasetStore((s) => s.importFile)
+  const { activeProject, createWorkflowInProject, projectDatasets, addProjectDataset, loadProjectWorkflows } = useProjectStore()
   const { openTab } = useTabStore()
   const [creating, setCreating] = useState(false)
+  const [comparing, setComparing] = useState(false)
+  // Profile is loaded on first use. Both views then stay mounted, so switching
+  // keeps the grid's filter, sort and scroll position.
+  const [profileVisited, setProfileVisited] = useState(false)
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const name = dataset?.name ?? projectDatasets.find((d) => d.id === datasetId)?.name
+
+  // Opening from Home leaves focus nowhere: put it on the file name. Opening
+  // from the sidebar or a tab keeps focus where the user put it.
+  useEffect(() => {
+    if (document.activeElement === document.body) headingRef.current?.focus()
+  }, [])
+
+  function showView(view: ExplorerTab) {
+    if (view === 'profile') setProfileVisited(true)
+    setActiveTab(view)
+  }
+
+  function draftAgainst(projectId: string, replacement: NonNullable<typeof dataset>): CompareDraft {
+    const legacy = dataset!
+    return { legacy, replacement, cancel: async () => {}, save: async (keys, fields) => {
+      const comparison = await createComparison(projectId, legacy, replacement, keys, fields)
+      await loadProjectWorkflows(projectId)
+      openTab({ id: comparison.id, resourceId: comparison.id, type: 'workflow', title: comparison.name })
+      focusOpenedTab()
+    } }
+  }
 
   /** A workflow that uses this dataset as its input, optionally starting with a fix. */
   async function newWorkflow(fix?: TransformSpec) {
@@ -54,6 +92,7 @@ export function DatasetExplorer({ datasetId }: Props) {
         await workflowApi.addStep(wf.id, { type: 'transform', name: describeConfig(config), enabled: true, config })
       }
       openTab({ id: wf.id, type: 'workflow', resourceId: wf.id, title: wf.name })
+      focusOpenedTab()
     } catch (err) {
       toast.error(errorMessage(err))
     } finally {
@@ -67,11 +106,14 @@ export function DatasetExplorer({ datasetId }: Props) {
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
-      {/* Toolbar */}
-      <div className="flex-none flex items-center gap-3 px-4 h-10 border-b border-surface-border bg-surface-raised/60">
+      {/* Toolbar: wraps at narrow widths, actions moving to a second line. */}
+      <div className="flex-none flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-1.5 min-h-10 border-b border-surface-border bg-surface-raised/60">
         <div className="flex items-center gap-2 text-xs text-gray-400 min-w-0">
           <Database size={13} className="text-info flex-none" aria-hidden />
-          <span className="font-semibold text-gray-200 truncate">{dataset?.name ?? datasetId}</span>
+          <h2 ref={headingRef} tabIndex={-1} title={name}
+            className="max-w-72 truncate rounded text-sm font-semibold text-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand">
+            {name ?? 'Loading…'}
+          </h2>
           {dataset && (
             <span className="text-gray-400 tabular-nums whitespace-nowrap">
               {dataset.rowCount.toLocaleString()} rows · {dataset.columns.length} cols
@@ -80,7 +122,32 @@ export function DatasetExplorer({ datasetId }: Props) {
           {!dataset && <Loader2 size={12} className="animate-spin text-gray-500" aria-hidden />}
         </div>
 
+        <div className="tab-bar" role="tablist" aria-label="Dataset views">
+          {TAB_META.map(({ id, label, Icon }) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === id}
+              onClick={() => showView(id)}
+              className={activeTab === id ? 'tab-item-active' : 'tab-item-inactive'}
+            >
+              <Icon size={13} aria-hidden />
+              {label}
+            </button>
+          ))}
+        </div>
+
         <div className="ml-auto flex items-center gap-2">
+          <button
+            type="button"
+            className="btn-ghost border border-surface-border px-2.5 py-1 text-xs disabled:opacity-50"
+            disabled={!dataset || !activeProject}
+            onClick={() => setComparing(true)}
+          >
+            <GitCompare size={13} aria-hidden />
+            Compare with…
+          </button>
           <button
             type="button"
             className="btn-ghost border border-surface-border px-2.5 py-1 text-xs disabled:opacity-50"
@@ -91,31 +158,34 @@ export function DatasetExplorer({ datasetId }: Props) {
             {creating ? <Loader2 size={13} className="animate-spin" aria-hidden /> : <Layers size={13} className="text-brand" aria-hidden />}
             New workflow from this data
           </button>
-          <div className="tab-bar" role="tablist" aria-label="Dataset views">
-            {TAB_META.map(({ id, label, Icon }) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={activeTab === id}
-                onClick={() => setActiveTab(id)}
-                className={activeTab === id ? 'tab-item-active' : 'tab-item-inactive'}
-              >
-                <Icon size={13} aria-hidden />
-                {label}
-              </button>
-            ))}
-          </div>
         </div>
       </div>
 
+      {comparing && dataset && activeProject && (
+        <CompareSetup onClose={() => setComparing(false)}
+          existing={{ legacy: dataset, standalone: true, choices: projectDatasets.filter((d) => d.id !== dataset.id),
+            useDataset: async (id) => {
+              await loadDataset(id)
+              const chosen = useDatasetStore.getState().datasets[id] ?? projectDatasets.find((d) => d.id === id)
+              if (!chosen) throw new Error('That dataset is no longer available.')
+              return draftAgainst(activeProject.id, chosen)
+            } }}
+          onPrepare={async (_, path) => {
+            const replacement = await importFile(path, activeProject.id)
+            addProjectDataset(replacement)
+            return draftAgainst(activeProject.id, replacement)
+          }} />
+      )}
+
       {/* Content */}
-      <div className="flex-1 overflow-hidden">
-        {activeTab === 'grid' && (
+      <div className="relative flex-1 overflow-hidden">
+        {/* Hidden rather than unmounted: display:none would lose the scroll position. */}
+        <div className={`absolute inset-0 ${activeTab === 'grid' ? '' : 'invisible'}`}>
           <GridView
             datasetId={datasetId}
+            emptyText={dataset?.rowCount === 0 ? 'This file has no rows.' : undefined}
             compact // the explorer's header already names the dataset and its size
-            onOpenProfile={() => setActiveTab('profile')}
+            onOpenProfile={() => showView('profile')}
             onApplyFix={(fix) => void newWorkflow(fix)}
             onExport={async (format) => {
               const savePath = await saveDialog({
@@ -131,8 +201,12 @@ export function DatasetExplorer({ datasetId }: Props) {
               }
             }}
           />
+        </div>
+        {profileVisited && (
+          <div className={`absolute inset-0 ${activeTab === 'profile' ? '' : 'invisible'}`}>
+            <ProfileView datasetId={datasetId} onNavigateToTransform={(fix) => void newWorkflow(fix)} />
+          </div>
         )}
-        {activeTab === 'profile' && <ProfileView datasetId={datasetId} onNavigateToTransform={(fix) => void newWorkflow(fix)} />}
       </div>
     </div>
   )
