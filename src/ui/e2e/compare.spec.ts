@@ -94,6 +94,9 @@ test('a default-gated comparison leaves Data selected and can be opened, inspect
   await expect(drawer).toContainText('25000')
   await expect(drawer).toContainText('275.00')
   await expect(drawer).toContainText('Recorded comparison rule')
+  const compared = drawer.getByRole('table', { name: 'Compared values' })
+  await expect(compared).toContainText('250.0')
+  await expect(compared).toContainText('275.00')
   await page.keyboard.press('Escape')
   await page.evaluate(({ reportPath, findingsPath }) => {
     const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: (command: string, args?: unknown) => Promise<unknown> } }).__TAURI_INTERNALS__

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { api } from '../../api/index'
 import { workflowApi } from '../../api/workflow'
 import { CompareView, requestOwns, valueClass } from './CompareView'
-import { earlierSteps, FindingDrawer, sideRows, SourceRecords } from './FindingDrawer'
+import { ComparedValues, earlierSteps, FindingDrawer, sideRows, SourceRecords } from './FindingDrawer'
 
 vi.mock('../../api/index', () => ({ api: vi.fn() }))
 import { alignSourceColumns, categoryDeltas, completeKey, findingIdentity, isCompleteKey, queryKeyIfComplete, rerunFindingStatus, rerunSummaryStatus, serializeCompleteKey, sourceGroupLabel, summaryCategories } from './compareFindings'
@@ -213,8 +213,25 @@ describe('FindingDrawer', () => {
 
   it('aligns a single expected/actual pair side by side', () => {
     const html = renderToStaticMarkup(<SourceRecords finding={finding} source={{ rows: { 'expected:1': { balance: 100 }, 'actual:2': { balance: 90 } }, totals: { expected: 1, actual: 1 } }} />)
-    expect(html).toContain('Expected and actual source rows')
+    expect(html).toContain('Original records')
     expect(html).toContain('bg-danger/10')
+  })
+
+  it('leads with the compared values, so a transformed legacy value is not a dash', () => {
+    const transformed: FindingRow = { id: 't', category: 'value_discrepancy', fieldResult: 'different', field: 'balance', expected: 'DOUBLE:250.0', expectedType: 'DOUBLE', actual: 'DOUBLE:275.00', actualType: 'DOUBLE', delta: '25.000', tolerance: '0.000', expectedRowIds: ['expected:1'], actualRowIds: ['actual:2'] }
+    const html = renderToStaticMarkup(<FindingDrawer finding={transformed} source={{ rows: { 'expected:1': { balance_cents: 25000 }, 'actual:2': { balance: '275.00' } }, totals: { expected: 1, actual: 1 } }} loading={false} goToSteps={[]} onClose={() => undefined} onRetry={() => undefined} />)
+    const [compared, records] = html.split('Original records')
+    expect(compared).toContain('Compared values</caption>')
+    expect(compared).toContain('>250.0</td>')
+    expect(compared).toContain('>275.00</td>')
+    expect(compared).toContain('>25</span>')
+    expect(records).toContain('Values as they appear in each file.')
+  })
+
+  it.each([['missing', '>Present</td>.*>Absent</td>'], ['unexpected', '>Absent</td>.*>Present</td>']])('shows %s records as present or absent', (category, order) => {
+    const html = renderToStaticMarkup(<ComparedValues finding={{ id: 'k', category }} />)
+    expect(html).toMatch(new RegExp(order))
+    expect(html).not.toContain('Delta')
   })
 
   it('offers only earlier steps for Go to step, in pipeline order', () => {
