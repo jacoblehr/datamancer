@@ -43,7 +43,9 @@ column with an unchanged row count is reported. Use a `derived` step or an `asse
 input: when any of these paths (after `{input}` and date placeholders are filled in) is the same file as any `--input`
 (also through a relative path, symlink, hard link, different letter case on a case-insensitive filesystem, or a
 CSV or Parquet `--input` pattern such as `*.csv` that matches it), the run
-is refused before it starts, names both paths, exits `64` and leaves the input unchanged. Only the desktop and
+is refused before it starts, names both paths, exits `64` and leaves the input unchanged. The same applies when
+`--report`, `--readiness-report` or `--lineage` is the recipe file or the `--out` file, or when one of them would
+replace another (devices such as `/dev/null` may be shared). Only the desktop and
 `automate` inbox refuses to replace any existing output.
 
 ## Scheduling
