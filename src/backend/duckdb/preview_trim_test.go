@@ -51,3 +51,41 @@ func TestPreviewTrimKeepsLeadingZerosDistinctAndCountsWholeInput(t *testing.T) {
 		t.Fatalf("00123 and 123 collapsed to one value: %v", diff.After.Rows[0]["customer_id"])
 	}
 }
+
+// Removed rows are not at the same place in the result, so the preview samples
+// them: one copy of each duplicate, wherever it was in the input.
+func TestPreviewDedupSamplesRemovedRows(t *testing.T) {
+	s := openTestStore(t)
+	ctx := t.Context()
+	if err := s.ExecSQL(ctx, `CREATE TABLE ids AS SELECT * FROM (VALUES
+		('a', 1), ('b', 2), ('c', NULL), ('a', 1), ('c', NULL), ('a', 1)) AS v(id, n)`); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "dedup.parquet")
+	if err := s.SnapshotParquet(ctx, "ids", path); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.OpenParquetView(ctx, path, "snapshot"); err != nil {
+		t.Fatal(err)
+	}
+	columns, err := s.DescribeTable(ctx, "snapshot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := &domain.Dataset{ID: "ids", SnapshotPath: path, Columns: columns, RowCount: 6}
+
+	diff, err := s.Preview(ctx, input, domain.TransformSpec{Op: domain.OpDedupRows}, nil, 10, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff.Summary.RemovedRows != 3 || diff.Removed == nil {
+		t.Fatalf("removed = %d, sample %v; want 3 with a sample", diff.Summary.RemovedRows, diff.Removed)
+	}
+	got := map[any]int{}
+	for _, row := range diff.Removed.Rows {
+		got[row["id"]]++
+	}
+	if len(diff.Removed.Rows) != 3 || got["a"] != 2 || got["c"] != 1 {
+		t.Fatalf("removed rows = %v, want two copies of a and one of c", diff.Removed.Rows)
+	}
+}

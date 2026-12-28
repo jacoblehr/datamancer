@@ -11,10 +11,12 @@ import (
 )
 
 // PreviewResult is a transform preview: the first rows of the input and of the
-// real result, and a summary computed over the whole dataset.
+// real result, and a summary computed over the whole dataset. Removed samples
+// the input rows a dedup, filter or slice leaves out; it is absent otherwise.
 type PreviewResult struct {
 	Before  *domain.RowSet     `json:"before"`
 	After   *domain.RowSet     `json:"after"`
+	Removed *domain.RowSet     `json:"removed,omitempty"`
 	Summary domain.DiffSummary `json:"summary"`
 }
 
@@ -27,6 +29,11 @@ func rowAligned(op domain.TransformOp) bool {
 		return false
 	}
 	return true
+}
+
+// keepsColumns reports whether op only drops rows, leaving each kept row as it was.
+func keepsColumns(op domain.TransformOp) bool {
+	return op == domain.OpDedupRows || op == domain.OpFilterRows || op == domain.OpSliceRows
 }
 
 // Preview runs spec over the whole snapshot as a view (nothing is written) and
@@ -85,7 +92,16 @@ func (s *Store) Preview(ctx context.Context, input *domain.Dataset, spec domain.
 			return nil, err
 		}
 	}
-	return &PreviewResult{Before: before, After: after, Summary: summary}, nil
+	var removed *domain.RowSet
+	if keepsColumns(spec.Op) && summary.RemovedRows > 0 {
+		// Matching whole rows as a multiset finds them wherever they were.
+		left := publicProjection(SnapshotSource(input.SnapshotPath), input.Columns) + " EXCEPT ALL " + publicProjection(quoteIdent(view), afterColumns)
+		if removed, err = s.previewRows(ctx, left, input.Columns, limit, maxBytes); err != nil {
+			return nil, err
+		}
+		removed.Columns = publicAfterColumns
+	}
+	return &PreviewResult{Before: before, After: after, Removed: removed, Summary: summary}, nil
 }
 
 // droppedByJoin counts the input rows a join leaves out: for an inner join,

@@ -364,6 +364,8 @@ export interface DiffSummary {
 export interface DiffResult {
   before: RowSet
   after: RowSet
+  /** Sampled input rows a dedup, filter or slice leaves out. */
+  removed?: RowSet
   summary: DiffSummary
 }
 

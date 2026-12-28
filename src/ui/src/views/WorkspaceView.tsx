@@ -162,6 +162,11 @@ export function WorkspaceView({ projectId, initialTab, onBack, onOpenSample }: P
   useEffect(() => {
     function handleKey(e: KeyboardEvent) {
       const ctrl = e.ctrlKey || e.metaKey
+      // A modal dialog owns the keyboard: no palette, tab switch or close behind it.
+      if (document.querySelector('[aria-modal="true"]')) {
+        if (ctrl && ['k', 'p', 'w'].includes(e.key.toLowerCase())) e.preventDefault()
+        return
+      }
       // Ignore if focus is inside a form field.
       const tag = (e.target as Element)?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return

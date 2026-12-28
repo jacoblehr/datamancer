@@ -95,6 +95,8 @@ export function FixPreviewDialog({ target, applyLabel, onApply, onClose }: {
   const stale = state.key !== key
   const affected = current?.status === 'ready' ? affectedRowCount(current.result) : null
   const totalRows = current?.status === 'ready' ? current.result.summary.totalRows : null
+  // A step that only drops rows has nothing to compare cell by cell.
+  const removedOnly = current?.status === 'ready' && current.result.summary.removedRows > 0 && affected === current.result.summary.removedRows
   const canApply = current?.status === 'ready' && affected !== null && affected > 0 && !applying
 
   // Why Apply is off, in words; the same text is announced and linked to the button.
@@ -102,7 +104,7 @@ export function FixPreviewDialog({ target, applyLabel, onApply, onClose }: {
     : current?.status === 'loading' ? 'Preparing preview…'
     : current?.status === 'error' ? 'Couldn’t preview this change.'
     : affected === 0 ? 'This step changes no rows.'
-    : `${affected?.toLocaleString()} of ${totalRows?.toLocaleString()} rows will change.`
+    : `${affected?.toLocaleString()} of ${totalRows?.toLocaleString()} rows will ${removedOnly ? 'be removed' : 'change'}.`
 
   async function apply() {
     if (applyingRef.current || !canApply) return
@@ -133,7 +135,9 @@ export function FixPreviewDialog({ target, applyLabel, onApply, onClose }: {
       {target.placementNote && <p className="mt-1 text-gray-400">{target.placementNote}</p>}
       <p id={statusId} className="mt-2 text-gray-300" role="status" aria-live="polite">{statusText}</p>
       {current?.status === 'error' && <p className="mt-1 text-danger" role="alert">{current.message}</p>}
-      {current?.status === 'ready' && <PreviewSamples result={current.result} column={target.spec.column} />}
+      {current?.status === 'ready' && (removedOnly
+        ? <RemovedSamples result={current.result} />
+        : <PreviewSamples result={current.result} column={target.spec.column} />)}
       {applyError && <p className="mt-2 text-danger" role="alert">{applyError}</p>}
       <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
         <button type="button" className="btn-ghost" disabled={applying} onClick={onClose}>Cancel</button>
@@ -170,6 +174,27 @@ function PreviewSamples({ result, column }: { result: DiffResult; column: string
       </tr>)}
     </tbody>
   </table>
+}
+
+/** Sampled rows the step removes, every column shown. */
+function RemovedSamples({ result }: { result: DiffResult }) {
+  const captionId = useId()
+  if (!result.removed) return null
+  const { columns } = result.removed
+  const rows = result.removed.rows.slice(0, SAMPLE_PAIRS_MAX)
+  return <>
+    <p id={captionId} className="mt-2 text-gray-400">Sample of the rows that will be removed:</p>
+    <div className="mt-1 overflow-x-auto">
+      <table className="w-full border-collapse text-left" aria-labelledby={captionId}>
+        <thead><tr>{columns.map((column) => <th key={column.name} scope="col" className="border-b border-surface-border p-1.5 font-medium text-gray-400">{column.name}</th>)}</tr></thead>
+        <tbody>
+          {rows.map((row, index) => <tr key={index}>
+            {columns.map((column) => <td key={column.name} className="p-1.5 font-mono text-gray-300"><SampleValue value={row[column.name]} /></td>)}
+          </tr>)}
+        </tbody>
+      </table>
+    </div>
+  </>
 }
 
 function SampleValue({ value }: { value: unknown }) {

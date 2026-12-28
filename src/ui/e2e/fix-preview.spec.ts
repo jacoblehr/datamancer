@@ -187,6 +187,11 @@ test('workflow shortcuts do nothing while the preview is open', async ({ page, b
 
   await page.keyboard.press('Control+Enter')
   await page.keyboard.press('Control+1')
+  // The palette, which can also run the workflow, does not open over the preview.
+  const palette = page.getByRole('dialog', { name: 'Command palette' })
+  await page.keyboard.press('Control+k')
+  await page.keyboard.press('Control+p')
+  await expect(palette).toHaveCount(0)
   await expect(dialog).toBeVisible()
   await expect(profileTab).toHaveAttribute('aria-selected', 'true')
 
@@ -196,6 +201,26 @@ test('workflow shortcuts do nothing while the preview is open', async ({ page, b
   await expect.poll(runs).toBe(1)
   await page.keyboard.press('Control+1')
   await expect(profileTab).toHaveAttribute('aria-selected', 'false')
+  await page.keyboard.press('Control+k')
+  await expect(palette).toBeVisible()
+})
+
+test('removing duplicate rows says how many go and shows them', async ({ page, backend }) => {
+  const file = join(backend.dataDir, 'repeated.csv')
+  await writeFile(file, 'id,amount\nA,1\nB,2\nC,3\nD,4\nE,5\nB,2\nD,4\n', 'utf8')
+  await openSampleWith(page, backend, file)
+  await selectInput(page, 'repeated.csv')
+  await page.getByRole('tab', { name: 'Profile', exact: true }).click()
+  await page.getByRole('button', { name: 'Review fix: Remove exact duplicate rows' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Remove exact duplicate rows' })
+  await expect(dialog.getByRole('status')).toHaveText('2 of 7 rows will be removed.')
+  const table = dialog.getByRole('table', { name: 'Sample of the rows that will be removed:' })
+  await expect(table.getByRole('row')).toHaveCount(3)
+  await expect(table.getByRole('cell', { name: 'B', exact: true })).toBeVisible()
+  await expect(table.getByRole('cell', { name: 'D', exact: true })).toBeVisible()
+  await expect(dialog.getByText(/None of the first/)).toHaveCount(0)
+  mkdirSync(SHOTS, { recursive: true })
+  await page.screenshot({ path: join(SHOTS, 'preview-dedup.png') })
 })
 
 test('dataset view: a failed apply leaves no workflow, a double apply makes one', async ({ page, backend }) => {
