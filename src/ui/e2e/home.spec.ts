@@ -16,6 +16,82 @@ async function bounds(locators: Locator[]) {
   }))
 }
 
+// WCAG contrast of an element's text over the composited backgrounds behind it.
+function contrast(locator: Locator) {
+  return locator.evaluate((element) => {
+    const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+    const paint = (color: string) => {
+      context.fillStyle = color
+      context.fillRect(0, 0, 1, 1)
+    }
+    const luminance = () => {
+      const [r, g, b] = [...context.getImageData(0, 0, 1, 1).data].map((value) => {
+        const channel = value / 255
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+      })
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+    }
+    const chain: Element[] = []
+    for (let node: Element | null = element; node; node = node.parentElement) chain.unshift(node)
+    paint('white')
+    for (const node of chain) paint(getComputedStyle(node).backgroundColor)
+    const background = luminance()
+    paint(getComputedStyle(element).color)
+    const text = luminance()
+    return (Math.max(text, background) + 0.05) / (Math.min(text, background) + 0.05)
+  })
+}
+
+// The recommended tile: one unclipped line, level with its row, readable in both themes.
+async function checkRecommendedSample(page: Page, width: number) {
+  const samples = page.getByRole('region', { name: 'Samples' }).getByRole('button')
+  const tile = page.getByRole('button', { name: 'Open sample', exact: true })
+  const marker = tile.getByText('Start here', { exact: true })
+  await expect(samples.first()).toHaveAccessibleName('Open sample')
+  await expect(tile).toHaveAccessibleDescription('Start here Verify an invoice migration')
+  await expect(tile).toHaveText(/^Open sample\s*Start here/, { useInnerText: true })
+  for (const theme of ['dark', 'light']) {
+    await page.evaluate((name) => { document.documentElement.dataset.theme = name }, theme)
+    // Both rows: a stretched row would otherwise hide a taller first tile.
+    const row = await bounds(await samples.all())
+    for (const box of row) expect(box.height).toBe(row[4]!.height)
+    expect(await tile.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    const line = (await marker.boundingBox())!
+    expect(line.y + line.height).toBeLessThanOrEqual(row[0]!.y + row[0]!.height)
+    for (const state of ['rest', 'hover']) {
+      if (state === 'hover') await tile.hover()
+      else await page.mouse.move(0, 0)
+      const label = await contrast(tile)
+      const start = await contrast(marker)
+      console.log(`contrast ${width}px ${theme} ${state}: Open sample ${label.toFixed(2)}, Start here ${start.toFixed(2)}, height ${row[0]!.height}`)
+      expect(label).toBeGreaterThanOrEqual(4.5)
+      expect(start).toBeGreaterThanOrEqual(4.5)
+    }
+    await page.mouse.move(0, 0)
+    if (screenshots) await page.screenshot({ path: `${screenshots}/home-sample-${theme}-${width}.png` })
+    // Tab order around the tile, and a brand ring while the keyboard is on it.
+    const before = page.getByRole('button', { name: 'New project', exact: true })
+    await before.focus()
+    await page.keyboard.press('Tab')
+    await expect(tile).toBeFocused()
+    const brand = await marker.evaluate((el) => getComputedStyle(el).color)
+    // Outside a 2px surface-coloured offset, so it stands clear of the brand border.
+    const ring = `${brand} 0px 0px 0px 4px`
+    await expect.poll(() => tile.evaluate((el) => getComputedStyle(el).boxShadow)).toContain(ring)
+    console.log(`focus ${width}px ${theme}: ${await tile.evaluate((el) => getComputedStyle(el).boxShadow)}`)
+    if (screenshots) await page.screenshot({ path: `${screenshots}/home-sample-focus-${theme}-${width}.png` })
+    await page.keyboard.press('Tab')
+    await expect(samples.nth(1)).toBeFocused()
+    await expect.poll(() => tile.evaluate((el) => getComputedStyle(el).boxShadow)).not.toContain(ring)
+    await page.keyboard.press('Shift+Tab')
+    await expect(tile).toBeFocused()
+    await page.keyboard.press('Shift+Tab')
+    await expect(before).toBeFocused()
+    await before.blur()
+  }
+  await page.evaluate(() => { delete document.documentElement.dataset.theme })
+}
+
 async function simulateDrag(page: Page, kind: 'enter' | 'drop', paths: string[], x: number, y: number) {
   await page.evaluate(({ kind, paths, x, y }) => {
     const shim = window as unknown as { __emitTauriEvent: (event: string, payload: unknown) => void }
@@ -71,6 +147,7 @@ for (const width of layouts) {
     }
     await expect(page.getByText('No projects yet')).toBeVisible()
     await checkSampleGrid()
+    await checkRecommendedSample(page, width)
     const actions = ['Open file', 'Compare two exports', 'New project'].map((name) => page.getByRole('button', { name, exact: true }))
     const actionBounds = await bounds(actions)
     for (const box of actionBounds.slice(1)) {
