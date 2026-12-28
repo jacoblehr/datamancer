@@ -49,6 +49,8 @@ test('keyboard-only: open, page, return and focus; duplicate twins shown togethe
   await expect(heading).toBeFocused()
   await expect(page.getByText('130 rows in affected.csv')).toBeVisible()
   await expect(page.getByText('Rows 1–100 of 130')).toBeVisible()
+  // The first page has no previous page: the end is aria-disabled, and the button stays in place.
+  await expect(page.getByRole('button', { name: 'Previous page' })).toHaveAttribute('aria-disabled', 'true')
 
   // Page two holds snapshot rows 101 to 130, including the twin at row 130 (id 40).
   const next = page.getByRole('button', { name: 'Next page' })
@@ -65,10 +67,10 @@ test('keyboard-only: open, page, return and focus; duplicate twins shown togethe
   await expect(whitespaceOpener).toBeFocused()
 
   // The duplicate observation lists both twins, counted as group members.
-  const duplicateOpener = page.getByRole('button', { name: /^View affected rows: 2 rows repeat an earlier row exactly/ })
+  const duplicateOpener = page.getByRole('button', { name: /^View affected rows: 2 rows are exact duplicates of another row \(1 extra copy\)/ })
   await duplicateOpener.focus()
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('heading', { name: /^Affected rows: 2 rows repeat/ })).toBeFocused()
+  await expect(page.getByRole('heading', { name: /^Affected rows: 2 rows are exact duplicates/ })).toBeFocused()
   await expect(page.getByText('2 rows in affected.csv')).toBeVisible()
   await expect(page.getByRole('cell').filter({ hasText: 'AC-40' })).toHaveCount(2)
 })

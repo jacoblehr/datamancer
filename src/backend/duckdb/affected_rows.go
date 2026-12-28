@@ -15,6 +15,7 @@ import (
 const (
 	AffectedKindWhitespace    = string(domain.IssueTypeLeadingTrailing)
 	AffectedKindDuplicateRows = string(domain.IssueTypeDuplicateRows)
+	AffectedKindNull          = string(domain.IssueTypeHighNullRate)
 )
 
 // AffectedRowsQuery pages the snapshot rows flagged by one observation. Column
@@ -57,6 +58,8 @@ func (s *Store) QueryAffectedPage(ctx context.Context, path string, columns []do
 		flagged, err = whitespaceFlagged(plan, columns, q.Column)
 	case AffectedKindDuplicateRows:
 		flagged = duplicateFlagged(plan, columns)
+	case AffectedKindNull:
+		flagged, err = nullFlagged(plan, columns, q.Column)
 	default:
 		err = fmt.Errorf("duckdb: unknown affected rows kind %q", q.Kind)
 	}
@@ -79,6 +82,28 @@ func (s *Store) QueryAffectedPage(ctx context.Context, path string, columns []do
 		return nil, err
 	}
 	return page, nil
+}
+
+// nullFlagged selects rows whose column text is NULL, the same count the
+// profiler reports as Nulls and as the high_null_rate issue's affectedRows.
+func nullFlagged(plan gridPlan, columns []domain.Column, name string) (string, error) {
+	target, err := columnNamed(columns, name)
+	if err != nil {
+		return "", err
+	}
+	rowCol := quoteIdent(plan.rowColumn)
+	return "SELECT " + rowCol + " AS pos, " + rowCol + " AS ord FROM (SELECT " + rowCol + ", " + goTextSQL(target) +
+		" AS raw FROM (" + plan.base + ")) WHERE raw IS NULL", nil
+}
+
+// columnNamed returns the column called name, or an error naming it.
+func columnNamed(columns []domain.Column, name string) (domain.Column, error) {
+	for _, column := range columns {
+		if column.Name == name {
+			return column, nil
+		}
+	}
+	return domain.Column{}, fmt.Errorf("duckdb: unknown column %q", name)
 }
 
 // whitespaceFlagged selects rows whose column text differs from its trimmed

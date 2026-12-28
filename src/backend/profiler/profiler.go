@@ -5,7 +5,6 @@ package profiler
 
 import (
 	"fmt"
-	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -34,7 +33,7 @@ func Finish(datasetID string, rows int64, summaries []ColumnSummary, duplicates,
 		p.Issues = append(p.Issues, domain.Issue{
 			ID: issueID(datasetID, "", domain.IssueTypeDuplicateRows), DatasetID: datasetID,
 			Type: domain.IssueTypeDuplicateRows, Severity: domain.IssueSeverityWarning,
-			Message: fmt.Sprintf("%d rows repeat an earlier row exactly (%d extra copies)", duplicateRows, duplicates), AffectedRows: duplicateRows,
+			Message: duplicateMessage(duplicateRows, duplicates), AffectedRows: duplicateRows,
 			SuggestedFix: &domain.SuggestedFix{Label: "Remove exact duplicate rows", Op: domain.OpDedupRows},
 		})
 	}
@@ -43,6 +42,21 @@ func Finish(datasetID string, rows int64, summaries []ColumnSummary, duplicates,
 
 func issueID(datasetID, column string, t domain.IssueType) string {
 	return datasetID + ":" + column + ":" + string(t)
+}
+
+// duplicateMessage words the duplicate-rows issue: members are the rows in
+// identical groups (its affected-row count), extra the copies beyond one per
+// group. Singular forms apply to a count of one.
+func duplicateMessage(members, extra int64) string {
+	rows := "rows are exact duplicates"
+	if members == 1 {
+		rows = "row is an exact duplicate"
+	}
+	copies := "copies"
+	if extra == 1 {
+		copies = "copy"
+	}
+	return fmt.Sprintf("%d %s of another row (%d extra %s)", members, rows, extra, copies)
 }
 
 func rate(count, total int64) float64 {
@@ -167,7 +181,7 @@ func columnIssues(datasetID string, s *ColumnSummary, cp domain.ColumnProfile, r
 			severity = domain.IssueSeverityError
 		}
 		add(domain.IssueTypeHighNullRate, severity,
-			fmt.Sprintf("%.0f%% of values in %q are null", cp.NullRate*100, s.Name), int64(math.Round(cp.NullRate*float64(rows))), nil, nil)
+			fmt.Sprintf("%.0f%% of values in %q are null", cp.NullRate*100, s.Name), s.Nulls, nil, nil)
 	}
 	if coverage := rate(s.Emails, s.NonEmpty); coverage > 0 && coverage < 0.95 && s.BadEmails > 0 {
 		add(domain.IssueTypeInvalidEmail, domain.IssueSeverityWarning,

@@ -123,7 +123,7 @@ export function DatasetExplorer({ datasetId }: Props) {
                 type="button"
                 role="tab"
                 aria-selected={activeTab === id}
-                onClick={() => setActiveTab(id)}
+                onClick={() => { setAffected(null); setActiveTab(id) }}
                 className={activeTab === id ? 'tab-item-active' : 'tab-item-inactive'}
               >
                 <Icon size={13} aria-hidden />
@@ -136,7 +136,7 @@ export function DatasetExplorer({ datasetId }: Props) {
 
       {/* Content */}
       <div className="flex-1 overflow-hidden">
-        {affected && dataset && (
+        {affected && dataset && activeTab === 'profile' && (
           <AffectedRowsView
             datasetId={datasetId}
             datasetName={dataset.name}

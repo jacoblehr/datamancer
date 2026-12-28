@@ -4,6 +4,7 @@ import { Dialog } from './Dialog'
 import clsx from 'clsx'
 import { AlertTriangle, CheckCircle2, Info, Wrench, XCircle } from 'lucide-react'
 import type { DiffResult, Issue, TransformSpec } from '../types'
+import { affectedRowsKindOf } from '../views/affectedRows'
 
 interface Props {
   issues: Issue[]
@@ -115,7 +116,7 @@ function IssueCard({
           ))}
         </p>
       )}
-      {onViewAffectedRows && issue.affectedRows > 0 && (issue.type === 'duplicate_rows' || (issue.type === 'leading_trailing_whitespace' && issue.column)) && (
+      {onViewAffectedRows && affectedRowsKindOf(issue) && (
         <button
           type="button"
           data-affected-opener={issue.id}

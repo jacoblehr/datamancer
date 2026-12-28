@@ -120,12 +120,12 @@ func (s *Server) handleAffectedRows(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
-	if q.Kind != duckdb.AffectedKindWhitespace && q.Kind != duckdb.AffectedKindDuplicateRows {
-		writeError(w, http.StatusBadRequest, "kind must be leading_trailing_whitespace or duplicate_rows")
+	if q.Kind != duckdb.AffectedKindWhitespace && q.Kind != duckdb.AffectedKindDuplicateRows && q.Kind != duckdb.AffectedKindNull {
+		writeError(w, http.StatusBadRequest, "kind must be leading_trailing_whitespace, high_null_rate or duplicate_rows")
 		return
 	}
-	if q.Kind == duckdb.AffectedKindWhitespace && q.Column == "" {
-		writeError(w, http.StatusBadRequest, "whitespace rows need a column")
+	if q.Kind != duckdb.AffectedKindDuplicateRows && q.Column == "" {
+		writeError(w, http.StatusBadRequest, "this kind of rows needs a column")
 		return
 	}
 	if q.Offset < 0 || q.Limit < 0 {
