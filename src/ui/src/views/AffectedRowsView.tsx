@@ -31,7 +31,8 @@ export function AffectedRowsView({ datasetId, datasetName, columns, issue, onBac
   const [offset, setOffset] = useState(0)
   const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState<LoadState>({ status: 'loading' })
-  const column = issue.column ?? ''
+  // Whitespace rows are about one column; duplicate rows compare whole rows, so no column applies.
+  const column = issue.type === 'leading_trailing_whitespace' ? (issue.column ?? '') : ''
 
   useEffect(() => {
     headingRef.current?.focus()
@@ -40,11 +41,11 @@ export function AffectedRowsView({ datasetId, datasetName, columns, issue, onBac
   useEffect(() => {
     let current = true
     setState({ status: 'loading' })
-    profilerApi.affectedRows(datasetId, column, offset, AFFECTED_PAGE_SIZE)
+    profilerApi.affectedRows(datasetId, issue.type === 'duplicate_rows' ? 'duplicate_rows' : 'leading_trailing_whitespace', column, offset, AFFECTED_PAGE_SIZE)
       .then((page) => { if (current) setState({ status: 'ready', page }) })
       .catch((err: unknown) => { if (current) setState({ status: 'error', message: errorMessage(err) }) })
     return () => { current = false }
-  }, [datasetId, column, offset, attempt])
+  }, [datasetId, column, issue.type, offset, attempt])
 
   const total = state.status === 'ready' ? state.page.total : 0
   const first = total === 0 ? 0 : offset + 1

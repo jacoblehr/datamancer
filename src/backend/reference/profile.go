@@ -38,14 +38,15 @@ type numberedValue struct {
 
 // Profile profiles rows held in memory.
 func Profile(ds *domain.RowSet) *domain.Profile {
-	return profiler.Finish(ds.ID, int64(len(ds.Rows)), Summarize(ds), Duplicates(ds))
+	extra, members := Duplicates(ds)
+	return profiler.Finish(ds.ID, int64(len(ds.Rows)), Summarize(ds), extra, members)
 }
 
-// Duplicates counts rows identical to an earlier row, comparing raw texts
-// with nil distinct from any text.
-func Duplicates(ds *domain.RowSet) int64 {
-	seen := make(map[string]bool, len(ds.Rows))
-	var dups int64
+// Duplicates returns the extra copies (rows identical to an earlier row) and
+// the number of rows in any group of identical rows. Texts are compared with
+// nil distinct from any text.
+func Duplicates(ds *domain.RowSet) (extra, members int64) {
+	groups := make(map[string]int64, len(ds.Rows))
 	for _, row := range ds.Rows {
 		key := make([]*string, len(ds.Columns))
 		for i, col := range ds.Columns {
@@ -55,12 +56,15 @@ func Duplicates(ds *domain.RowSet) int64 {
 			}
 		}
 		encoded, _ := json.Marshal(key)
-		if seen[string(encoded)] {
-			dups++
-		}
-		seen[string(encoded)] = true
+		groups[string(encoded)]++
 	}
-	return dups
+	for _, count := range groups {
+		if count > 1 {
+			extra += count - 1
+			members += count
+		}
+	}
+	return extra, members
 }
 
 func isInteger(v string) bool {

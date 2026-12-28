@@ -115,7 +115,7 @@ function IssueCard({
           ))}
         </p>
       )}
-      {onViewAffectedRows && issue.type === 'leading_trailing_whitespace' && issue.column && issue.affectedRows > 0 && (
+      {onViewAffectedRows && issue.affectedRows > 0 && (issue.type === 'duplicate_rows' || (issue.type === 'leading_trailing_whitespace' && issue.column)) && (
         <button
           type="button"
           data-affected-opener={issue.id}

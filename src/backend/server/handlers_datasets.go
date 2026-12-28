@@ -112,7 +112,7 @@ func (s *Server) handleQueryRows(w http.ResponseWriter, r *http.Request) {
 // affectedRowsPageMax bounds one affected-rows page, matching the grid's page size.
 const affectedRowsPageMax = 100
 
-// handleAffectedRows returns one page of the snapshot rows that a whitespace
+// handleAffectedRows returns one page of the snapshot rows that a profile
 // observation flags. It is read-only and never changes the dataset or a workflow.
 func (s *Server) handleAffectedRows(w http.ResponseWriter, r *http.Request) {
 	var q duckdb.AffectedRowsQuery
@@ -120,8 +120,19 @@ func (s *Server) handleAffectedRows(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
-	q.Offset = max(q.Offset, 0)
-	if q.Limit <= 0 || q.Limit > affectedRowsPageMax {
+	if q.Kind != duckdb.AffectedKindWhitespace && q.Kind != duckdb.AffectedKindDuplicateRows {
+		writeError(w, http.StatusBadRequest, "kind must be leading_trailing_whitespace or duplicate_rows")
+		return
+	}
+	if q.Kind == duckdb.AffectedKindWhitespace && q.Column == "" {
+		writeError(w, http.StatusBadRequest, "whitespace rows need a column")
+		return
+	}
+	if q.Offset < 0 || q.Limit < 0 {
+		writeError(w, http.StatusBadRequest, "offset and limit must not be negative")
+		return
+	}
+	if q.Limit == 0 || q.Limit > affectedRowsPageMax {
 		q.Limit = affectedRowsPageMax
 	}
 	meta, err := s.dataset(r.PathValue("id"))
@@ -137,7 +148,7 @@ func (s *Server) handleAffectedRows(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, err)
 		return
 	}
-	page, err := s.duckDB.QueryWhitespacePage(r.Context(), meta.SnapshotPath, meta.Columns, q, maxPageBytes)
+	page, err := s.duckDB.QueryAffectedPage(r.Context(), meta.SnapshotPath, meta.Columns, q, maxPageBytes)
 	if err != nil {
 		s.writeInputErr(w, err)
 		return

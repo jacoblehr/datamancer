@@ -13,8 +13,11 @@ import (
 	"datamancer/src/backend/domain"
 )
 
-// Finish builds a profile from exact column summaries.
-func Finish(datasetID string, rows int64, summaries []ColumnSummary, duplicates int64) *domain.Profile {
+// Finish builds a profile from exact column summaries. duplicates counts extra
+// copies (rows minus distinct rows), which DuplicateRows reports. duplicateRows
+// counts every member of each group of identical rows, which is the duplicate
+// issue's affected-row count and the number the rows view lists.
+func Finish(datasetID string, rows int64, summaries []ColumnSummary, duplicates, duplicateRows int64) *domain.Profile {
 	p := &domain.Profile{DatasetID: datasetID, TotalRows: rows, DuplicateRows: duplicates}
 	p.ColumnProfiles = make([]domain.ColumnProfile, 0, len(summaries))
 	p.Issues = []domain.Issue{}
@@ -31,7 +34,7 @@ func Finish(datasetID string, rows int64, summaries []ColumnSummary, duplicates 
 		p.Issues = append(p.Issues, domain.Issue{
 			ID: issueID(datasetID, "", domain.IssueTypeDuplicateRows), DatasetID: datasetID,
 			Type: domain.IssueTypeDuplicateRows, Severity: domain.IssueSeverityWarning,
-			Message: fmt.Sprintf("%d duplicate rows detected", duplicates), AffectedRows: duplicates,
+			Message: fmt.Sprintf("%d rows repeat an earlier row exactly (%d extra copies)", duplicateRows, duplicates), AffectedRows: duplicateRows,
 			SuggestedFix: &domain.SuggestedFix{Label: "Remove exact duplicate rows", Op: domain.OpDedupRows},
 		})
 	}

@@ -69,6 +69,17 @@ export function DatasetExplorer({ datasetId }: Props) {
     if (!dataset) void loadDataset(datasetId)
   }, [dataset, datasetId, loadDataset])
 
+  // A snapshot change (re-import, reload, or a different dataset) closes open rows, so the view never mixes two snapshots.
+  const snapshotKey = dataset ? `${dataset.id}|${dataset.createdAt}|${dataset.rowCount}|${dataset.columns.length}` : ''
+  const openedSnapshotKey = useRef('')
+  function openAffected(issue: Issue) {
+    openedSnapshotKey.current = snapshotKey
+    setAffected(issue)
+  }
+  useEffect(() => {
+    if (affected && snapshotKey !== openedSnapshotKey.current) setAffected(null)
+  }, [affected, snapshotKey])
+
   // Back to profile: focus the issue button that opened the rows, as the spec asks.
   useEffect(() => {
     const issueId = returnFocusIssueId.current
@@ -163,7 +174,7 @@ export function DatasetExplorer({ datasetId }: Props) {
             <ProfileView
               datasetId={datasetId}
               onNavigateToTransform={(fix) => void newWorkflow(fix)}
-              onViewAffectedRows={(issue) => setAffected(issue)}
+              onViewAffectedRows={openAffected}
             />
           </div>
         )}

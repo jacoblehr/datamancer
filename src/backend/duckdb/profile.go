@@ -53,7 +53,33 @@ func (s *Store) ProfileSnapshot(ctx context.Context, datasetID, path string, col
 		}
 		summaries[i] = summary
 	}
-	return profiler.Finish(datasetID, rows, summaries, duplicates), nil
+	members, err := s.duplicateMembers(ctx, view, len(columns), rows)
+	if err != nil {
+		return nil, err
+	}
+	return profiler.Finish(datasetID, rows, summaries, duplicates, members), nil
+}
+
+// duplicateMembers counts every row that shares its values with at least one
+// other row, over the same text columns DISTINCT compares. The window is
+// bounded by the snapshot, so memory stays inside DuckDB's engine limits.
+func (s *Store) duplicateMembers(ctx context.Context, view string, columns int, rows int64) (int64, error) {
+	if rows == 0 {
+		return 0, nil
+	}
+	over := "()"
+	if columns > 0 {
+		keys := make([]string, columns)
+		for i := range keys {
+			keys[i] = "c" + strconv.Itoa(i)
+		}
+		over = "(PARTITION BY " + strings.Join(keys, ", ") + ")"
+	}
+	var members int64
+	if err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM (SELECT count(*) OVER "+over+" AS n FROM "+view+") WHERE n > 1").Scan(&members); err != nil {
+		return 0, fmt.Errorf("duckdb: profile duplicate rows: %w", err)
+	}
+	return members, nil
 }
 
 // goTextSQL is transform.Text of the column's values (NULL for nil): DuckDB's
