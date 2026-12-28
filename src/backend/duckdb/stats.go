@@ -104,13 +104,29 @@ func (s *Store) emptiedByRow(ctx context.Context, beforePath, afterPath string, 
 		return map[string]int64{}, nil
 	}
 	const position = "file_row_number"
+	beforeColumns, err := s.snapshotColumns(ctx, beforePath)
+	if err != nil {
+		return nil, fmt.Errorf("duckdb: emptied values: %w", err)
+	}
+	afterColumns, err := s.snapshotColumns(ctx, afterPath)
+	if err != nil {
+		return nil, fmt.Errorf("duckdb: emptied values: %w", err)
+	}
 	before := make([]string, len(pairs))
 	after := make([]string, len(pairs))
 	counts := make([]string, len(pairs))
 	for i, p := range pairs {
 		b, a := fmt.Sprintf("b%d", i), fmt.Sprintf("a%d", i)
-		before[i] = quoteIdent(p.Before) + " AS " + b
-		after[i] = quoteIdent(p.After) + " AS " + a
+		beforeName, err := columnAsStored(beforeColumns, p.Before)
+		if err != nil {
+			return nil, fmt.Errorf("duckdb: emptied values: %w", err)
+		}
+		afterName, err := columnAsStored(afterColumns, p.After)
+		if err != nil {
+			return nil, fmt.Errorf("duckdb: emptied values: %w", err)
+		}
+		before[i] = quoteIdent(beforeName) + " AS " + b
+		after[i] = quoteIdent(afterName) + " AS " + a
 		present := "b." + b + " IS NOT NULL"
 		if content != "" {
 			present += " AND regexp_matches(CAST(b." + b + " AS VARCHAR), " + quoteLiteral(content) + ")"
