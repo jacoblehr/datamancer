@@ -1,6 +1,6 @@
-# Datamancer
+# Datamancer: data migration verification
 
-> *Transform, compare and verify your data.*
+> *Verify migrations: transform, compare and reconcile your data.*
 
 Datamancer is a local-first workbench for verifying data migrations and reconciling datasets. Compare a legacy export
 with its replacement even when column names and formats differ. Map keys and fields, set numeric tolerances, and check

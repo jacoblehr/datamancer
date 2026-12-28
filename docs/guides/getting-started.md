@@ -1,4 +1,4 @@
-# Getting started
+# Getting started with Datamancer: data migration verification
 
 Datamancer is a local-first desktop workbench and command-line runner for verifying data migrations and reconciling
 datasets. No hosted Datamancer service or AI provider is required.
