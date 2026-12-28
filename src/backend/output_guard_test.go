@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -104,6 +105,61 @@ func TestRunCommandRefusesOutputThatIsAnInput(t *testing.T) {
 			t.Skip("case-sensitive filesystem")
 		}
 		refused(t, "IN.CSV", "in.csv", "in.csv")
+	})
+
+	t.Run("reports", func(t *testing.T) {
+		for _, link := range []string{"report-link.html", "in-link.html"} {
+			if err := os.Symlink("in.csv", link); err != nil {
+				t.Skip("symlinks unavailable:", err)
+			}
+		}
+		for _, c := range []struct{ flag, path, input string }{
+			{"--report", "in.csv", "in.csv"},
+			{"--report", "sub/../in.csv", absolute},
+			{"--report", "{input}.csv", "in.csv"},
+			{"--report", "report-link.html", "in.csv"},
+			{"--report", "in.csv", "*.csv"},
+			{"--readiness-report", "report-link.html", "in.csv"},
+			{"--readiness-report", "report-link.html", "i*.csv"},
+			{"--readiness-report", "{input}-link.html", "in.csv"},
+			{"--lineage", absolute, "in.csv"},
+			{"--lineage", "{input}.csv", "in.csv"},
+			{"--lineage", "report-link.html", "in.csv"},
+			{"--lineage", "other.csv", "extra=o*.csv"},
+		} {
+			args := []string{"--input", c.input, "--out", "fresh.csv", c.flag, c.path}
+			name := c.input[strings.Index(c.input, "=")+1:]
+			switch {
+			case strings.HasPrefix(c.input, "extra="):
+				args = append(args, "--input", "in.csv")
+			}
+			written := strings.ReplaceAll(c.path, "{input}", "in")
+			code, text := run(args...)
+			if code != exitUsage || !strings.Contains(text, fmt.Sprintf("%s %q is the same file as --input %q", c.flag, written, name)) {
+				t.Fatalf("%s %s: exit = %d, stderr = %s", c.flag, c.path, code, text)
+			}
+			if got, err := os.ReadFile("in.csv"); err != nil || string(got) != source {
+				t.Fatalf("source changed: %q, %v", got, err)
+			}
+			for _, untouched := range []string{"data", "fresh.csv"} {
+				if _, err := os.Stat(untouched); !os.IsNotExist(err) {
+					t.Fatalf("refused run created %s: %v", untouched, err)
+				}
+			}
+		}
+		// Reports that are not inputs are written, then replaced on the next run.
+		for range 2 {
+			code, text := run("--input", "in.csv", "--out", "good.csv", "--report", "{input}-run.html",
+				"--readiness-report", "ready.html", "--lineage", "lineage.json")
+			if code != exitOK {
+				t.Fatalf("writing reports: exit = %d, stderr = %s", code, text)
+			}
+		}
+		for _, name := range []string{"in-run.html", "ready.html", "lineage.json"} {
+			if _, err := os.Stat(name); err != nil {
+				t.Fatal(err)
+			}
+		}
 	})
 
 	// Any other existing output is still replaced, run after run.

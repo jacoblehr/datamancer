@@ -32,11 +32,11 @@ run reports more newly emptied values than allowed. Steps that keep every row in
 validation steps, `cast`, and a `derived` expression that replaces a column) are counted row by row, so values a step
 fills cannot hide values it empties; other steps report their net increase in empty values.
 
-`run --out` replaces an existing file without asking, except an input: when `--out` is the same file as any `--input`
+`run` replaces existing `--out`, `--report`, `--readiness-report` and `--lineage` files without asking, except an
+input: when any of these paths (after `{input}` and date placeholders are filled in) is the same file as any `--input`
 (also through a relative path, symlink, hard link, different letter case on a case-insensitive filesystem, or a
 CSV or Parquet `--input` pattern such as `*.csv` that matches it), the run
-is refused before it starts, names both paths, exits `64` and leaves the input unchanged. `--report`,
-`--readiness-report` and `--lineage` are not checked and replace existing files, inputs included. Only the desktop and
+is refused before it starts, names both paths, exits `64` and leaves the input unchanged. Only the desktop and
 `automate` inbox refuses to replace any existing output.
 
 ## Scheduling

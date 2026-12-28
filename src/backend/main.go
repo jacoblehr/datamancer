@@ -305,14 +305,34 @@ func runCommand(args []string) int {
 			return exitUsage
 		}
 	}
+	// Expand every destination once, so the paths checked are the paths written.
+	now := time.Now()
+	expand := func(path string) string { return server.ExpandOutputTemplate(path, inputs[""], now) }
+	outPath, reportFile, readinessFile, lineageFile := expand(*output), expand(*reportPath), expand(*readinessPath), expand(*lineagePath)
 	// Refuse before the data directory is opened, so nothing has run or changed.
-	outPath := server.ExpandOutputTemplate(*output, inputs[""], time.Now())
-	if input, same, err := inputSameAs(outPath, inputs); err != nil {
-		fmt.Fprintln(os.Stderr, "datamancer:", err)
-		return exitFailed
-	} else if same && *output != "" {
-		fmt.Fprintf(os.Stderr, "run: --out %q is the same file as --input %q; choose a different --out path\n", outPath, input)
-		return exitUsage
+	for _, destination := range []struct{ flag, path string }{
+		{"--out", outPath}, {"--report", reportFile}, {"--readiness-report", readinessFile}, {"--lineage", lineageFile},
+	} {
+		if destination.path == "" {
+			continue
+		}
+		written := destination.path
+		// The export makes --out absolute; the reports are written to the path as given.
+		if destination.flag == "--out" {
+			abs, err := filepath.Abs(written)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "datamancer:", err)
+				return exitFailed
+			}
+			written = abs
+		}
+		if input, same, err := inputSameAs(written, inputs); err != nil {
+			fmt.Fprintln(os.Stderr, "datamancer:", err)
+			return exitFailed
+		} else if same {
+			fmt.Fprintf(os.Stderr, "run: %s %q is the same file as --input %q; choose a different %s path\n", destination.flag, destination.path, input, destination.flag)
+			return exitUsage
+		}
 	}
 	if *dataDir == "" {
 		home, err := os.UserHomeDir()
@@ -338,16 +358,16 @@ func runCommand(args []string) int {
 	result, err := srv.RunHeadlessInputs(ctx, string(text), inputs, outPath, server.HeadlessOptions{FailOnDrift: *failOnDrift, Target: target})
 	if result != nil && result.Run != nil {
 		if *reportPath != "" {
-			writeRunReport(srv, result, err, server.ExpandOutputTemplate(*reportPath, inputs[""], time.Now()))
+			writeRunReport(srv, result, err, reportFile)
 		}
 		if *readinessPath != "" {
 			// Like --report, a failure here does not change the exit code.
-			if err := srv.WriteReadinessReport(result.Run, server.ExpandOutputTemplate(*readinessPath, inputs[""], time.Now())); err != nil {
+			if err := srv.WriteReadinessReport(result.Run, readinessFile); err != nil {
 				fmt.Fprintln(os.Stderr, "datamancer: readiness report:", err)
 			}
 		}
 		if *lineagePath != "" {
-			writeLineage(ctx, srv, result, inputs, target, err, server.ExpandOutputTemplate(*lineagePath, inputs[""], time.Now()))
+			writeLineage(ctx, srv, result, inputs, target, err, lineageFile)
 		}
 		printDrift(result.Run.Drift)
 		// Rejected runs report emptied values too: they can explain, or hide, findings.
@@ -371,8 +391,8 @@ func runCommand(args []string) int {
 
 // inputSameAs reports the input that is the same file as output, however either
 // is spelled (relative path, symlink, hard link, letter case or a CSV or Parquet
-// pattern that matches it). Paths are made absolute first, as RunHeadlessInputs
-// does, so this checks the files it would read and write.
+// pattern that matches it). Inputs are made absolute first, as RunHeadlessInputs
+// does; output must be the path that will be written.
 func inputSameAs(output string, inputs inputFlags) (string, bool, error) {
 	stat := func(path string) (os.FileInfo, error) {
 		abs, err := filepath.Abs(path)
@@ -381,7 +401,7 @@ func inputSameAs(output string, inputs inputFlags) (string, bool, error) {
 		}
 		return os.Stat(abs)
 	}
-	outInfo, err := stat(output)
+	outInfo, err := os.Stat(output)
 	if err != nil {
 		return "", false, nil // nothing there to overwrite
 	}
