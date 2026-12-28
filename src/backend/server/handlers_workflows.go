@@ -253,7 +253,8 @@ func (s *Server) handleDeleteWorkflow(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleAddStep(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		domain.WorkflowStep
-		InsertAt *int `json:"insertAt,omitempty"`
+		InsertAt       *int         `json:"insertAt,omitempty"`
+		ExpectedRecipe *draftRecipe `json:"expectedRecipe,omitempty"`
 	}
 	if err := readBody(w, r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid body")
@@ -262,6 +263,9 @@ func (s *Server) handleAddStep(w http.ResponseWriter, r *http.Request) {
 	step := req.WorkflowStep
 	step.ID, step.Enabled = uuid.NewString(), true
 	wf := s.editRecipe(w, r, func(wf *domain.Workflow) error {
+		if err := req.ExpectedRecipe.check(wf); err != nil {
+			return err
+		}
 		pos := len(wf.Steps)
 		if req.InsertAt != nil {
 			pos = min(max(*req.InsertAt, 0), len(wf.Steps))

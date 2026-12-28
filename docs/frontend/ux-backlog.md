@@ -23,15 +23,10 @@ that needs a design decision first.
      - the step list as the timeline, with Input and Result as its two ends (replacing the Input/Result toggle)
      - one Data / Profile / Changes control in the same place on every tab
      - Contract, Runs, Automate and Recipe merged into one workflow sheet
-2. **Typed step creation.**
-   - "+" or Ctrl+K opens a field where "trim" or "uppercase email" creates a step for the selected column with a live
-     preview.
-   - Nothing is saved until confirmed. Today, unconfigured steps are discarded when the editor closes, but they are
-     still written to the recipe file while the editor is open.
-3. **Compare as a reconciliation table.**
+2. **Compare as a reconciliation table.**
    - One row per key, with legacy ↔ replacement columns for each mapped field and differing cells highlighted.
    - The run outcome uses one vocabulary everywhere: Ready, Blocked, Error.
-4. **Home as a launcher.**
+3. **Home as a launcher.**
    - Recent projects as dense rows showing the last outcome.
    - **Open file**, **Compare two exports** and **New project** at the same visual weight.
    - Samples in one row, drop a file anywhere in the window.
@@ -46,7 +41,7 @@ that needs a design decision first.
   from the workflow's.
 - **Error text:** known backend messages read as sentences, others lose Go package prefixes, and run errors offer
   "Copy details". A blocked comparison says which findings held back the output. Column review names inputs, not IDs.
-- **Ctrl+K** runs the workflow, switches views, goes to a column, and adds a column step ("trim email").
+- **Ctrl+K** runs the workflow, switches views, goes to a column, and opens a draft for a column step ("trim email").
 - **Step editor:** a saved step shows its operation with "Change operation…", Save waits for a change, and the
   preview follows the form without a Preview button.
 - **Walkthrough** items tick when their result is on screen (a profile, a step's data, a run on every 2025-02 input).
@@ -59,8 +54,10 @@ that needs a design decision first.
 - **Compare setup** maps fields across case and common spellings, and flags pairs whose types differ.
 - **Type glyphs** have a legend in their tooltip; **reduced motion** stops stream-in, scan and pulse animations.
 
-- An unconfigured new step is discarded when the editor closes instead of breaking the workflow
-  (`e2e/add-step.spec.ts`).
+- **Typed step creation:** Plus drafts a step at the end, Insert after drafts immediately after the selected step, and
+  Ctrl+K drafts at the current data position. Type `trim` to use the selected column or `uppercase email` to name it
+  explicitly. Choose among ambiguous matches, preview the change, then confirm to save. Closing or leaving the draft
+  does not change the recipe (`e2e/add-step.spec.ts`).
 - **Compare findings:**
   - Missing and Unexpected rows say which side lacks the record.
   - Values drop the engine type tag (`DOUBLE:250.0` → `250.0`), and DECIMAL padding is trimmed.
