@@ -3,6 +3,7 @@ package domain
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -141,6 +142,24 @@ func mappingList(raw any, param string) ([]map[string]any, error) {
 	return out, nil
 }
 
+// The keys a key or field mapping may carry; left and right are older
+// spellings of expected and actual.
+var (
+	CompareKeyMappingKeys   = []string{"expected", "actual", "left", "right", "normalization", "cast"}
+	CompareFieldMappingKeys = []string{"expected", "actual", "left", "right", "absolute", "relative", "expected_expression", "actual_expression", "timezone"}
+)
+
+// checkMappingKeys rejects a key the compare would otherwise silently ignore,
+// such as a misspelt tolerance that leaves the comparison exact.
+func checkMappingKeys(at string, m map[string]any, allowed []string) error {
+	for _, key := range slices.Sorted(maps.Keys(m)) {
+		if !slices.Contains(allowed, key) {
+			return paramErr(at, "unknown key %q; allowed keys are %s", key, strings.Join(allowed, ", "))
+		}
+	}
+	return nil
+}
+
 func checkCompareName(param, name string, reserved []string) error {
 	if strings.TrimSpace(name) == "" {
 		return paramErr(param, "needs non-empty expected and actual column names")
@@ -166,6 +185,9 @@ func compareKeys(raw any) ([]CompareKey, error) {
 	seenExpected, seenActual := map[string]bool{}, map[string]bool{}
 	for i, m := range list {
 		at := fmt.Sprintf("keys[%d]", i)
+		if err := checkMappingKeys(at, m, CompareKeyMappingKeys); err != nil {
+			return nil, err
+		}
 		expected, actual := mappingNames(m)
 		// The expected key names become findings columns.
 		if err := checkCompareName(at+".expected", expected, CompareFindingColumns); err != nil {
@@ -206,6 +228,9 @@ func compareFields(raw any, keyExpected, keyActual map[string]bool) ([]CompareFi
 	seenExpected, seenActual := map[string]bool{}, map[string]bool{}
 	for i, m := range list {
 		at := fmt.Sprintf("fields[%d]", i)
+		if err := checkMappingKeys(at, m, CompareFieldMappingKeys); err != nil {
+			return nil, err
+		}
 		f := CompareField{}
 		f.Expected, f.Actual = mappingNames(m)
 		if err := checkCompareName(at+".expected", f.Expected, nil); err != nil {

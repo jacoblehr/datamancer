@@ -131,6 +131,7 @@ export function CompareSetup({ onClose, onPrepare, existing }: {
 
   return <Dialog open title="Compare two exports" onClose={() => void cancel()} className="w-full max-w-2xl p-5">
     <div className="max-h-[65vh] space-y-4 overflow-auto py-2">
+      {existing && <p role="note" className="text-sm text-warning">This compares {existing.legacy.name} as imported. Cleaning and other steps in the current workflow are not applied to the new comparison.</p>}
       {!draft ? <>
         <p className="text-sm text-gray-400">Choose both files from the same rehearsal. Datamancer imports local snapshots and does not edit your source files.</p>
         {existing && <div className="space-y-2 text-sm">
@@ -166,6 +167,7 @@ export function CompareSetup({ onClose, onPrepare, existing }: {
         <section aria-label="Field coverage" className="space-y-2">
           <h3 className="font-semibold">Which values should agree exactly?</h3>
           <p className="text-xs text-gray-400">{fields.length} mapped fields. "Not compared" fields are excluded. Add transforms or tolerances in the workflow editor if needed.</p>
+          {fields.length === 0 && <p role="status" className="text-xs text-warning">No fields are mapped yet. Differently worded column names are not matched automatically; choose the replacement column for each value to compare.</p>}
           <div className="grid grid-cols-2 gap-2 border-b border-surface-border pb-1 text-xs font-medium text-gray-400" aria-hidden>
             <span>Legacy: {draft.legacy.name}</span><span>Replacement: {draft.replacement.name}</span>
           </div>

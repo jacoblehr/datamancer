@@ -1,3 +1,4 @@
+import { emptiedCount } from './EmptiedBadge'
 import type { ColumnStats, InputStats, Run } from '../../types'
 
 export interface ColumnChange {
@@ -67,14 +68,13 @@ export function compareRuns(older: Run, newer: Run): RunComparison {
   for (const ref of refs) {
     inputs.push(compareStats(ref, older.referenceInputs?.[ref]?.stats, newer.referenceInputs?.[ref]?.stats))
   }
-  const emptied = (m?: { newNulls?: Record<string, number> }) => Object.values(m?.newNulls ?? {}).reduce((a, n) => a + n, 0)
   const prevSteps = new Map((older.stepMetrics ?? []).map((m) => [m.stepId, m]))
   const nextSteps = new Map((newer.stepMetrics ?? []).map((m) => [m.stepId, m]))
   const stepIds = [...new Set([...(newer.stepMetrics ?? []).map((m) => m.stepId), ...(older.stepMetrics ?? []).map((m) => m.stepId)])]
   const steps = stepIds.map((stepId) => {
     const b = prevSteps.get(stepId)
     const a = nextSteps.get(stepId)
-    return { stepId, name: (a ?? b)!.name, rowsOut: [b?.rowsOut, a?.rowsOut] as [number | undefined, number | undefined], emptied: [emptied(b), emptied(a)] as [number, number] }
+    return { stepId, name: (a ?? b)!.name, rowsOut: [b?.rowsOut, a?.rowsOut] as [number | undefined, number | undefined], emptied: [emptiedCount(b), emptiedCount(a)] as [number, number] }
   })
   return { inputs, steps, rowsOut: [older.metrics.rowsOut, newer.metrics.rowsOut] }
 }
