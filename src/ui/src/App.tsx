@@ -12,6 +12,7 @@ import { AutomationNotifier } from './components/AutomationNotifier'
 import { ToastProvider } from './components/ToastProvider'
 import { BackendStatusBanner } from './components/BackendStatusBanner'
 import { importApi } from './api/import'
+import { ProjectKeptError } from './lib/errors'
 import { primarySample } from './lib/samples'
 
 type Screen = 'home' | 'workspace'
@@ -59,7 +60,12 @@ export default function App() {
       setInitialTab({ id: dataset.id, type: 'dataset', resourceId: dataset.id, title: dataset.name })
       openProject(project.id)
     } catch (error) {
-      try { await deleteProject(project.id, true) } catch { /* keep the original import error */ }
+      try {
+        await deleteProject(project.id, true)
+      } catch {
+        // Refused or unreachable: the project stays, so say so with the original error.
+        throw new ProjectKeptError(project.name, error)
+      }
       throw error
     }
   }

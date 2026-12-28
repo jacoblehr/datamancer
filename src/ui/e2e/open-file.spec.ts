@@ -164,6 +164,22 @@ test('files that cannot be shown say why and leave no project behind', async ({ 
   await expect(page.getByText('No projects yet')).toBeVisible()
   expect(await readdir(join(backend.dataDir, 'projects')).catch(() => [])).toEqual([])
 
+  // A refused discard keeps the project, and the message must not deny it.
+  await page.evaluate(() => {
+    const shim = window as unknown as { __datamancerBackend: (method: string, path: string, body: unknown) => Promise<unknown> }
+    const call = shim.__datamancerBackend
+    shim.__datamancerBackend = async (method, path, body) => {
+      if (method !== 'DELETE' || !path.endsWith('?discard=true')) return call(method, path, body)
+      shim.__datamancerBackend = call
+      return { ok: false, value: { status: 409, message: 'Test: discard refused' } }
+    }
+  })
+  await pickFile(page, broken)
+  await open.click()
+  await expect(alert).toContainText('Couldn’t open broken.parquet. The project “broken” was kept under Recent projects.')
+  await expect(alert).not.toContainText('Nothing was saved')
+  await expect(page.getByRole('button', { name: 'Open broken', exact: true })).toBeVisible()
+
   // Columns without rows is a readable file, not a failure.
   const headerOnly = join(backend.dataDir, 'inputs', 'header-only.csv')
   await writeFile(headerOnly, 'customer_id,name\n')

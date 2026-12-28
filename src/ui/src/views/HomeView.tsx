@@ -12,7 +12,7 @@ import { SettingsMenu } from '../components/SettingsMenu'
 import { RunHealth } from '../components/RunHealth'
 import { Dialog } from '../components/Dialog'
 import { projectApi } from '../api/project'
-import { errorDetails, errorMessage } from '../lib/errors'
+import { errorDetails, errorMessage, ProjectKeptError } from '../lib/errors'
 import { ErrorText } from '../components/ErrorText'
 import { migrationSample, primarySample } from '../lib/samples'
 import { CompareSetup, type CompareDraft } from './CompareSetup'
@@ -124,7 +124,10 @@ export function HomeView({ focusKeyRef, onOpenProject, onNewProject, onPrepareCo
       await onImportFileToNewProject(selected)
     } catch (err) {
       focusKeyRef.current = null
-      showError(name ? `Couldn’t open ${name}. Nothing was saved. ${errorMessage(err)}` : errorMessage(err), errorDetails(err))
+      const outcome = err instanceof ProjectKeptError
+        ? `The project “${err.projectName}” was kept under Recent projects.`
+        : 'Nothing was saved.'
+      showError(name ? `Couldn’t open ${name}. ${outcome} ${errorMessage(err)}` : errorMessage(err), errorDetails(err))
     } finally {
       setOpeningName(null)
       endLaunch()

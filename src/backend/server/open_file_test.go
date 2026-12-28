@@ -74,6 +74,50 @@ func TestOpenFileRefusalsLeaveNothing(t *testing.T) {
 	}
 }
 
+// Discard never deletes a project that holds a dataset, a workflow or a run,
+// and refuses while an import or run is writing.
+func TestDiscardRefusesProjectWithData(t *testing.T) {
+	s, _ := lifecycleServer(t, filepath.Join(t.TempDir(), "metadata.db"))
+	refused := func(id, why string) {
+		t.Helper()
+		rec := serve(s, http.MethodDelete, "/projects/"+id+"?discard=true", "")
+		if rec.Code != http.StatusConflict {
+			t.Fatalf("%s: %d %s", why, rec.Code, rec.Body)
+		}
+		if _, err := s.store.GetProject(id); err != nil {
+			t.Fatalf("%s: project gone: %v", why, err)
+		}
+	}
+
+	var installed SampleProject
+	lifecycleRequest(t, s, http.MethodPost, "/samples/customers", nil, &installed)
+	refused(installed.Project.ID, "dataset")
+	if _, err := s.store.GetDataset(installed.Datasets[0].ID); err != nil {
+		t.Fatalf("dataset gone: %v", err)
+	}
+
+	var withWorkflow domain.Project
+	lifecycleRequest(t, s, http.MethodPost, "/projects", map[string]any{"name": "discard-workflow"}, &withWorkflow)
+	wf := &domain.Workflow{Name: "kept", ProjectID: withWorkflow.ID, Version: 1}
+	if err := s.store.SaveWorkflow(wf); err != nil {
+		t.Fatal(err)
+	}
+	refused(withWorkflow.ID, "workflow")
+	if err := s.store.SaveRun(&domain.Run{WorkflowID: wf.ID, Status: domain.RunStatusSucceeded}); err != nil {
+		t.Fatal(err)
+	}
+	refused(withWorkflow.ID, "run")
+	if _, err := s.store.GetWorkflow(wf.ID); err != nil {
+		t.Fatalf("workflow gone: %v", err)
+	}
+
+	var busy domain.Project
+	lifecycleRequest(t, s, http.MethodPost, "/projects", map[string]any{"name": "discard-busy"}, &busy)
+	s.snapshotWork.RLock()
+	refused(busy.ID, "import in progress")
+	s.snapshotWork.RUnlock()
+}
+
 // A header-only file imports: it has columns and no rows.
 func TestOpenHeaderOnlyFile(t *testing.T) {
 	s, _ := lifecycleServer(t, filepath.Join(t.TempDir(), "metadata.db"))

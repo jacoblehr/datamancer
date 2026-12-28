@@ -864,6 +864,32 @@ func (s *Store) scanProject(row *sql.Row) (*domain.Project, error) {
 	return &p, json.Unmarshal([]byte(raw), &p)
 }
 
+// ErrProjectNotEmpty refuses discarding a project that has anything in it.
+var ErrProjectNotEmpty = errors.New("project has datasets or workflows")
+
+// DiscardProject removes a project only while it has no datasets and no
+// workflows, and therefore no runs, which exist only under a workflow. One
+// statement checks and deletes, and the recipes lock keeps SaveWorkflow from
+// landing in between.
+func (s *Store) DiscardProject(id string) error {
+	s.recipes.Lock()
+	defer s.recipes.Unlock()
+	result, err := s.db.Exec(`DELETE FROM projects WHERE id = ?
+		AND NOT EXISTS (SELECT 1 FROM datasets WHERE project_id = projects.id)
+		AND NOT EXISTS (SELECT 1 FROM workflows WHERE project_id = projects.id)`, id)
+	if err != nil {
+		return err
+	}
+	deleted, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if deleted == 0 {
+		return ErrProjectNotEmpty
+	}
+	return nil
+}
+
 // DeleteProject forgets a project and its workflows' records. The project
 // folder, with its recipe and data files, is left as it is.
 func (s *Store) DeleteProject(id string) error {
