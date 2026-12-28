@@ -197,6 +197,15 @@ describe('CompareView', () => {
     expect(quiet).not.toMatch(/input change\b|input changes|emptied/)
   })
 
+  it('says why a run failed after the comparison, with a link to its details', () => {
+    const failed: Run = { ...run, status: 'failed', error: 'check "no_nulls" failed: 2 rows', checkFailure: { stepId: 'later' } as Run['checkFailure'] }
+    const html = renderToStaticMarkup(<CompareView run={failed} step={step} onOpenRunDetails={() => undefined} />)
+    expect(html).toContain('Could not verify')
+    expect(html).toContain('no_nulls')
+    expect(html).toMatch(/>Details<\/button>/)
+    expect(renderToStaticMarkup(<CompareView run={run} step={step} />)).not.toContain('no_nulls')
+  })
+
   it('disables the Run comparison action while workflow work is active', () => {
     const html = renderToStaticMarkup(<CompareView run={run} step={step} onRunComparison={() => undefined} busy />)
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>.*Run comparison/s)

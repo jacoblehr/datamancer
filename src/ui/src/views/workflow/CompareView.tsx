@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Check, Download } from 'lucide-react'
 import { workflowApi } from '../../api/workflow'
 import { errorMessage } from '../../lib/errors'
-import { hasCompareEvidence, verificationVerdict, sameVerificationPolicy } from '../../lib/verification'
+import { blockingCompareStep, hasCompareEvidence, verificationVerdict, sameVerificationPolicy } from '../../lib/verification'
 import type { FindingRow, FindingsPage, Run, SourceRowsResponse, WorkflowStep } from '../../types'
 import { AMBER_TEXT, RED_TEXT, categoryDeltas, categoryLabel, comparePairs, completeKey, findingCell, findingMeasure, findingIdentity, queryKeyIfComplete, rerunFindingStatus, serializeCompleteKey, sourceGroupLabel, summaryCategories } from './compareFindings'
 import { compareRunError } from '../../lib/compareRunError'
@@ -124,6 +124,8 @@ export function CompareView({ run, step, steps = [], originFinding, originRunId,
   // Compare hides the run bar, so what it would warn about is said here.
   const drift = run?.drift?.length ?? 0
   const emptied = run ? emptiedValues(run) : 0
+  // A gate block on this step is the verdict itself; any other unfinished end needs its reason.
+  const unexplained = Boolean(run && (run.status === 'failed' || run.status === 'cancelled') && blockingCompareStep(run) !== step.id)
   const [category, setCategory] = useState('')
   const [field, setField] = useState('')
   const [keys, setKeys] = useState<Record<string, string>>({})
@@ -257,10 +259,12 @@ export function CompareView({ run, step, steps = [], originFinding, originRunId,
       </div>
       <div role="status">
         {recipeChanged && <div><RecipeChangedNote /></div>}
-        {(drift > 0 || emptied > 0) && <div className="flex flex-wrap items-center gap-3">
+        {unexplained && <p className={`break-words ${RED_TEXT}`}>{run.error ? <ErrorText raw={run.error} message={compareRunError(run.error, step.config)?.message} /> : `Run ${run.status}`}</p>}
+        <div className="flex flex-wrap items-center gap-3">
           {drift > 0 && <button type="button" className="inline-flex items-center gap-1 text-warning hover:underline" onClick={onOpenRunDetails}><AlertTriangle size={12} aria-hidden /> {drift} input change{drift === 1 ? '' : 's'}</button>}
           {emptied > 0 && <EmptiedBadge count={emptied} title="Show which steps emptied values" onClick={onOpenRunDetails} />}
-        </div>}
+          {onOpenRunDetails && <button type="button" className="text-brand hover:underline" onClick={onOpenRunDetails}>Details</button>}
+        </div>
         {verdict === 'Could not verify' && <span>Partial evidence only. The run did not complete all checks. </span>}
         {Boolean((summary?.excludedColumns ?? summary?.oneSidedColumns)?.length) && <details className="my-1"><summary>Excluded columns</summary>
           {(summary?.excludedColumns ?? summary?.oneSidedColumns)?.map((column) => <span className="mr-3" key={`${column.side}:${column.name}`}>{column.name} ({column.side === 'expected' ? 'legacy' : 'replacement'})</span>)}
