@@ -135,6 +135,12 @@ func (s *Server) handleRetryInboxJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
+	ctx, finish, err := s.startWorkflowWork(r.Context(), r.Context(), id)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	defer finish()
 	a, err := s.store.GetAutomation(id)
 	if err != nil {
 		s.internalError(w, err)
@@ -169,13 +175,13 @@ func (s *Server) handleRetryInboxJob(w http.ResponseWriter, r *http.Request) {
 	}
 	var review *reviewedInboxRun
 	if len(approval.Mappings) != 0 {
-		review, err = s.reviewInboxRun(r.Context(), wf, approval)
+		review, err = s.reviewInboxRun(ctx, wf, approval)
 		if err != nil {
 			writeError(w, http.StatusUnprocessableEntity, err.Error())
 			return
 		}
 	}
-	ev, err := s.attemptInboxJob(r.Context(), a, wf, job, now, review)
+	ev, err := s.attemptInboxJob(ctx, a, wf, job, now, review)
 	if err != nil {
 		s.internalError(w, err)
 		return

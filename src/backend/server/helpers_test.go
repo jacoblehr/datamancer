@@ -3,12 +3,23 @@ package server
 import (
 	"context"
 	"sync"
+	"testing"
 	"time"
 
 	"datamancer/src/backend/domain"
+	"datamancer/src/backend/store"
 )
 
 // Test conveniences over the production entry points.
+
+func saveWorkflowFixtures(t *testing.T, st *store.Store, ids ...string) {
+	t.Helper()
+	for _, id := range ids {
+		if err := st.SaveWorkflow(&domain.Workflow{ID: id, Name: id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
 
 // keepRunsPerWorkflow is the step-cache depth tests clean up with.
 const keepRunsPerWorkflow = 2

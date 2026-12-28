@@ -168,6 +168,12 @@ func (s *Server) handleDeleteAutomation(w http.ResponseWriter, r *http.Request) 
 // handleRunAutomationNow processes settled, unattempted files immediately.
 func (s *Server) handleRunAutomationNow(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	ctx, finish, err := s.startWorkflowWork(r.Context(), r.Context(), id)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	defer finish()
 	a, err := s.store.GetAutomation(id)
 	if err != nil {
 		s.internalError(w, err)
@@ -182,7 +188,7 @@ func (s *Server) handleRunAutomationNow(w http.ResponseWriter, r *http.Request) 
 		s.internalError(w, err)
 		return
 	}
-	events := s.processAutomation(r.Context(), a, now, true)
+	events := s.processAutomation(ctx, a, now, true)
 	if err := s.store.SaveAutomation(a); err != nil {
 		s.internalError(w, err)
 		return

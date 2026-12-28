@@ -35,8 +35,9 @@ type Server struct {
 	// changes are complete. It coordinates one backend per data directory.
 	snapshotWork sync.RWMutex
 	// duckDB runs disk-backed CSV/Parquet work with a shared memory/spill budget.
-	duckDB          *duckdb.Store
-	automationLocks automationLocks
+	duckDB            *duckdb.Store
+	automationLocks   automationLocks
+	workflowLifecycle workflowLifecycle
 }
 
 // New creates a Server wired to the given store and event hub.

@@ -2,12 +2,15 @@ package server
 
 import (
 	"context"
+	"errors"
 	"log"
+	"net/http"
 	"sync"
 	"time"
 
 	"datamancer/src/backend/automation"
 	"datamancer/src/backend/domain"
+	"datamancer/src/backend/store"
 )
 
 // EventAutomationRun is published after every automated attempt.
@@ -60,7 +63,16 @@ func (s *Server) startAutomationChecks(ctx context.Context, now time.Time, activ
 		}
 		active.Go(func() {
 			defer release()
-			if err := s.checkAutomation(ctx, id, now); err != nil {
+			workCtx, finish, err := s.startWorkflowWork(ctx, ctx, id)
+			if err != nil {
+				var problem workflowProblem
+				if ctx.Err() == nil && !errors.Is(err, store.ErrNotFound) && !(errors.As(err, &problem) && problem.status == http.StatusConflict) {
+					log.Printf("automation %s: admit check: %v", id, err)
+				}
+				return
+			}
+			defer finish()
+			if err := s.checkAutomation(workCtx, id, now); err != nil {
 				log.Printf("automation %s: check: %v", id, err)
 			}
 		})

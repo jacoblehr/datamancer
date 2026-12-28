@@ -17,6 +17,11 @@ func TestRunBaseline(t *testing.T) {
 	}
 	defer s.Close()
 
+	for _, id := range []string{"wf", "other"} {
+		if err := s.SaveWorkflow(&domain.Workflow{ID: id, Name: id}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	start := time.Date(2026, 1, 2, 3, 4, 5, 10, time.FixedZone("east", 10*60*60))
 	stats := &domain.InputStats{Rows: 42}
 	succeeded := domain.RunStatusSucceeded

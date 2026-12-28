@@ -10,6 +10,7 @@ import (
 
 func TestStartupFailsOrphanedRuns(t *testing.T) {
 	st := openTestStore(t)
+	saveWorkflowFixtures(t, st, "wf")
 	finished := time.Now()
 	runs := []*domain.Run{
 		{ID: "orphan-running", WorkflowID: "wf", Status: domain.RunStatusRunning, StartedAt: time.Now()},

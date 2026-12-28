@@ -14,6 +14,7 @@ import (
 func TestListRunsPaging(t *testing.T) {
 	s, _ := lifecycleServer(t, filepath.Join(t.TempDir(), "metadata.db"))
 	start := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	saveWorkflowFixtures(t, s.store, "wf", "other")
 	success := domain.RunStatusSucceeded
 	for _, run := range []domain.Run{
 		{ID: "oldest", WorkflowID: "wf", Status: success, StartedAt: start},
