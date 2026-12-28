@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { expect, test } from './fixtures'
+import { previewPort } from './ports'
 
 // The production build must run under the release CSP from tauri.conf.json
 // (no inline or remote scripts). This serves the built UI (vite preview) with
@@ -12,7 +13,7 @@ const tauriConf = JSON.parse(readFileSync(resolve(import.meta.dirname, '../../..
 // in a browser, and the stand-in bridge never uses them.
 const csp = tauriConf.app.security.csp
 
-test.use({ baseURL: 'http://localhost:4173' })
+test.use({ baseURL: `http://localhost:${previewPort}` })
 
 test('the production build runs under the release CSP', async ({ page, backend }) => {
   void backend
