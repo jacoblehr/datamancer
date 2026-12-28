@@ -87,6 +87,7 @@ export function useStepMutations({ workflowId, steps, cursor, activeStepId, onSe
         ...(spec.outputColumn ? { outputColumn: spec.outputColumn } : {}),
       },
     }, insertionIndex(steps, cursor))
+    toast.success(`Saved to ${useWorkflowStore.getState().byId[workflowId]?.name ?? 'the workflow'}`)
     onSelect(created, true)
   }
 

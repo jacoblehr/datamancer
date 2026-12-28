@@ -43,7 +43,7 @@ test('suggest a fix: duplicate statement IDs fail the check, dedup is proposed',
   await expect(preview.getByText(/rows will change\./)).toBeVisible({ timeout: 30_000 })
   await expect(preview.getByText('No changes have been applied.')).toBeVisible()
   await preview.getByRole('button', { name: 'Apply step' }).click()
-  await expect(page.getByText(/^Added "Remove duplicates by transaction_id"/)).toBeVisible()
+  await expect(page.getByText(/^Saved to /)).toBeVisible()
   await expect(page.getByText('7 steps').first()).toBeVisible()
   await page.getByRole('button', { name: 'Run', exact: true }).click()
   await expect(page.getByText('Succeeded').first()).toBeVisible({ timeout: 30_000 })

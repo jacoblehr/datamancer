@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { FixPreviewDialog, type FixPreviewTarget } from './FixPreview'
+import { FixPreviewDialog } from './FixPreview'
 import clsx from 'clsx'
 import { AlertTriangle, CheckCircle2, Info, Wrench, XCircle } from 'lucide-react'
 import type { Issue, TransformSpec } from '../types'
@@ -75,18 +75,14 @@ function IssueCard({
   applyLabel: string
   placementNote: string | null
 }) {
-  const [pending, setPending] = useState<FixPreviewTarget | null>(null)
+  // The fix awaiting its preview; the target is built from live props so a changed input marks the preview stale.
+  const [pending, setPending] = useState<{ title: string; spec: TransformSpec } | null>(null)
 
   function openPreview() {
     if (!issue.suggestedFix) return
     const { columnName, op, params, label } = issue.suggestedFix
     const spec: TransformSpec = { column: columnName, op, params }
-    setPending({
-      title: columnName ? `${label} in ${columnName}` : label,
-      spec,
-      inputDatasetId: issue.datasetId,
-      placementNote,
-    })
+    setPending({ title: columnName ? `${label} in ${columnName}` : label, spec })
   }
 
   return (
@@ -130,7 +126,7 @@ function IssueCard({
       )}
       {pending && onApplyFix && (
         <FixPreviewDialog
-          target={pending}
+          target={{ ...pending, inputDatasetId: issue.datasetId, placementNote }}
           applyLabel={applyLabel}
           onClose={() => setPending(null)}
           onApply={async () => {

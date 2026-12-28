@@ -3,9 +3,9 @@ import { fixApi, type Diagnosis, type FixSuggestion } from '../api/fixes'
 import { workflowApi } from '../api/workflow'
 import { errorMessage } from '../lib/errors'
 import { useWorkflowStore } from '../store/workflowStore'
-import type { Run, WorkflowStep } from '../types'
+import type { Run, TransformSpec, WorkflowStep } from '../types'
 import { indexBefore } from './fixPlacement'
-import { FixPreviewDialog, specFromStepConfig, type FixPreviewTarget } from './FixPreview'
+import { FixPreviewDialog, specFromStepConfig } from './FixPreview'
 import { useToast } from './ToastProvider'
 
 /** Where a step goes before the failed step, and what that position reads: "Applies after step k: name." */
@@ -26,7 +26,8 @@ export function FixSuggestions({ run }: { run: Run }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [added, setAdded] = useState<number[]>([])
-  const [pending, setPending] = useState<{ index: number; suggestion: FixSuggestion; target: FixPreviewTarget } | null>(null)
+  // The input is read once per preview; the placement note is live, so a workflow change since then marks it stale.
+  const [pending, setPending] = useState<{ index: number; suggestion: FixSuggestion; title: string; spec: TransformSpec; inputDatasetId: string } | null>(null)
   const steps = useWorkflowStore((state) => state.byId[run.workflowId]?.steps)
   const addStep = useWorkflowStore((state) => state.addStep)
   const toast = useToast()
@@ -46,7 +47,7 @@ export function FixSuggestions({ run }: { run: Run }) {
   /** Reads the failed step's real input (the steps before it, run on the run's input) and opens the preview. */
   async function review(index: number, suggestion: FixSuggestion) {
     const step = suggestion.step
-    const { at, note } = placementFor(steps ?? [], suggestion.insertBeforeStepId)
+    const { at } = placementFor(steps ?? [], suggestion.insertBeforeStepId)
     if (!step || at < 0) return
     if (!run.inputDatasetId) {
       setError('This run has no recorded input, so the fix cannot be previewed.')
@@ -58,11 +59,7 @@ export function FixSuggestions({ run }: { run: Run }) {
       // Steps before the failed one may compare against reference inputs; the run recorded which datasets those were.
       const references = Object.fromEntries(Object.entries(run.referenceInputs ?? {}).flatMap(([name, reference]) => reference.datasetId ? [[name, reference.datasetId] as const] : []))
       const input = await workflowApi.materialize(run.workflowId, run.inputDatasetId, { kind: 'before', stepId: suggestion.insertBeforeStepId! }, references)
-      setPending({
-        index,
-        suggestion,
-        target: { title: suggestion.title, spec: specFromStepConfig(step.config), inputDatasetId: input.dataset.id, placementNote: note },
-      })
+      setPending({ index, suggestion, title: suggestion.title, spec: specFromStepConfig(step.config), inputDatasetId: input.dataset.id })
     } catch (err) {
       setError(errorMessage(err))
     } finally {
@@ -80,7 +77,7 @@ export function FixSuggestions({ run }: { run: Run }) {
     await addStep(run.workflowId, { type: 'transform', enabled: true, name: step.name, config: step.config }, at)
     setAdded((prev) => [...prev, current.index])
     setPending(null)
-    toast.success(`Added "${step.name}". Run again to see whether it fixed the failure.`)
+    toast.success(`Saved to ${useWorkflowStore.getState().byId[run.workflowId]?.name ?? 'the workflow'}. Run again to see whether it fixed the failure.`)
   }
 
   if (!diagnosis) {
@@ -109,7 +106,7 @@ export function FixSuggestions({ run }: { run: Run }) {
     </ol>
     {error && <p role="alert" className="text-danger">{error}</p>}
     {pending && <FixPreviewDialog
-      target={pending.target}
+      target={{ title: pending.title, spec: pending.spec, inputDatasetId: pending.inputDatasetId, placementNote: placementFor(steps ?? [], pending.suggestion.insertBeforeStepId).note }}
       applyLabel="Apply step"
       onClose={() => setPending(null)}
       onApply={applyPending}

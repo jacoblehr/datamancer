@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect, useEffectEvent } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { transformApi } from '../api/transform'
 import { Dialog } from './Dialog'
 import { VisibleWhitespace } from './VisibleWhitespace'
@@ -9,7 +9,10 @@ import type { DiffResult, TransformSpec } from '../types'
 /** Rows sampled for the before/after comparison; counts cover the whole input. */
 export const FIX_PREVIEW_SAMPLE_ROWS = 25
 
-/** What one fix route will apply, and the real input it will read. */
+/** Changed sample pairs shown at most; the count above is over the whole input. */
+const SAMPLE_PAIRS_MAX = 8
+
+/** What one fix route will apply, and the real input it will read. Callers build it from live props on every render, so a change marks the preview stale. */
 export interface FixPreviewTarget {
   /** Heading, e.g. "Trim whitespace in customer_id". */
   title: string
@@ -34,10 +37,17 @@ type PreviewState =
   | { key: string; status: 'ready'; result: DiffResult }
   | { key: string; status: 'error'; message: string }
 
+/** Rows the step changes over the whole input: edited, removed or added. */
+function affectedRowCount(result: DiffResult): number {
+  const { changedRows, removedRows, addedRows } = result.summary
+  return changedRows + removedRows + addedRows
+}
+
 /**
  * One preview before any fix is applied: the change the step would make to
- * its real input, counted over the whole input. Nothing is saved here;
- * Apply runs `onApply` once, and Cancel or Escape leaves the workflow alone.
+ * its real input, counted over the whole input. Nothing is saved here; Apply
+ * runs `onApply` once, and Cancel or Escape leaves the workflow alone. Cancel
+ * is the first control, so it takes initial focus.
  */
 export function FixPreviewDialog({ target, applyLabel, onApply, onClose }: {
   target: FixPreviewTarget
@@ -50,9 +60,12 @@ export function FixPreviewDialog({ target, applyLabel, onApply, onClose }: {
   const [state, setState] = useState<PreviewState>({ key, status: 'loading' })
   const [applyError, setApplyError] = useState('')
   const [applying, setApplying] = useState(false)
+  const statusId = useId()
   const trackerRef = useRef(createRequestTracker())
   // Blocks a second activation before React re-renders with `applying`.
   const applyingRef = useRef(false)
+  // Set just before a successful apply: the step's own focus must survive the close.
+  const appliedRef = useRef(false)
 
   async function run() {
     const tracker = trackerRef.current
@@ -73,24 +86,29 @@ export function FixPreviewDialog({ target, applyLabel, onApply, onClose }: {
   }, [])
 
   const current = state.key === key ? state : null
-  // A dedup removes rows and a fill can add them; both count as rows the step changes.
-  const changedRows = current?.status === 'ready' ? affectedRowCount(current.result) : null
-  const canApply = current?.status === 'ready' && changedRows !== null && changedRows > 0 && !applying
-  const disabledReason = !current || current.status === 'loading' ? 'Preparing preview…'
-    : current.status === 'error' ? 'Couldn’t preview this change.'
-    : state.key !== key ? 'The data changed. Preview again.'
-    : changedRows === 0 ? 'This step changes no rows.'
-    : null
+  const stale = state.key !== key
+  const affected = current?.status === 'ready' ? affectedRowCount(current.result) : null
+  const totalRows = current?.status === 'ready' ? current.result.summary.totalRows : null
+  const canApply = current?.status === 'ready' && affected !== null && affected > 0 && !applying
+
+  // Why Apply is off, in words; the same text is announced and linked to the button.
+  const statusText = stale ? 'The data changed. Preview again.'
+    : current?.status === 'loading' ? 'Preparing preview…'
+    : current?.status === 'error' ? 'Couldn’t preview this change.'
+    : affected === 0 ? 'This step changes no rows.'
+    : `${affected?.toLocaleString()} of ${totalRows?.toLocaleString()} rows will change.`
 
   async function apply() {
     if (applyingRef.current || !canApply) return
     applyingRef.current = true
+    appliedRef.current = true
     setApplying(true)
     setApplyError('')
     try {
       await onApply()
     } catch {
       // The dialog stays open so the user can retry or cancel; nothing was saved.
+      appliedRef.current = false
       setApplyError('Couldn’t apply the step. Nothing was changed.')
       applyingRef.current = false
       setApplying(false)
@@ -98,39 +116,33 @@ export function FixPreviewDialog({ target, applyLabel, onApply, onClose }: {
   }
 
   return (
-    <Dialog open onClose={() => { if (!applying) onClose() }} title={target.title} description="No changes have been applied." className="w-full max-w-2xl p-4">
+    <Dialog
+      open
+      onClose={() => { if (!applying) onClose() }}
+      title={target.title}
+      description="No changes have been applied."
+      className="w-full max-w-2xl p-4"
+      restoreFocus={() => !appliedRef.current}
+    >
       {target.placementNote && <p className="mt-1 text-gray-400">{target.placementNote}</p>}
-      <p className="mt-2 text-gray-400" role="status" aria-live="polite">
-        {current?.status === 'loading' && 'Preparing preview…'}
-        {current?.status === 'error' && 'Couldn’t preview this change.'}
-        {state.key !== key && 'The data changed. Preview again.'}
-        {current?.status === 'ready' && changedRows !== null && (changedRows === 0
-          ? 'This step changes no rows.'
-          : `${changedRows.toLocaleString()} of ${current.result.summary.totalRows.toLocaleString()} rows will change.`)}
-      </p>
+      <p id={statusId} className="mt-2 text-gray-300" role="status" aria-live="polite">{statusText}</p>
       {current?.status === 'error' && <p className="mt-1 text-danger" role="alert">{current.message}</p>}
       {current?.status === 'ready' && <PreviewSamples result={current.result} column={target.spec.column} />}
       {applyError && <p className="mt-2 text-danger" role="alert">{applyError}</p>}
       <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
-        {disabledReason && <span className="mr-auto text-gray-400">{disabledReason}</span>}
-        {(state.key !== key || current?.status === 'error') && (
+        <button type="button" className="btn-ghost" disabled={applying} onClick={onClose}>Cancel</button>
+        {(stale || current?.status === 'error') && (
           <button type="button" className="btn-ghost" disabled={current?.status === 'loading'} onClick={() => void run()}>
             {current?.status === 'error' ? 'Retry preview' : 'Preview again'}
           </button>
         )}
-        <button type="button" className="btn-ghost" disabled={applying} onClick={onClose}>Cancel</button>
-        <button type="button" className="btn-primary" aria-disabled={!canApply} disabled={!canApply} onClick={() => void apply()}>
+        {/* Off is focusable with aria-disabled and its reason linked, not the disabled attribute. */}
+        <button type="button" className="btn-primary" aria-disabled={!canApply} aria-describedby={statusId} onClick={() => void apply()}>
           {applyLabel}
         </button>
       </div>
     </Dialog>
   )
-}
-
-/** Rows the step changes over the whole input: edited, removed or added. */
-function affectedRowCount(result: DiffResult): number {
-  const { changedRows, removedRows, addedRows } = result.summary
-  return changedRows + removedRows + addedRows
 }
 
 /** Sampled rows whose value the step changes, shown before and after with spaces marked. */
@@ -140,13 +152,13 @@ function PreviewSamples({ result, column }: { result: DiffResult; column: string
     after: result.after.rows[index]?.[column],
   })).filter((pair) => pair.before !== pair.after)
   if (pairs.length === 0) {
-    return <p className="mt-2 text-gray-400">None of the first {FIX_PREVIEW_SAMPLE_ROWS} rows change. Changed rows are further down.</p>
+    return <p className="mt-2 text-gray-400">None of the first {FIX_PREVIEW_SAMPLE_ROWS} rows change in this column. Changed rows are further down.</p>
   }
   return <table className="mt-2 w-full border-collapse text-left">
     <caption className="sr-only">Sampled rows that change: values before and after</caption>
-    <thead><tr><th className="border-b border-surface-border p-1.5 font-medium text-gray-400">before</th><th className="border-b border-surface-border p-1.5 font-medium text-gray-400">after</th></tr></thead>
+    <thead><tr><th scope="col" className="border-b border-surface-border p-1.5 font-medium text-gray-400">before</th><th scope="col" className="border-b border-surface-border p-1.5 font-medium text-gray-400">after</th></tr></thead>
     <tbody>
-      {pairs.slice(0, 8).map((pair, index) => <tr key={index}>
+      {pairs.slice(0, SAMPLE_PAIRS_MAX).map((pair, index) => <tr key={index}>
         <td className="p-1.5 font-mono text-gray-300"><SampleValue value={pair.before} /></td>
         <td className="p-1.5 font-mono text-gray-300"><SampleValue value={pair.after} /></td>
       </tr>)}

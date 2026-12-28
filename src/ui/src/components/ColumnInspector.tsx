@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import clsx from 'clsx'
 import { VisibleWhitespace } from './VisibleWhitespace'
-import { FixPreviewDialog, type FixPreviewTarget } from './FixPreview'
+import { FixPreviewDialog } from './FixPreview'
 import { AlertTriangle, BarChart3, Info, X, XCircle } from 'lucide-react'
 import {
   BarChart,
@@ -39,7 +39,8 @@ interface Props {
  */
 export function ColumnInspector({ profile, issues, onClose, datasetId, applyLabel = 'Apply step', placementNote = null, onApplyFix, summary = false, onOpenProfile }: Props) {
   const ct = useChartTheme()
-  const [pendingFix, setPendingFix] = useState<FixPreviewTarget | null>(null)
+  // The fix awaiting its preview; the target is built from live props so a changed input marks the preview stale.
+  const [pendingFix, setPendingFix] = useState<{ title: string; spec: TransformSpec } | null>(null)
   const isNumeric = profile.inferredType === 'integer' || profile.inferredType === 'float'
   const isString = profile.inferredType === 'string'
 
@@ -263,10 +264,10 @@ export function ColumnInspector({ profile, issues, onClose, datasetId, applyLabe
                       onClick={() => {
                         const fix = issue.suggestedFix!
                         const spec: TransformSpec = { column: fix.columnName, op: fix.op, params: fix.params }
-                        setPendingFix({ title: fix.columnName ? `${fix.label} in ${fix.columnName}` : fix.label, spec, inputDatasetId: datasetId, placementNote })
+                        setPendingFix({ title: fix.columnName ? `${fix.label} in ${fix.columnName}` : fix.label, spec })
                       }}
                     >
-                      Apply fix: {issue.suggestedFix.label} →
+                      Review fix: {issue.suggestedFix.label}
                     </button>
                   )}
                 </div>
@@ -277,7 +278,7 @@ export function ColumnInspector({ profile, issues, onClose, datasetId, applyLabe
       </div>
       {pendingFix && onApplyFix && (
         <FixPreviewDialog
-          target={pendingFix}
+          target={{ ...pendingFix, inputDatasetId: datasetId, placementNote }}
           applyLabel={applyLabel}
           onClose={() => setPendingFix(null)}
           onApply={async () => {
