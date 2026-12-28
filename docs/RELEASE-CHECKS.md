@@ -1,13 +1,40 @@
 # Release checks
 
-## Preparing 0.1.0
+## Which releases the gates apply to
 
-Use the [draft release notes](releases/v0.1.0.md). The desktop, Tauri bundle and UI manifests already declare `0.1.0`. The planned source tag is `v0.1.0`; don't create it until the release commit is selected and the gates below pass.
+The stable-release gates below apply to **stable** releases. Unsigned prereleases may be public. Mark each one as a
+pre-release on GitHub and say that it is unsigned in its release notes and wherever the README links to it.
+
+The 0.1.x line is planned as signed, manually updated releases. Until signed installers exist, every 0.1.x build stays
+labelled prerelease on **all three platforms**, including Linux.
+
+## Preparing a release
+
+`v0.1.0` is already tagged and published as an unsigned prerelease, so the next candidate is `v0.1.1` or later. Set the
+new version in the root and UI `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `Cargo.lock` and
+`src-tauri/tauri.conf.json`, and draft notes under `docs/releases/`. Don't create the tag until the release commit is
+selected and the checks below pass.
+
+Only the previous database schema version upgrades, and an unknown version is refused (`initSchema` in
+`src/backend/store/store.go`), so bump `SchemaVersion` at most once per release.
 
 1. Start from a clean checkout of the proposed release commit and run `npm ci`. Regenerate and review the notices as described below. If a change is needed, include it before selecting the release commit.
 2. Require green CI on the exact commit, including the browser suite and Linux package smoke. Build native candidates from that same commit, and keep the checksums and installed-app verification records with the artifacts.
-3. Check that every published installer includes `LICENSE` and `THIRD-PARTY-NOTICES.md` (the Debian package installs the licence as `copyright`). Complete the rollback, signing/notarization and staged update gates before public distribution. Unsigned CI candidates are not releases.
-4. After sign-off, tag the verified commit as `v0.1.0`. Publish the finalized notes with the corresponding source link and SHA-256 checksums for the **final** installers; regenerate the checksums after signing. Keep the README's CI candidates clearly marked as unsigned until official downloads are available.
+3. Check that every published installer includes `LICENSE` and `THIRD-PARTY-NOTICES.md` (the Debian package installs the licence as `copyright`).
+4. For a stable release, pass every [stable-release gate](#stable-release-gates).
+5. Tag the verified commit. Publish the finalized notes with the corresponding source link and SHA-256 checksums for the **final** installers; regenerate the checksums after signing.
+
+## Stable-release gates
+
+- **Signed installers.** macOS: Developer ID signed and notarised. Windows: Authenticode signed. Linux: what counts as
+  signed is not yet decided (proposed: published SHA-256 checksums plus a GitHub artifact attestation); decide it before
+  the first stable release.
+- **Manual upgrade keeps data.** Install the previous release, create data with it, install the candidate over it, and
+  confirm that projects, datasets, workflows and runs are still there.
+- **Backup and restore note.** The release notes say how to [back up and restore](guides/headless.md) before upgrading.
+- **Installed checks on each shipped platform.** Complete the [clean installed-app check](#clean-installed-app-check).
+
+Auto-update and staged rollout are deferred and are not gates; users update by installing the new release by hand.
 
 ## Licence obligations (every release)
 
@@ -33,7 +60,7 @@ To smoke-test without installing locally, with Xvfb, xauth, xwininfo and D-Bus i
 ```bash
 npm run build
 scratch=$(mktemp -d)
-dpkg-deb -x target/release/bundle/deb/Datamancer_0.1.0_amd64.deb "$scratch"
+dpkg-deb -x target/release/bundle/deb/Datamancer_*_amd64.deb "$scratch"
 bash scripts/smoke-linux-package.sh "$scratch/usr/bin"
 rm -rf -- "$scratch"
 ```
@@ -55,7 +82,7 @@ Use a disposable VM or test account on each target with no prior Datamancer inst
 | Windows x64 | `Get-ChildItem *-setup.exe \| Get-FileHash -Algorithm SHA256`; compare the installer hash to `SHA256SUMS` (case-insensitive). | Run the NSIS installer without launching at the end; launch the installed executable from PowerShell (find its path via the installed shortcut). |
 
 1. Set `DATAMANCER_DATA_DIR` to an absolute path in a new disposable directory **before** starting the installed app. Use `export DATAMANCER_DATA_DIR="$(mktemp -d)"` on Linux/macOS or `$env:DATAMANCER_DATA_DIR = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))).FullName` in PowerShell. Launch from that shell and verify `datamancer.db` appears in that directory. If installer or OS trust policy blocks the test, record the blocker rather than disabling protections system-wide.
-2. Open **Home → More samples → Statement reconciliation** and install the sample. Run the January workflow with the default statement and ledger, open the result, and export it as CSV outside the data directory. Compare header, row order and values to [`jan.csv` in the sample walkthrough](../examples/sample-reconciliation/README.md#cli). Keep the exported CSV as evidence.
+2. Open **Home → Samples → Statement reconciliation** and install the sample. Run the January workflow with the default statement and ledger, open the result, and export it as CSV outside the data directory. Compare header, row order and values to [`jan.csv` in the sample walkthrough](../examples/sample-reconciliation/README.md#cli). Keep the exported CSV as evidence.
 3. Quit the app fully (including its sidecar), then relaunch the installed app in the same shell without changing `DATAMANCER_DATA_DIR`. Reopen the workflow and its existing January run **without rerunning or reinstalling the sample**. Export again and confirm the CSV is identical.
 4. Complete the [native migration rehearsal checks](MIGRATION-PILOT.md#native-rehearsal-checks), including the rejected-run path and native save dialog. Data must remain selected until the user opens Compare.
 5. Save the completed matrix below alongside the downloaded artifacts and synthetic exports. Mark each check `pass`, `fail`, or `blocked` and note the reason for anything other than `pass`. An automated startup check is not evidence that gallery, export, or relaunch worked.
@@ -71,5 +98,3 @@ Use a disposable VM or test account on each target with no prior Datamancer inst
 **Linux native rehearsal:** Data stayed selected until Compare was opened manually. The rejected run, findings export, readiness report, and unchanged rerun behaved as expected. **Native dialog display: fail under Xvfb/X11.** From a result, choose **Export → Export CSV**, or from the input grid use **Compare with… → Choose replacement export**. The native dialog contents were black or transparent, although keyboard-based file selection and saving worked. This has not been rechecked on a regular graphical Linux desktop.
 
 **Earlier local preflight:** On Debian 13 x64, the bundle built, the staged installer checksum verified, and the extracted package passed the CLI and Xvfb startup smoke. That preflight was not an installed-app check.
-
-Public release still requires the [release-readiness gates](archive/ROADMAP-PLAN.md#phase-10--release-readiness), including rollback rehearsal, signing/notarization, and staged update verification.

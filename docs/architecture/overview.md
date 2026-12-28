@@ -142,7 +142,7 @@ See the [project README](../../README.md) for supported commands and examples, a
 
 ### Planned or not yet release-complete
 
-The main current release gate is clean-machine installation and installed-app verification for Linux, macOS ARM64, and Windows x64. Signed production releases, notarization, an update channel, and rehearsed public-release rollback are not yet available. The plugin architecture remains explicitly on hold, and JSON Lines import has a no-go decision pending a representative producer/workflow fixture. AI-assistance evaluation and quality thresholds remain incomplete even though the provider and refinement paths exist.
+The main current release gate is clean-machine installation and installed-app verification for Linux, macOS ARM64, and Windows x64. Signed production releases and notarization are not yet available; auto-update and staged rollout are deferred (see the [release checks](../RELEASE-CHECKS.md#stable-release-gates)). The plugin architecture remains explicitly on hold, and JSON Lines import has a no-go decision pending a representative producer/workflow fixture. AI-assistance evaluation and quality thresholds remain incomplete even though the provider and refinement paths exist.
 
 These items are deliberately outside the shipped execution boundary: they should not be treated as available architecture dependencies until their roadmap gates are met. See the [roadmap](../ROADMAP.md), including what is deliberately not being built.
 

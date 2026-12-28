@@ -11,7 +11,7 @@ send purchase orders.
 | `suppliers.csv` | The reference input joined by `supplier_id` |
 | `reorder.recipe.yaml` | 8 steps: tidy warehouse names, strip units, read counts as numbers, keep low stock, label urgency, join suppliers, check every item has a supplier, sort |
 
-In the app: **Home → More samples → Reorder report**.
+In the app: **Home → Samples → Reorder report**.
 
 From a terminal:
 
