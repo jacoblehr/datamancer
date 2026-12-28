@@ -38,11 +38,15 @@ export function BackendStatusBanner() {
   const containerRef = useRef<HTMLDivElement>(null)
   const focusedControlRemovedRef = useRef(false)
   const onFocusedControlRemoved = useCallback(() => { focusedControlRemovedRef.current = true }, [])
+  // Focus can also sit on the container itself (the banner box is focusable); when the banner
+  // clears while it holds focus, the box stays mounted but empty, so move focus out of it.
   useEffect(() => {
-    if (!focusedControlRemovedRef.current) return
+    const focusLost = focusedControlRemovedRef.current
     focusedControlRemovedRef.current = false
-    if (view) containerRef.current?.focus()
-    else focusViewHeading()
+    const focusInBanner = focusLost || document.activeElement === containerRef.current
+    if (!focusInBanner) return
+    if (!view) focusViewHeading()
+    else if (focusLost) containerRef.current?.focus()
   })
 
   return (

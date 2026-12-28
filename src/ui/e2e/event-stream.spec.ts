@@ -36,3 +36,28 @@ test('keyboard Reconnect restores live updates and moves focus to the view headi
   await expect(page.getByRole('status').filter({ hasText: 'Live updates are off' })).toHaveCount(0)
   await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeFocused()
 })
+
+test('a shell restart that clears the banner moves focus from the banner box to the view heading', async ({ page, backend }) => {
+  void backend
+  await page.goto('/')
+  const banner = page.getByRole('status').filter({ hasText: 'The data engine stopped unexpectedly' })
+  // The shell reports an exit. Retry the emit: the banner's listener registers asynchronously after mount.
+  await expect(async () => {
+    await page.evaluate(() => {
+      (window as unknown as { __emitTauriEvent: (event: string, payload: unknown) => void })
+        .__emitTauriEvent('backend://exited', 'Some(1)')
+    })
+    await expect(banner).toBeVisible({ timeout: 1_000 })
+  }).toPass({ timeout: 20_000 })
+  await banner.focus()
+  await expect(banner).toBeFocused()
+
+  // The restart clears the banner while the box holds focus; focus must not fall to the body.
+  await page.evaluate(() => {
+    (window as unknown as { __emitTauriEvent: (event: string, payload: unknown) => void })
+      .__emitTauriEvent('backend://restarted', null)
+  })
+  await expect(banner).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeFocused()
+})
+
