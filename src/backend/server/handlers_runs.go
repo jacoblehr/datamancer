@@ -148,6 +148,8 @@ func (s *Server) runWorkflow(ctx context.Context, run *domain.Run, wf *domain.Wo
 		return err
 	}
 	rowsIn := current.RowCount
+	// Recorded now so failed runs report it; RowsOut stays 0 until publish.
+	run.Metrics.RowsIn = rowsIn
 	run.InputDatasetID = current.ID
 	if err := s.recordInputDrift(ctx, run, wf, current, references); err != nil {
 		return err

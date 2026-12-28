@@ -460,7 +460,7 @@ func runCommand(args []string) int {
 		return runExitCode(err)
 	}
 	run := result.Run
-	fmt.Fprintf(os.Stderr, "datamancer: %d rows in → %d rows out → %s\n", run.Metrics.RowsIn, run.Metrics.RowsOut, result.Output)
+	fmt.Fprintf(os.Stderr, "datamancer: %d rows in → %d %s → %s\n", run.Metrics.RowsIn, run.Metrics.RowsOut, run.OutputLabel(), result.Output)
 	return exitOK
 }
 

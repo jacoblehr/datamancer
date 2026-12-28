@@ -5,7 +5,7 @@ export type ChecklistStep = 'profile' | 'step' | 'run' | 'february' | 'drift' | 
 export const CHECKLIST: ReadonlyArray<{ id: ChecklistStep; title: string; hint: string }> = [
   { id: 'profile', title: 'Profile the input', hint: 'Open the Profile tab to see the problems: invalid emails, region codes, "USD" amounts.' },
   { id: 'step', title: 'Step through the workflow', hint: 'Click any step to see its preview on the data as it arrives there.' },
-  { id: 'run', title: 'Run it', hint: 'Press Run (Ctrl+Enter). The first run captures the baseline.' },
+  { id: 'run', title: 'Run it', hint: 'Press Run (Ctrl+Enter). The first successful run captures the baseline.' },
   { id: 'february', title: "Run next month's file", hint: 'Set the input to orders-2025-02 and the prices to price-list-2025-02, then run again.' },
   { id: 'drift', title: 'Review what changed', hint: 'Open Runs: renamed columns matched by alias, a new coupon column, a new region.' },
   { id: 'headless', title: 'Schedule it', hint: 'In Recipe, export the recipe and copy the headless command.' },

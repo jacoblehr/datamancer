@@ -10,8 +10,8 @@ import (
 
 func TestCompareReportIsBoundedEscapedAndDeterministic(t *testing.T) {
 	d := Data{Workflow: "<workflow>", Run: &domain.Run{ID: "volatile", Status: domain.RunStatusSucceeded}, Compare: []*CompareData{{
-		StepID: "compare", Policy: "all except match and tolerated", InputFingerprint: "input-sha", RecipeFingerprint: "recipe-sha",
-		Summary:    domain.CompareSummary{ExpectedRows: 10, ActualRows: 11, Matched: 5, Discrepant: 3, Missing: 2, Unexpected: 1, Tolerated: 1, FieldsCompared: 4},
+		StepID: "compare", InputFingerprint: "input-sha", RecipeFingerprint: "recipe-sha",
+		Summary:    domain.CompareSummary{ExpectedRows: 10, ActualRows: 11, Matched: 5, Discrepant: 3, Missing: 2, Unexpected: 1, Tolerated: 1, FieldsCompared: 4, FailOn: []string{"tolerated"}},
 		Categories: []CompareCategory{{Name: "value_discrepancy", Total: 100, Shown: 2, Omitted: 98, Samples: []CompareSample{{Key: `["a"]`, ExpectedRawKey: "<expected>", ActualRawKey: "&actual", Field: "amount", Expected: "10.10", Actual: "10.11", Delta: "0.01", Tolerance: "0", Reason: "<reason>"}}}},
 	}}}
 	var first, second bytes.Buffer
@@ -25,7 +25,7 @@ func TestCompareReportIsBoundedEscapedAndDeterministic(t *testing.T) {
 		t.Fatal("identical report inputs produced different bytes")
 	}
 	html := first.String()
-	for _, want := range []string{"Policy", "all except match and tolerated", "Input fingerprint", "Recipe fingerprint", "Expected rows", "10", "Actual rows", "11", "Matched", "5", "Discrepant", "3", "Missing", "2", "Unexpected", "1", "Tolerated", "1", "Fields compared", "4", "shown 2", "omitted 98", "&lt;expected&gt;", "&amp;actual"} {
+	for _, want := range []string{"Blocking policy", "<code>tolerated</code>", "Paired by key", "including 1 within tolerance", "Input fingerprint", "Recipe fingerprint", "Expected rows", "10", "Actual rows", "11", "Paired by key", "5", "Field differences", "3", "Missing", "2", "Unexpected", "1", "Within tolerance (tolerated)", "1", "Fields compared", "4", "shown 2", "omitted 98", "&lt;expected&gt;", "&amp;actual"} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("report missing %q: %s", want, html)
 		}

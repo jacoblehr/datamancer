@@ -18,7 +18,7 @@ export function RunSummary({ run, defaultOpen = false }: { run: Run; defaultOpen
         {mappings.length > 0 && (
           <span className="text-gray-400">Matched {matched}/{mappings.length} columns</span>
         )}
-        {!compared && <span className="text-gray-400">First run — nothing to compare yet</span>}
+        {!compared && <span className="text-gray-400">{run.replayedFrom ? 'Replay: not compared with earlier runs' : 'No earlier successful run to compare with'}</span>}
         {compared && withoutBaseline.length === 0 && drift.length === 0 && (
           <span className="inline-flex items-center gap-1 text-success">
             <CheckCircle2 size={12} aria-hidden /> No input drift detected since the previous run
