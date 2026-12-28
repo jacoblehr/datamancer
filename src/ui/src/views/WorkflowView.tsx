@@ -31,6 +31,7 @@ import { workflowApi, type DraftRecipe } from '../api/workflow'
 import { ApiError } from '../api'
 import { errorMessage } from '../lib/errors'
 import { previewedReference, referenceInputIds } from './workflow/runInputs'
+import { needsJoinChoice } from './transform/spec'
 import { useWorkflowInputs } from './workflow/useWorkflowInputs'
 import { useWorkflowRun } from './workflow/useWorkflowRun'
 import { hasCompareEvidence } from '../lib/verification'
@@ -724,6 +725,11 @@ export function WorkflowView({ workflowId }: Props) {
         <UnsavedChangesNotice
           onSave={async () => {
             if (pendingSpecRef.current && activeStep) {
+              const { op, params: pending } = pendingSpecRef.current
+              if (needsJoinChoice(op, pending?.how, activeStep.config)) {
+                toast.error('Choose what happens to rows without a match.')
+                return
+              }
               try {
                 const config = { ...pendingSpecRef.current }
                 await updateStep(workflowId, activeStep.id, { config })
