@@ -66,4 +66,9 @@ Uninstalling the app does not by itself remove your data. To remove it:
 6. If a run was interrupted, check the system temporary directory for folders and files whose names start with
    `datamancer-`.
 
+7. An export, report or backup that was interrupted (the process was killed or crashed, or the machine lost power)
+   can leave a hidden file or folder containing data next to the destination you chose: `.datamancer-export-*`,
+   `.datamancer-report-*` or the folder `.datamancer-backup-*`, which holds a copy of the database. Show hidden files
+   in each place you saved to, including automation output folders, and delete them.
+
 Ordinary deletion is not secure erasure.
