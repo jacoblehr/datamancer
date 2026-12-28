@@ -119,8 +119,8 @@ export function ComparedValues({ finding }: { finding: FindingRow }) {
 function RecordedRule({ trace, finding }: { trace: NonNullable<SourceRowsResponse['trace']>; finding: FindingRow }) {
   return <section aria-label="Recorded comparison rule" className="mb-4 space-y-2 rounded border border-surface-border p-3 text-xs">
     <h3 className="font-semibold text-gray-100">Recorded comparison rule</h3>
-    <p>Legacy <code>{trace.expectedExpression || trace.expectedColumn}</code> → <code>{comparedValue(finding.expected, finding.expectedType, finding.actualType)}</code></p>
-    <p>Replacement <code>{trace.actualExpression || trace.actualColumn}</code> → <code>{comparedValue(finding.actual, finding.actualType, finding.expectedType)}</code></p>
+    <p>Legacy <code>{trace.expectedExpression || trace.expectedColumn}</code></p>
+    <p>Replacement <code>{trace.actualExpression || trace.actualColumn}</code></p>
     <p>{trace.absolute || trace.relative ? `Tolerance: absolute ${trace.absolute}, relative ${trace.relative}` : 'Exact comparison'} · {finding.fieldResult === 'tolerated' ? 'Tolerated' : 'Different'}</p>
     <p className="text-gray-400">Original records are shown below. Intermediate transformation values are not available here.</p>
   </section>

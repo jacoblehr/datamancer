@@ -94,7 +94,6 @@ export function WorkflowView({ workflowId }: Props) {
     ({ loadDataset, importFile, importSource, datasets }) => ({ loadDataset, importFile, importSource, datasets }),
   ))
   const inputControlsRef = useRef<HTMLFieldSetElement>(null)
-  const stepRail = useStepRail()
   const [inputImport, setInputImport] = useState<{ path: string; referenceId?: string } | null>(null)
   const { addProjectDataset, projectDatasets, activeProject } = useProjectStore()
   const { updateTabTitle, openTab, setDirty } = useTabStore()
@@ -169,6 +168,7 @@ export function WorkflowView({ workflowId }: Props) {
     : activeStep ? { kind: 'before', stepId: activeStep.id } : { kind: 'end' }
   const stepInput = useStepCursor(workflowId, steps, mode === 'transform' ? primaryId : null, referenceMap, stepCursor)
   const checklist = useSampleChecklist(activeProject?.id, activeProject?.sample === 'orders')
+  const stepRail = useStepRail(checklist.visible)
   const { mark } = checklist
   const {
     running, run, lastRun, runError, dismissRunError, bindingBusy, activeBinding, reviewReferenceId, cancelReview,

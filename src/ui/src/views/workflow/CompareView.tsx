@@ -9,7 +9,8 @@ import { compareRunError } from '../../lib/compareRunError'
 import { originStatusApplies } from './compareInvestigation'
 import { displayValue as display, earlierSteps, FindingDrawer } from './FindingDrawer'
 import { ErrorText } from '../../components/ErrorText'
-import { RecipeChangedNote } from './RunBar'
+import { emptiedValues, RecipeChangedNote } from './RunBar'
+import { EmptiedBadge } from './EmptiedBadge'
 
 const PAGE_SIZE = 100
 
@@ -120,6 +121,9 @@ export function CompareView({ run, step, steps = [], originFinding, originRunId,
   const eligible = hasCompareEvidence(run, step.id)
   const verdict = run ? verificationVerdict(run, step.id) : null
   const hasPersistedSummary = Boolean(summary)
+  // Compare hides the run bar, so what it would warn about is said here.
+  const drift = run?.drift?.length ?? 0
+  const emptied = run ? emptiedValues(run) : 0
   const [category, setCategory] = useState('')
   const [field, setField] = useState('')
   const [keys, setKeys] = useState<Record<string, string>>({})
@@ -253,6 +257,10 @@ export function CompareView({ run, step, steps = [], originFinding, originRunId,
       </div>
       <div role="status">
         {recipeChanged && <div><RecipeChangedNote /></div>}
+        {(drift > 0 || emptied > 0) && <div className="flex flex-wrap items-center gap-3">
+          {drift > 0 && <button type="button" className="inline-flex items-center gap-1 text-warning hover:underline" onClick={onOpenRunDetails}><AlertTriangle size={12} aria-hidden /> {drift} input change{drift === 1 ? '' : 's'}</button>}
+          {emptied > 0 && <EmptiedBadge count={emptied} title="Show which steps emptied values" onClick={onOpenRunDetails} />}
+        </div>}
         {verdict === 'Could not verify' && <span>Partial evidence only. The run did not complete all checks. </span>}
         {Boolean((summary?.excludedColumns ?? summary?.oneSidedColumns)?.length) && <details className="my-1"><summary>Excluded columns</summary>
           {(summary?.excludedColumns ?? summary?.oneSidedColumns)?.map((column) => <span className="mr-3" key={`${column.side}:${column.name}`}>{column.name} ({column.side === 'expected' ? 'legacy' : 'replacement'})</span>)}

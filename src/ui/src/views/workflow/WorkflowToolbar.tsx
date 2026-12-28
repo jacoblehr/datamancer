@@ -53,8 +53,7 @@ export function WorkflowToolbar({ name, mode, inspector, running, bindingBusy, r
         <button type="button" className="btn-ghost flex-none gap-1.5 px-2 py-1 text-xs" onClick={onToggleSteps}
           aria-label={stepsHidden ? 'Show steps' : 'Hide steps'} title={stepsHidden ? 'Show steps' : 'Hide steps'}>
           <ListOrdered size={14} aria-hidden />
-          {/* Named while the rail is away, so it is easy to find again. */}
-          <span className={stepsHidden ? undefined : 'hidden @5xl:inline'}>{stepsHidden ? 'Show steps' : 'Hide steps'}</span>
+          <span className="whitespace-nowrap">{stepsHidden ? 'Show steps' : 'Hide steps'}</span>
         </button>
       )}
       {editingName ? (

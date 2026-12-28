@@ -188,6 +188,15 @@ describe('CompareView', () => {
     expect(html).toContain('aria-label="Filter findings"')
   })
 
+  it('says input changes and emptied values in the summary only when they apply', () => {
+    const noted = { ...run, drift: [{}, {}], stepMetrics: [{ stepId: 'x', newNulls: { email: 3 } }] } as unknown as typeof run
+    const html = renderToStaticMarkup(<CompareView run={noted} step={step} />)
+    expect(html).toContain('2 input changes')
+    expect(html).toContain('3 values emptied')
+    const quiet = renderToStaticMarkup(<CompareView run={run} step={step} />)
+    expect(quiet).not.toMatch(/input change\b|input changes|emptied/)
+  })
+
   it('disables the Run comparison action while workflow work is active', () => {
     const html = renderToStaticMarkup(<CompareView run={run} step={step} onRunComparison={() => undefined} busy />)
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>.*Run comparison/s)

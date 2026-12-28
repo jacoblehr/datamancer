@@ -101,6 +101,21 @@ test('the step preview counts its rows on one line at 1024px', async ({ page, ba
   expect(await line.evaluate((el) => el.getBoundingClientRect().right <= el.closest('[role="region"]')!.getBoundingClientRect().right)).toBe(true)
 })
 
+test('a sample walkthrough starts with the step rail shown below 1024px until the user chooses', async ({ page, backend }) => {
+  void backend
+  await page.setViewportSize({ width: 960, height: 900 })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Monthly orders', exact: true }).click()
+  const hide = page.getByRole('button', { name: 'Hide steps' })
+  await expect(hide).toHaveText('Hide steps', { useInnerText: true })
+  await expect(page.getByRole('button', { name: 'Add step' })).toBeVisible()
+  await hide.click()
+  await page.reload()
+  await page.getByRole('button', { name: 'Monthly orders', exact: true }).first().click()
+  await expect(page.getByRole('button', { name: 'Show steps' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Add step' })).toHaveCount(0)
+})
+
 test('charts follow the light theme', async ({ page, backend }) => {
   void backend
   await page.addInitScript(() => localStorage.setItem('datamancer-theme', 'light'))
