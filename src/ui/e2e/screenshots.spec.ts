@@ -56,7 +56,7 @@ test('README comparison finding', async ({ page, backend }) => {
   await page.getByRole('button', { name: 'Run', exact: true }).click()
   await expect(page.getByRole('contentinfo')).toContainText('Verified with blockers')
   await page.getByRole('tab', { name: 'Compare', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Run comparison' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Verified with blockers' })).toBeVisible()
   const finding = page.getByRole('row').filter({ hasText: 'balance' }).first()
   await expect(finding).toContainText('250')
   await expect(finding).toContainText('275')

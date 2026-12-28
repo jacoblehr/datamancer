@@ -9,6 +9,7 @@ import { compareRunError } from '../../lib/compareRunError'
 import { originStatusApplies } from './compareInvestigation'
 import { displayValue as display, earlierSteps, FindingDrawer } from './FindingDrawer'
 import { ErrorText } from '../../components/ErrorText'
+import { RecipeChangedNote } from './RunBar'
 
 const PAGE_SIZE = 100
 
@@ -32,10 +33,15 @@ interface Props {
   onExportFindings?: () => void
   onExportReadiness?: () => void
   busy?: boolean
+  /** The run shown is of an earlier recipe than the workflow's current one. */
+  recipeChanged?: boolean
+  /** Move focus to the result heading once it is on screen. */
+  focusSummary?: boolean
+  onSummaryFocused?: () => void
 }
 
 function StateCard({ title, children }: { title: string; children: React.ReactNode }) {
-  return <div className="flex h-full items-center justify-center p-8"><div className="max-w-md rounded-lg border border-surface-border bg-surface-raised p-6 text-center"><h2 className="text-lg font-semibold text-gray-100">{title}</h2>{children}</div></div>
+  return <div className="flex h-full items-center justify-center p-8"><div className="max-w-md rounded-lg border border-surface-border bg-surface-raised p-6 text-center"><h2 data-compare-summary tabIndex={-1} className="text-lg font-semibold text-gray-100">{title}</h2>{children}</div></div>
 }
 
 /** A rerun that did not succeed stays a distinct run: show its own outcome and error, never a finding status. */
@@ -109,7 +115,7 @@ export function FindingsTable({ rows, keyColumns, selected, onSelect }:
   </table>
 }
 
-export function CompareView({ run, step, steps = [], originFinding, originRunId, onEditField, onEditKey, onGoToStep, onOpenRunDetails, onRunComparison, onExportFindings, onExportReadiness, busy = false }: Props) {
+export function CompareView({ run, step, steps = [], originFinding, originRunId, onEditField, onEditKey, onGoToStep, onOpenRunDetails, onRunComparison, onExportFindings, onExportReadiness, busy = false, recipeChanged = false, focusSummary = false, onSummaryFocused }: Props) {
   const summary = run?.compareSummaries?.[step.id]
   const eligible = hasCompareEvidence(run, step.id)
   const verdict = run ? verificationVerdict(run, step.id) : null
@@ -187,6 +193,14 @@ export function CompareView({ run, step, steps = [], originFinding, originRunId,
     setDetailLoading(false)
   }, [run?.id, step.id])
 
+  useEffect(() => {
+    if (!focusSummary) return
+    const heading = document.querySelector<HTMLElement>('[data-compare-summary]')
+    if (!heading) return
+    heading.focus()
+    onSummaryFocused?.()
+  }, [focusSummary, onSummaryFocused, run])
+
   async function selectFinding(row: FindingRow) {
     if (!run) return
     const requestId = ++detailRequestRef.current
@@ -211,33 +225,43 @@ export function CompareView({ run, step, steps = [], originFinding, originRunId,
 
   if (run && !eligible && run.status !== 'succeeded') return <UnfinishedRun run={run} originFinding={originFinding} busy={busy} onOpenRunDetails={onOpenRunDetails} onRunComparison={onRunComparison} config={step.config} onEditField={onEditField} />
   if (!run) return <StateCard title="No comparison yet"><p className="mt-2 text-sm text-gray-400">Run the comparison to see its findings here.</p>{onRunComparison && <button type="button" className="btn-primary mt-3" disabled={busy} onClick={onRunComparison}>Run comparison</button>}</StateCard>
-  if (!hasPersistedSummary) return <div className="flex h-full items-center justify-center p-8"><div className="max-w-md rounded-lg border border-surface-border bg-surface-raised p-6 text-center"><h2 className="text-lg font-semibold text-gray-100">Compare findings unavailable</h2><p className="mt-2 text-sm text-gray-400">Can't compare with the previous run: the compare step has no findings in this run</p>{onOpenRunDetails && <button type="button" className="btn-ghost mt-4 text-xs" onClick={onOpenRunDetails}>View run details</button>}</div></div>
+  if (!hasPersistedSummary) return <div className="flex h-full items-center justify-center p-8"><div className="max-w-md rounded-lg border border-surface-border bg-surface-raised p-6 text-center"><h2 data-compare-summary tabIndex={-1} className="text-lg font-semibold text-gray-100">Compare findings unavailable</h2><p className="mt-2 text-sm text-gray-400">Can't compare with the previous run: the compare step has no findings in this run</p>{onOpenRunDetails && <button type="button" className="btn-ghost mt-4 text-xs" onClick={onOpenRunDetails}>View run details</button>}</div></div>
 
   return <div className="flex h-full min-h-0 flex-col overflow-hidden p-4 text-sm">
-    <div className="mb-3 flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-lg font-semibold text-gray-100">Run comparison</h2><p className="text-xs text-gray-400" title={`Run ${run.id}`}>{runStarted(run)} · Legacy (expected) · Replacement (actual)</p></div><div className="flex flex-wrap gap-2">{onExportReadiness && <button type="button" className="btn-ghost text-xs" onClick={onExportReadiness}>Save readiness report</button>}{onExportFindings && <button type="button" className="btn-ghost text-xs" onClick={onExportFindings}><Download size={13} aria-hidden /> Export findings</button>}<button type="button" className="btn-primary text-xs" disabled={busy || !onRunComparison} onClick={onRunComparison}><Check size={13} aria-hidden /> Run comparison</button></div></div>
-    <div role="status" className="mb-3 rounded border border-surface-border bg-surface-raised/60 px-3 py-2 text-xs text-gray-400">
-      <strong className="text-gray-100">{verdict}</strong> · {summary!.expectedRows.toLocaleString()} legacy rows · {summary!.actualRows.toLocaleString()} replacement rows · {summary!.fieldsCompared} mapped fields<br />
-      {verdict === 'Could not verify' && <span>Partial evidence only. The run did not complete all checks. </span>}
-      {Boolean((summary?.excludedColumns ?? summary?.oneSidedColumns)?.length) && <details className="my-1"><summary>Excluded columns</summary>
-        {(summary?.excludedColumns ?? summary?.oneSidedColumns)?.map((column) => <span className="mr-3" key={`${column.side}:${column.name}`}>{column.name} ({column.side === 'expected' ? 'legacy' : 'replacement'})</span>)}
-      </details>}
-      {!previousRunId ? 'No earlier comparison to compare against' : !comparable || !previousSummary ? 'Not comparable with the previous run: policy, inputs, or complete evidence could not be confirmed.' : <>Count change from previous run: {Object.entries(categoryDeltas(previousSummary, summary!)).map(([name, delta]) => <span key={name} className="ml-3 text-warning">{name} {delta > 0 ? '+' : ''}{delta}</span>)}</>}
-      {rerunStatus && <strong className="ml-3 text-warning">{rerunStatus === 'Cleared' ? (comparable ? 'No longer flagged under the same rules' : 'Not found under the current rules; resolution not verified') : rerunStatus}</strong>}
-    </div>
-    {/* One filter row: category chips with their counts, then field and key search. Counts are
-        the headline, so they read inline rather than as five large cards. */}
-    <div className="mb-3 flex flex-wrap items-center gap-2" role="group" aria-label="Filter findings">
-      {categories.map((item) => {
-        const pressed = category === item.id
-        const tone = pressed ? 'border-brand bg-brand/10 text-gray-100'
-          : item.count === 0 ? 'border-surface-border text-gray-500'
-          : item.id === 'tolerated' ? 'border-warning/40 text-gray-200' : 'border-danger/40 text-gray-200'
-        return <button key={item.id} type="button" aria-pressed={pressed} onClick={() => { setCategory(pressed ? '' : item.id); setOffset(0) }}
-          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${tone}`}>
-          {item.label}<span className="tabular-nums font-semibold">{item.count.toLocaleString()}</span>
-        </button>
-      })}
-      <span className="mx-1 h-5 w-px bg-surface-border" aria-hidden />
+    {/* The run's result, said once: verdict, size, and the category counts that filter the list below. */}
+    <section aria-labelledby="compare-summary" className="mb-3 rounded border border-surface-border bg-surface-raised/60 px-3 py-2 text-xs text-gray-400">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 id="compare-summary" data-compare-summary tabIndex={-1} className="text-lg font-semibold text-gray-100">{verdict}</h2>
+          <p>{summary!.expectedRows.toLocaleString()} legacy rows · {summary!.actualRows.toLocaleString()} replacement rows · {summary!.fieldsCompared} mapped fields</p>
+          <p className="text-gray-500" title={`Run ${run.id}`}>{runStarted(run)} · Legacy (expected) · Replacement (actual)</p>
+        </div>
+        <div className="flex flex-wrap gap-2">{onExportReadiness && <button type="button" className="btn-ghost text-xs" onClick={onExportReadiness}>Save readiness report</button>}{onExportFindings && <button type="button" className="btn-ghost text-xs" onClick={onExportFindings}><Download size={13} aria-hidden /> Export findings</button>}<button type="button" className="btn-primary text-xs" disabled={busy || !onRunComparison} onClick={onRunComparison}><Check size={13} aria-hidden /> Run comparison</button></div>
+      </div>
+      {/* Counts are the headline, so they read inline rather than as five large cards. */}
+      <div className="my-2 flex flex-wrap items-center gap-2" role="group" aria-label="Filter findings">
+        {categories.map((item) => {
+          const pressed = category === item.id
+          const tone = pressed ? 'border-brand bg-brand/10 text-gray-100'
+            : item.count === 0 ? 'border-surface-border text-gray-500'
+            : item.id === 'tolerated' ? 'border-warning/40 text-gray-200' : 'border-danger/40 text-gray-200'
+          return <button key={item.id} type="button" aria-pressed={pressed} onClick={() => { setCategory(pressed ? '' : item.id); setOffset(0) }}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${tone}`}>
+            {item.label}<span className="tabular-nums font-semibold">{item.count.toLocaleString()}</span>
+          </button>
+        })}
+      </div>
+      <div role="status">
+        {recipeChanged && <div><RecipeChangedNote /></div>}
+        {verdict === 'Could not verify' && <span>Partial evidence only. The run did not complete all checks. </span>}
+        {Boolean((summary?.excludedColumns ?? summary?.oneSidedColumns)?.length) && <details className="my-1"><summary>Excluded columns</summary>
+          {(summary?.excludedColumns ?? summary?.oneSidedColumns)?.map((column) => <span className="mr-3" key={`${column.side}:${column.name}`}>{column.name} ({column.side === 'expected' ? 'legacy' : 'replacement'})</span>)}
+        </details>}
+        {!previousRunId ? 'No earlier comparison to compare against' : !comparable || !previousSummary ? 'Not comparable with the previous run: policy, inputs, or complete evidence could not be confirmed.' : <>Count change from previous run: {Object.entries(categoryDeltas(previousSummary, summary!)).map(([name, delta]) => <span key={name} className="ml-3 text-warning">{name} {delta > 0 ? '+' : ''}{delta}</span>)}</>}
+        {rerunStatus && <strong className="ml-3 text-warning">{rerunStatus === 'Cleared' ? (comparable ? 'No longer flagged under the same rules' : 'Not found under the current rules; resolution not verified') : rerunStatus}</strong>}
+      </div>
+    </section>
+    <div className="mb-3 flex flex-wrap items-center gap-2">
       <select aria-label="Field" className="field-input w-auto py-1 text-xs" value={field} onChange={(e) => { setField(e.target.value); setOffset(0) }}><option value="">All fields</option>{fields.map((name) => <option key={name} value={name}>{name}</option>)}</select>
       {keyColumns.map((name) => <input key={name} aria-label={`Find ${name}`} className="field-input-mono w-36 py-1 text-xs" value={keys[name] ?? ''}
         onChange={(e) => { const value = e.target.value; setKeys((current) => ({ ...current, [name]: value })); setOffset(0) }}
