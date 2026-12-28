@@ -95,6 +95,7 @@ test('the step preview counts its rows on one line at 1024px', async ({ page, ba
   await page.goto('/')
   await page.getByRole('button', { name: 'Monthly orders', exact: true }).click()
   await page.getByRole('button', { name: /^1 Trim whitespace/ }).click()
+  await expect(page.getByRole('button', { name: 'Hide steps' })).toHaveText('Hide steps', { useInnerText: true })
   const line = page.getByTestId('preview-summary')
   await expect(line).toHaveText(/^39 rows · \d+ changed · 0 new · 0 removed$/)
   expect((await line.boundingBox())!.height).toBeLessThan(24)

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import type { Locator, Page } from '@playwright/test'
-import { expect, installCompareFixture, test } from './fixtures'
+import { expect, installCompareFixture, installFailedCompareFixture, test } from './fixtures'
 
 /** Compare's one result summary is headed by the verdict. */
 const verdictHeading = (page: Page) => page.getByRole('heading', { name: /^(Verified with blockers|Passed declared checks|Could not verify)$/ })
@@ -163,6 +163,45 @@ test('an existing data view can start a separate comparison with a dataset in th
   await expect(verdictHeading(page)).toBeFocused()
   await expect(verdictHeading(page)).toHaveText('Verified with blockers')
   await expect(page.getByRole('contentinfo')).toHaveCount(0)
+})
+
+test('a run that fails after comparing explains itself inside the summary at every width', async ({ page, backend }) => {
+  await page.goto('/')
+  await installFailedCompareFixture(backend)
+  await page.reload()
+  await page.getByText('Failed check after compare (e2e)', { exact: true }).click()
+  await page.getByRole('button', { name: 'Failed check after compare (e2e)', exact: true }).click()
+  await page.getByRole('button', { name: 'Run', exact: true }).click()
+  await expect(page.getByRole('contentinfo')).toContainText('Passed declared checks')
+  const primary = page.locator('select').filter({ has: page.locator('option', { hasText: 'ledger-next' }) }).first()
+  await primary.selectOption((await primary.locator('option', { hasText: 'ledger-next' }).getAttribute('value'))!)
+  await page.getByRole('button', { name: 'Run', exact: true }).click()
+  await expect(page.getByRole('contentinfo')).toContainText('Check failed')
+  await page.getByRole('tab', { name: 'Compare', exact: true }).click()
+
+  const summary = page.getByRole('region', { name: 'Could not verify' })
+  const details = summary.getByRole('button', { name: 'Details', exact: true })
+  const said = [summary.getByText(/Check failed/), summary.getByRole('button', { name: /values? emptied/ }),
+    summary.getByRole('button', { name: /input changes?$/ }), details]
+  for (const width of [800, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(page.getByText('Could not verify')).toHaveCount(1)
+    await expect(page.getByRole('contentinfo')).toHaveCount(0)
+    for (const item of said) await expect(item).toBeInViewport({ ratio: 1 })
+    // Nothing in the block is wider than its box or reaches past the block.
+    await expect.poll(() => summary.evaluate((block) => {
+      const right = block.getBoundingClientRect().right
+      return [...block.querySelectorAll<HTMLElement>('*')].filter((el) => el.clientWidth > 0 && (el.scrollWidth > el.clientWidth + 1 || el.getBoundingClientRect().right > right))
+        .map((el) => el.textContent)
+    }), { message: `${width}px` }).toEqual([])
+    await page.screenshot({ path: `test-results/compare-failed-${width}.png` })
+    await details.focus()
+    await page.keyboard.press('Enter')
+    const history = page.getByRole('heading', { name: 'History' })
+    await expect(history).toBeVisible()
+    await page.getByRole('button', { name: 'Runs', exact: true }).click()
+    await expect(history).toHaveCount(0)
+  }
 })
 
 test('Open sample installs the invoice migration and finds what the migration broke', async ({ page, backend: _backend }) => {
