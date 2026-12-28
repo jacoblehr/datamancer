@@ -38,6 +38,13 @@ type Store struct {
 
 // Open opens (or creates) the SQLite database at dbPath.
 func Open(dbPath string) (*Store, error) {
+	// Snapshot paths are derived from the database's directory and stored
+	// relative to it only when absolute, so a relative data directory would
+	// otherwise be prefixed again on every read.
+	dbPath, err := filepath.Abs(dbPath)
+	if err != nil {
+		return nil, fmt.Errorf("store: resolve database path: %w", err)
+	}
 	db, err := sql.Open("sqlite", dbPath)
 	if err != nil {
 		return nil, fmt.Errorf("store: open %q: %w", dbPath, err)
