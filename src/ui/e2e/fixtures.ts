@@ -41,10 +41,11 @@ export async function installCompareFixture(backend: Backend): Promise<{ project
 
 /**
  * A compare workflow that passes on `ledger`, the selected input, and fails a
- * check after comparing on `ledger-next`, which gained a column and a row: that
- * run has a failure reason, emptied values and input changes at once.
+ * check after comparing on `ledger-next`, which gained a column and a row.
+ * The before-compare variant fails its row-count check even on `ledger`.
  */
-export async function installFailedCompareFixture(backend: Backend): Promise<void> {
+export async function installFailedCompareFixture(backend: Backend, checkPosition: 'before' | 'after' = 'after'): Promise<void> {
+  const name = `Failed check ${checkPosition} compare (e2e)`
   const headers = { Authorization: `Bearer ${backend.token}`, 'Content-Type': 'application/json' }
   async function request<T>(method: string, path: string, body: unknown): Promise<T> {
     const response = await fetch(`http://127.0.0.1:${backend.port}${path}`, { method, headers, body: JSON.stringify(body) })
@@ -56,7 +57,7 @@ export async function installFailedCompareFixture(backend: Backend): Promise<voi
     'ledger-next.csv': 'id,amount,code,channel\n1,10,7,web\n2,20,n/a,web\n3,30,pending,store\n',
     'ledger-new.csv': 'id,amount\n1,10\n2,20\n',
     'recipe.yaml': `version: workflow.v1
-name: Failed check after compare (e2e)
+name: ${name}
 inputs:
   - id: main
     name: ledger
@@ -73,7 +74,7 @@ inputs:
       - {name: amount, type: integer, required: true}
 steps:
   - {id: codes, name: Read codes as numbers, op: cast, column: code, params: {type: integer}}
-  - id: compare
+${checkPosition === 'before' ? '  - {id: size, name: Expect at most one ledger row, op: assert, params: {check: row_count, max: 1}}\n' : ''}  - id: compare
     name: Compare ledgers
     op: compare
     params:
@@ -81,11 +82,10 @@ steps:
       keys: [{expected: id, actual: id}]
       fields: [{expected: amount, actual: amount}]
       fail_on: [duplicate_key]
-  - {id: size, name: Expect no findings, op: assert, params: {check: row_count, max: 0}}
-`,
+${checkPosition === 'after' ? '  - {id: size, name: Expect no findings, op: assert, params: {check: row_count, max: 0}}\n' : ''}`,
   }
   for (const [name, text] of Object.entries(files)) writeFileSync(join(backend.dataDir, name), text)
-  const project = await request<{ id: string }>('POST', '/projects', { name: 'Failed check after compare (e2e)' })
+  const project = await request<{ id: string }>('POST', '/projects', { name })
   const load = async (name: string) => (await request<{ id: string }>('POST', '/import', { projectId: project.id, source: { type: 'file', filePath: join(backend.dataDir, name) } })).id
   const [first, , replacement] = [await load('ledger.csv'), await load('ledger-next.csv'), await load('ledger-new.csv')]
   const workflow = await request<{ id: string }>('POST', '/workflows/import', { projectId: project.id, filePath: join(backend.dataDir, 'recipe.yaml') })

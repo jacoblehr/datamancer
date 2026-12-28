@@ -238,7 +238,7 @@ export function WorkflowView({ workflowId }: Props) {
     inlineCompareFocus.current = null
     // Only repair focus lost to the page when the inline control was removed.
     if (!request.trigger.isConnected && document.activeElement === document.body) {
-      document.getElementById('compare-summary')?.focus()
+      document.querySelector<HTMLElement>('[data-compare-summary]')?.focus()
     }
   }, [onCompare, activeStep?.id, inputContext, trackingKind, compareRun?.id])
   useEffect(() => {

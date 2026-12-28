@@ -229,6 +229,32 @@ test('an existing data view can start a separate comparison with a dataset in th
   await expect(page.getByRole('contentinfo')).toHaveCount(0)
 })
 
+// Exercise the real backend check before comparison on both the first run and a retry.
+test('inline Compare focuses each failure before findings', async ({ page, backend }) => {
+  await installFailedCompareFixture(backend, 'before')
+  await page.goto('/')
+  const name = 'Failed check before compare (e2e)'
+  await page.getByText(name, { exact: true }).click()
+  await page.getByRole('button', { name, exact: true }).click()
+  await page.getByRole('tab', { name: 'Compare', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'No comparison yet' })).toBeVisible()
+
+  const inlineRun = page.getByRole('button', { name: 'Run comparison', exact: true })
+  const failure = page.getByText(/^Run \S+ failed before findings were recorded\.$/)
+  const failureHeading = page.getByRole('heading', { name: 'Comparison run failed' })
+  await inlineRun.click()
+  await expect(failure).toBeVisible()
+  await expect(failureHeading).toBeFocused()
+  const firstFailure = await failure.innerText()
+  await expect(page.getByRole('alert')).toContainText(/check failed/i)
+
+  await inlineRun.click()
+  await expect(failure).not.toHaveText(firstFailure)
+  await expect(failureHeading).toBeFocused()
+  await expect(page.getByRole('alert')).toContainText(/check failed/i)
+  await expect(page.getByRole('table', { name: 'Compare findings' })).toHaveCount(0)
+})
+
 test('a run that fails after comparing explains itself inside the summary at every width', async ({ page, backend }) => {
   await page.goto('/')
   await installFailedCompareFixture(backend)

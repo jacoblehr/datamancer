@@ -190,6 +190,45 @@ for (const selection of ['default', 'historical'] as const) {
   })
 }
 
+for (const [status, heading] of [
+  ['cancelled', 'Comparison run cancelled'],
+  ['succeeded', 'Compare findings unavailable'],
+] as const) {
+  // Substitute a terminal response without findings at the bridge after a real
+  // inline submit, so no click on Cancel can move focus off the inline trigger.
+  test(`inline Compare focuses the ${heading.toLowerCase()} card`, async ({ page, backend }) => {
+    const { workflowId } = await installCompareFixture(backend)
+    const name = 'Flagship customer compare (e2e)'
+    await page.goto('/')
+    await page.getByText(name, { exact: true }).click()
+    await page.getByRole('button', { name, exact: true }).click()
+    await page.getByRole('tab', { name: 'Compare', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'No comparison yet' })).toBeVisible()
+
+    await page.evaluate(({ workflowId, status }) => {
+      type Bridge = { invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown> }
+      type RunRecord = { id: string; status: string }
+      const { __TAURI_INTERNALS__: bridge } = window as unknown as { __TAURI_INTERNALS__: Bridge }
+      const original = bridge.invoke.bind(bridge)
+      let runId: string | undefined
+      bridge.invoke = async (cmd, args) => {
+        const result = await original(cmd, args)
+        if (cmd !== 'invoke_backend') return result
+        if (args?.method === 'POST' && args.path === `/workflows/${workflowId}/run`) {
+          runId = (result as RunRecord).id
+        }
+        if (runId && args?.method === 'GET' && args.path === `/runs/${runId}` && (result as RunRecord).status === 'succeeded') {
+          return { ...result as RunRecord, status, compareSummaries: undefined }
+        }
+        return result
+      }
+    }, { workflowId, status })
+
+    await page.getByRole('button', { name: 'Run comparison', exact: true }).click()
+    await expect(page.getByRole('heading', { name: heading }).and(page.locator('[data-compare-summary]'))).toBeFocused()
+  })
+}
+
 // Lose the first comparison submit at the bridge. The previous result stays
 // visible until an explicit retry returns a new result from the real backend.
 test('Compare preserves its previous result and recovers from a lost submit', async ({ page, backend }, testInfo) => {
