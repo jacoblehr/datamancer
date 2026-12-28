@@ -39,10 +39,17 @@ export function quoteColumn(name: string): string {
   return `"${name.replace(/"/g, '""')}"`
 }
 
-/** Strict on purpose: a value that cannot be read must fail, never become empty. */
+/** Strict on purpose: a value that cannot be read exactly must fail, never become empty or rounded. */
 export function parseExpression(kind: ParseKind, column: string, format?: string): string {
   const text = `NULLIF(TRIM(${quoteColumn(column)}), '')`
-  return kind === 'number' ? `CAST(${text} AS DOUBLE)` : `CAST(strptime(${text}, '${format}') AS DATE)`
+  if (kind === 'date') return `CAST(strptime(${text}, '${format}') AS DATE)`
+  // The same rule as strictDecimalSQL in compare.go: a plain cast rounds past 18 decimal places.
+  const digits = `replace(${text}, '_', '')`
+  const shape = String.raw`'\s*[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?\s*'`
+  const fraction = String.raw`'\.([0-9]*?)0*([eE]|\s*$)'`
+  const exponent = String.raw`'[eE]([+-]?[0-9]+)\s*$'`
+  const places = `length(regexp_extract(${digits}, ${fraction}, 1)) - coalesce(CAST(nullif(regexp_extract(${digits}, ${exponent}, 1), '') AS INTEGER), 0)`
+  return `CAST(CASE WHEN NOT regexp_full_match(${digits}, ${shape}) OR ${places} > 18 THEN 'not an exact number: ' || ${text} ELSE ${text} END AS DECIMAL(38,18))`
 }
 
 /** An example expression with its stand-in column names replaced by the mapped column. */

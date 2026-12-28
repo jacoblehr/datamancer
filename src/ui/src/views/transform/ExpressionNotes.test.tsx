@@ -39,3 +39,9 @@ describe('the example chooser', () => {
     expect(renderToStaticMarkup(<ExampleChooser filter onPick={noop} items={[]} />)).toBe('')
   })
 })
+
+it('leaves out examples that would empty unreadable text in a comparison', () => {
+  const items = ['TRY_CAST(amount AS DOUBLE)', "CAST(try_strptime(raw, '%d/%m/%Y') AS DATE)", 'trim(name)'].map((expression) => ({ task: expression, expression }))
+  expect(examplesFor(items, false, true).map((item) => item.expression)).toEqual(['trim(name)'])
+  expect(examplesFor(items, false)).toHaveLength(3)
+})

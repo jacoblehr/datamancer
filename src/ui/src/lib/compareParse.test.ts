@@ -21,7 +21,7 @@ describe('compare field types', () => {
   })
 
   it('writes strict casts with quoted column names', () => {
-    expect(parseExpression('number', 'a"b')).toBe(`CAST(NULLIF(TRIM("a""b"), '') AS DOUBLE)`)
+    expect(parseExpression('number', 'a"b')).toContain(`ELSE NULLIF(TRIM("a""b"), '') END AS DECIMAL(38,18))`)
     expect(parseExpression('date', 'on', '%m/%d/%Y')).toBe(`CAST(strptime(NULLIF(TRIM("on"), ''), '%m/%d/%Y') AS DATE)`)
   })
 
@@ -32,7 +32,7 @@ describe('compare field types', () => {
 })
 
 describe('compare run errors', () => {
-  const config = { params: { keys: [], fields: [{ expected: 'total', actual: 'sum', actual_expression: `CAST(NULLIF(TRIM("sum"), '') AS DOUBLE)` }] } }
+  const config = { params: { keys: [], fields: [{ expected: 'total', actual: 'sum', actual_expression: parseExpression('number', 'sum') }] } }
 
   it('says which field cannot be compared and why', () => {
     expect(compareRunError('step "Verify exports": compare: field "total" has incompatible types DECIMAL(5,2) and VARCHAR', config)).toEqual({
@@ -41,12 +41,12 @@ describe('compare run errors', () => {
   })
 
   it('names the parsed column for a strict parse failure', () => {
-    expect(compareRunError("Conversion Error: Could not convert string '1,50' to DOUBLE", config)?.message)
+    expect(compareRunError("Conversion Error: Could not convert string '1,50' to DECIMAL(38,18)", config)?.message)
       .toBe('Some values in “sum” can’t be read as a number. Fix the file or change how the column is read.')
   })
 
   it('leaves other errors unchanged', () => {
     expect(compareRunError('disk full', config)).toBeNull()
-    expect(compareRunError("Conversion Error: Could not convert string 'x' to DOUBLE", { params: {} })).toBeNull()
+    expect(compareRunError("Conversion Error: Could not convert string 'x' to DECIMAL(38,18)", { params: {} })).toBeNull()
   })
 })

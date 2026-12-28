@@ -9,6 +9,8 @@ import type { Column, Dataset, DiffResult } from '../types'
 export type FieldParse = { side: CompareSide; kind: ParseKind; column: string; format?: string; failed?: boolean }
 
 const shown = (value: unknown) => value == null || value === '' ? '(empty)' : String(value)
+// An exact number arrives padded to 18 places (10.000000000000000000).
+const unpadded = (value: unknown) => typeof value === 'string' && value.includes('.') ? value.replace(/\.?0+$/, '') : value
 
 function ParsePreview({ dataset, parse, onFailed }: { dataset: Dataset; parse: FieldParse; onFailed: (failed: boolean) => void }) {
   const [state, setState] = useState<{ result?: DiffResult; error?: string }>({})
@@ -39,7 +41,7 @@ function ParsePreview({ dataset, parse, onFailed }: { dataset: Dataset; parse: F
           <caption className="break-words text-left font-semibold">Sample of {parse.column}</caption>
           <thead><tr><th scope="col" className="py-1">In the file</th><th scope="col">Read as</th></tr></thead>
           <tbody>{state.result.before.rows.slice(0, 5).map((row, index) => <tr key={index} className="border-t border-surface-border">
-            <td className="break-all py-1">{shown(row[parse.column])}</td><td className="break-all">{shown(state.result?.after.rows[index]?.[output])}</td>
+            <td className="break-all py-1">{shown(row[parse.column])}</td><td className="break-all">{shown(parse.kind === 'number' ? unpadded(state.result?.after.rows[index]?.[output]) : state.result?.after.rows[index]?.[output])}</td>
           </tr>)}</tbody>
         </table>}
   </div>
