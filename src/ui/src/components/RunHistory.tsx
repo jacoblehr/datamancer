@@ -9,6 +9,7 @@ import { RunComparisonDialog } from '../views/workflow/RunComparisonDialog'
 import { workflowApi } from '../api/workflow'
 import type { Run } from '../types'
 import { errorMessage } from '../lib/errors'
+import { RUN_TRACKING_DESCRIPTION_ID } from '../views/workflow/RunTracking'
 import { compareEligible, INITIAL_HISTORY_LIMIT } from '../views/workflow/RunBar'
 import { blockingCompareStep } from '../lib/verification'
 import { ErrorText } from './ErrorText'
@@ -41,10 +42,13 @@ interface Props {
   workflowId: string
   /** Changes when a run finishes, to refresh the list. */
   refreshKey?: string
+  trackedRun?: Run | null
   onOpenDataset: (datasetId: string, title: string) => void
   onExportDataset: (datasetId: string) => void
   compareStepIds?: string[]
   onOpenFindings?: (run: Run, stepId: string) => void
+  runLocked?: boolean
+  onReplay?: (runId: string) => Promise<void>
 }
 
 function mappingSummary(run: Run): { label: string; details: string } {
@@ -76,18 +80,18 @@ function RowCountTrend({ runs }: { runs: Run[] }) {
 
 /** Past runs of a workflow: input, mapping, output and drift, with access to
  *  each run's input and output datasets (snapshots are immutable). */
-export function RunHistory({ workflowId, refreshKey, onOpenDataset, onExportDataset, compareStepIds = [], onOpenFindings }: Props) {
-  const { runs, loading, error, stale, hasMore, refresh, retry, loadOlder } = useRunHistory(workflowId, refreshKey)
+export function RunHistory({ workflowId, refreshKey, trackedRun, onOpenDataset, onExportDataset, compareStepIds = [], onOpenFindings, runLocked = false, onReplay }: Props) {
+  const { runs, loading, error, stale, hasMore, refresh, retry, loadOlder } = useRunHistory(workflowId, refreshKey, trackedRun)
   const [comparing, setComparing] = useState<[Run, Run] | null>(null)
   const toast = useToast()
   const [replaying, setReplaying] = useState(false)
 
   async function replay(run: Run) {
+    if (runLocked || replaying || !onReplay) return
     setReplaying(true)
     try {
-      await workflowApi.replayRun(run.id)
+      await onReplay(run.id)
       void refresh()
-      toast.success('Replay queued with its original recipe and inputs')
     } catch (err) {
       toast.error(errorMessage(err))
     } finally {
@@ -210,9 +214,9 @@ export function RunHistory({ workflowId, refreshKey, onOpenDataset, onExportData
                   <button type="button" role="menuitem" className="menu-item flex items-center gap-1.5" onClick={() => void saveReport(run)} title="Save a self-contained HTML report of this run">
                     <FileText size={11} aria-hidden /> Report
                   </button>
-                  {run.status === 'succeeded' && run.provenance && (
-                    <button type="button" role="menuitem" className="menu-item flex items-center gap-1.5" disabled={replaying}
-                      onClick={() => void replay(run)} title="Run the recorded recipe against its retained input snapshots">
+                  {onReplay && run.status === 'succeeded' && run.provenance && (
+                    <button type="button" role="menuitem" className="menu-item flex items-center gap-1.5 aria-disabled:opacity-60" aria-disabled={replaying || runLocked}
+                      aria-describedby={runLocked ? RUN_TRACKING_DESCRIPTION_ID : undefined} onClick={() => void replay(run)} title="Run the recorded recipe against its retained input snapshots">
                       <RotateCcw size={11} aria-hidden /> Replay this run
                     </button>
                   )}

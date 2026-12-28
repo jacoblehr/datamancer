@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { RUN_TRACKING_DESCRIPTION_ID } from '../views/workflow/RunTracking'
 import type { ColumnMapping, InputBinding } from '../types'
 
 interface Props {
@@ -7,6 +8,7 @@ interface Props {
   datasetName?: string
   availableColumns?: string[]
   busy?: boolean
+  runLocked?: boolean
   onUpdateMapping: (expectedName: string, actualName: string) => void
   onConfirm: () => void
   onCancel?: () => void
@@ -23,7 +25,7 @@ export function needsAttention(mapping: ColumnMapping): boolean {
  * with the workflow's expectations. It leads with the columns that need a
  * decision; columns that matched exactly are folded into one line.
  */
-export function BindingReview({ binding, inputLabel, datasetName, availableColumns = [], busy = false, onUpdateMapping, onConfirm, onCancel, onChooseInput }: Props) {
+export function BindingReview({ binding, inputLabel, datasetName, availableColumns = [], busy = false, runLocked = false, onUpdateMapping, onConfirm, onCancel, onChooseInput }: Props) {
   const blocked = binding.status === 'blocked'
   const attention = binding.columnMappings.filter(needsAttention)
   const matched = binding.columnMappings.filter((mapping) => !needsAttention(mapping))
@@ -82,7 +84,8 @@ export function BindingReview({ binding, inputLabel, datasetName, availableColum
         )}
         {/* A blocked binding has nothing to confirm: no disabled button posing as a message. */}
         {!blocked && (
-          <button type="button" className="btn-primary" disabled={busy} onClick={onConfirm}>
+          <button type="button" className="btn-primary aria-disabled:opacity-60" aria-disabled={busy || runLocked}
+            aria-describedby={runLocked ? RUN_TRACKING_DESCRIPTION_ID : undefined} onClick={() => { if (!busy && !runLocked) onConfirm() }}>
             {busy ? 'Validating…' : inputLabel ? 'Confirm mapping' : 'Confirm and run'}
           </button>
         )}

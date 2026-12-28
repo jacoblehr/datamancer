@@ -3,6 +3,7 @@
 // WebSocket, and a captured restart listener, then assert the exact call times.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  EventTypes,
   MAX_RECONNECT_ATTEMPTS,
   getEventStreamStatus,
   retryBackendEventStream,
@@ -27,6 +28,7 @@ class FakeSocket {
 
 interface Harness {
   deps: BackendEventStreamDeps
+  events: Array<{ type: string }>
   lookupCalls: number[]
   restartHandler: () => void
   stop: () => void
@@ -35,6 +37,7 @@ interface Harness {
 // Each test starts with a fresh harness and a clock at zero.
 function startHarness(lookupOk: () => boolean): Harness {
   const harness = {
+    events: [] as Array<{ type: string }>,
     lookupCalls: [] as number[],
     restartHandler: () => {},
   } as Harness
@@ -51,7 +54,7 @@ function startHarness(lookupOk: () => boolean): Harness {
       return () => {}
     },
     createSocket: (url, protocols) => new FakeSocket(url, protocols) as unknown as WebSocket,
-    dispatch: () => {},
+    dispatch: (event) => { harness.events.push(event) },
   }
   harness.stop = startBackendEventStream(harness.deps)
   return harness
@@ -250,3 +253,135 @@ describe('backend event stream reconnect policy', () => {
     expect(harness.lookupCalls).toHaveLength(1)
   })
 })
+
+// Reconnect signal: the connection.reconnected event announces every open after a drop, failure, or restart.
+describe('connection.reconnected signal', () => {
+  const reconnectedCount = (events: Array<{ type: string }>) =>
+    events.filter((event) => event.type === EventTypes.Reconnected).length
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    FakeSocket.instances = []
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  it('does not announce the first open of a session', async () => {
+    const harness = startHarness(() => true)
+    await flush()
+    latestSocket().onopen?.()
+    expect(reconnectedCount(harness.events)).toBe(0)
+    harness.stop()
+  })
+
+  it('announces an open that follows a failed lookup', async () => {
+    let lookupsOk = false
+    const harness = startHarness(() => lookupsOk)
+    await flush()
+    lookupsOk = true
+    await vi.advanceTimersByTimeAsync(1_000)
+    await flush()
+    latestSocket().onopen?.()
+    expect(reconnectedCount(harness.events)).toBe(1)
+    harness.stop()
+  })
+
+  it('announces an open after the socket drops', async () => {
+    const harness = startHarness(() => true)
+    await flush()
+    latestSocket().onopen?.()
+    latestSocket().onclose?.()
+    await vi.advanceTimersByTimeAsync(1_000)
+    await flush()
+    latestSocket().onopen?.()
+    expect(reconnectedCount(harness.events)).toBe(1)
+    harness.stop()
+  })
+
+  it('announces an open after a manual Reconnect from stopped', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    let lookupsOk = false
+    const harness = startHarness(() => lookupsOk)
+    await flush()
+    await vi.advanceTimersByTimeAsync(181_000)
+    await flush()
+    expect(getEventStreamStatus()).toBe('stopped')
+    lookupsOk = true
+    retryBackendEventStream()
+    await flush()
+    latestSocket().onopen?.()
+    expect(reconnectedCount(harness.events)).toBe(1)
+    harness.stop()
+  })
+
+  it('announces an open after a backend restart event', async () => {
+    let lookupsOk = true
+    const harness = startHarness(() => lookupsOk)
+    await flush()
+    latestSocket().onopen?.()
+    lookupsOk = true
+    harness.restartHandler()
+    await flush()
+    latestSocket().onopen?.()
+    expect(reconnectedCount(harness.events)).toBe(1)
+    harness.stop()
+  })
+
+  it('recovers from a restart after the retry limit when the first attempt failed', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    let lookupsOk = false
+    const harness = startHarness(() => lookupsOk)
+    await flush()
+    // The very first attempt failed and the budget ran out before any socket opened.
+    await vi.advanceTimersByTimeAsync(181_000)
+    await flush()
+    expect(getEventStreamStatus()).toBe('stopped')
+    expect(FakeSocket.instances).toHaveLength(0)
+
+    lookupsOk = true
+    harness.restartHandler()
+    await flush()
+    expect(getEventStreamStatus()).toBe('reconnecting')
+    expect(FakeSocket.instances).toHaveLength(1)
+    latestSocket().onopen?.()
+    expect(getEventStreamStatus()).toBe('live')
+    expect(reconnectedCount(harness.events)).toBe(1)
+    harness.stop()
+  })
+
+  it('ignores a lookup still pending when a restart starts a newer one', async () => {
+    // Two lookups are in flight: the older one resolves last and must not open a socket.
+    const resolvers: Array<(connection: { port: number; token: string }) => void> = []
+    const deps: BackendEventStreamDeps = {
+      invoke: () => new Promise((resolve) => { resolvers.push(resolve) }),
+      listen: async (_event, handler) => {
+        restartHandler = handler
+        return () => {}
+      },
+      createSocket: (url, protocols) => new FakeSocket(url, protocols) as unknown as WebSocket,
+      dispatch: () => {},
+    }
+    let restartHandler: () => void = () => {}
+    const stop = startBackendEventStream(deps)
+    await flush()
+    expect(resolvers).toHaveLength(1)
+
+    // Restart while the first lookup is still pending.
+    restartHandler()
+    await flush()
+    expect(resolvers).toHaveLength(2)
+
+    resolvers[1]!({ port: 4200, token: 'new' })
+    await flush()
+    resolvers[0]!({ port: 4100, token: 'stale' })
+    await flush()
+
+    expect(FakeSocket.instances).toHaveLength(1)
+    expect(FakeSocket.instances[0]!.url).toBe('ws://127.0.0.1:4200/events')
+    stop()
+  })
+})
+

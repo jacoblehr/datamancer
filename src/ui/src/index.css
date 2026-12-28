@@ -131,6 +131,9 @@
   .btn-danger {
     @apply btn bg-danger/20 hover:bg-danger/30 text-danger;
   }
+  /* Keep the retry warning readable on its red tint, including on hover. */
+  .btn-danger.run-restart-confirm { @apply text-red-300; }
+  :root[data-theme='light'] .btn-danger.run-restart-confirm { @apply text-red-900; }
   /* A neutral action beside a primary one, e.g. Preview or Cancel. */
   .btn-secondary {
     @apply btn border border-surface-border bg-surface-raised text-gray-200 hover:bg-surface-overlay hover:text-gray-100

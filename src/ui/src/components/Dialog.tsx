@@ -98,18 +98,19 @@ interface ConfirmProps {
   title: string
   body: string
   confirmLabel: string
+  confirmClassName?: string
   onConfirm: () => void
   onCancel: () => void
   danger?: boolean
 }
 
 /** A yes/no question in a modal dialog. */
-export function ConfirmDialog({ title, body, confirmLabel, onConfirm, onCancel, danger = true }: ConfirmProps) {
+export function ConfirmDialog({ title, body, confirmLabel, onConfirm, onCancel, danger = true, confirmClassName = '' }: ConfirmProps) {
   return (
     <Dialog open onClose={onCancel} title={title} description={body}>
       <div className="mt-4 flex justify-end gap-2">
         <button type="button" className="btn-ghost border border-surface-border px-3 py-1 text-xs" onClick={onCancel}>Cancel</button>
-        <button type="button" className={`${danger ? 'btn-danger' : 'btn-primary'} px-3 py-1 text-xs`} onClick={onConfirm}>{confirmLabel}</button>
+        <button type="button" className={`${danger ? 'btn-danger' : 'btn-primary'} px-3 py-1 text-xs ${confirmClassName}`} onClick={onConfirm}>{confirmLabel}</button>
       </div>
     </Dialog>
   )

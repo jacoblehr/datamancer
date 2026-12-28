@@ -143,6 +143,7 @@ describe('CompareView', () => {
     if (typeof investigationForContext !== 'function') return
     const invalid = investigationForContext({
       selectedCompareRun: { ...run, id: 'old-run' },
+      historicalRunSelected: true,
       selectedCompareStepId: 'compare',
       originFinding: finding,
       originRunId: 'origin-run',
@@ -208,7 +209,7 @@ describe('CompareView', () => {
 
   it('disables the Run comparison action while workflow work is active', () => {
     const html = renderToStaticMarkup(<CompareView run={run} step={step} onRunComparison={() => undefined} busy />)
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>.*Run comparison/s)
+    expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*>.*Run comparison/s)
   })
 })
 

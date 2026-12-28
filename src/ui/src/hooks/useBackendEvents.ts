@@ -19,6 +19,8 @@ export interface BackendEvent {
 
 // Run event types the backend publishes for a run's live log.
 export const EventTypes = {
+  // Published by the client when a socket opens again after a drop, a failed attempt, or a manual or restart-driven reconnect.
+  Reconnected:    'connection.reconnected',
   RunProgress:    'run.progress',
   RunLogAppended: 'run.log.appended',
 } as const
@@ -123,6 +125,10 @@ export function startBackendEventStream(deps: BackendEventStreamDeps): () => voi
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
   // Consecutive failed attempts since the last successful open or restart event.
   let attempts = 0
+  // True once any socket has opened; the first open of a session is not a reconnect.
+  let hasOpened = false
+  // Set by a failure, manual retry, or restart; the next open then announces a reconnect.
+  let reconnectSignalPending = false
 
   function clearReconnectTimer() {
     if (reconnectTimer) {
@@ -144,6 +150,7 @@ export function startBackendEventStream(deps: BackendEventStreamDeps): () => voi
   }
 
   function scheduleReconnect() {
+    reconnectSignalPending = true
     if (unmounted || reconnectTimer) return
     if (attempts >= MAX_RECONNECT_ATTEMPTS) {
       // Fail visibly: stop retrying and tell the user live updates are down.
@@ -187,6 +194,12 @@ export function startBackendEventStream(deps: BackendEventStreamDeps): () => voi
 
     ws.onopen = () => {
       if (attemptGeneration !== generation) return
+      // Announce recovery so consumers can refetch state that may have changed while offline.
+      if (hasOpened || reconnectSignalPending) {
+        deps.dispatch({ type: EventTypes.Reconnected, payload: null, ts: new Date().toISOString() })
+      }
+      hasOpened = true
+      reconnectSignalPending = false
       attempts = 0
       setEventStreamStatus('live')
     }
@@ -221,6 +234,7 @@ export function startBackendEventStream(deps: BackendEventStreamDeps): () => voi
   // stopped state moves to reconnecting, so a live or in-flight stream is untouched.
   function startAttemptBudget() {
     attempts = 0
+    reconnectSignalPending = true
     if (eventStreamStatus === 'stopped') setEventStreamStatus('reconnecting')
     void connect()
   }
