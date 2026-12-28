@@ -57,7 +57,7 @@ export function RunTracking({ kind, checking, cancelling, hasRun, notice, onChec
       onClick={() => { if (!checking) setConfirming(true) }}>Start again…</button>}
     {confirming && <ConfirmDialog title="Start another run?"
       body="The earlier attempt may already have run, or may still start. Starting again could create a duplicate run."
-      confirmLabel="Start another run" onCancel={() => setConfirming(false)}
+      confirmLabel="Start another run" confirmClassName="run-restart-confirm" onCancel={() => setConfirming(false)}
       onConfirm={() => { setConfirming(false); onRestart() }} />}
     {hasRun && !gone && <button type="button" className="btn-ghost px-2 py-0.5 text-xs" aria-disabled={cancelling}
       onClick={() => { if (!cancelling) onCancel() }}>{cancelling ? 'Cancelling…' : 'Cancel run'}</button>}

@@ -1,5 +1,28 @@
 import { join } from 'node:path'
+import type { Locator } from '@playwright/test'
 import { expect, installCompareFixture, test } from './fixtures'
+
+async function textContrast(locator: Locator): Promise<number> {
+  return locator.evaluate((label) => {
+    const channels = (color: string) => (color.match(/[\d.]+/g) ?? []).map(Number)
+    const luminosity = (rgb: number[]) => rgb.slice(0, 3).reduce((value, channel, index) => {
+      const s = channel / 255
+      return value + (s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4) * [0.2126, 0.7152, 0.0722][index]
+    }, 0)
+    // Account for translucent tints over their actual rendered surfaces.
+    let background = channels(getComputedStyle(document.documentElement).getPropertyValue('--surface'))
+    const ancestors: Element[] = []
+    for (let el: Element | null = label; el; el = el.parentElement) ancestors.unshift(el)
+    for (const el of ancestors) {
+      const rgba = channels(getComputedStyle(el).backgroundColor)
+      const alpha = rgba[3] ?? 1
+      if (rgba.length >= 3) background = background.map((channel, index) => channel * (1 - alpha) + rgba[index] * alpha)
+    }
+    const text = luminosity(channels(getComputedStyle(label).color))
+    const backdrop = luminosity(background)
+    return (Math.max(text, backdrop) + 0.05) / (Math.min(text, backdrop) + 0.05)
+  })
+}
 
 // Hold one run's status at the bridge, not the UI. The real built UI keeps its
 // previous Compare result and must eventually use the backend's real record.
@@ -68,24 +91,7 @@ test('Compare preserves findings during long waits and recovers without another 
   expect(state).toBe(1)
   for (const theme of ['dark', 'light']) {
     await page.evaluate((value) => document.documentElement.setAttribute('data-theme', value), theme)
-    const contrast = await status.getByText('Run status unknown', { exact: true }).evaluate((label) => {
-      const channels = (color: string) => (color.match(/[\d.]+/g) ?? []).map(Number)
-      const luminosity = (rgb: number[]) => rgb.slice(0, 3).reduce((value, channel, index) => {
-        const s = channel / 255
-        return value + (s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4) * [0.2126, 0.7152, 0.0722][index]
-      }, 0)
-      let background = channels(getComputedStyle(document.documentElement).getPropertyValue('--surface'))
-      const ancestors: Element[] = []
-      for (let el = label.parentElement; el; el = el.parentElement) ancestors.unshift(el)
-      for (const el of ancestors) {
-        const rgba = channels(getComputedStyle(el).backgroundColor)
-        const alpha = rgba[3] ?? 1
-        if (rgba.length >= 3) background = background.map((channel, index) => channel * (1 - alpha) + rgba[index] * alpha)
-      }
-      const text = luminosity(channels(getComputedStyle(label).color))
-      const backdrop = luminosity(background)
-      return (Math.max(text, backdrop) + 0.05) / (Math.min(text, backdrop) + 0.05)
-    })
+    const contrast = await textContrast(status.getByText('Run status unknown', { exact: true }))
     expect(contrast).toBeGreaterThanOrEqual(4.5)
     for (const width of [800, 1024, 1440]) {
       await page.setViewportSize({ width, height: 900 })
@@ -108,6 +114,70 @@ test('Compare preserves findings during long waits and recovers without another 
   async function setMode(mode: string) {
     await page.evaluate((value) => { (window as unknown as { runStatusTest: { mode: string } }).runStatusTest.mode = value }, mode)
   }
+})
+
+// Lose the first comparison submit at the bridge. The previous result stays
+// visible until an explicit retry returns a new result from the real backend.
+test('Compare preserves its previous result and recovers from a lost submit', async ({ page, backend }, testInfo) => {
+  const { workflowId } = await installCompareFixture(backend)
+  await page.goto('/')
+  await page.getByText('Flagship customer compare (e2e)', { exact: true }).click()
+  await page.getByRole('button', { name: 'Flagship customer compare (e2e)', exact: true }).click()
+  await page.getByRole('button', { name: 'Run', exact: true }).click()
+  await expect(page.getByRole('contentinfo').getByText('Succeeded', { exact: true })).toBeVisible()
+  await page.getByRole('tab', { name: 'Compare', exact: true }).click()
+  const summary = page.getByRole('region', { name: 'Passed declared checks' })
+  const runLabel = summary.locator('[title^="Run "]')
+  await expect(runLabel).toBeVisible()
+  const previousRun = (await runLabel.getAttribute('title')) ?? ''
+  expect(previousRun).toMatch(/^Run \S+$/)
+
+  await page.evaluate((id) => {
+    type Bridge = { invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown> }
+    const browser = window as unknown as { __TAURI_INTERNALS__: Bridge; compareSubmitCount: number }
+    const bridge = browser.__TAURI_INTERNALS__
+    const original = bridge.invoke.bind(bridge)
+    browser.compareSubmitCount = 0
+    bridge.invoke = async (cmd, args) => {
+      if (cmd === 'invoke_backend' && args?.method === 'POST' && args.path === `/workflows/${id}/run`) {
+        if (++browser.compareSubmitCount === 1) throw { status: 0, message: 'No acknowledgement in test' }
+      }
+      return original(cmd, args)
+    }
+  }, workflowId)
+
+  const comparison = summary.getByRole('button', { name: 'Run comparison' })
+  await comparison.click()
+  await expect(summary.getByRole('status').filter({ hasText: 'Couldn’t confirm that your run started' })).toBeVisible()
+  await expect(runLabel).toHaveAttribute('title', previousRun)
+  await expect(comparison).toHaveAttribute('aria-disabled', 'true')
+  const directory = process.env.RUN_STATUS_ARTIFACTS ?? testInfo.outputDir
+  await page.screenshot({ path: join(directory, 'compare-lost-submit.png') })
+  await summary.getByRole('button', { name: 'Start again…' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Start another run?' })
+  const confirm = dialog.getByRole('button', { name: 'Start another run', exact: true })
+  await expect(confirm).toBeVisible()
+  // Sample the endpoint colors, not an intermediate frame of the hover transition.
+  await confirm.evaluate((button) => { button.style.transitionDuration = '0s' })
+  const measurements: Record<string, { rest: number; hover: number }> = {}
+  for (const theme of ['dark', 'light']) {
+    await page.mouse.move(0, 0)
+    await page.evaluate((value) => document.documentElement.setAttribute('data-theme', value), theme)
+    const rest = await textContrast(confirm)
+    await page.screenshot({ path: join(directory, `compare-confirm-restart-${theme}.png`) })
+    await confirm.hover()
+    const hover = await textContrast(confirm)
+    measurements[theme] = { rest, hover }
+    expect(rest, `${theme} restart confirmation at rest`).toBeGreaterThanOrEqual(4.5)
+    expect(hover, `${theme} restart confirmation on hover`).toBeGreaterThanOrEqual(4.5)
+  }
+  await testInfo.attach('Restart confirmation contrast ratios', { body: JSON.stringify(measurements), contentType: 'application/json' })
+
+  await confirm.click()
+  await expect(comparison).toBeEnabled()
+  await expect(runLabel).not.toHaveAttribute('title', previousRun)
+  await expect(runLabel).toHaveAttribute('title', /^Run \S+$/)
+  expect(await page.evaluate(() => (window as unknown as { compareSubmitCount: number }).compareSubmitCount)).toBe(2)
 })
 
 // Drop the start acknowledgement without assigning any record to the attempt.
