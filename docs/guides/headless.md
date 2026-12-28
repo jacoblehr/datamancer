@@ -220,6 +220,8 @@ fields:
 
 A key mapping accepts `expected`, `actual`, `normalization` and `cast`; a field mapping accepts `expected`, `actual`, `absolute`, `relative`, `expected_expression`, `actual_expression` and `timezone`. `left` and `right` are older spellings of `expected` and `actual`. Any other key is an error, so a misspelt setting cannot silently leave a comparison exact.
 
+**Times without a zone are treated as UTC.** A time with an offset (`10:00+02:00`) is converted to UTC, so it equals `08:00` written without one. A field needs `timezone: UTC` when either side is a date and time, including the result of an expression. `UTC` is the only accepted value: other zones, such as `Europe/Berlin`, are refused and not converted. If a file holds local times, state each time's offset in the data or in the expression that reads it.
+
 Desktop and headless runs use the same comparison engine. By default, findings other than matches and tolerated
 numeric differences reject the run. A compare step can set `params.fail_on` to the categories that should reject it;
 use `fail_on: []` to make the findings advisory. On rejection, `run` exits `3` without publishing the destination.

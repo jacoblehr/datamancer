@@ -2,6 +2,7 @@ package domain
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"math"
@@ -110,8 +111,25 @@ func ParseCompareSpec(params map[string]any) (CompareSpec, error) {
 		}
 		spec.IncludeMatches = include
 	}
-	spec.FailOn, err = compareFailOn(params)
-	return spec, err
+	if spec.FailOn, err = compareFailOn(params); err != nil {
+		return spec, err
+	}
+	// Checked last, so the rest of spec is complete when only a zone is refused.
+	return spec, compareTimezones(spec.Fields)
+}
+
+// ErrCompareTimezone marks a field timezone other than UTC.
+var ErrCompareTimezone = errors.New(`only timezone "UTC" is supported; times without a zone are compared as UTC`)
+
+// compareTimezones refuses every zone but UTC: the engine compares times
+// without a zone as UTC, so accepting another zone would silently ignore it.
+func compareTimezones(fields []CompareField) error {
+	for i, f := range fields {
+		if f.Timezone != "" && !strings.EqualFold(f.Timezone, "UTC") {
+			return fmt.Errorf("compare: params.fields[%d].timezone %q: %w", i, f.Timezone, ErrCompareTimezone)
+		}
+	}
+	return nil
 }
 
 // mappingNames reads a mapping's expected and actual names; left and right
