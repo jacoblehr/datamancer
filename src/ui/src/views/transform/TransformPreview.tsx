@@ -45,18 +45,12 @@ export function TransformPreview({ preview, previewLoading, error, op, columns, 
     <div role="region" aria-label="Step preview" className="min-h-48 min-w-0 flex-1 p-4 @xl:min-h-0 @xl:overflow-y-auto">
       {preview ? (
         <>
-          {/* Summary stats + changed-only toggle */}
-          <div className="mb-3 grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-2 text-xs">
-            <PreviewStat label="Total rows" value={preview.summary.totalRows.toLocaleString()} />
-            {/* A join rebuilds rows, so there is no per-row change to count. */}
-            {op !== 'join' && <PreviewStat label="Changed" value={preview.summary.changedRows.toLocaleString()} tone={preview.summary.changedRows > 0 ? 'warning' : undefined} />}
-            <PreviewStat label="New rows" value={preview.summary.addedRows.toLocaleString()} tone={preview.summary.addedRows > 0 ? 'success' : undefined} />
-            <PreviewStat label="Removed" value={preview.summary.removedRows.toLocaleString()} tone={preview.summary.removedRows > 0 ? 'danger' : undefined} />
-          </div>
-          {!rowOp && (
-            <div className="mb-4 flex justify-end">
+          {/* Row counts on one line, with the changed-only toggle beside them. */}
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <SummaryLine summary={preview.summary} join={op === 'join'} />
+            {!rowOp && (
               <button
-                className={`flex items-center gap-1 text-2xs px-2 py-0.5 rounded border transition-colors ${
+                className={`ml-auto flex items-center gap-1 whitespace-nowrap text-2xs px-2 py-0.5 rounded border transition-colors ${
                   showChangedOnly
                     ? 'bg-brand/20 border-brand/50 text-brand'
                     : 'border-surface-border/50 text-gray-500 hover:text-gray-300 hover:border-surface-border'
@@ -67,8 +61,8 @@ export function TransformPreview({ preview, previewLoading, error, op, columns, 
                 <Filter size={10} aria-hidden />
                 {showChangedOnly ? 'Changed rows only' : 'All rows'}
               </button>
-            </div>
-          )}
+            )}
+          </div>
 
           {/* Warnings */}
           {preview.summary.warnings && preview.summary.warnings.length > 0 && (
@@ -261,18 +255,16 @@ function ColumnDiffStats({ diff }: { diff: ColumnDiff }) {
   )
 }
 
-function PreviewStat({ label, value, tone }: { label: string; value: string; tone?: 'warning' | 'success' | 'danger' }) {
+/** The preview's row counts, e.g. "39 rows · 19 changed · 0 new · 0 removed"; non-zero counts are tinted. */
+function SummaryLine({ summary, join }: { summary: DiffResult['summary']; join: boolean }) {
+  const count = (n: number, noun: string, tone: string) => <span className={n > 0 ? tone : undefined}>{n.toLocaleString()} {noun}</span>
   return (
-    <div className="panel-soft px-3 py-2">
-      <p className="truncate text-xs text-gray-400" title={label}>{label}</p>
-      <p className={`mt-1 text-sm font-semibold ${
-        tone === 'warning' ? 'text-warning'
-        : tone === 'success' ? 'text-success'
-        : tone === 'danger' ? 'text-danger'
-        : 'text-gray-100'
-      }`}>
-        {value}
-      </p>
-    </div>
+    <p data-testid="preview-summary" className="whitespace-nowrap text-xs tabular-nums text-gray-400">
+      <span className="font-semibold text-gray-100">{summary.totalRows.toLocaleString()} {summary.totalRows === 1 ? 'row' : 'rows'}</span>
+      {/* A join rebuilds rows, so there is no per-row change to count. */}
+      {!join && <> · {count(summary.changedRows, 'changed', 'text-warning')}</>}
+      {' · '}{count(summary.addedRows, 'new', 'text-success')}
+      {' · '}{count(summary.removedRows, 'removed', 'text-danger')}
+    </p>
   )
 }

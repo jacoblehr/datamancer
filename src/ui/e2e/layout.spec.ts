@@ -89,6 +89,18 @@ for (const width of [800, 1024]) {
   })
 }
 
+test('the step preview counts its rows on one line at 1024px', async ({ page, backend }) => {
+  void backend
+  await page.setViewportSize({ width: 1024, height: 900 })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Monthly orders', exact: true }).click()
+  await page.getByRole('button', { name: /^1 Trim whitespace/ }).click()
+  const line = page.getByTestId('preview-summary')
+  await expect(line).toHaveText(/^39 rows · \d+ changed · 0 new · 0 removed$/)
+  expect((await line.boundingBox())!.height).toBeLessThan(24)
+  expect(await line.evaluate((el) => el.getBoundingClientRect().right <= el.closest('[role="region"]')!.getBoundingClientRect().right)).toBe(true)
+})
+
 test('charts follow the light theme', async ({ page, backend }) => {
   void backend
   await page.addInitScript(() => localStorage.setItem('datamancer-theme', 'light'))
