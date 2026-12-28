@@ -62,12 +62,13 @@ type emptied struct {
 }
 
 type stepRow struct {
-	Index   int
-	Name    string
-	Op      string
-	RowsIn  int64
-	RowsOut int64
-	Emptied []emptied
+	ReferenceEmptied []emptied
+	Index            int
+	Name             string
+	Op               string
+	RowsIn           int64
+	RowsOut          int64
+	Emptied          []emptied
 }
 
 var page = template.Must(template.New("report").Funcs(template.FuncMap{
@@ -122,7 +123,7 @@ th{color:#59636e;font-weight:600}td.n{text-align:right;font-variant-numeric:tabu
 {{with .Steps}}<h2>Steps</h2>
 <table><tr><th>#</th><th>Step</th><th class="n">Rows in</th><th class="n">Rows out</th><th>Values emptied</th></tr>
 {{range .}}<tr><td>{{.Index}}</td><td>{{.Name}} <span class="meta">({{.Op}})</span></td><td class="n">{{num .RowsIn}}</td><td class="n">{{num .RowsOut}} <span class="meta">{{delta .RowsIn .RowsOut}}</span></td>
-<td>{{range .Emptied}}<div class="warn">{{num .Count}} in <code>{{.Column}}</code></div>{{end}}</td></tr>{{end}}
+<td>{{range .Emptied}}<div class="warn">{{num .Count}} in <code>{{.Column}}</code></div>{{end}}{{range .ReferenceEmptied}}<div class="warn">{{num .Count}} in reference <code>{{.Column}}</code></div>{{end}}</td></tr>{{end}}
 </table>{{end}}
 
 {{range .Compare}}<h2>Comparison: <code>{{.StepID}}</code></h2>
@@ -155,6 +156,9 @@ func Write(w io.Writer, d Data) error {
 		row := stepRow{Index: i + 1, Name: m.Name, Op: m.Op, RowsIn: m.RowsIn, RowsOut: m.RowsOut}
 		for _, column := range slices.Sorted(maps.Keys(m.NewNulls)) {
 			row.Emptied = append(row.Emptied, emptied{column, m.NewNulls[column]})
+		}
+		for _, column := range slices.Sorted(maps.Keys(m.ReferenceNewNulls)) {
+			row.ReferenceEmptied = append(row.ReferenceEmptied, emptied{column, m.ReferenceNewNulls[column]})
 		}
 		steps = append(steps, row)
 	}

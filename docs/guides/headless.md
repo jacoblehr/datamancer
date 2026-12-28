@@ -93,6 +93,8 @@ params:
     - {op: parse_currency, column: balance}
 ```
 
+A value a parse or cast step cannot read becomes empty, and two empty values compare as equal. The run counts values emptied by `reference_steps` in the compare step's metrics (`referenceEmptied` in `--json`) and warns about them; they do not count towards `max_emptied` limits. Check that warning before trusting a pass.
+
 The desktop app lists these steps but edits to them are made in the recipe. **Compare with…** starts a new comparison of the original input: the current workflow's cleaning steps are not carried into it.
 
 Compare keys are positional mappings and may declare explicit normalization such as `trim` or `lowercase`. Fields may map renamed columns and use the existing typed expression language with `expected_expression` and `actual_expression`; numeric fields can declare absolute and/or relative tolerance. Values remain typed for comparison, while findings expose typed display/value metadata and stable side-qualified source row IDs. Null keys and duplicate keys are findings, not an implicit first-row match.

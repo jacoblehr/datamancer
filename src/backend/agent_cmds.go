@@ -153,6 +153,8 @@ type StepSummary struct {
 	RowsIn  int64            `json:"rowsIn"`
 	RowsOut int64            `json:"rowsOut"`
 	Emptied map[string]int64 `json:"emptied,omitempty"`
+	// ReferenceEmptied counts values a compare's reference_steps emptied.
+	ReferenceEmptied map[string]int64 `json:"referenceEmptied,omitempty"`
 }
 
 // RunSummary is the machine-readable outcome of a run.
@@ -193,7 +195,7 @@ func summarizeRun(result *server.HeadlessResult, runErr error) RunSummary {
 		summary.Drift = run.Drift
 	}
 	for _, m := range run.StepMetrics {
-		summary.Steps = append(summary.Steps, StepSummary{ID: m.StepID, Name: m.Name, Op: m.Op, RowsIn: m.RowsIn, RowsOut: m.RowsOut, Emptied: m.NewNulls})
+		summary.Steps = append(summary.Steps, StepSummary{ID: m.StepID, Name: m.Name, Op: m.Op, RowsIn: m.RowsIn, RowsOut: m.RowsOut, Emptied: m.NewNulls, ReferenceEmptied: m.ReferenceNewNulls})
 	}
 	if runErr == nil {
 		summary.Warnings = append(summary.Warnings, server.StepWarnings(run)...)

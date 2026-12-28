@@ -341,6 +341,10 @@ func runCommand(args []string) int {
 			writeLineage(ctx, srv, result, inputs, target, err, server.ExpandOutputTemplate(*lineagePath, inputs[""], time.Now()))
 		}
 		printDrift(result.Run.Drift)
+		// Rejected runs report emptied values too: they can explain, or hide, findings.
+		for _, line := range server.StepWarnings(result.Run) {
+			fmt.Fprintln(os.Stderr, "datamancer: "+line)
+		}
 	}
 	if *asJSON {
 		if jsonErr := writeJSON(summarizeRun(result, err)); jsonErr != nil {
@@ -352,9 +356,6 @@ func runCommand(args []string) int {
 		return runExitCode(err)
 	}
 	run := result.Run
-	for _, line := range server.StepWarnings(run) {
-		fmt.Fprintln(os.Stderr, "datamancer: "+line)
-	}
 	fmt.Fprintf(os.Stderr, "datamancer: %d rows in → %d rows out → %s\n", run.Metrics.RowsIn, run.Metrics.RowsOut, result.Output)
 	return exitOK
 }

@@ -14,6 +14,7 @@ import (
 	"datamancer/src/backend/domain"
 	"datamancer/src/backend/duckdb"
 	"datamancer/src/backend/store"
+	"datamancer/src/backend/workflow"
 
 	"github.com/google/uuid"
 )
@@ -128,11 +129,9 @@ func (s *Server) applyCompare(ctx context.Context, expected *domain.Dataset, spe
 	if err != nil {
 		return nil, err
 	}
-	current := actual
-	for i, step := range compare.ReferenceSteps {
-		if current, err = s.applyDatasetTransform(ctx, current, step, projectID, producedBy); err != nil {
-			return nil, fmt.Errorf("compare: reference_steps[%d]: %w", i, err)
-		}
+	current, referenceEmptied, err := s.applyReferenceSteps(ctx, actual, compare.ReferenceSteps, projectID, producedBy)
+	if err != nil {
+		return nil, err
 	}
 	query, err := s.duckDB.CompareRelation(expected, current, compare)
 	if err != nil {
@@ -143,6 +142,7 @@ func (s *Server) applyCompare(ctx context.Context, expected *domain.Dataset, spe
 		return nil, err
 	}
 	summary.FailOn = compare.FailOn
+	summary.ReferenceEmptied = referenceEmptied
 	summary.TolerancesRecorded = true
 	for _, field := range compare.Fields {
 		if field.Absolute > 0 || field.Relative > 0 {
@@ -158,6 +158,38 @@ func (s *Server) applyCompare(ctx context.Context, expected *domain.Dataset, spe
 	}
 	meta[compareSummaryMeta] = string(encoded)
 	return s.sqlDataset(ctx, expected, query, key, meta)
+}
+
+// applyReferenceSteps prepares a compare's reference and counts the values each
+// step turned empty: two empty values compare as equal, so the loss must show.
+func (s *Server) applyReferenceSteps(ctx context.Context, reference *domain.Dataset, steps []domain.TransformSpec, projectID, producedBy string) (*domain.Dataset, map[string]int64, error) {
+	if len(steps) == 0 {
+		return reference, nil, nil
+	}
+	current := reference
+	_, nulls, err := s.duckDB.NullCounts(ctx, current.SnapshotPath, current.Columns)
+	if err != nil {
+		return nil, nil, fmt.Errorf("compare: reference_steps: %w", err)
+	}
+	var emptied map[string]int64
+	for i, step := range steps {
+		next, err := s.applyDatasetTransform(ctx, current, step, projectID, producedBy)
+		if err != nil {
+			return nil, nil, fmt.Errorf("compare: reference_steps[%d]: %w", i, err)
+		}
+		metrics, nextNulls, err := s.stepMetrics(ctx, workflow.PlannedStep{Spec: step}, current, next, nulls)
+		if err != nil {
+			return nil, nil, fmt.Errorf("compare: reference_steps[%d]: %w", i, err)
+		}
+		for column, n := range metrics.NewNulls {
+			if emptied == nil {
+				emptied = map[string]int64{}
+			}
+			emptied[column] += n
+		}
+		current, nulls = next, nextNulls
+	}
+	return current, emptied, nil
 }
 
 // compareSummaryMeta carries a compare step's summary on its findings

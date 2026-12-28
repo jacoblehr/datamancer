@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { RunSummary } from '../../components/RunSummary'
-import { EmptiedBadge } from './EmptiedBadge'
+import { EmptiedBadge, emptiedColumns } from './EmptiedBadge'
 import { RunHistory } from '../../components/RunHistory'
 import { RunStatusBadge, formatDuration } from './RunBar'
 import { blockingCompareStep } from '../../lib/verification'
@@ -46,7 +46,7 @@ export function RunsPanel({ workflowId, run, logs, onOpenDataset, onExportDatase
               <h4 className="mb-1 text-xs font-medium text-gray-300">What each step did</h4>
               <ol className="space-y-1 text-xs">
                 {run.stepMetrics!.map((m, i) => {
-                  const emptied = Object.entries(m.newNulls ?? {})
+                  const emptied = emptiedColumns(m)
                   const delta = m.rowsOut - m.rowsIn
                   return (
                     <li key={m.stepId || i} className="rounded border border-surface-border/70 px-2 py-1">

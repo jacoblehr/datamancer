@@ -118,12 +118,19 @@ type StepMetrics struct {
 	// NewNulls counts, per column, values that were present before the step
 	// and empty after it (or empty values in a column the step added).
 	NewNulls map[string]int64 `json:"newNulls,omitempty"`
+	// ReferenceNewNulls is NewNulls for a compare step's reference_steps,
+	// totalled per column. It is kept apart so the contract's emptied-values
+	// limits, which describe the run's own data, do not apply to it.
+	ReferenceNewNulls map[string]int64 `json:"referenceNewNulls,omitempty"`
 }
 
-// EmptiedValues totals NewNulls.
+// EmptiedValues totals NewNulls and ReferenceNewNulls.
 func (m StepMetrics) EmptiedValues() int64 {
 	var total int64
 	for _, n := range m.NewNulls {
+		total += n
+	}
+	for _, n := range m.ReferenceNewNulls {
 		total += n
 	}
 	return total
@@ -158,6 +165,8 @@ type CompareSummary struct {
 	// tells an exact comparison apart from a summary that predates the list.
 	Tolerances         []CompareTolerance `json:"tolerances,omitempty"`
 	TolerancesRecorded bool               `json:"tolerancesRecorded,omitempty"`
+	// ReferenceEmptied counts, per column, values reference_steps turned empty.
+	ReferenceEmptied map[string]int64 `json:"referenceEmptied,omitempty"`
 }
 
 // CompareTolerance is the numeric tolerance of one compared field, named by

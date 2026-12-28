@@ -1,0 +1,67 @@
+package main
+
+import (
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// Two empty values compare as equal, so a reference parse that empties values
+// must be reported even when the comparison passes.
+func TestRunCommandReportsValuesEmptiedByReferenceSteps(t *testing.T) {
+	dir := t.TempDir()
+	recipe := writeFixture(t, dir, "r.yaml", `version: workflow.v1
+name: Reference parse
+inputs:
+  - id: main
+    columns:
+      - {name: id, type: string}
+      - {name: amount, type: string, max_emptied: 0}
+  - id: actual
+steps:
+  - id: compare
+    name: Compare
+    op: compare
+    params:
+      input: actual
+      keys: [{expected: id, actual: id}]
+      fields: [{expected: amount, actual: amount, expected_expression: "try_cast(amount as decimal(18,2))"}]
+      reference_steps:
+        - {op: parse_currency, column: amount}
+`)
+	expected := writeFixture(t, dir, "legacy.csv", "id,amount\n1,\n2,\n3,5.00\n")
+	actual := writeFixture(t, dir, "replacement.csv", "id,amount\n1,n/a\n2,unknown\n3,$5.00\n")
+
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := os.Stderr
+	os.Stderr = writer
+	stdout, code := captureStdout(t, func() int {
+		return runCommand([]string{"--recipe", recipe, "--input", expected, "--input", "actual=" + actual,
+			"--out", filepath.Join(dir, "out.csv"), "--data-dir", filepath.Join(dir, "data"), "--json"})
+	})
+	os.Stderr = old
+	_ = writer.Close()
+	stderr, err := io.ReadAll(reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The contract's emptied-values limit describes the primary data only.
+	var summary RunSummary
+	if err := json.Unmarshal([]byte(stdout), &summary); err != nil || code != exitOK {
+		t.Fatalf("exit %d, err %v\n%s\n%s", code, err, stdout, stderr)
+	}
+	if len(summary.Steps) != 1 || summary.Steps[0].ReferenceEmptied["amount"] != 2 || len(summary.Steps[0].Emptied) != 0 {
+		t.Errorf("step metrics = %+v", summary.Steps)
+	}
+	const warning = `step "Compare": 2 value(s) became empty in the reference's amount (reference_steps)`
+	if !strings.Contains(strings.Join(summary.Warnings, "\n"), warning) || !strings.Contains(string(stderr), warning) {
+		t.Errorf("warning missing: %q\n%s", summary.Warnings, stderr)
+	}
+}

@@ -2,7 +2,7 @@ import { AlertTriangle, CheckCircle2, Loader2, ShieldAlert, XCircle } from 'luci
 import { ignoreRepeatedEnter } from '../../lib/inputModality'
 import { blockingCompareStep, blockingFindingCount, hasCompareEvidence, verificationVerdict } from '../../lib/verification'
 import type { Run } from '../../types'
-import { EmptiedBadge } from './EmptiedBadge'
+import { EmptiedBadge, emptiedCount } from './EmptiedBadge'
 import { ErrorText } from '../../components/ErrorText'
 
 export function formatDuration(ns: number): string {
@@ -13,10 +13,7 @@ export function formatDuration(ns: number): string {
 
 /** Total values that steps left empty during a run. */
 function emptiedValues(run: Run): number {
-  return (run.stepMetrics ?? []).reduce(
-    (sum, m) => sum + Object.values(m.newNulls ?? {}).reduce((a, n) => a + n, 0),
-    0,
-  )
+  return (run.stepMetrics ?? []).reduce((sum, m) => sum + emptiedCount(m), 0)
 }
 
 /**

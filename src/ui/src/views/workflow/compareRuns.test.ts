@@ -1,3 +1,4 @@
+import { emptiedColumns, emptiedCount } from './EmptiedBadge'
 import { describe, expect, it } from 'vitest'
 import { compareRuns } from './compareRuns'
 import type { Run } from '../../types'
@@ -33,5 +34,13 @@ describe('compareRuns', () => {
     expect(byName.region.goneValues).toEqual([])
     expect(byName.email.changed).toBe(true) // null rate 3% → 21%
     expect(c.steps[0]).toMatchObject({ name: 'Blank out invalid emails', rowsOut: [39, 43], emptied: [11, 10] })
+  })
+})
+
+describe('emptied values from reference_steps', () => {
+  it('are counted and named as the reference’s', () => {
+    const metrics = { newNulls: { email: 1 }, referenceNewNulls: { amount: 2 } }
+    expect(emptiedColumns(metrics)).toEqual([['email', 1], ['reference amount', 2]])
+    expect(emptiedCount(metrics)).toBe(3)
   })
 })
