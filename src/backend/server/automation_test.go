@@ -105,7 +105,7 @@ func TestWatchedFolderRunsNewFiles(t *testing.T) {
 	lifecycleRequest(t, s, http.MethodPut, "/workflows/"+wf.ID+"/automation", map[string]any{
 		"enabled": true, "folder": inbox, "pattern": "*.csv", "outputPath": out,
 	}, &status)
-	if status.Pending != 0 {
+	if status.Pending == nil || *status.Pending != 0 {
 		t.Fatalf("existing files should count as processed: %+v", status)
 	}
 

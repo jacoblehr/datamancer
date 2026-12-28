@@ -38,54 +38,55 @@ export function AutomationPanel({ workflow, onRan }: Props) {
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState<'save' | 'remove' | 'run' | 'retry' | null>(null)
   const statusRequest = useRef(0)
+  const hasLoadedStatus = useRef(false)
+  const draftEdited = useRef(false)
+  const [statusError, setStatusError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [reviewJob, setReviewJob] = useState<AutomationJob | null>(null)
 
-  const applyStatus = useCallback((status: Automation | null) => {
-    ++statusRequest.current // disregard reads started before this update
+  const resetSettings = useCallback((status: Automation | null) => {
+    ++statusRequest.current // disregard reads started before the save or remove
+    hasLoadedStatus.current = true
+    draftEdited.current = false
     setAutomation(status)
+    setStatusError(status?.statusError ?? null)
+    setDraft(draftFrom(status))
   }, [])
 
-  const resetSettings = useCallback((a: Automation | null) => {
-    applyStatus(a)
-    const next = draftFrom(a)
-    setDraft(next)
-  }, [applyStatus])
-
-  useEffect(() => {
-    const request = ++statusRequest.current
-    void workflowApi.getAutomation(workflow.id).then((status) => {
-      if (request !== statusRequest.current) return
-      resetSettings(status)
-      setLoading(false)
-    }).catch((err: unknown) => {
-      if (request !== statusRequest.current) return
-      setError(errorMessage(err))
-      setLoading(false)
-    })
-    // statusRequest is a counter shared by every status read, not a DOM ref:
-    // bumping its latest value on cleanup is what discards this read.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
-    return () => { ++statusRequest.current }
-  }, [workflow.id, resetSettings])
-
-  // Activity refreshes never rewrite the settings draft. Late responses cannot
-  // overwrite a newer refresh or a completed save/remove operation.
+  // Keep the last readable settings on failure, but never present them as
+  // current. Only the first successful read can initialize an untouched draft.
   const refreshStatus = useCallback(async () => {
     const request = ++statusRequest.current
     try {
       const status = await workflowApi.getAutomation(workflow.id)
-      if (request === statusRequest.current) setAutomation(status)
-    } catch {
-      // Keep the last known status on a background read failure.
+      if (request !== statusRequest.current) return
+      if (!hasLoadedStatus.current && !draftEdited.current) setDraft(draftFrom(status))
+      hasLoadedStatus.current = true
+      // A partial status keeps the last count and jobs it could not reread.
+      setAutomation((last) => status?.statusError
+        ? { ...status, pending: last?.pending, jobs: status.jobs ?? last?.jobs }
+        : status)
+      setStatusError(status?.statusError ?? null)
+    } catch (err) {
+      if (request === statusRequest.current) setStatusError(errorMessage(err))
+    } finally {
+      if (request === statusRequest.current) setLoading(false)
     }
   }, [workflow.id])
 
   useEffect(() => {
-    if (!automation?.enabled) return
+    void refreshStatus()
+    // Paused inboxes can be checked manually. Keep polling even after an
+    // initial read failure, when we do not yet know whether the inbox exists.
     const timer = window.setInterval(() => void refreshStatus(), 12_000)
-    return () => window.clearInterval(timer)
-  }, [automation?.enabled, refreshStatus])
+    // statusRequest is a counter, not a ref to a DOM node.
+    /* oxlint-disable react-hooks/exhaustive-deps */
+    return () => {
+      ++statusRequest.current
+      window.clearInterval(timer)
+    }
+    /* oxlint-enable react-hooks/exhaustive-deps */
+  }, [refreshStatus])
 
   useEffect(() => {
     if (loading) return
@@ -97,7 +98,10 @@ export function AutomationPanel({ workflow, onRan }: Props) {
     })
   }, [loading, workflow.id, onRan, refreshStatus])
 
-  const update = (patch: Partial<AutomationSettings>) => setDraft((d) => ({ ...d, ...patch }))
+  const update = (patch: Partial<AutomationSettings>) => {
+    draftEdited.current = true
+    setDraft((d) => ({ ...d, ...patch }))
+  }
 
   async function chooseFolder() {
     const selected = await openDialog({ directory: true, multiple: false, defaultPath: draft.folder || undefined })
@@ -177,14 +181,17 @@ export function AutomationPanel({ workflow, onRan }: Props) {
         <p className="mt-1">Close the app and start the <code className="font-mono">datamancer-backend automate</code> worker with the same data directory.</p>
       </details>
 
+      {statusError && <p className="text-warning" role="alert">
+        Inbox status {automation?.pending === undefined ? 'is unavailable' : 'is stale'}. {statusError}
+      </p>}
       {automation && (
         <div className="flex items-center gap-2 rounded-md border border-surface-border bg-surface/50 px-2 py-1.5">
-          <span className={automation.enabled ? 'h-2 w-2 rounded-full bg-success' : 'h-2 w-2 rounded-full bg-gray-500'} aria-hidden />
+          <span className={automation.enabled && !statusError ? 'h-2 w-2 rounded-full bg-success' : 'h-2 w-2 rounded-full bg-gray-500'} aria-hidden />
           <span className="min-w-0 flex-1 text-gray-300">
-            {automation.enabled ? 'Watching for new files' : 'Paused'}
-            {automation.pending > 0 && <span className="text-warning"> · {automation.pending} file(s) waiting</span>}
+            {statusError ? 'Last known: ' : ''}{automation.enabled ? 'Watching for new files' : 'Paused'}
+            {!statusError && !!automation.pending && <span className="text-warning"> · {automation.pending} file(s) waiting</span>}
           </span>
-          <button type="button" className="btn-ghost px-2 py-0.5 text-xs" onClick={() => void runNow()} disabled={busy !== null}>
+          <button type="button" className="btn-ghost px-2 py-0.5 text-xs" onClick={() => void runNow()} disabled={busy !== null || statusError !== null}>
             {busy === 'run' ? <Loader2 size={12} className="animate-spin" aria-hidden /> : <Play size={12} aria-hidden />} Run now
           </button>
         </div>
@@ -244,7 +251,7 @@ export function AutomationPanel({ workflow, onRan }: Props) {
 
       {reviewJob && <InboxReview key={reviewJob.event.runId} job={reviewJob} onClose={() => setReviewJob(null)}
         onApprove={(approval) => retry(reviewJob.id, approval)} />}
-      <AutomationActivity jobs={automation?.jobs} history={automation?.history} busy={busy !== null}
+      <AutomationActivity jobs={automation?.jobs} history={automation?.history} busy={busy !== null || statusError !== null}
         onJobAction={(job) => {
           if (job.state === 'needs_review' && job.event.runId) setReviewJob(job)
           else void retry(job.id)

@@ -73,6 +73,9 @@ func TestRestoreRoundTripPreservesFindingsRunMetadata(t *testing.T) {
 	if err := st.SaveDataset(&domain.Dataset{ID: "findings-1", Name: "findings", SnapshotPath: findingsPath}); err != nil {
 		t.Fatal(err)
 	}
+	if err := st.SaveWorkflow(&domain.Workflow{ID: "wf"}); err != nil {
+		t.Fatal(err)
+	}
 	if err := st.SaveRun(&domain.Run{ID: "failed-run", WorkflowID: "wf", Status: domain.RunStatusFailed, CompareSummaries: map[string]domain.CompareSummary{"compare": {StepID: "compare", FindingsDataset: "findings-1", Missing: 1}}}); err != nil {
 		t.Fatal(err)
 	}
