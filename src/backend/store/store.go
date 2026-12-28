@@ -33,6 +33,8 @@ var ErrDatasetNotFound = fmt.Errorf("dataset %w", ErrNotFound)
 type Store struct {
 	db     *sql.DB
 	dbPath string
+	// created records that Open found no schema and made a new database.
+	created bool
 	// recipes serializes workflow writes: a recipe file and its record change
 	// outside a single database transaction.
 	recipes sync.Mutex
@@ -278,7 +280,11 @@ func (s *Store) initSchema() error {
 			return fmt.Errorf("%s: %w", step, err)
 		}
 	}
-	return commitSchema(tx)
+	if err := commitSchema(tx); err != nil {
+		return err
+	}
+	s.created = tables == 0
+	return nil
 }
 
 func commitSchema(tx *sql.Tx) error {

@@ -1,12 +1,15 @@
 package server
 
 import (
+	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"datamancer/src/backend/domain"
 	"datamancer/src/backend/events"
 	"datamancer/src/backend/store"
 )
@@ -72,6 +75,14 @@ func TestStartupCleanupDeletesOnlyOwnFiles(t *testing.T) {
 	// A link inside an owned spill directory is removed, not followed.
 	symlinkOrSkip(t, filepath.Dir(target), filepath.Join(junk[3], "link"))
 
+	// Orphans are only reclaimed from an existing database with datasets.
+	first := openCleanupStore(t, dir)
+	if err := first.SaveDataset(&domain.Dataset{ID: "ds", Name: "ds"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
 	s, err := New(openCleanupStore(t, dir), events.New())
 	if err != nil {
 		t.Fatal(err)
@@ -132,5 +143,89 @@ func TestCleanupRefusesDatasetsSwappedForSymlink(t *testing.T) {
 	}
 	if _, err := os.Stat(kept); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestOrphansKeptWithNewOrEmptyDatabase(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		reopen, dataset bool
+	}{
+		{name: "just created, with a dataset", dataset: true},
+		{name: "existing, without datasets", reopen: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			orphan := plantFile(t, filepath.Join(dir, "datasets", strings.Repeat("a", 64)+".parquet"))
+			st := openCleanupStore(t, dir)
+			if tc.reopen {
+				if err := st.Close(); err != nil {
+					t.Fatal(err)
+				}
+				st = openCleanupStore(t, dir)
+			}
+			if tc.dataset {
+				if err := st.SaveDataset(&domain.Dataset{ID: "ds", Name: "ds"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			s, err := New(st, events.New())
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = s.Close() })
+			result, err := s.CollectGarbage(t.Context())
+			if err != nil || result.DeletedFiles != 0 {
+				t.Fatalf("cleanup: %+v %v", result, err)
+			}
+			if _, err := os.Stat(orphan); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestDeleteDatasetRemovesOnlyOwnedSnapshots(t *testing.T) {
+	dir, outside := t.TempDir(), t.TempDir()
+	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
+	name := strings.Repeat("a", 64) + ".parquet"
+	datasets := filepath.Join(dir, "datasets")
+	foreign := []string{
+		plantFile(t, filepath.Join(outside, name)),
+		plantFile(t, filepath.Join(outside, "datasets", name)),
+		plantFile(t, filepath.Join(dir, name)),
+		plantFile(t, filepath.Join(datasets, "sub", name)),
+		plantFile(t, filepath.Join(datasets, "mine.parquet")),
+	}
+	remove := func(id, path string) {
+		t.Helper()
+		ds := &domain.Dataset{ID: id, Name: id, SnapshotPath: path}
+		if err := s.store.SaveDataset(ds); err != nil {
+			t.Fatal(err)
+		}
+		lifecycleRequest(t, s, http.MethodDelete, "/datasets/"+id, nil, nil)
+		if _, err := s.store.GetDataset(id); err == nil {
+			t.Fatalf("%s: metadata kept", id)
+		}
+	}
+	for i, path := range foreign {
+		remove(fmt.Sprint("foreign-", i), path)
+		if _, err := os.Stat(path); err != nil {
+			t.Errorf("foreign file removed: %v", err)
+		}
+	}
+	owned := plantFile(t, filepath.Join(datasets, strings.Repeat("b", 64)+".parquet"))
+	remove("owned", owned)
+	if _, err := os.Stat(owned); !os.IsNotExist(err) {
+		t.Errorf("owned snapshot kept: %v", err)
+	}
+	// A datasets/ swapped for a symlink while running is not deleted through.
+	if err := os.RemoveAll(datasets); err != nil {
+		t.Fatal(err)
+	}
+	symlinkOrSkip(t, outside, datasets)
+	remove("linked", filepath.Join(datasets, name))
+	if _, err := os.Stat(foreign[0]); err != nil {
+		t.Errorf("symlink target removed: %v", err)
 	}
 }

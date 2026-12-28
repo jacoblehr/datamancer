@@ -200,10 +200,10 @@ export function HomeView({ onOpenProject, onNewProject, onPrepareComparison, onI
                     pack.id === primarySample && '!border-brand !bg-brand/5')}>
                   {sampleLoading === pack.id && <Loader2 size={11} className="absolute right-1 top-1 animate-spin text-brand" aria-hidden />}
                   {pack.id === primarySample ? (
-                    <span>
-                      <span id="primary-sample-badge" className="block text-2xs font-semibold uppercase tracking-wide text-brand" aria-hidden>Recommended start</span>
-                      <span className="block text-sm font-semibold text-gray-100">Open sample</span>
-                      <span id="primary-sample-name" className="block font-normal text-gray-300" aria-hidden>Verify an {sampleTitle(pack.projectName).toLowerCase()}</span>
+                    <span className="whitespace-nowrap">
+                      Open sample
+                      <span id="primary-sample-badge" className="ml-2 text-2xs font-semibold leading-none tracking-wide text-brand" aria-hidden>Start here</span>
+                      <span id="primary-sample-name" hidden>Verify an {sampleTitle(pack.projectName).toLowerCase()}</span>
                     </span>
                   ) : <span className="min-w-0 break-words">{sampleTitle(pack.projectName)}</span>}
                 </button>
