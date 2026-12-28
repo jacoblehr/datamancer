@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -65,36 +66,61 @@ func retainedDatasets(workflows []*domain.Workflow, runs []*domain.Run, keepRece
 	}
 	perWorkflow := map[string]int{}
 	for _, run := range runs {
-		keep[run.InputDatasetID] = true
-		if run.CheckFailure != nil {
-			keep[run.CheckFailure.SnapshotID] = true
-		}
-		if run.Provenance != nil {
-			for _, id := range run.Provenance.Snapshots {
-				keep[id] = true
-			}
-		}
-		for _, ref := range run.ReferenceInputs {
-			if ref != nil {
-				keep[ref.DatasetID] = true
-				keep[ref.Binding.DatasetID] = true
-			}
-		}
-		keep[run.OutputDatasetID] = true
-		// Compare findings are authoritative evidence, not merely the latest
-		// pipeline output. Keep them for successful and failed historical runs.
-		for _, summary := range run.CompareSummaries {
-			keep[summary.FindingsDataset] = true
-		}
-		if keepRecent < 0 || perWorkflow[run.WorkflowID] < keepRecent {
-			for _, id := range run.StepDatasetIDs {
-				keep[id] = true
-			}
+		keepSteps := keepRecent < 0 || perWorkflow[run.WorkflowID] < keepRecent
+		for _, id := range runEvidenceIDs(run, keepSteps) {
+			keep[id] = true
 		}
 		perWorkflow[run.WorkflowID]++
 	}
 	delete(keep, "")
 	return keep
+}
+
+// runEvidenceIDs returns the dataset IDs one run keeps: its inputs, reference
+// inputs, provenance snapshots, check-failure snapshot, compare findings and
+// output. Compare findings are authoritative evidence, not merely the latest
+// pipeline output, so they are kept for successful and failed historical runs.
+// Step intermediates (the step cache) are included only when includeSteps.
+func runEvidenceIDs(run *domain.Run, includeSteps bool) []string {
+	ids := []string{run.InputDatasetID, run.OutputDatasetID}
+	if run.CheckFailure != nil {
+		ids = append(ids, run.CheckFailure.SnapshotID)
+	}
+	if run.Provenance != nil {
+		for _, id := range run.Provenance.Snapshots {
+			ids = append(ids, id)
+		}
+	}
+	for _, ref := range run.ReferenceInputs {
+		if ref != nil {
+			ids = append(ids, ref.DatasetID, ref.Binding.DatasetID)
+		}
+	}
+	for _, summary := range run.CompareSummaries {
+		ids = append(ids, summary.FindingsDataset)
+	}
+	if includeSteps {
+		ids = append(ids, run.StepDatasetIDs...)
+	}
+	return ids
+}
+
+// runReferencesDataset reports whether a saved run depends on the dataset: any
+// retained evidence (including step intermediates), or a raw input ID that a
+// queued run has not resolved yet.
+func runReferencesDataset(run *domain.Run, id string) bool {
+	if slices.Contains(runEvidenceIDs(run, true), id) {
+		return true
+	}
+	if run.Binding != nil && run.Binding.DatasetID == id {
+		return true
+	}
+	for _, value := range run.InputFiles {
+		if value == id {
+			return true
+		}
+	}
+	return false
 }
 
 // ownedSnapshotName matches only the file names Datamancer writes in datasets/:

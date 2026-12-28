@@ -86,9 +86,19 @@ func TestGarbageCollectionKeepsHistoryAndRecentCache(t *testing.T) {
 		t.Fatalf("second gc not idempotent: %+v", again)
 	}
 
-	// Deleting a dataset removes its snapshot file.
-	path := imports[0].SnapshotPath
-	lifecycleRequest(t, s, http.MethodDelete, "/datasets/"+imports[0].ID, nil, nil)
+	// A dataset a saved run still uses is refused, and its snapshot kept.
+	referenced := imports[0].SnapshotPath
+	if status, _ := deleteStatus(t, s, imports[0].ID); status != http.StatusConflict {
+		t.Fatalf("referenced dataset delete: status %d, want 409", status)
+	}
+	if _, err := os.Stat(referenced); err != nil {
+		t.Fatalf("referenced snapshot removed: %v", err)
+	}
+
+	// Deleting an unreferenced dataset removes its snapshot file.
+	loose := replayImport(t, s, dir, "loose.csv", "name\n d \n")
+	path := loose.SnapshotPath
+	lifecycleRequest(t, s, http.MethodDelete, "/datasets/"+loose.ID, nil, nil)
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatal("snapshot file survived dataset deletion")
 	}
