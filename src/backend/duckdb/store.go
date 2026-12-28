@@ -12,6 +12,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -35,9 +36,15 @@ type Store struct {
 	gridSeq   int
 }
 
-// SweepTempRoot removes everything in tempRoot. Call it before any store
-// uses tempRoot: spill directories left by an abrupt termination are
-// otherwise never cleaned up.
+// spillDirPrefix names the spill directories OpenIn creates; MkdirTemp appends
+// digits.
+const spillDirPrefix = "datamancer-duckdb-"
+
+var spillDirName = regexp.MustCompile("^" + spillDirPrefix + `\d+$`)
+
+// SweepTempRoot removes the spill directories in tempRoot and leaves everything
+// else alone. Call it before any store uses tempRoot: spill directories left by
+// an abrupt termination are otherwise never cleaned up.
 func SweepTempRoot(tempRoot string) error {
 	entries, err := os.ReadDir(tempRoot)
 	if os.IsNotExist(err) {
@@ -47,6 +54,9 @@ func SweepTempRoot(tempRoot string) error {
 		return err
 	}
 	for _, e := range entries {
+		if !e.IsDir() || !spillDirName.MatchString(e.Name()) {
+			continue
+		}
 		if err := os.RemoveAll(filepath.Join(tempRoot, e.Name())); err != nil {
 			return err
 		}
@@ -75,7 +85,7 @@ func OpenIn(path, tempRoot string) (*Store, error) {
 			return nil, err
 		}
 	}
-	tempDir, err := os.MkdirTemp(tempRoot, "datamancer-duckdb-")
+	tempDir, err := os.MkdirTemp(tempRoot, spillDirPrefix)
 	if err != nil {
 		db.Close()
 		return nil, err

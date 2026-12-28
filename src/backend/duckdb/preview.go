@@ -23,7 +23,7 @@ type PreviewResult struct {
 func rowAligned(op domain.TransformOp) bool {
 	switch op {
 	case domain.OpFilterRows, domain.OpDedupRows, domain.OpSortRows, domain.OpSliceRows, domain.OpSQL,
-		domain.OpSelectColumns, domain.OpRenameColumns, domain.OpAggregate:
+		domain.OpSelectColumns, domain.OpRenameColumns, domain.OpAggregate, domain.OpJoin:
 		return false
 	}
 	return true
@@ -66,7 +66,16 @@ func (s *Store) Preview(ctx context.Context, input *domain.Dataset, spec domain.
 	after.Name, after.Columns = input.Name, publicAfterColumns
 
 	summary := domain.DiffSummary{TotalRows: input.RowCount}
-	if afterTotal < input.RowCount {
+	if spec.Op == domain.OpJoin {
+		// A join can drop rows and repeat others at once, so the net row count
+		// hides both: count the input rows the join drops.
+		dropped, err := s.droppedByJoin(ctx, input, spec, resolve)
+		if err != nil {
+			return nil, err
+		}
+		summary.RemovedRows = dropped
+		summary.AddedRows = afterTotal - (input.RowCount - dropped)
+	} else if afterTotal < input.RowCount {
 		summary.RemovedRows = input.RowCount - afterTotal
 	} else {
 		summary.AddedRows = afterTotal - input.RowCount
@@ -77,6 +86,31 @@ func (s *Store) Preview(ctx context.Context, input *domain.Dataset, spec domain.
 		}
 	}
 	return &PreviewResult{Before: before, After: after, Summary: summary}, nil
+}
+
+// droppedByJoin counts the input rows a join leaves out: for an inner join,
+// those with no matching reference row (a null key never matches).
+func (s *Store) droppedByJoin(ctx context.Context, input *domain.Dataset, spec domain.TransformSpec, resolve DatasetResolver) (int64, error) {
+	join, err := parseJoin(spec)
+	if err != nil || join.how != "INNER" {
+		return 0, err
+	}
+	id, _ := spec.Params["dataset"].(string)
+	right, err := resolve(id)
+	if err != nil {
+		return 0, fmt.Errorf("join: %w", err)
+	}
+	conditions := make([]string, len(join.keys))
+	for i, k := range join.keys {
+		conditions[i] = "l." + quoteIdent(k) + " = r." + quoteIdent(k)
+	}
+	var dropped int64
+	err = s.db.QueryRowContext(ctx, "SELECT count(*) FROM (SELECT * FROM "+SnapshotSource(input.SnapshotPath)+") l WHERE NOT EXISTS (SELECT 1 FROM (SELECT * FROM "+
+		SnapshotSource(right.SnapshotPath)+") r WHERE "+strings.Join(conditions, " AND ")+")").Scan(&dropped)
+	if err != nil {
+		return 0, fmt.Errorf("join: count unmatched rows: %w", err)
+	}
+	return dropped, nil
 }
 
 // ErrPageTooLarge means a preview or grid page exceeds its byte budget.

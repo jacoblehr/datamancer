@@ -30,7 +30,9 @@ import { describeCursor, useStepCursor } from '../hooks/useStepCursor'
 import { workflowApi, type DraftRecipe } from '../api/workflow'
 import { ApiError } from '../api'
 import { errorMessage } from '../lib/errors'
-import { referenceInputIds } from './workflow/runInputs'
+import { stripDataExtension } from '../lib/format'
+import { previewedReference, referenceInputIds } from './workflow/runInputs'
+import { needsJoinChoice } from './transform/spec'
 import { useWorkflowInputs } from './workflow/useWorkflowInputs'
 import { useWorkflowRun } from './workflow/useWorkflowRun'
 import { hasCompareEvidence } from '../lib/verification'
@@ -387,7 +389,7 @@ export function WorkflowView({ workflowId }: Props) {
 
   async function exportDataset(datasetId: string, defaultName: string, format: 'csv' | 'xlsx' | 'parquet' = 'csv') {
     const savePath = await saveDialog({
-      defaultPath: `${defaultName}.${format}`,
+      defaultPath: `${stripDataExtension(defaultName)}.${format}`,
       filters: [{ name: format.toUpperCase(), extensions: [format] }],
     })
     if (!savePath) return
@@ -401,7 +403,7 @@ export function WorkflowView({ workflowId }: Props) {
 
   async function exportFindings(runId: string, stepId: string, defaultName: string) {
     const savePath = await saveDialog({
-      defaultPath: `${defaultName}-findings.csv`,
+      defaultPath: `${stripDataExtension(defaultName)}-findings.csv`,
       filters: [{ name: 'CSV', extensions: ['csv'] }, { name: 'JSON lines', extensions: ['json'] }],
     })
     if (!savePath) return
@@ -504,6 +506,16 @@ export function WorkflowView({ workflowId }: Props) {
     if (!config?.op) throw new Error('Choose an operation first.')
     const created = await saveDraft(candidate, () => createStep({ name: name ?? describeConfig(config), config }, insertionIndex(steps, candidate.cursor), candidate.recipe))
     finishDraft(candidate, created)
+    preselectReference(config)
+  }
+
+  // Saving a named join or union starts its reference input with the file it was
+  // previewed against, without replacing one already chosen.
+  function preselectReference(config: WorkflowStep['config'] | undefined) {
+    const found = previewedReference(config)
+    if (found && !inputs.references[found.input] && projectDatasets.some((d) => d.id === found.datasetId)) {
+      inputs.setReference(found.input, found.datasetId)
+    }
   }
 
   paletteRef.current = () => {
@@ -635,6 +647,7 @@ export function WorkflowView({ workflowId }: Props) {
           onUpdateStep={async (patch) => {
             await updateStep(workflowId, activeStep.id, patch)
             setActiveStep((current) => current?.id === activeStep.id ? { ...current, ...patch } : current)
+            preselectReference(patch.config)
           }}
           onSpecChange={(spec) => { pendingSpecRef.current = spec }}
           onDirtyChange={onDirtyChange}
@@ -713,8 +726,15 @@ export function WorkflowView({ workflowId }: Props) {
         <UnsavedChangesNotice
           onSave={async () => {
             if (pendingSpecRef.current && activeStep) {
+              const { op, params: pending } = pendingSpecRef.current
+              if (needsJoinChoice(op, pending?.how, activeStep.config)) {
+                toast.error('Choose what happens to rows without a match.')
+                return
+              }
               try {
-                await updateStep(workflowId, activeStep.id, { config: { ...pendingSpecRef.current } })
+                const config = { ...pendingSpecRef.current }
+                await updateStep(workflowId, activeStep.id, { config })
+                preselectReference(config)
               } catch (err) {
                 toast.error(errorMessage(err))
                 return
@@ -806,7 +826,7 @@ export function WorkflowView({ workflowId }: Props) {
         references={referenceIds.map((id) => [id, findDataset(inputs.references[id])] as const)}
         run={investigationContextValid ? (selectedCompareRun ?? run ?? lastRun) : null} logs={runLogs} acceptWorkflow={acceptWorkflow}
         onOpenDataset={(id, title) => openTab({ id, type: 'dataset', resourceId: id, title })}
-        onExportDataset={(id) => void exportDataset(id, `${wf.name}-output`)}
+        onExportDataset={(id) => void exportDataset(id, `${stripDataExtension(wf.name)}-output`)}
         onAutomatedRun={onAutomatedRun} onCopied={() => mark('headless')} onClose={() => setInspector(null)}
         compareStepIds={compareStepIds} onOpenFindings={openFindings} /></div>}
       rightPanelKey="workflow-inspector-width"
