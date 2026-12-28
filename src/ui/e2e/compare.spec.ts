@@ -43,6 +43,8 @@ test('compare investigation: a changed mapping does not prove resolution', async
   await expect(page.getByText('Compare inputs')).toBeVisible()
   await page.getByLabel('Actual expression').nth(1).fill('balance - 25')
   await page.getByRole('button', { name: 'Save step' }).click()
+  // The editor holds unsaved changes until the save returns; leaving before that is refused.
+  await expect(page.getByText('Saving…')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeEnabled()
   await page.getByRole('contentinfo').getByRole('button', { name: 'Open findings' }).click()
   await expect(page.getByRole('heading', { name: 'Run comparison' })).toBeVisible()
