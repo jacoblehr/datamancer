@@ -18,7 +18,7 @@ import (
 
 func TestGarbageCollectionKeepsHistoryAndRecentCache(t *testing.T) {
 	dir := t.TempDir()
-	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
+	s, closeServer := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
 	wf := &domain.Workflow{ID: "gc", Steps: []domain.WorkflowStep{
 		{ID: "trim", Position: 0, Type: domain.StepTypeTransform, Enabled: true, Config: domain.StepConfig{"column": "name", "op": "trim"}},
 		{ID: "upper", Position: 1, Type: domain.StepTypeTransform, Enabled: true, Config: domain.StepConfig{"column": "name", "op": "uppercase"}},
@@ -37,6 +37,9 @@ func TestGarbageCollectionKeepsHistoryAndRecentCache(t *testing.T) {
 		_, err := s.store.GetDataset(id)
 		return err == nil
 	}
+	// Orphans are only reclaimed once the database is no longer new.
+	closeServer()
+	s, _ = lifecycleServer(t, filepath.Join(dir, "metadata.db"))
 	orphan := filepath.Join(dir, "datasets", strings.Repeat("a", 64)+".parquet")
 	if err := os.WriteFile(orphan, []byte("x"), 0600); err != nil {
 		t.Fatal(err)
