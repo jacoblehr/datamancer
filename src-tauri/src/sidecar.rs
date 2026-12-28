@@ -61,6 +61,7 @@ fn spawn(app: &AppHandle) -> Result<(BackendConnection, Events, CommandChild), S
         .shell()
         .sidecar("datamancer-backend")
         .map_err(|e| format!("sidecar not found: {e}"))?
+        .args(["serve"])
         .spawn()
         .map_err(|e| format!("sidecar spawn failed: {e}"))?;
     match wait_for_connection(&mut rx) {

@@ -44,7 +44,7 @@ func stepsCommand(args []string) int {
 	asJSON := flags.Bool("json", false, "print JSON instead of a summary")
 	schema := flags.Bool("schema", false, "print a JSON Schema for workflow.v1 recipes")
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || (*asJSON && *schema) {
-		fmt.Fprintln(os.Stderr, "usage: datamancer-backend steps [--json | --schema]")
+		fmt.Fprintln(os.Stderr, stepsUsage)
 		return exitUsage
 	}
 	if *schema {
@@ -129,7 +129,7 @@ func inspectCommand(args []string) int {
 	asJSON := flags.Bool("json", false, "with --draft: print recipe, steps, review items and validation as JSON")
 	if err := flags.Parse(args); err != nil || *input == "" || flags.NArg() != 0 ||
 		(*draft && *samples) || (!*draft && (*out != "" || *asJSON)) {
-		fmt.Fprintln(os.Stderr, "usage: datamancer-backend inspect --input FILE [--samples | --draft [--out FILE] [--json]]")
+		fmt.Fprintln(os.Stderr, inspectUsage)
 		return exitUsage
 	}
 	if *draft {
