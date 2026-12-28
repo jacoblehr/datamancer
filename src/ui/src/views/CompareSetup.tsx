@@ -5,6 +5,8 @@ import { errorMessage } from '../lib/errors'
 import type { Column, Dataset } from '../types'
 
 import type { FieldPair } from '../lib/createComparison'
+import { comparableTypes, parseExpression } from '../lib/compareParse'
+import { CompareFieldCheck, type FieldParse } from './CompareFieldCheck'
 export type CompareDraft = { legacy: Dataset; replacement: Dataset; cancel: () => Promise<void>; save: (keys: FieldPair[], fields: FieldPair[]) => Promise<void> }
 
 function keyQuality(column: Column, rows: number): number {
@@ -63,12 +65,12 @@ export function suggestFields(legacy: Dataset, replacement: Dataset): Record<str
   return out
 }
 
-function ColumnChoice({ dataset, value, onChange, label, unavailable = [], rankKeys = false }: {
-  dataset: Dataset; value: string; onChange: (value: string) => void; label: string; unavailable?: string[]; rankKeys?: boolean
+function ColumnChoice({ dataset, value, onChange, label, unavailable = [], rankKeys = false, describedBy }: {
+  dataset: Dataset; value: string; onChange: (value: string) => void; label: string; unavailable?: string[]; rankKeys?: boolean; describedBy?: string
 }) {
   const columns = [...dataset.columns]
   if (rankKeys) columns.sort((a, b) => keyQuality(b, dataset.rowCount) - keyQuality(a, dataset.rowCount))
-  return <select aria-label={label} className="field-input w-full" value={value} onChange={(event) => onChange(event.target.value)}>
+  return <select aria-label={label} aria-describedby={describedBy} className="field-input w-full" value={value} onChange={(event) => onChange(event.target.value)}>
     <option value="">{rankKeys ? 'Select key column' : 'Not compared'}</option>
     {columns.map((column) => <option key={column.name} value={column.name} disabled={unavailable.includes(column.name) && column.name !== value}>
       {column.name}{rankKeys && (column.uniqueCount > 0 || column.nullCount > 0) ? ` · ${column.uniqueCount} distinct, ${column.nullCount} null` : ''}
@@ -87,6 +89,7 @@ export function CompareSetup({ onClose, onPrepare, existing }: {
   const [draft, setDraft] = useState<CompareDraft | null>(null)
   const [keys, setKeys] = useState<FieldPair[]>([{ expected: '', actual: '' }])
   const [mappings, setMappings] = useState<Record<string, string>>({})
+  const [parses, setParses] = useState<Record<string, FieldParse>>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const expectedKeys = keys.map((pair) => pair.expected)
@@ -94,6 +97,20 @@ export function CompareSetup({ onClose, onPrepare, existing }: {
   const fields = Object.entries(mappings).filter(([expected, actual]) => actual && !expectedKeys.includes(expected) && !actualKeys.includes(actual))
     .map(([expected, actual]) => ({ expected, actual }))
   const ready = keys.every(({ expected, actual }) => expected && actual) && fields.length > 0
+
+  // Fields that cannot be compared as they are, or whose chosen reading fails.
+  const failing = draft ? fields.filter(({ expected, actual }) => {
+    const column = draft.legacy.columns.find((candidate) => candidate.name === expected)
+    const other = draft.replacement.columns.find((candidate) => candidate.name === actual)
+    return column && other && !comparableTypes(column, other) && (!parses[expected] || parses[expected].failed)
+  }).length : 0
+
+  function setParse(column: string, parse?: FieldParse) {
+    setParses((current) => {
+      const { [column]: _removed, ...rest } = current
+      return parse ? { ...rest, [column]: parse } : rest
+    })
+  }
 
   async function pick(side: number) {
     setError(null)
@@ -109,7 +126,10 @@ export function CompareSetup({ onClose, onPrepare, existing }: {
     setError(null)
     try {
       if (draft) {
-        await draft.save(keys, fields)
+        await draft.save(keys, fields.map((field) => {
+          const parse = parses[field.expected]
+          return parse ? { ...field, [`${parse.side}_expression`]: parseExpression(parse.kind, parse.column, parse.format) } : field
+        }))
         onClose()
       } else {
         const loaded = existing && chosenId ? await existing.useDataset(chosenId) : await onPrepare(...paths)
@@ -174,14 +194,15 @@ export function CompareSetup({ onClose, onPrepare, existing }: {
           {draft.legacy.columns.filter((column) => !expectedKeys.includes(column.name)).map((column) => {
             const actual = fields.find((field) => field.expected === column.name)?.actual ?? ''
             const other = draft.replacement.columns.find((candidate) => candidate.name === actual)
-            const typesDiffer = other && other.type !== column.type
+            const warningId = other && !comparableTypes(column, other) ? `compare-type-${draft.legacy.columns.indexOf(column)}` : undefined
             return <div className="grid grid-cols-2 items-center gap-2" key={column.name}>
               <span className="break-all text-sm">{column.name}</span>
               <div className="min-w-0">
-                <ColumnChoice dataset={draft.replacement} label={`Replacement for ${column.name}`} value={actual}
-                  unavailable={[...actualKeys, ...fields.map((field) => field.actual)]} onChange={(next) => setMappings({ ...mappings, [column.name]: next })} />
-                {typesDiffer && <p className="mt-0.5 text-xs text-warning">Types differ: {column.type} in legacy, {other.type} in replacement. Values may need a parse step to agree.</p>}
+                <ColumnChoice dataset={draft.replacement} label={`Replacement for ${column.name}`} value={actual} describedBy={warningId}
+                  unavailable={[...actualKeys, ...fields.map((field) => field.actual)]} onChange={(next) => { setParse(column.name); setMappings({ ...mappings, [column.name]: next }) }} />
               </div>
+              {warningId && other && <CompareFieldCheck key={actual} id={warningId} legacy={draft.legacy} replacement={draft.replacement} column={column} other={other}
+                parse={parses[column.name]} onParse={(parse) => setParse(column.name, parse)} />}
             </div>
           })}
           <p className="break-words text-xs text-gray-400">Replacement fields not compared: {draft.replacement.columns.filter((column) => !actualKeys.includes(column.name) && !fields.some((field) => field.actual === column.name)).map((column) => column.name).join(', ') || 'None'}</p>
@@ -189,9 +210,10 @@ export function CompareSetup({ onClose, onPrepare, existing }: {
       </>}
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     </div>
+    {failing > 0 && <p id="compare-will-fail" className="compare-warning mt-2 text-xs">{failing === 1 ? '1 field will make this comparison fail. Fix it or set it to Not compared.' : `${failing} fields will make this comparison fail. Fix them or set them to Not compared.`}</p>}
     <footer className="mt-3 flex justify-end gap-2">
       <button className="btn-ghost" type="button" disabled={busy} onClick={() => void cancel()}>Cancel</button>
-      <button className="btn-primary" type="button" disabled={busy || (draft ? !ready : !canPrepare)} onClick={() => void next()}>
+      <button className="btn-primary" type="button" aria-describedby={failing > 0 ? 'compare-will-fail' : undefined} disabled={busy || (draft ? !ready : !canPrepare)} onClick={() => void next()}>
         {busy ? 'Working…' : draft ? 'Open comparison' : 'Review keys and fields'}
       </button>
     </footer>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { catalogApi, type CookbookItem } from '../../api/catalog'
 import { Field } from './Field'
+import { exampleForColumn } from '../../lib/compareParse'
 
 export const expressionPlaceholder = { derived: 'round(quantity * unit_price, 2)', filter: "status IN ('paid', 'shipped') AND amount > 0" }
 
@@ -18,32 +19,37 @@ function ExpressionNotes({ filter }: { filter?: boolean }) {
   )
 }
 
-export function ExpressionField({ label, params, placeholder, onChange, filter }: {
+export function ExpressionField({ label, params, placeholder, onChange, filter, column, strict }: {
   label: string
   params: Record<string, string>
   placeholder: string
   onChange: (value: string) => void
   filter?: boolean
+  /** The column an inserted example should read, in place of its stand-in name. */
+  column?: string
+  /** Leave out examples that turn unreadable text into empty. */
+  strict?: boolean
 }) {
   return (
     <Field label={label}>
       <input className="field-input-mono" value={params.expression ?? ''} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} />
-      <ExampleChooser filter={Boolean(filter)} onPick={onChange} />
+      <ExampleChooser filter={Boolean(filter)} strict={strict} onPick={(expression) => onChange(exampleForColumn(expression, column))} />
       <ExpressionNotes filter={filter} />
     </Field>
   )
 }
 
 /** The cookbook entries that fit a step: conditions for a filter, values for a derived column. */
-export function examplesFor(items: CookbookItem[], filter: boolean): CookbookItem[] {
-  return items.filter((item) => Boolean(item.filter) === filter)
+export function examplesFor(items: CookbookItem[], filter: boolean, strict = false): CookbookItem[] {
+  // In a comparison, two unreadable values that both become empty would match.
+  return items.filter((item) => Boolean(item.filter) === filter && !(strict && /\btry_/i.test(item.expression)))
 }
 
 /**
  * Picks a tested example into the expression field. It is optional help: if the
  * cookbook cannot be loaded, nothing is shown.
  */
-export function ExampleChooser({ filter, onPick, items }: { filter: boolean; onPick: (expression: string) => void; items?: CookbookItem[] }) {
+export function ExampleChooser({ filter, onPick, items, strict }: { filter: boolean; onPick: (expression: string) => void; items?: CookbookItem[]; strict?: boolean }) {
   const [loaded, setLoaded] = useState<CookbookItem[]>(items ?? [])
   useEffect(() => {
     if (items) return
@@ -51,7 +57,7 @@ export function ExampleChooser({ filter, onPick, items }: { filter: boolean; onP
     catalogApi.cookbook().then((next) => { if (live) setLoaded(next) }).catch(() => undefined)
     return () => { live = false }
   }, [items])
-  const choices = examplesFor(items ?? loaded, filter)
+  const choices = examplesFor(items ?? loaded, filter, strict)
   if (choices.length === 0) return null
   return (
     <label className="mt-1 block text-2xs text-gray-500">

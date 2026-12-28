@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ChevronRight, RefreshCw, X } from 'lucide-react'
 import { Dialog } from '../../components/Dialog'
 import type { FindingRow, SourceRow, SourceRowsResponse, WorkflowStep } from '../../types'
-import { alignSourceColumns, categoryLabel, pairSourceColumns, untagged, type ColumnPair } from './compareFindings'
+import { AMBER_TEXT, RED_TEXT, alignSourceColumns, categoryLabel, pairSourceColumns, untagged, type ColumnPair } from './compareFindings'
 
 export function displayValue(value: unknown): string { return value == null ? 'Absent' : String(value) }
 
@@ -21,28 +21,33 @@ export function sideRows(ids: string[] | undefined, source: SourceRowsResponse):
 }
 
 /** A source cell: its value, or a quiet dash when that record has no such column. */
-function SourceCell({ row, column, differs }: { row?: SourceRow; column?: string; differs: boolean }) {
+function SourceCell({ row, column, tone }: { row?: SourceRow; column?: string; tone?: 'danger' | 'warning' }) {
   if (!row || !column) return <div role="cell" className="p-2 text-gray-500" aria-label="Not in this record">—</div>
-  return <div role="cell" className={`break-words p-2 ${differs ? 'bg-danger/10 text-danger' : 'text-gray-200'}`}>{displayValue(row[column])}</div>
+  return <div role="cell" className={`break-words p-2 ${tone === 'danger' ? `bg-danger/10 ${RED_TEXT}` : tone === 'warning' ? `bg-warning/10 ${AMBER_TEXT}` : 'text-gray-200'}`}>{displayValue(row[column])}</div>
 }
 
 /**
  * One legacy record against one replacement record, lined up by the compare
- * step's key and field mapping. Only mapped pairs present in both records are
- * judged; a column only one side has is shown plainly, not as a difference.
+ * step's key and field mapping. A field finding marks only its own pair, with
+ * the engine's verdict; a match marks nothing. Other rows mark the mapped pairs
+ * whose stored values differ.
  */
-function PairedRecord({ expected, actual, pairs, focus }: { expected?: SourceRow; actual?: SourceRow; pairs?: ColumnPair[]; focus?: ColumnPair }) {
+function PairedRecord({ finding, expected, actual, pairs, focus }: { finding: FindingRow; expected?: SourceRow; actual?: SourceRow; pairs?: ColumnPair[]; focus?: ColumnPair }) {
+  const verdict = finding.fieldResult === 'tolerated' ? 'Tolerated' : finding.fieldResult === 'different' ? 'Different' : undefined
+  const own = focus ?? (finding.field ? { expected: finding.field, actual: finding.field } : undefined)
   const header = (label: string, row?: SourceRow) => <div role="columnheader" className="p-2">{label}{!row && <span className="ml-1 font-normal text-danger">(no record)</span>}</div>
   return <div role="table" aria-label="Expected and actual source rows">
     <div role="row" className="grid grid-cols-[minmax(120px,1fr)_1fr_1fr] border-b border-surface-border text-xs font-semibold text-gray-300">
       <div role="columnheader" className="p-2">Column</div>{header('Legacy', expected)}{header('Replacement', actual)}
     </div>
     {pairSourceColumns(expected, actual, pairs, focus).map((line) => {
-      const differs = line.compared && !same(expected?.[line.expectedColumn ?? ''], actual?.[line.actualColumn ?? ''])
+      const marked = Boolean(verdict && own && line.expectedColumn === own.expected && line.actualColumn === own.actual)
+      const differs = finding.category !== 'match' && !verdict && line.compared && !same(expected?.[line.expectedColumn ?? ''], actual?.[line.actualColumn ?? ''])
+      const tone = marked && verdict === 'Tolerated' ? 'warning' : marked || differs ? 'danger' : undefined
       return <div role="row" key={`${line.expectedColumn ?? ''}|${line.actualColumn ?? ''}`} className="grid grid-cols-[minmax(120px,1fr)_1fr_1fr] border-b border-surface-border/50 text-xs">
-        <div role="rowheader" className={`p-2 font-mono ${line.compared ? 'text-gray-300' : 'text-gray-500'}`}>{line.label}</div>
-        <SourceCell row={expected} column={line.expectedColumn} differs={differs} />
-        <SourceCell row={actual} column={line.actualColumn} differs={differs} />
+        <div role="rowheader" className={`p-2 font-mono ${line.compared ? 'text-gray-300' : 'text-gray-500'}`}>{line.label}{marked && <span className={`ml-2 rounded px-1.5 py-0.5 font-sans text-2xs ${tone === 'warning' ? `bg-warning/10 ${AMBER_TEXT}` : `bg-danger/10 ${RED_TEXT}`}`}>{verdict}</span>}</div>
+        <SourceCell row={expected} column={line.expectedColumn} tone={tone} />
+        <SourceCell row={actual} column={line.actualColumn} tone={tone} />
       </div>
     })}
   </div>
@@ -74,7 +79,7 @@ export function SourceRecords({ finding, source, pairs }: { finding: FindingRow;
   return <>
     {group
       ? <><SideGroup label="Legacy" rows={expected} total={source.totals?.expected ?? expected.length} field={finding.field} /><SideGroup label="Replacement" rows={actual} total={source.totals?.actual ?? actual.length} field={finding.field} /></>
-      : <PairedRecord expected={expected[0]?.row} actual={actual[0]?.row} pairs={pairs} focus={focusPair(finding, source, pairs)} />}
+      : <PairedRecord finding={finding} expected={expected[0]?.row} actual={actual[0]?.row} pairs={pairs} focus={focusPair(finding, source, pairs)} />}
     {omitted > 0 && <p className="mt-3 text-xs text-warning">Showing a bounded duplicate group; {omitted.toLocaleString()} source rows omitted.</p>}
   </>
 }

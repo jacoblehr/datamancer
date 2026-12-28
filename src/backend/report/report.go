@@ -177,7 +177,7 @@ type readinessSection struct {
 var readinessPage = template.Must(template.New("readiness").Parse(`<!doctype html>
 <html lang="en"><meta charset="utf-8"><title>Migration readiness</title>
 <style>body{font:1rem/1.5 system-ui,sans-serif;max-width:54rem;margin:2rem auto;padding:0 1rem}dt{font-weight:bold}dd{margin:0 0 .5rem}code{overflow-wrap:anywhere}</style>
-<h1>Migration readiness</h1><p>Run <code>{{.Run.ID}}</code> · execution: {{.Run.Status}}</p>
+<h1>Migration readiness</h1><p>Run <code>{{.Run.ID}}</code> · {{.State}}</p>
 <p>Only the declared checks are covered. Source rows, finding values, file paths and run logs are omitted.</p>
 {{if .Run.Provenance}}<p>Recipe fingerprint: <code>{{.Run.Provenance.RecipeSHA256}}</code></p>{{end}}
 {{if .InputFingerprint}}<p>Input fingerprint: <code>{{.InputFingerprint}}</code></p>{{end}}
@@ -192,6 +192,23 @@ var readinessPage = template.Must(template.New("readiness").Parse(`<!doctype htm
 <dt>Blocking policy</dt><dd>{{range .FailOn}}{{.}}; {{else}}No blocking categories configured{{end}}</dd>
 </dl></section>{{else}}<p>Could not verify: no comparison evidence was recorded.</p>{{end}}
 </html>`))
+
+// readinessState says how far the run got, without the raw status: a tripped
+// gate stops the output, but the comparison itself finished.
+func readinessState(run *domain.Run, compared bool) string {
+	switch run.Status {
+	case domain.RunStatusSucceeded:
+		return "run finished"
+	case domain.RunStatusCancelled:
+		return "run cancelled"
+	case domain.RunStatusFailed:
+		if run.CheckFailure != nil && compared {
+			return "comparison finished, output held back by checks"
+		}
+		return "run could not finish"
+	}
+	return "run in progress"
+}
 
 // WriteReadiness renders a shareable report without querying or exposing finding rows.
 func WriteReadiness(w io.Writer, run *domain.Run, inputFingerprint string) error {
@@ -209,9 +226,10 @@ func WriteReadiness(w io.Writer, run *domain.Run, inputFingerprint string) error
 	}
 	return readinessPage.Execute(w, struct {
 		Run              *domain.Run
+		State            string
 		Sections         []readinessSection
 		InputFingerprint string
-	}{run, sections, inputFingerprint})
+	}{run, readinessState(run, len(sections) > 0), sections, inputFingerprint})
 }
 
 func groupThousands(n int64) string {

@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { plainError } from '../lib/errors'
 
 interface Props {
+  /** A plainer sentence than the default rewrite of `raw`. */
+  message?: string
   /** The backend's own message. */
   raw: string
   className?: string
@@ -14,9 +16,9 @@ interface Props {
  * backend's own text, "Copy details" puts that text on the clipboard for a
  * bug report.
  */
-export function ErrorText({ raw, className = '', truncate = false }: Props) {
+export function ErrorText({ raw, message, className = '', truncate = false }: Props) {
   const [copied, setCopied] = useState(false)
-  const plain = plainError(raw)
+  const plain = message ?? plainError(raw)
   async function copy() {
     try {
       await navigator.clipboard.writeText(raw)

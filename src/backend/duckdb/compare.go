@@ -158,7 +158,8 @@ func (s *Store) CompareRelation(expected, actual *domain.Dataset, spec domain.Co
 			return "", fmt.Errorf("compare: actual key column %q not found", k.Actual)
 		}
 	}
-	numeric := make([]bool, len(fields))
+	numeric, exact := make([]bool, len(fields)), make([]bool, len(fields))
+	floatE, floatA := make([]bool, len(fields)), make([]bool, len(fields))
 	for i, f := range fields {
 		if f.ExpectedExpression != "" {
 			if _, err := CheckSQLExpression(f.ExpectedExpression); err != nil {
@@ -171,7 +172,7 @@ func (s *Store) CompareRelation(expected, actual *domain.Dataset, spec domain.Co
 			}
 		}
 		if c, ok := expectedCols[f.Expected]; ok {
-			numeric[i] = c.Type == domain.ColumnTypeInteger || c.Type == domain.ColumnTypeFloat
+			numeric[i] = isNumericType(c.Type)
 		}
 		if f.ExpectedExpression == "" && f.ActualExpression == "" {
 			if err := validateCompareTypes(expected, actual, f, expectedCols[f.Expected], actualCols[f.Actual]); err != nil {
@@ -184,6 +185,28 @@ func (s *Store) CompareRelation(expected, actual *domain.Dataset, spec domain.Co
 		if _, ok := actualCols[f.Actual]; !ok && f.ActualExpression == "" {
 			return "", fmt.Errorf("compare: actual field column %q not found", f.Actual)
 		}
+		if f.ExpectedExpression == "" && f.ActualExpression == "" {
+			continue
+		}
+		// An expression decides its side's type, so the column's type no longer says
+		// whether this field is compared as a number.
+		et, eFloat, err := s.sideType(expected, expectedCols[f.Expected], f.Expected, f.ExpectedExpression)
+		if err != nil {
+			return "", fmt.Errorf("compare: expected field %q expression: %w", f.Expected, err)
+		}
+		at, aFloat, err := s.sideType(actual, actualCols[f.Actual], f.Actual, f.ActualExpression)
+		if err != nil {
+			return "", fmt.Errorf("compare: actual field %q expression: %w", f.Actual, err)
+		}
+		both := isNumericType(et) && isNumericType(at)
+		if (f.Absolute != 0 || f.Relative != 0) && !both {
+			return "", fmt.Errorf("compare: field %q has a tolerance, but its two sides do not both read as numbers; remove the tolerance or read both as numbers", f.Expected)
+		}
+		// A number against text is also compared exactly, or fails: DuckDB's own
+		// cast would round the text to the number's type.
+		exact[i] = both || (isNumericType(et) && at == domain.ColumnTypeString) || (isNumericType(at) && et == domain.ColumnTypeString)
+		numeric[i] = exact[i]
+		floatE[i], floatA[i] = eFloat, aFloat
 	}
 
 	ek, ak := make([]string, len(keys)), make([]string, len(keys))
@@ -255,6 +278,12 @@ func (s *Store) CompareRelation(expected, actual *domain.Dataset, spec domain.Co
 	}
 	for i, f := range fields {
 		ev, av := "j."+quoteIdent("ef_"+strconv.Itoa(i)), "j."+quoteIdent("af_"+strconv.Itoa(i))
+		shownE, shownA := ev, av
+		if exact[i] {
+			// Compare as exact decimals: left to DuckDB, a DOUBLE on either side
+			// would round the other and hide the difference.
+			ev, av = exactDecimalSQL(ev, floatE[i]), exactDecimalSQL(av, floatA[i])
+		}
 		result := "CASE WHEN " + ev + " IS NOT DISTINCT FROM " + av + " THEN 'equal' WHEN " + ev + " IS NULL OR " + av + " IS NULL THEN 'different'"
 		if numeric[i] {
 			left := "abs(CAST(" + av + " AS DECIMAL(38,18)) - CAST(" + ev + " AS DECIMAL(38,18)))"
@@ -273,7 +302,7 @@ func (s *Store) CompareRelation(expected, actual *domain.Dataset, spec domain.Co
 			r := "CAST(" + fmt.Sprintf("%g", f.Relative) + " AS DECIMAL(38,18))"
 			tol = "CASE WHEN " + a + " >= " + r + " * abs(CAST(" + ev + " AS DECIMAL(38,18))) AND " + a + " >= " + r + " * abs(CAST(" + av + " AS DECIMAL(38,18))) THEN " + a + " WHEN abs(CAST(" + ev + " AS DECIMAL(38,18))) >= abs(CAST(" + av + " AS DECIMAL(38,18))) THEN " + r + " * abs(CAST(" + ev + " AS DECIMAL(38,18))) ELSE " + r + " * abs(CAST(" + av + " AS DECIMAL(38,18))) END"
 		}
-		branches = append(branches, "SELECT 'value_discrepancy', "+result+", "+joinedKeys(keys)+", "+rawKey("j", keys, true)+", "+rawKey("j", keys, false)+", "+quoteLiteral(f.Expected)+", "+tagged(ev, typeName(expectedCols[f.Expected]))+", "+tagged(av, typeName(actualCols[f.Actual]))+", "+quoteLiteral(typeName(expectedCols[f.Expected]))+", "+quoteLiteral(typeName(actualCols[f.Actual]))+", "+delta+", "+tol+", NULL, NULL, list_value(j.expected_row_id), list_value(j.actual_row_id) FROM joined j WHERE j.expected_row_id IS NOT NULL AND j.actual_row_id IS NOT NULL AND ("+result+") IN ('tolerated','different')")
+		branches = append(branches, "SELECT 'value_discrepancy', "+result+", "+joinedKeys(keys)+", "+rawKey("j", keys, true)+", "+rawKey("j", keys, false)+", "+quoteLiteral(f.Expected)+", "+tagged(shownE, typeName(expectedCols[f.Expected]))+", "+tagged(shownA, typeName(actualCols[f.Actual]))+", "+quoteLiteral(typeName(expectedCols[f.Expected]))+", "+quoteLiteral(typeName(actualCols[f.Actual]))+", "+delta+", "+tol+", NULL, NULL, list_value(j.expected_row_id), list_value(j.actual_row_id) FROM joined j WHERE j.expected_row_id IS NOT NULL AND j.actual_row_id IS NOT NULL AND ("+result+") IN ('tolerated','different')")
 	}
 	columnNames := []string{"category", "field_result"}
 	for _, k := range keys {
@@ -285,6 +314,46 @@ func (s *Store) CompareRelation(expected, actual *domain.Dataset, spec domain.Co
 		orderKeys[i] = quoteIdent(k.Expected)
 	}
 	return "WITH expected AS (" + baseE + "), actual AS (" + baseA + "), expected_profile AS (" + profileE + "), actual_profile AS (" + profileA + "), valid_expected AS (" + validE + "), valid_actual AS (" + validA + "), joined AS (" + joined + ") SELECT * FROM (" + strings.Join(branches, " UNION ALL ") + ") AS findings(" + strings.Join(columnNames, ", ") + ") ORDER BY category, " + strings.Join(orderKeys, ", ") + ", field, expected_row_ids, actual_row_ids", nil
+}
+
+func isNumericType(t domain.ColumnType) bool {
+	return t == domain.ColumnTypeInteger || t == domain.ColumnTypeFloat
+}
+
+// sideType is the type one side of a field is compared as (the column's, or
+// whatever its expression yields), and whether its values are floating point.
+func (s *Store) sideType(ds *domain.Dataset, column domain.Column, name, expression string) (domain.ColumnType, bool, error) {
+	var dbType string
+	if err := s.DB().QueryRow("SELECT column_type FROM (DESCRIBE SELECT " + fieldExpression(name, expression) + " FROM " + SnapshotSource(ds.SnapshotPath) + ")").Scan(&dbType); err != nil {
+		return "", false, err
+	}
+	floating := dbType == "DOUBLE" || dbType == "FLOAT"
+	if expression == "" {
+		return column.Type, floating, nil
+	}
+	return mapDuckDBType(dbType), floating, nil
+}
+
+// exactDecimalSQL reads one side of an exact comparison. A floating point value
+// is already approximate, so it is rounded to 18 places (1.0/300 has more);
+// anything else must be readable without rounding.
+func exactDecimalSQL(value string, floating bool) string {
+	text := "CAST(" + value + " AS VARCHAR)"
+	if floating {
+		return "CAST(" + text + " AS DECIMAL(38,18))"
+	}
+	return strictDecimalSQL(text)
+}
+
+// strictDecimalSQL reads text as DECIMAL(38,18), failing on anything that is not
+// a number or would be rounded. A plain cast rounds past 18 decimal places. The
+// guided setup saves the same rule (ui/src/lib/compareParse.ts).
+func strictDecimalSQL(text string) string {
+	digits := "replace(" + text + ", '_', '')"
+	return "CAST(CASE WHEN NOT regexp_full_match(" + digits + `, '\s*[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?\s*')` +
+		" OR length(regexp_extract(" + digits + `, '\.([0-9]*?)0*([eE]|\s*$)', 1))` +
+		" - coalesce(CAST(nullif(regexp_extract(" + digits + `, '[eE]([+-]?[0-9]+)\s*$', 1), '') AS INTEGER), 0) > 18` +
+		" THEN 'not an exact number: ' || " + text + " ELSE " + text + " END AS DECIMAL(38,18))"
 }
 
 func hasColumn(cols []domain.Column, name string) bool {

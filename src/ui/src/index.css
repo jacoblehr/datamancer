@@ -158,6 +158,9 @@
     @apply inline-flex items-center px-2 py-0.5 rounded-full text-2xs font-semibold;
   }
   .badge-info { @apply badge bg-info/20 text-info; }
+  /* Warning sentences: the light theme needs a darker tone on its tinted row. */
+  .compare-warning { @apply text-warning; }
+  :root[data-theme='light'] .compare-warning { color: rgb(146 64 14); }
   .badge-warning { @apply badge bg-warning/20 text-warning; }
   .badge-error { @apply badge bg-danger/20 text-danger; }
   .badge-success { @apply badge bg-success/20 text-success; }

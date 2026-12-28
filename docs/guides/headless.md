@@ -181,7 +181,9 @@ A value a parse or cast step cannot read becomes empty, and two empty values com
 
 The desktop app lists these steps but edits to them are made in the recipe. **Compare with…** starts a new comparison of the original input: the current workflow's cleaning steps are not carried into it.
 
-Compare keys are positional mappings and may declare explicit normalization such as `trim` or `lowercase`. Fields may map renamed columns and use the existing typed expression language with `expected_expression` and `actual_expression`; numeric fields can declare absolute and/or relative tolerance. Values remain typed for comparison, while findings expose typed display/value metadata and stable side-qualified source row IDs. Null keys and duplicate keys are findings, not an implicit first-row match.
+Compare keys are positional mappings and may declare explicit normalization such as `trim` or `lowercase`. Fields may map renamed columns and use the existing typed expression language with `expected_expression` and `actual_expression`; numeric fields can declare absolute and/or relative tolerance. Values remain typed for comparison, while findings expose typed display/value metadata and stable side-qualified source row IDs. Null keys and duplicate keys are findings, not an implicit first-row match. A tolerance on a field with an expression needs both sides to be numbers, or the run is rejected. A field with an expression that has a number on either side is compared as exact decimals: a floating point value is rounded to 18 decimal places, and any other value that is not a number, or has more than 18 decimal places, fails the run.
+
+The guided setup's **Read as a number** follows the same rule. It accepts digits with an optional sign, decimal point and exponent, and ignores underscores between digits, so `1_000` and `1e3` both read as 1000. Commas are refused. Blank stays empty. A number column that was already imported as floating point keeps the precision it was imported with.
 
 Tolerances are flat keys on the field mapping, written as YAML numbers. There is no nested `tolerance` block:
 

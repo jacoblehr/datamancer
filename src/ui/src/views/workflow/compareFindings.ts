@@ -1,5 +1,10 @@
 import type { CompareSummary, FindingRow } from '../../types'
 
+// Status text on the finding tints, where the shared danger and warning tokens fall below 4.5:1.
+// Written as values because these shades are only for tinted finding values: red-400 dark, red-800 and amber-800 light.
+export const RED_TEXT = 'text-[rgb(248_113_113)] [[data-theme=light]_&]:text-[rgb(153_27_27)]'
+export const AMBER_TEXT = 'text-warning [[data-theme=light]_&]:text-[rgb(146_64_14)]'
+
 const META_KEYS = new Set(['id', 'category', 'fieldResult', 'field_result', 'field', 'expected', 'actual', 'delta', 'tolerance', 'reason', 'rowCount', 'row_count', 'expectedRowIds', 'actualRowIds', 'expected_row_ids', 'actual_row_ids', 'expectedRawKey', 'actualRawKey', 'expectedType', 'actualType', 'expected_raw_key', 'actual_raw_key', 'expected_type', 'actual_type'])
 
 export function completeKey(row: FindingRow): Record<string, string> {
@@ -65,7 +70,7 @@ export function summaryCategories(summary: CompareSummary): Array<{ id: string; 
 }
 
 export function categoryLabel(category?: string): string {
-  return ({ value_discrepancy: 'Different', tolerated: 'Tolerated', missing: 'Missing', unexpected: 'Unexpected', duplicate_key: 'Duplicate key' } as Record<string, string>)[category ?? ''] ?? category ?? 'Finding'
+  return ({ value_discrepancy: 'Different', tolerated: 'Tolerated', missing: 'Missing', unexpected: 'Unexpected', duplicate_key: 'Duplicate key', match: 'Key matched' } as Record<string, string>)[category ?? ''] ?? category ?? 'Finding'
 }
 
 export function isCompleteKey(key: Record<string, string>, keyColumns: string[]): boolean {
@@ -112,6 +117,8 @@ export function untagged(value: FindingRow['expected'], type?: string): FindingR
 export function findingCell(row: FindingRow, side: 'expected' | 'actual'): string {
   if (row.category === 'missing') return side === 'expected' ? 'Present' : 'Absent'
   if (row.category === 'unexpected') return side === 'expected' ? 'Absent' : 'Present'
+  // A match row says the key matched; it carries no field values.
+  if (row.category === 'match') return 'Present'
   if (row.category === 'duplicate_key') {
     const count = (side === 'expected' ? row.expectedRowIds : row.actualRowIds)?.length ?? 0
     if (count === 0) return 'None'

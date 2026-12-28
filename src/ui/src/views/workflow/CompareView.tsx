@@ -4,7 +4,8 @@ import { workflowApi } from '../../api/workflow'
 import { errorMessage } from '../../lib/errors'
 import { hasCompareEvidence, verificationVerdict, sameVerificationPolicy } from '../../lib/verification'
 import type { FindingRow, FindingsPage, Run, SourceRowsResponse, WorkflowStep } from '../../types'
-import { categoryDeltas, categoryLabel, comparePairs, completeKey, findingCell, findingMeasure, findingIdentity, queryKeyIfComplete, rerunFindingStatus, serializeCompleteKey, sourceGroupLabel, summaryCategories } from './compareFindings'
+import { AMBER_TEXT, RED_TEXT, categoryDeltas, categoryLabel, comparePairs, completeKey, findingCell, findingMeasure, findingIdentity, queryKeyIfComplete, rerunFindingStatus, serializeCompleteKey, sourceGroupLabel, summaryCategories } from './compareFindings'
+import { compareRunError } from '../../lib/compareRunError'
 import { originStatusApplies } from './compareInvestigation'
 import { displayValue as display, earlierSteps, FindingDrawer } from './FindingDrawer'
 import { ErrorText } from '../../components/ErrorText'
@@ -38,26 +39,23 @@ function StateCard({ title, children }: { title: string; children: React.ReactNo
 }
 
 /** A rerun that did not succeed stays a distinct run: show its own outcome and error, never a finding status. */
-function UnfinishedRun({ run, originFinding, busy, onOpenRunDetails, onRunComparison }: { run: Run; originFinding?: FindingRow | null; busy: boolean; onOpenRunDetails?: () => void; onRunComparison?: () => void }) {
+function UnfinishedRun({ run, originFinding, busy, onOpenRunDetails, onRunComparison, config, onEditField }: { run: Run; originFinding?: FindingRow | null; busy: boolean; onOpenRunDetails?: () => void; onRunComparison?: () => void; config?: Record<string, unknown>; onEditField?: (field?: string) => void }) {
   if (run.status === 'pending' || run.status === 'running') {
     return <StateCard title="Comparison running"><p role="status" className="mt-2 text-sm text-gray-400">Run {run.id} is still running. Findings open here when it finishes.</p></StateCard>
   }
   const failed = run.status === 'failed'
+  const known = failed && run.error ? compareRunError(run.error, config) : null
   return <StateCard title={failed ? 'Comparison run failed' : 'Comparison run cancelled'}>
     <p className="mt-2 text-sm text-gray-400">Run {run.id} {failed ? 'failed' : 'was cancelled'} before findings were recorded.</p>
-    {failed && <p role="alert" className="mt-3 break-words rounded border border-danger/40 bg-danger/10 px-3 py-2 text-left text-xs text-danger">{run.error ? <ErrorText raw={run.error} /> : 'No error details were recorded for this run.'}</p>}
+    {failed && <p role="alert" className={`mt-3 break-words rounded border border-danger/40 bg-danger/10 px-3 py-2 text-left text-xs ${RED_TEXT}`}>{run.error ? <ErrorText raw={run.error} message={known?.message} /> : 'No error details were recorded for this run.'}</p>}
     {originFinding && <p className="mt-3 text-xs text-warning">The finding you started from has not been checked; fix the problem and run the comparison again.</p>}
-    <div className="mt-4 flex justify-center gap-2">
+    <div className="mt-4 flex flex-wrap justify-center gap-2">
+      {known && onEditField && <button type="button" className="btn-primary text-xs" onClick={() => onEditField(known.field)}>Edit field mapping</button>}
       {onOpenRunDetails && <button type="button" className="btn-ghost text-xs" onClick={onOpenRunDetails}>View run details</button>}
-      {onRunComparison && <button type="button" className="btn-primary text-xs" disabled={busy} onClick={onRunComparison}><Check size={13} aria-hidden /> Run comparison</button>}
+      {onRunComparison && <button type="button" className={`${known && onEditField ? 'btn-ghost' : 'btn-primary'} text-xs`} disabled={busy} onClick={onRunComparison}><Check size={13} aria-hidden /> Run comparison</button>}
     </div>
   </StateCard>
 }
-// Status text on the findings table's tints, where the shared danger and warning tokens fall below 4.5:1.
-// Written as values because shades are local to this table: red-400 dark, red-800 and amber-800 light.
-const RED_TEXT = 'text-[rgb(248_113_113)] [[data-theme=light]_&]:text-[rgb(153_27_27)]'
-const AMBER_TEXT = 'text-warning [[data-theme=light]_&]:text-[rgb(146_64_14)]'
-
 export function valueClass(row: FindingRow, side: 'expected' | 'actual'): string {
   if (row.fieldResult === 'tolerated') return `bg-warning/10 ${AMBER_TEXT}`
   // A missing or unexpected record is wrong only on the side that lacks it.
@@ -211,7 +209,7 @@ export function CompareView({ run, step, steps = [], originFinding, originRunId,
     }
   }
 
-  if (run && !eligible && run.status !== 'succeeded') return <UnfinishedRun run={run} originFinding={originFinding} busy={busy} onOpenRunDetails={onOpenRunDetails} onRunComparison={onRunComparison} />
+  if (run && !eligible && run.status !== 'succeeded') return <UnfinishedRun run={run} originFinding={originFinding} busy={busy} onOpenRunDetails={onOpenRunDetails} onRunComparison={onRunComparison} config={step.config} onEditField={onEditField} />
   if (!run) return <StateCard title="No comparison yet"><p className="mt-2 text-sm text-gray-400">Run the comparison to see its findings here.</p>{onRunComparison && <button type="button" className="btn-primary mt-3" disabled={busy} onClick={onRunComparison}>Run comparison</button>}</StateCard>
   if (!hasPersistedSummary) return <div className="flex h-full items-center justify-center p-8"><div className="max-w-md rounded-lg border border-surface-border bg-surface-raised p-6 text-center"><h2 className="text-lg font-semibold text-gray-100">Compare findings unavailable</h2><p className="mt-2 text-sm text-gray-400">Can't compare with the previous run: the compare step has no findings in this run</p>{onOpenRunDetails && <button type="button" className="btn-ghost mt-4 text-xs" onClick={onOpenRunDetails}>View run details</button>}</div></div>
 

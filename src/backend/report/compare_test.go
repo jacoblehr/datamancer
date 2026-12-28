@@ -51,3 +51,23 @@ func TestCompareReportRendersEveryCompareStep(t *testing.T) {
 		t.Fatalf("report omitted compare step: %s", out.String())
 	}
 }
+
+func TestReadinessHeaderSaysHowFarTheRunGot(t *testing.T) {
+	gate := &domain.RunCheckFailure{StepID: "compare"}
+	compared := map[string]domain.CompareSummary{"compare": {GateFailed: true}}
+	for want, run := range map[string]*domain.Run{
+		"comparison finished, output held back by checks": {Status: domain.RunStatusFailed, CheckFailure: gate, CompareSummaries: compared},
+		"run could not finish":                            {Status: domain.RunStatusFailed},
+		"run finished":                                    {Status: domain.RunStatusSucceeded},
+		"run cancelled":                                   {Status: domain.RunStatusCancelled},
+		"run in progress":                                 {Status: domain.RunStatusRunning},
+	} {
+		var out bytes.Buffer
+		if err := WriteReadiness(&out, run, ""); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out.String(), "· "+want+"</p>") || strings.Contains(out.String(), "execution:") {
+			t.Fatalf("status %s: want %q in %s", run.Status, want, out.String())
+		}
+	}
+}
