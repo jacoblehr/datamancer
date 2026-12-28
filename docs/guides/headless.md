@@ -23,7 +23,8 @@ key. Columns are declared with their stored types (`DATE`, `TIMESTAMP`, `DECIMAL
 
 `--report run-{yyyy-mm-dd}.html` writes a run report and `--lineage run.json` an
 [OpenLineage](https://openlineage.io) run event (the recipe as the job; input files and the output with their schemas
-and the output row count; no cell values), both including for rejected runs.
+and the output row count), both including for rejected runs. Lineage has no cell values except where a failed run's
+error message quotes them.
 
 `--readiness-report ready.html` writes the desktop's shareable readiness report, also for rejected runs and alongside `--report`. It holds verdicts, counts, the tolerances and blocking policy, counts of values emptied by `reference_steps`, column names, step IDs and fingerprints, but no cell values, key values or file paths. This applies to that file only, not to `--report`, `--lineage`, `--json` or the terminal output. The file is readable by its owner only; check the column names before sharing it.
 
@@ -166,6 +167,20 @@ fields:
 
 Findings then show the expression results, not the original text.
 
+### Dates written in different formats
+
+To compare dates that the two files write differently, read each side with `strptime` and its own format:
+
+```yaml
+fields:
+  - expected: order_date      # 31/12/2025
+    actual: order_date        # 12/31/2025
+    expected_expression: "CAST(strptime(NULLIF(TRIM(order_date), ''), '%d/%m/%Y') AS DATE)"
+    actual_expression: "CAST(strptime(NULLIF(TRIM(order_date), ''), '%m/%d/%Y') AS DATE)"
+```
+
+Use `strptime`, not `try_strptime`: `strptime` fails the run on a value it cannot read, while `try_strptime` turns it into an empty value, and two empty values compare as equal. If one side is already imported as a date (`2025-12-31`), set the expression on the text side only.
+
 ### Cleaning the reference
 
 Steps placed before the `compare` step clean only the expected side. To clean the reference dataset, list the transforms in the compare step's `reference_steps`; a second workflow pipeline for it does not exist. (A field's `actual_expression` can convert that one compared value, but not a key and not the dataset.)
@@ -206,10 +221,17 @@ fields:
 
 A key mapping accepts `expected`, `actual`, `normalization` and `cast`; a field mapping accepts `expected`, `actual`, `absolute`, `relative`, `expected_expression`, `actual_expression` and `timezone`. `left` and `right` are older spellings of `expected` and `actual`. Any other key is an error, so a misspelt setting cannot silently leave a comparison exact.
 
+**Times without a zone are treated as UTC.** A time with an offset (`10:00+02:00`) is converted to UTC, so it equals `08:00` written without one. A field needs `timezone: UTC` when either side is a date and time, including the result of an expression. `UTC` is the only accepted value: other zones, such as `Europe/Berlin`, are refused and not converted. If a file holds local times, state each time's offset in the data or in the expression that reads it.
+
 Desktop and headless runs use the same comparison engine. By default, findings other than matches and tolerated
 numeric differences reject the run. A compare step can set `params.fail_on` to the categories that should reject it;
 use `fail_on: []` to make the findings advisory. On rejection, `run` exits `3` without publishing the destination.
 With `--report`, it still writes an HTML report with counts, the policy, and a bounded selection of findings.
+
+**The run report contains cell values.** Its finding samples show keys and expected and actual values, and it also
+names input files, the output path and columns, and quotes any error message. Error messages, and therefore logs,
+stored run history and lineage files, can contain cell values too. Treat all of these like the data itself; share
+the `--readiness-report` file instead.
 See the [customer comparison quickstart](../../README.md#compare-two-customer-exports-from-the-cli) for a runnable example.
 
 ## Recipe regression cases

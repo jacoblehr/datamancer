@@ -51,6 +51,33 @@ target/bin/datamancer-backend run \
 The check prevents `findings.csv` from being published but still writes the report. Run `echo "$workdir/comparison.html"`
 to get its path, then open it in a browser.
 
+The `--report` file **contains cell values**: keys and compared values from a sample of findings, as well as file
+names, column names and any error message. Treat it like the data itself. Error messages and logs can contain cell
+values too. To share results, use `--readiness-report`, which has no cell values, keys or file paths.
+
+### Compare from an installed package
+
+No clone or compiler needed. This downloads the three sample files from the `v0.1.0` tag and runs the packaged CLI. It
+is for a POSIX shell (Linux, macOS); on macOS, set `datamancer` to the path in
+[the table below](#automate-recurring-runs).
+
+```bash
+datamancer=datamancer-backend
+workdir=$(mktemp -d)
+cd "$workdir"
+base=https://raw.githubusercontent.com/jacoblehr/datamancer/v0.1.0/examples/sample-compare
+for f in customers.recipe.yaml legacy-customers.csv replacement-customers.csv; do
+  curl -fsSLO "$base/$f"
+done
+"$datamancer" run \
+  --recipe customers.recipe.yaml \
+  --input legacy-customers.csv \
+  --input replacement=replacement-customers.csv \
+  --data-dir "$workdir/state" --out findings.csv --report comparison.html
+```
+
+As above, **exit `3` is expected**: open `comparison.html` in `$workdir` to see the findings.
+
 ### Compare in the desktop app
 
 1. From a workflow's data grid, choose **Compare with…** and select or import another dataset. Datamancer proposes
@@ -184,6 +211,17 @@ datamancer-backend run --recipe ~/Datamancer/Orders/workflows/monthly.recipe.yam
 
 Unlike the inbox, `run --out` replaces an existing file without asking. It refuses to run only when `--out` is the same
 file as an `--input`. See [scheduling](docs/guides/headless.md#scheduling) for cron and launchd examples.
+
+### Logs, stopping and the lock file
+
+- **Version:** `datamancer-backend --version` (0.1.1 and later). A plain `go build` prints `devel`.
+- **Logs:** Datamancer writes no log file. The backend logs to stderr, so redirect it in your scheduler or service to
+  keep it. The desktop app passes the backend's log to its own stderr; on Linux and macOS, start the app from a terminal
+  to see it.
+- **Stopping:** close the desktop app to stop its backend. Stop `automate` with Ctrl+C, or on Linux and macOS with
+  `kill <pid>` (SIGTERM); it logs `stopped` once it has shut down.
+- **Lock file:** `.datamancer-writer.lock` stays in the data directory after a stop. This is expected: the operating
+  system releases the lock itself when the process ends, even after a crash. Do not delete the file.
 
 See [headless runs](docs/guides/headless.md) for inputs, exit codes, regression cases, resource limits, backups, and
 the machine-readable commands (`steps`, `test`, `inspect`, `run --dry-run`) that scripts and coding

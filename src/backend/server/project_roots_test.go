@@ -28,7 +28,12 @@ func TestProjectFolderHoldsRecipeFiles(t *testing.T) {
 			t.Fatalf("%s folder missing: %v", sub, err)
 		}
 	}
-	if code := httptestDo(s, http.MethodPost, "/projects", `{"directory":"`+root+`"}`); code != http.StatusUnprocessableEntity {
+	// Encoded, because Windows paths contain backslashes.
+	again, err := json.Marshal(map[string]string{"directory": root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code := httptestDo(s, http.MethodPost, "/projects", string(again)); code != http.StatusUnprocessableEntity {
 		t.Fatalf("a second project on the same folder: %d", code)
 	}
 	if code := httptestDo(s, http.MethodPost, "/projects", `{"directory":"relative/path"}`); code != http.StatusUnprocessableEntity {

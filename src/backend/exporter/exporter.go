@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"datamancer/src/backend/domain"
+	"datamancer/src/backend/duckdb"
 
 	duckdbdriver "github.com/marcboeker/go-duckdb"
 
@@ -84,7 +85,7 @@ func ExportMode(target domain.DatasetSource, columns []domain.Column) (string, e
 func openSQLTarget(target domain.DatasetSource) (*sql.DB, error) {
 	switch target.Type {
 	case domain.DatasetSourceParquet:
-		return sql.Open("duckdb", "")
+		return duckdb.OpenDB("")
 	case domain.DatasetSourceSQLite:
 		dsn := target.DSN
 		if dsn == "" {

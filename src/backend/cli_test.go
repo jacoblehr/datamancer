@@ -19,10 +19,11 @@ func TestHelpAndUsageTouchNoDirectory(t *testing.T) {
 			{"serve", "--help"}, {"automate", "--help"}, {"automate", "-h"},
 			{"restore", "--help"}, {"restore", "--verify", "--help"}, {"restore", "backup.tar.gz", "-h"},
 			{"run", "--help"}, {"test", "--help"}, {"steps", "--help"}, {"inspect", "--help"},
+			{"version"}, {"--version"}, {"version", "--help"},
 		},
 		exitUsage: {
 			{}, {"--sidecar"}, {"bogus"}, {"serve", "extra"}, {"automate", "extra"},
-			{"restore"}, {"restore", "--verfy"},
+			{"restore"}, {"restore", "--verfy"}, {"version", "extra"}, {"--version", "extra"},
 		},
 	}
 	for want, invocations := range cases {

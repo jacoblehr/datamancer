@@ -101,7 +101,7 @@ var sqlExpressionParser struct {
 func parserDB() (*sql.DB, error) {
 	p := &sqlExpressionParser
 	p.once.Do(func() {
-		db, err := sql.Open("duckdb", "")
+		db, err := OpenDB("")
 		if err != nil {
 			p.err = err
 			return
@@ -109,7 +109,6 @@ func parserDB() (*sql.DB, error) {
 		db.SetMaxOpenConns(1)
 		for _, stmt := range []string{
 			"SET memory_limit = '64MB'", "SET threads = 1",
-			"SET autoinstall_known_extensions = false", "SET autoload_known_extensions = false",
 			"SET enable_external_access = false", "SET lock_configuration = true",
 		} {
 			if _, err := db.Exec(stmt); err != nil {

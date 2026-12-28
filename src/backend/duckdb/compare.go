@@ -190,13 +190,18 @@ func (s *Store) CompareRelation(expected, actual *domain.Dataset, spec domain.Co
 		}
 		// An expression decides its side's type, so the column's type no longer says
 		// whether this field is compared as a number.
-		et, eFloat, err := s.sideType(expected, expectedCols[f.Expected], f.Expected, f.ExpectedExpression)
+		et, eDBType, eFloat, err := s.sideType(expected, expectedCols[f.Expected], f.Expected, f.ExpectedExpression)
 		if err != nil {
 			return "", fmt.Errorf("compare: expected field %q expression: %w", f.Expected, err)
 		}
-		at, aFloat, err := s.sideType(actual, actualCols[f.Actual], f.Actual, f.ActualExpression)
+		at, aDBType, aFloat, err := s.sideType(actual, actualCols[f.Actual], f.Actual, f.ActualExpression)
 		if err != nil {
 			return "", fmt.Errorf("compare: actual field %q expression: %w", f.Actual, err)
+		}
+		timed := sideHasTime(expected, expectedCols[f.Expected], f.Expected, f.ExpectedExpression, eDBType) ||
+			sideHasTime(actual, actualCols[f.Actual], f.Actual, f.ActualExpression, aDBType)
+		if timed && f.Timezone == "" {
+			return "", missingTimezone(f)
 		}
 		both := isNumericType(et) && isNumericType(at)
 		if (f.Absolute != 0 || f.Relative != 0) && !both {
@@ -321,17 +326,18 @@ func isNumericType(t domain.ColumnType) bool {
 }
 
 // sideType is the type one side of a field is compared as (the column's, or
-// whatever its expression yields), and whether its values are floating point.
-func (s *Store) sideType(ds *domain.Dataset, column domain.Column, name, expression string) (domain.ColumnType, bool, error) {
+// whatever its expression yields), its DuckDB type, and whether its values are
+// floating point.
+func (s *Store) sideType(ds *domain.Dataset, column domain.Column, name, expression string) (domain.ColumnType, string, bool, error) {
 	var dbType string
 	if err := s.DB().QueryRow("SELECT column_type FROM (DESCRIBE SELECT " + fieldExpression(name, expression) + " FROM " + SnapshotSource(ds.SnapshotPath) + ")").Scan(&dbType); err != nil {
-		return "", false, err
+		return "", "", false, err
 	}
 	floating := dbType == "DOUBLE" || dbType == "FLOAT"
 	if expression == "" {
-		return column.Type, floating, nil
+		return column.Type, dbType, floating, nil
 	}
-	return mapDuckDBType(dbType), floating, nil
+	return mapDuckDBType(dbType), dbType, floating, nil
 }
 
 // exactDecimalSQL reads one side of an exact comparison. A floating point value
@@ -381,13 +387,25 @@ func validateCompareTypes(expected, actual *domain.Dataset, field domain.Compare
 	if !compatibleCompareTypes(ec, ac) {
 		return fmt.Errorf("compare: field %q has incompatible types %s and %s", field.Expected, typeName(ec), typeName(ac))
 	}
-	naive := expected.Meta[domain.MetaTemporal+field.Expected] == "naive"
-	naive = naive || actual.Meta[domain.MetaTemporal+field.Actual] == "naive"
-	naive = naive || strings.Contains(strings.ToUpper(ec.DBType), "TIMESTAMP") || strings.Contains(strings.ToUpper(ac.DBType), "TIMESTAMP")
-	if naive && field.Timezone == "" {
-		return fmt.Errorf("compare: field %q contains a naive timestamp; declare a timezone policy", field.Expected)
+	timed := sideHasTime(expected, ec, field.Expected, "", ec.DBType) || sideHasTime(actual, ac, field.Actual, "", ac.DBType)
+	if timed && field.Timezone == "" {
+		return missingTimezone(field)
 	}
 	return nil
+}
+
+// sideHasTime reports whether one side of a field is a date and time, which
+// needs a declared timezone. An expression is judged by the type it yields, a
+// plain column also by what the importer read.
+func sideHasTime(ds *domain.Dataset, column domain.Column, name, expression, dbType string) bool {
+	if expression != "" {
+		return strings.Contains(strings.ToUpper(dbType), "TIMESTAMP")
+	}
+	return ds.Meta[domain.MetaTemporal+name] == "naive" || strings.Contains(strings.ToUpper(column.DBType), "TIMESTAMP")
+}
+
+func missingTimezone(field domain.CompareField) error {
+	return fmt.Errorf("compare: field %q contains a date and time; set timezone: UTC on the field (times without a zone are compared as UTC)", field.Expected)
 }
 
 func compatibleCompareTypes(expected, actual domain.Column) bool {

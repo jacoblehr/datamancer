@@ -223,19 +223,32 @@ func validateOutputTemplate(path string) error {
 }
 
 // Keep output out of the inbox so it cannot overwrite an input or trigger a loop.
+// The output directory may not exist yet, so this resolves the deepest part of
+// it that does, then compares each directory above with the inbox as files:
+// their names can differ (symlinks, Windows short names, letter case).
 func validateInboxOutput(folder, output string) error {
+	inbox, err := os.Stat(folder)
+	if err != nil {
+		return fmt.Errorf("folder %s does not exist", folder)
+	}
 	dir := filepath.Dir(output)
-	if real, err := filepath.EvalSymlinks(dir); err == nil {
-		dir = real
+	for {
+		if real, err := filepath.EvalSymlinks(dir); err == nil {
+			dir = real
+			break
+		}
+		if filepath.Dir(dir) == dir {
+			break
+		}
+		dir = filepath.Dir(dir)
 	}
-	if real, err := filepath.EvalSymlinks(folder); err == nil {
-		folder = real
+	for {
+		if info, err := os.Stat(dir); err == nil && os.SameFile(info, inbox) {
+			return fmt.Errorf("choose an output directory separate from the inbox")
+		}
+		if filepath.Dir(dir) == dir {
+			return nil
+		}
+		dir = filepath.Dir(dir)
 	}
-	a, aErr := os.Stat(dir)
-	b, bErr := os.Stat(folder)
-	relative, err := filepath.Rel(folder, dir)
-	if (err == nil && filepath.IsLocal(relative)) || (aErr == nil && bErr == nil && os.SameFile(a, b)) {
-		return fmt.Errorf("choose an output directory separate from the inbox")
-	}
-	return nil
 }
