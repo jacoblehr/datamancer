@@ -100,9 +100,25 @@ func (s *Store) droppedByJoin(ctx context.Context, input *domain.Dataset, spec d
 	if err != nil {
 		return 0, fmt.Errorf("join: %w", err)
 	}
+	leftColumns, err := s.snapshotColumns(ctx, input.SnapshotPath)
+	if err != nil {
+		return 0, fmt.Errorf("join: %w", err)
+	}
+	rightColumns, err := s.snapshotColumns(ctx, right.SnapshotPath)
+	if err != nil {
+		return 0, fmt.Errorf("join: %w", err)
+	}
 	conditions := make([]string, len(join.keys))
 	for i, k := range join.keys {
-		conditions[i] = "l." + quoteIdent(k) + " = r." + quoteIdent(k)
+		l, err := columnAsStored(leftColumns, k)
+		if err != nil {
+			return 0, fmt.Errorf("join: %w", err)
+		}
+		r, err := columnAsStored(rightColumns, k)
+		if err != nil {
+			return 0, fmt.Errorf("join: %w", err)
+		}
+		conditions[i] = "l." + quoteIdent(l) + " = r." + quoteIdent(r)
 	}
 	var dropped int64
 	err = s.db.QueryRowContext(ctx, "SELECT count(*) FROM (SELECT * FROM "+SnapshotSource(input.SnapshotPath)+") l WHERE NOT EXISTS (SELECT 1 FROM (SELECT * FROM "+
