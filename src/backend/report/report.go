@@ -183,6 +183,7 @@ var readinessPage = template.Must(template.New("readiness").Parse(`<!doctype htm
 {{if .ExcludedColumns}}<dt>Excluded columns</dt><dd>{{range .ExcludedColumns}}<code>{{.Name}}</code> ({{.Side}}); {{end}}</dd>{{end}}
 <dt>Finding counts</dt><dd>{{.Missing}} missing records; {{.Unexpected}} unexpected records; {{.BlockerFields}} out-of-tolerance field findings; {{.Tolerated}} tolerated fields</dd>
 <dt>Key problems</dt><dd>Duplicate-key rows: {{.ExpectedDupes}} legacy, {{.ActualDupes}} replacement. Null-key rows: {{.ExpectedNulls}} legacy, {{.ActualNulls}} replacement.</dd>
+<dt>Tolerance</dt><dd>{{if not .TolerancesRecorded}}Not recorded for this run{{else}}{{range .Tolerances}}<code>{{.Field}}</code>:{{if .Absolute}} absolute {{.Absolute}}{{end}}{{if .Relative}} relative {{.Relative}}{{end}}; {{else}}None (exact comparison){{end}}{{end}}</dd>
 <dt>Blocking policy</dt><dd>{{range .FailOn}}{{.}}; {{else}}No blocking categories configured{{end}}</dd>
 </dl></section>{{else}}<p>Could not verify: no comparison evidence was recorded.</p>{{end}}
 </html>`))

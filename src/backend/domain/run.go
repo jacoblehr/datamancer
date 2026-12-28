@@ -154,6 +154,18 @@ type CompareSummary struct {
 	OneSidedColumns []CompareOneSidedColumn `json:"oneSidedColumns,omitempty"`
 	FailOn          []string                `json:"failOn,omitempty"`
 	GateFailed      bool                    `json:"gateFailed,omitempty"`
+	// Tolerances lists the fields allowed to differ. TolerancesRecorded
+	// tells an exact comparison apart from a summary that predates the list.
+	Tolerances         []CompareTolerance `json:"tolerances,omitempty"`
+	TolerancesRecorded bool               `json:"tolerancesRecorded,omitempty"`
+}
+
+// CompareTolerance is the numeric tolerance of one compared field, named by
+// its expected column.
+type CompareTolerance struct {
+	Field    string  `json:"field"`
+	Absolute float64 `json:"absolute,omitempty"`
+	Relative float64 `json:"relative,omitempty"`
 }
 
 // CompareOneSidedColumn identifies a column present on only one side.

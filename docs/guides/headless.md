@@ -22,6 +22,8 @@ key. Columns are declared with their stored types (`DATE`, `TIMESTAMP`, `DECIMAL
 [OpenLineage](https://openlineage.io) run event (the recipe as the job; input files and the output with their schemas
 and the output row count; no cell values), both including for rejected runs.
 
+`--readiness-report ready.html` writes the desktop's shareable readiness report, also for rejected runs and alongside `--report`. It holds verdicts, counts, the tolerances and blocking policy, column names, step IDs and fingerprints, but no cell values, key values or file paths. This applies to that file only, not to `--report`, `--lineage`, `--json` or the terminal output. The file is readable by its owner only; check the column names before sharing it.
+
 Exit codes: `0` success, `1` failure, `2` needs a column mapping decision, `3` rejected by a data check (an `assert`
 step, a join whose reference repeats a key, an emptied-values limit, or a [compare findings gate](#compare-steps))
 or by `--fail-on-drift`, `64` invalid CLI arguments. Exit `3` leaves the destination and previous baseline untouched. With `--json`, a failed run's `reason` field tells the causes apart: `gate`, `check` or `drift` (exit 3), `needs-review` (exit 2) or `failed` (exit 1). Drift is advisory without

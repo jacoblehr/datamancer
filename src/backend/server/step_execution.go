@@ -143,6 +143,12 @@ func (s *Server) applyCompare(ctx context.Context, expected *domain.Dataset, spe
 		return nil, err
 	}
 	summary.FailOn = compare.FailOn
+	summary.TolerancesRecorded = true
+	for _, field := range compare.Fields {
+		if field.Absolute > 0 || field.Relative > 0 {
+			summary.Tolerances = append(summary.Tolerances, domain.CompareTolerance{Field: field.Expected, Absolute: field.Absolute, Relative: field.Relative})
+		}
+	}
 	encoded, err := json.Marshal(summary)
 	if err != nil {
 		return nil, err
