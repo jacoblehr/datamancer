@@ -95,15 +95,17 @@ export function CompareFieldCheck({ id, legacy, replacement, column, other, pars
       onClick={() => choice.kind === 'number' ? apply() : setOrdering(!ordering)}>Read {SIDE_NAME[choice.side]} “{name}” as {KIND_WORD[choice.kind]}</button>}
     {ordering && <fieldset className="text-xs">
       <legend>Date order in this file</legend>
-      {DATE_ORDERS.map((item) => <label key={item.format} className="flex items-center gap-2 py-0.5">
+      {DATE_ORDERS.map((item) => <label key={item.format} className="flex items-center gap-2 py-0.5" onPointerDown={() => { browsing.current = false }}>
         {/* Arrow keys only browse, so every order stays reachable; click, Space or Enter applies. */}
         <input type="radio" name={`${id}-order`} checked={order === item.format}
-          onPointerDown={() => { browsing.current = false }}
           onKeyDown={(event) => {
             browsing.current = event.key.startsWith('Arrow')
             if (event.key === 'Enter' || (event.key === ' ' && order === item.format)) { event.preventDefault(); apply(item.format) }
           }}
-          onChange={() => { setOrder(item.format); if (!browsing.current) apply(item.format) }} />
+          // A click applies even when the radio is already checked, which fires no change.
+          onClick={() => { if (!browsing.current) apply(item.format) }}
+          // Only browsing keeps a selection: a click has applied, and the next opening starts empty.
+          onChange={() => { if (browsing.current) setOrder(item.format) }} />
         {item.label} ({item.example})
       </label>)}
     </fieldset>}

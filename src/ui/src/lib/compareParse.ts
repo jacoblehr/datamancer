@@ -14,9 +14,9 @@ export const KIND_WORD: Record<ParseKind, string> = { number: 'a number', date: 
 const isNumber = (column: Column) => column.type === 'integer' || column.type === 'float'
 const isTimestamp = (column: Column) => column.type === 'date' && /TIMESTAMP/i.test(column.dbType ?? '')
 
-/** The same rule as compare.go: equal types, or integer and float. */
+/** As compare.go: equal types, or integer and float. A date and time also needs a time zone, so it is no plain date. */
 export function comparableTypes(a: Column, b: Column): boolean {
-  return a.type === b.type || (isNumber(a) && isNumber(b))
+  return (a.type === b.type && isTimestamp(a) === isTimestamp(b)) || (isNumber(a) && isNumber(b))
 }
 
 export function typeWord(column: Column): string {
@@ -52,8 +52,15 @@ export function parseExpression(kind: ParseKind, column: string, format?: string
   return `CAST(CASE WHEN NOT regexp_full_match(${digits}, ${shape}) OR ${places} > 18 THEN 'not an exact number: ' || ${text} ELSE ${text} END AS DECIMAL(38,18))`
 }
 
-/** An example expression with its stand-in column names replaced by the mapped column. */
+// The column each cookbook example is mainly about.
+const STAND_INS = /^(?:amount|raw|phone|name|code|first_name|mobile|price|qty|ordered|email)$/
+
+/** An example expression with its main stand-in column replaced by the mapped column. */
 export function exampleForColumn(expression: string, column?: string): string {
   if (!column) return expression
-  return expression.replace(/'(?:[^']|'')*'|"(?:[^"]|"")*"|\b(?:amount|raw)\b/g, (token) => /^['"]/.test(token) ? token : quoteColumn(column))
+  let standIn = ''
+  return expression.replace(/'(?:[^']|'')*'|"(?:[^"]|"")*"|\b\w+\b/g, (token) => {
+    if (!standIn && STAND_INS.test(token)) standIn = token
+    return token === standIn ? quoteColumn(column) : token
+  })
 }

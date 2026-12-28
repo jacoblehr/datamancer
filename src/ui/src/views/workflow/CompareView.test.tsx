@@ -90,6 +90,11 @@ describe('CompareView', () => {
     expect(html).not.toContain('A successful compare run is required')
   })
 
+  it('uses the readable red for the failed-run error', () => {
+    const html = renderToStaticMarkup(<CompareView run={{ ...run, status: 'failed', compareSummaries: undefined, error: 'boom' }} step={step} />)
+    expect(html).toMatch(/role="alert" class="[^"]*text-\[rgb\(248_113_113\)\]/)
+  })
+
   it('distinguishes cancelled and in-progress runs from failures', () => {
     const cancelled = renderToStaticMarkup(<CompareView run={{ ...run, status: 'cancelled', compareSummaries: undefined }} step={step} />)
     expect(cancelled).toContain('Comparison run cancelled')

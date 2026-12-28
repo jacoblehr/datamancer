@@ -47,7 +47,7 @@ function UnfinishedRun({ run, originFinding, busy, onOpenRunDetails, onRunCompar
   const known = failed && run.error ? compareRunError(run.error, config) : null
   return <StateCard title={failed ? 'Comparison run failed' : 'Comparison run cancelled'}>
     <p className="mt-2 text-sm text-gray-400">Run {run.id} {failed ? 'failed' : 'was cancelled'} before findings were recorded.</p>
-    {failed && <p role="alert" className="mt-3 break-words rounded border border-danger/40 bg-danger/10 px-3 py-2 text-left text-xs text-danger">{run.error ? <ErrorText raw={run.error} message={known?.message} /> : 'No error details were recorded for this run.'}</p>}
+    {failed && <p role="alert" className={`mt-3 break-words rounded border border-danger/40 bg-danger/10 px-3 py-2 text-left text-xs ${RED_TEXT}`}>{run.error ? <ErrorText raw={run.error} message={known?.message} /> : 'No error details were recorded for this run.'}</p>}
     {originFinding && <p className="mt-3 text-xs text-warning">The finding you started from has not been checked; fix the problem and run the comparison again.</p>}
     <div className="mt-4 flex flex-wrap justify-center gap-2">
       {known && onEditField && <button type="button" className="btn-primary text-xs" onClick={() => onEditField(known.field)}>Edit field mapping</button>}

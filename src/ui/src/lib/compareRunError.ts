@@ -19,7 +19,7 @@ export function compareRunError(raw: string, config: Record<string, unknown> | u
     const field = types[1].replace(/\\(["\\])/g, '$1')
     return { field, message: `“${field}” can’t be compared: it is ${typeWord(types[2])} in Legacy and ${typeWord(types[3])} in Replacement. Edit the compare step to read them the same way, or remove the field.` }
   }
-  const kind = /Could not convert string .* to DECIMAL\(38,18\)/s.test(raw) ? 'number' : /Could not parse string .* according to format specifier/s.test(raw) ? 'date' : null
+  const kind = /Could not convert string .* to DECIMAL\(38,18\)/s.test(raw) ? 'number' : /Could not parse string .* according to format specifier|Date out of range/s.test(raw) ? 'date' : null
   if (!kind) return null
   // The engine does not name the column, so name every field read this way.
   const pattern = kind === 'number' ? /not an exact number/ : /\bstrptime\(/i

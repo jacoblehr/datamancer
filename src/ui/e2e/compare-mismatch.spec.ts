@@ -110,3 +110,37 @@ test('an unreadable value fails the preview and the run in plain words', async (
   await expect(page.getByText('Some values in “total” can’t be read as a number. Fix the file or change how the column is read.').first()).toBeVisible()
   await expect(page.getByRole('button', { name: 'Edit field mapping' })).toBeVisible()
 })
+
+test('a mouse click applies an arrow-checked date order, and an impossible date fails in plain words', async ({ page, backend }) => {
+  const setup = await openSetup(page, backend.dataDir,
+    [{ id: 1, shipped: '2025-02-03', stamped: '2025-04-03' }],
+    [{ id: 1, shipped: '31/02/2025', stamped: '2025-04-03 10:00:00' }])
+  await expect(setup.getByText('This comparison will fail. “stamped” is a date in Legacy, but a date and time in Replacement. Choose another column or set this field to Not compared.')).toBeVisible()
+  await setup.getByLabel('Replacement for stamped').selectOption('')
+
+  const asDate = setup.getByRole('button', { name: 'Read Replacement “shipped” as a date' })
+  const month = setup.getByRole('radio', { name: /^Month\/Day\/Year/ })
+  // By the radio itself, then by its label text.
+  for (const target of [month, setup.getByText('Month/Day/Year (12/31/2025)')]) {
+    await asDate.press('Enter')
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('ArrowDown')
+    await expect(month).toBeChecked()
+    await expect(setup.getByRole('button', { name: 'Undo' })).toHaveCount(0)
+    await target.click()
+    await setup.getByRole('button', { name: 'Undo' }).click()
+    await asDate.click()
+    await expect(setup.getByRole('radio', { checked: true })).toHaveCount(0)
+    await asDate.click()
+  }
+  await asDate.click()
+  await setup.getByRole('radio', { name: /^Day\/Month\/Year/ }).click()
+
+  await setup.getByRole('button', { name: 'Open comparison' }).click()
+  await expect(setup).toHaveCount(0)
+  await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'))
+  await runComparison(page)
+  await expect(page.getByText('Some values in “shipped” can’t be read as a date. Fix the file or change how the column is read.').first()).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Edit field mapping' })).toBeVisible()
+  await expect(page.getByRole('alert').filter({ hasText: 'can’t be read as a date' }).first()).toHaveCSS('color', 'rgb(248, 113, 113)')
+})

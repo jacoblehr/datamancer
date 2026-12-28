@@ -20,6 +20,13 @@ describe('compare field types', () => {
     expect(typeWord(column('date', 'TIMESTAMP'))).toBe('a date and time')
   })
 
+  it('does not compare a date with a date and time', () => {
+    expect(comparableTypes(column('date', 'DATE'), column('date', 'TIMESTAMP'))).toBe(false)
+    expect(comparableTypes(column('date', 'TIMESTAMP'), column('date', 'DATE'))).toBe(false)
+    expect(comparableTypes(column('date', 'DATE'), column('date', 'DATE'))).toBe(true)
+    expect(parseChoice(column('date', 'DATE'), column('date', 'TIMESTAMP'))).toBeNull()
+  })
+
   it('writes strict casts with quoted column names', () => {
     expect(parseExpression('number', 'a"b')).toContain(`ELSE NULLIF(TRIM("a""b"), '') END AS DECIMAL(38,18))`)
     expect(parseExpression('date', 'on', '%m/%d/%Y')).toBe(`CAST(strptime(NULLIF(TRIM("on"), ''), '%m/%d/%Y') AS DATE)`)
@@ -29,9 +36,27 @@ describe('compare field types', () => {
     expect(exampleForColumn(`coalesce(amount, 'raw amount')`, 'total')).toBe(`coalesce("total", 'raw amount')`)
     expect(exampleForColumn('CAST(raw AS DATE)')).toBe('CAST(raw AS DATE)')
   })
+
+  it('replaces the main stand-in of every strict cookbook example', () => {
+    const examples = [
+      "regexp_replace(phone, '[^0-9+]', '', 'g')", "regexp_replace(trim(name), '\\s+', ' ', 'g')", 'left(code, 3)',
+      "concat_ws(' ', first_name, last_name)", "coalesce(nullif(trim(mobile), ''), phone)", 'round(price * quantity, 2)',
+      'qty / nullif(total, 0)', "strftime(ordered, '%Y-%m')", "date_diff('day', ordered, shipped)",
+      "CASE WHEN qty >= 100 THEN 'bulk' WHEN qty >= 10 THEN 'regular' ELSE 'small' END", 'lower(strip_accents(name))',
+      "split_part(email, '@', 2)", "nullif(trim(name), '')",
+    ]
+    for (const example of examples) expect(exampleForColumn(example, 'total')).toContain('"total"')
+    expect(exampleForColumn("coalesce(nullif(trim(mobile), ''), phone)", 'tel')).toBe(`coalesce(nullif(trim("tel"), ''), phone)`)
+    expect(exampleForColumn(examples[9], 'n')).not.toContain('qty')
+  })
 })
 
 describe('compare run errors', () => {
+  it('puts an impossible date in plain words', () => {
+    const dates = { params: { keys: [], fields: [{ expected: 'day', actual: 'day', actual_expression: parseExpression('date', 'day', '%d/%m/%Y') }] } }
+    expect(compareRunError('Step "Verify exports": Conversion Error: Date out of range: 2025-2-31', dates)).toEqual({ field: 'day', message: 'Some values in “day” can’t be read as a date. Fix the file or change how the column is read.' })
+  })
+
   const config = { params: { keys: [], fields: [{ expected: 'total', actual: 'sum', actual_expression: parseExpression('number', 'sum') }] } }
 
   it('says which field cannot be compared and why', () => {

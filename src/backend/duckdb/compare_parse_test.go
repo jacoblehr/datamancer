@@ -101,3 +101,48 @@ func TestCompareStrictParseExpressionsFailOnUnreadableValues(t *testing.T) {
 		t.Fatal("unreadable dates compared")
 	}
 }
+
+// A floating point result often has more than 18 decimal places; it is rounded,
+// not refused.
+func TestCompareFloatingExpressionResultsAreRounded(t *testing.T) {
+	s := openTestStore(t)
+	cases := []struct {
+		name, legacy, replacement string
+		fields                    map[string]any
+		tolerated                 int64
+	}{
+		{"third", "0.0033::DOUBLE AS v", "1 AS v, 300 AS w", map[string]any{"actual_expression": "v / w", "absolute": 0.0001}, 1},
+		{"both", "1 AS v, 300 AS w", "1 AS v, 300 AS w", map[string]any{"expected_expression": "v / w", "actual_expression": "v / w"}, 0},
+		{"percent", "0.0035::DOUBLE AS v", "0.35::DOUBLE AS v", map[string]any{"actual_expression": "v / 100"}, 0},
+		{"column", "1.0::DOUBLE / 300 AS v", "'0.003333333333333334' AS v", map[string]any{"actual_expression": parseNumberV}, 0},
+	}
+	for _, c := range cases {
+		side := func(suffix, columns string) *domain.Dataset {
+			ds := compareSnapshotOf(t, s, c.name+suffix, "SELECT 1 AS id, "+columns)
+			rows, err := s.DB().Query("SELECT column_name, column_type FROM (DESCRIBE SELECT * EXCLUDE (" + quoteIdent(SourceOrdinalColumn) + ") FROM " + SnapshotSource(ds.SnapshotPath) + ")")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer rows.Close()
+			ds.ID, ds.Columns = c.name+suffix, nil
+			for rows.Next() {
+				var name, dbType string
+				if err := rows.Scan(&name, &dbType); err != nil {
+					t.Fatal(err)
+				}
+				ds.Columns = append(ds.Columns, domain.Column{Name: name, Type: mapDuckDBType(dbType), DBType: dbType})
+			}
+			return ds
+		}
+		field := map[string]any{"expected": "v", "actual": "v"}
+		for key, value := range c.fields {
+			field[key] = value
+		}
+		summary, err := s.compareSummaryOf(t, side("e", c.legacy), side("a", c.replacement), domain.TransformSpec{Op: domain.OpCompare, Params: map[string]any{
+			"keys": []any{map[string]any{"expected": "id", "actual": "id"}}, "fields": []any{field},
+		}})
+		if err != nil || summary.Discrepant != c.tolerated || summary.Tolerated != c.tolerated {
+			t.Fatalf("%s: discrepant %d, tolerated %d, err %v", c.name, summary.Discrepant, summary.Tolerated, err)
+		}
+	}
+}

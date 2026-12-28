@@ -159,6 +159,7 @@ func (s *Store) CompareRelation(expected, actual *domain.Dataset, spec domain.Co
 		}
 	}
 	numeric, exact := make([]bool, len(fields)), make([]bool, len(fields))
+	floatE, floatA := make([]bool, len(fields)), make([]bool, len(fields))
 	for i, f := range fields {
 		if f.ExpectedExpression != "" {
 			if _, err := CheckSQLExpression(f.ExpectedExpression); err != nil {
@@ -189,11 +190,11 @@ func (s *Store) CompareRelation(expected, actual *domain.Dataset, spec domain.Co
 		}
 		// An expression decides its side's type, so the column's type no longer says
 		// whether this field is compared as a number.
-		et, err := s.sideType(expected, expectedCols[f.Expected], f.ExpectedExpression)
+		et, eFloat, err := s.sideType(expected, expectedCols[f.Expected], f.Expected, f.ExpectedExpression)
 		if err != nil {
 			return "", fmt.Errorf("compare: expected field %q expression: %w", f.Expected, err)
 		}
-		at, err := s.sideType(actual, actualCols[f.Actual], f.ActualExpression)
+		at, aFloat, err := s.sideType(actual, actualCols[f.Actual], f.Actual, f.ActualExpression)
 		if err != nil {
 			return "", fmt.Errorf("compare: actual field %q expression: %w", f.Actual, err)
 		}
@@ -205,6 +206,7 @@ func (s *Store) CompareRelation(expected, actual *domain.Dataset, spec domain.Co
 		// cast would round the text to the number's type.
 		exact[i] = both || (isNumericType(et) && at == domain.ColumnTypeString) || (isNumericType(at) && et == domain.ColumnTypeString)
 		numeric[i] = exact[i]
+		floatE[i], floatA[i] = eFloat, aFloat
 	}
 
 	ek, ak := make([]string, len(keys)), make([]string, len(keys))
@@ -280,7 +282,7 @@ func (s *Store) CompareRelation(expected, actual *domain.Dataset, spec domain.Co
 		if exact[i] {
 			// Compare as exact decimals: left to DuckDB, a DOUBLE on either side
 			// would round the other and hide the difference.
-			ev, av = strictDecimalSQL("CAST("+ev+" AS VARCHAR)"), strictDecimalSQL("CAST("+av+" AS VARCHAR)")
+			ev, av = exactDecimalSQL(ev, floatE[i]), exactDecimalSQL(av, floatA[i])
 		}
 		result := "CASE WHEN " + ev + " IS NOT DISTINCT FROM " + av + " THEN 'equal' WHEN " + ev + " IS NULL OR " + av + " IS NULL THEN 'different'"
 		if numeric[i] {
@@ -318,17 +320,29 @@ func isNumericType(t domain.ColumnType) bool {
 	return t == domain.ColumnTypeInteger || t == domain.ColumnTypeFloat
 }
 
-// sideType is the type one side of a field is compared as: the column's, or
-// whatever its expression yields.
-func (s *Store) sideType(ds *domain.Dataset, column domain.Column, expression string) (domain.ColumnType, error) {
-	if expression == "" {
-		return column.Type, nil
-	}
+// sideType is the type one side of a field is compared as (the column's, or
+// whatever its expression yields), and whether its values are floating point.
+func (s *Store) sideType(ds *domain.Dataset, column domain.Column, name, expression string) (domain.ColumnType, bool, error) {
 	var dbType string
-	if err := s.DB().QueryRow("SELECT column_type FROM (DESCRIBE SELECT " + expression + " FROM " + SnapshotSource(ds.SnapshotPath) + ")").Scan(&dbType); err != nil {
-		return "", err
+	if err := s.DB().QueryRow("SELECT column_type FROM (DESCRIBE SELECT " + fieldExpression(name, expression) + " FROM " + SnapshotSource(ds.SnapshotPath) + ")").Scan(&dbType); err != nil {
+		return "", false, err
 	}
-	return mapDuckDBType(dbType), nil
+	floating := dbType == "DOUBLE" || dbType == "FLOAT"
+	if expression == "" {
+		return column.Type, floating, nil
+	}
+	return mapDuckDBType(dbType), floating, nil
+}
+
+// exactDecimalSQL reads one side of an exact comparison. A floating point value
+// is already approximate, so it is rounded to 18 places (1.0/300 has more);
+// anything else must be readable without rounding.
+func exactDecimalSQL(value string, floating bool) string {
+	text := "CAST(" + value + " AS VARCHAR)"
+	if floating {
+		return "CAST(" + text + " AS DECIMAL(38,18))"
+	}
+	return strictDecimalSQL(text)
 }
 
 // strictDecimalSQL reads text as DECIMAL(38,18), failing on anything that is not
