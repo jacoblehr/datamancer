@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -78,7 +79,8 @@ type comparisonTrace struct {
 func capturedComparisonTrace(step *domain.WorkflowStep, field string) *comparisonTrace {
 	params, _ := step.Config["params"].(map[string]any)
 	spec, err := domain.ParseCompareSpec(params)
-	if err != nil || field == "" {
+	// A run captured with a zone that is now refused still shows its rule.
+	if (err != nil && !errors.Is(err, domain.ErrCompareTimezone)) || field == "" {
 		return nil
 	}
 	for _, mapping := range spec.Fields {

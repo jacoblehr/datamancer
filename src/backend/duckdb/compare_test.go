@@ -2,6 +2,7 @@ package duckdb
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -420,5 +421,70 @@ func TestEveryPortableCastTypeHasASQLType(t *testing.T) {
 		if castTypes[name] == "" {
 			t.Errorf("cast type %q has no SQL type", name)
 		}
+	}
+}
+
+func TestCompareTimezoneAcceptsOnlyUTC(t *testing.T) {
+	spec := func(zone string) map[string]any {
+		return map[string]any{
+			"keys":   []any{map[string]any{"expected": "id", "actual": "id"}},
+			"fields": []any{map[string]any{"expected": "v", "actual": "v", "timezone": zone}},
+		}
+	}
+	for _, zone := range []string{"", "UTC", "utc"} {
+		if _, err := domain.ParseCompareSpec(spec(zone)); err != nil {
+			t.Errorf("timezone %q refused: %v", zone, err)
+		}
+	}
+	for _, zone := range []string{"Europe/Berlin", "Australia/Sydney", "Etc/UTC", "Z", "+00:00", "Local", "Not/AZone", " UTC"} {
+		if _, err := domain.ParseCompareSpec(spec(zone)); !errors.Is(err, domain.ErrCompareTimezone) || !strings.Contains(err.Error(), "fields[0]") {
+			t.Errorf("timezone %q: %v", zone, err)
+		}
+	}
+}
+
+func TestCompareExpressionTimesNeedTimezone(t *testing.T) {
+	s := openTestStore(t)
+	expected := compareSnapshotOf(t, s, "tz_expected", `SELECT 1 AS id, '2025-03-30 02:30' AS raw, TIMESTAMP '2025-03-30 02:30' AS at`)
+	actual := compareSnapshotOf(t, s, "tz_actual", `SELECT 1 AS id, '2025-03-30 04:30+0200' AS raw, TIMESTAMP '2025-03-30 02:30' AS at`)
+	local := "strptime(raw, '%Y-%m-%d %H:%M')"
+	zoned := "strptime(raw, '%Y-%m-%d %H:%M%z')"
+	for name, field := range map[string]map[string]any{
+		"both expressions":     {"expected": "raw", "actual": "raw", "expected_expression": local, "actual_expression": zoned},
+		"one expression":       {"expected": "at", "actual": "raw", "actual_expression": zoned},
+		"column in expression": {"expected": "at", "actual": "at", "expected_expression": "at"},
+		"date against a time":  {"expected": "raw", "actual": "at", "expected_expression": "CAST(" + local + " AS DATE)"},
+	} {
+		spec := domain.TransformSpec{Op: domain.OpCompare, Params: map[string]any{
+			"keys":   []any{map[string]any{"expected": "id", "actual": "id"}},
+			"fields": []any{field},
+		}}
+		if _, err := s.compareRelationOf(t, expected, actual, spec); err == nil || !strings.Contains(err.Error(), "timezone") {
+			t.Errorf("%s without timezone: %v", name, err)
+		}
+		field["timezone"] = "UTC"
+		if _, err := s.compareRelationOf(t, expected, actual, spec); err != nil {
+			t.Errorf("%s with UTC: %v", name, err)
+		}
+	}
+
+	// Times without a zone are UTC, including inside another zone's DST gap:
+	// 02:30 is the same instant as 04:30+02:00.
+	spec := domain.TransformSpec{Op: domain.OpCompare, Params: map[string]any{
+		"keys":   []any{map[string]any{"expected": "id", "actual": "id"}},
+		"fields": []any{map[string]any{"expected": "raw", "actual": "raw", "expected_expression": local, "actual_expression": zoned, "timezone": "UTC"}},
+	}}
+	summary, err := s.compareSummaryOf(t, expected, actual, spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.Discrepant != 0 {
+		t.Errorf("discrepant = %d, want 0", summary.Discrepant)
+	}
+
+	// Dates need no timezone.
+	spec.Params["fields"] = []any{map[string]any{"expected": "raw", "actual": "raw", "expected_expression": "CAST(" + local + " AS DATE)", "actual_expression": "CAST(" + zoned + " AS DATE)"}}
+	if _, err := s.compareRelationOf(t, expected, actual, spec); err != nil {
+		t.Errorf("date expressions: %v", err)
 	}
 }
