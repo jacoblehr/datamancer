@@ -35,8 +35,10 @@ type Server struct {
 	// changes are complete. It coordinates one backend per data directory.
 	snapshotWork sync.RWMutex
 	// duckDB runs disk-backed CSV/Parquet work with a shared memory/spill budget.
-	duckDB          *duckdb.Store
-	automationLocks automationLocks
+	duckDB            *duckdb.Store
+	automationLocks   automationLocks
+	inboxJobTimeLimit time.Duration
+	workflowLifecycle workflowLifecycle
 }
 
 // New creates a Server wired to the given store and event hub.
@@ -59,10 +61,11 @@ func New(st *store.Store, hub *events.Hub) (*Server, error) {
 	log.Printf("server: engine budget: %s", dk.Budget())
 
 	s := &Server{
-		store:  st,
-		hub:    hub,
-		mux:    http.NewServeMux(),
-		duckDB: dk,
+		store:             st,
+		hub:               hub,
+		mux:               http.NewServeMux(),
+		duckDB:            dk,
+		inboxJobTimeLimit: defaultInboxJobTimeLimit,
 	}
 	s.sched = scheduler.New(s.publishRunStop)
 	s.recoverOrphanedRuns()
@@ -157,9 +160,9 @@ func (s *Server) localHandler(token string, port int) http.Handler {
 	return withLocalAuth(token, port, s.mux)
 }
 
-// Close cancels and waits for in-flight runs, then releases the DuckDB engine
-// (removing its spill directory).
+// Close cancels and drains workflow and inbox work before releasing DuckDB.
 func (s *Server) Close() error {
+	s.workflowLifecycle.close()
 	s.sched.Close()
 	return s.duckDB.Close()
 }

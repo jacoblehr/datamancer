@@ -66,8 +66,8 @@ func (s *Server) registerRoutes() {
 	handle("GET /workflows/{id}/automation", s.handleGetAutomation)
 	handleInbox("PUT /workflows/{id}/automation", s.handleSaveAutomation)
 	handleInbox("DELETE /workflows/{id}/automation", s.handleDeleteAutomation)
-	handleInbox("POST /workflows/{id}/automation/run", s.handleRunAutomationNow)
-	handleInbox("POST /workflows/{id}/automation/jobs/{jobId}/retry", s.handleRetryInboxJob)
+	s.mux.HandleFunc("POST /workflows/{id}/automation/run", s.backgroundInboxOperation(heavy, s.prepareRunAutomationNow))
+	s.mux.HandleFunc("POST /workflows/{id}/automation/jobs/{jobId}/retry", s.backgroundInboxOperation(heavy, s.prepareRetryInboxJob))
 
 	// Transform
 	handle("POST /transform/preview", s.handleTransformPreview)

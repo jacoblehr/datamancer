@@ -239,8 +239,9 @@ func (s *Server) handleUpdateContractSchema(w http.ResponseWriter, r *http.Reque
 }
 
 func (s *Server) handleDeleteWorkflow(w http.ResponseWriter, r *http.Request) {
-	if err := s.store.DeleteWorkflow(r.PathValue("id")); err != nil {
-		s.internalError(w, err)
+	id := r.PathValue("id")
+	if err := s.deleteWhenQuiet(r.Context(), deletionScope{id: id}, func() error { return s.store.DeleteWorkflow(id) }); err != nil {
+		s.writeErr(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

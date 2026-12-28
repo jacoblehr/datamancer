@@ -1,6 +1,7 @@
 package automation
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -69,8 +70,14 @@ func List(folder, pattern string) ([]File, error) {
 			continue
 		}
 		info, err := e.Info()
-		if err != nil || !info.Mode().IsRegular() {
-			continue // removed while scanning, or not a regular file (e.g. a symlink or pipe)
+		if errors.Is(err, os.ErrNotExist) {
+			continue // removed while scanning
+		}
+		if err != nil {
+			return nil, err
+		}
+		if !info.Mode().IsRegular() {
+			continue // e.g. a symlink or pipe
 		}
 		files = append(files, File{
 			Path:    filepath.Join(folder, e.Name()),

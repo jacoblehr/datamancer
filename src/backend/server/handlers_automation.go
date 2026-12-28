@@ -1,7 +1,9 @@
 package server
 
 import (
+	"context"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -12,30 +14,50 @@ import (
 	"datamancer/src/backend/domain"
 )
 
-// AutomationStatus includes the pending count and recent inbox jobs.
+// AutomationStatus includes the pending count and recent inbox jobs. When
+// status cannot be read, StatusError says why and Pending is omitted, so the
+// failure never looks like an idle inbox. The saved settings are still returned
+// so they can be repaired, paused or removed.
 type AutomationStatus struct {
 	*domain.Automation
-	// Pending counts files that have not been attempted yet.
-	Pending int                    `json:"pending"`
-	Jobs    []domain.AutomationJob `json:"jobs,omitempty"`
+	Pending     *int                   `json:"pending,omitempty"`
+	Jobs        []domain.AutomationJob `json:"jobs,omitempty"`
+	StatusError string                 `json:"statusError,omitempty"`
 }
 
-func (s *Server) automationStatus(a *domain.Automation, now time.Time) AutomationStatus {
+func (s *Server) automationStatus(a *domain.Automation) AutomationStatus {
 	status := AutomationStatus{Automation: a}
-	if jobs, err := s.store.ListAutomationJobs(a.WorkflowID, "", domain.AutomationHistoryLimit); err == nil {
-		status.Jobs = jobs
+	jobs, jobsErr := s.store.ListAutomationJobs(a.WorkflowID, "", domain.AutomationHistoryLimit)
+	status.Jobs = jobs
+	files, err := automation.List(a.Folder, a.Pattern)
+	if err != nil {
+		log.Printf("automation %s: list inbox for status: %v", a.WorkflowID, err)
+		status.StatusError = "Cannot read the inbox folder. Check that it exists and is accessible."
+		return status
 	}
-	if files, err := automation.List(a.Folder, a.Pattern); err == nil {
-		for _, file := range files {
-			if a.Baseline[file.Path] == file.Key {
-				continue
-			}
-			job, err := s.store.GetAutomationJob(a.WorkflowID, inboxJobID(a.WorkflowID, file.Path, file.Key))
-			if err == nil && (job == nil || job.State == domain.AutomationQueued) {
-				status.Pending++
-			}
+	if jobsErr != nil {
+		return inboxJobStatusError(status, jobsErr)
+	}
+	pending := 0
+	for _, file := range files {
+		if a.Baseline[file.Path] == file.Key {
+			continue
+		}
+		job, err := s.store.GetAutomationJob(a.WorkflowID, inboxJobID(a.WorkflowID, file.Path, file.Key))
+		if err != nil {
+			return inboxJobStatusError(status, err)
+		}
+		if job == nil || job.State == domain.AutomationQueued {
+			pending++
 		}
 	}
+	status.Pending = &pending
+	return status
+}
+
+func inboxJobStatusError(status AutomationStatus, err error) AutomationStatus {
+	log.Printf("automation %s: read inbox jobs for status: %v", status.WorkflowID, err)
+	status.StatusError = "Could not read inbox job status. Trying again automatically."
 	return status
 }
 
@@ -54,13 +76,50 @@ func (s *Server) handleGetAutomation(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, nil)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.automationStatus(a, time.Now()))
+	writeJSON(w, http.StatusOK, s.automationStatus(a))
 }
 
-// inboxOperation rejects known contention before heavy admission without
-// reserving an inbox while waiting for capacity. After admission it tries the
-// lock once, since the poller or another request might now own the inbox.
 func (s *Server) inboxOperation(heavy func(http.HandlerFunc) http.HandlerFunc, next http.HandlerFunc) http.HandlerFunc {
+	return s.withInboxLock(heavy, func(w http.ResponseWriter, r *http.Request, release func()) {
+		defer release()
+		next(w, r)
+	})
+}
+
+// backgroundInboxOperation validates the request under the HTTP budget, then
+// transfers ownership of the inbox lock and lifecycle registration to the worker.
+func (s *Server) backgroundInboxOperation(heavy func(http.HandlerFunc) http.HandlerFunc, prepare func(http.ResponseWriter, *http.Request) func(context.Context)) http.HandlerFunc {
+	return s.withInboxLock(heavy, func(w http.ResponseWriter, r *http.Request, release func()) {
+		ctx, finish, err := s.startWorkflowWork(r.Context(), context.Background(), r.PathValue("id"))
+		if err != nil {
+			release()
+			s.writeErr(w, err)
+			return
+		}
+		transferred := false
+		defer func() {
+			if !transferred {
+				release()
+				finish()
+			}
+		}()
+		work := prepare(w, r)
+		if work == nil {
+			return
+		}
+		transferred = true
+		go func() {
+			defer finish()
+			defer release()
+			work(ctx)
+		}()
+		writeJSON(w, http.StatusAccepted, map[string]bool{"accepted": true})
+	})
+}
+
+// withInboxLock rejects known contention before heavy admission without
+// reserving an inbox while waiting for capacity. Its callback owns release.
+func (s *Server) withInboxLock(heavy func(http.HandlerFunc) http.HandlerFunc, next func(http.ResponseWriter, *http.Request, func())) http.HandlerFunc {
 	busy := func(w http.ResponseWriter) {
 		writeError(w, http.StatusConflict, "inbox is busy; retry when its current operation finishes")
 	}
@@ -70,8 +129,7 @@ func (s *Server) inboxOperation(heavy func(http.HandlerFunc) http.HandlerFunc, n
 			busy(w)
 			return
 		}
-		defer release()
-		next(w, r)
+		next(w, r, release)
 	})
 	return func(w http.ResponseWriter, r *http.Request) {
 		if err := r.Context().Err(); err != nil {
@@ -150,10 +208,10 @@ func (s *Server) handleSaveAutomation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.store.SaveAutomation(a); err != nil {
-		s.internalError(w, err)
+		s.writeErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.automationStatus(a, now))
+	writeJSON(w, http.StatusOK, s.automationStatus(a))
 }
 
 func (s *Server) handleDeleteAutomation(w http.ResponseWriter, r *http.Request) {
@@ -165,29 +223,29 @@ func (s *Server) handleDeleteAutomation(w http.ResponseWriter, r *http.Request) 
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// handleRunAutomationNow processes settled, unattempted files immediately.
-func (s *Server) handleRunAutomationNow(w http.ResponseWriter, r *http.Request) {
+// prepareRunAutomationNow accepts a check without waiting for the batch.
+func (s *Server) prepareRunAutomationNow(w http.ResponseWriter, r *http.Request) func(context.Context) {
 	id := r.PathValue("id")
 	a, err := s.store.GetAutomation(id)
 	if err != nil {
 		s.internalError(w, err)
-		return
+		return nil
 	}
 	if a == nil {
 		writeError(w, http.StatusNotFound, "this workflow has no watched folder")
-		return
+		return nil
 	}
-	now := time.Now()
-	if err := s.recoverInboxJobs(id, now); err != nil {
-		s.internalError(w, err)
-		return
+	return func(ctx context.Context) {
+		if ctx.Err() != nil {
+			return
+		}
+		now := time.Now()
+		if err := s.recoverInboxJobs(id, now); err != nil {
+			s.recordAutomation(a, nil, domain.AutomationEvent{At: now, Status: domain.AutomationFailed, Message: "cannot recover inbox jobs: " + err.Error()})
+			return
+		}
+		s.processAutomation(ctx, a, now, true)
 	}
-	events := s.processAutomation(r.Context(), a, now, true)
-	if err := s.store.SaveAutomation(a); err != nil {
-		s.internalError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"automation": s.automationStatus(a, now), "events": events})
 }
 
 func validateAutomation(a *domain.Automation) error {

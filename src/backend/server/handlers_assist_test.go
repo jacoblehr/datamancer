@@ -65,9 +65,10 @@ func TestValidateRecipeAndCatalogEndpoints(t *testing.T) {
 
 func TestRunFixEndpointDiagnosesAFailedRunOnly(t *testing.T) {
 	s, _ := lifecycleServer(t, filepath.Join(t.TempDir(), "metadata.db"))
-	failed := &domain.Run{ID: "failed-run", WorkflowID: "gone", Status: domain.RunStatusFailed, StartedAt: time.Now(),
+	saveWorkflowFixtures(t, s.store, "wf")
+	failed := &domain.Run{ID: "failed-run", WorkflowID: "wf", Status: domain.RunStatusFailed, StartedAt: time.Now(),
 		CheckFailure: &domain.RunCheckFailure{StepID: "check", StepName: "Unique id", Check: "unique", Columns: []string{"id"}, Summary: "check failed: 3 duplicate value(s) of id (expected 0)"}}
-	ok := &domain.Run{ID: "ok-run", WorkflowID: "gone", Status: domain.RunStatusSucceeded, StartedAt: time.Now()}
+	ok := &domain.Run{ID: "ok-run", WorkflowID: "wf", Status: domain.RunStatusSucceeded, StartedAt: time.Now()}
 	for _, run := range []*domain.Run{failed, ok} {
 		if err := s.store.SaveRun(run); err != nil {
 			t.Fatal(err)
