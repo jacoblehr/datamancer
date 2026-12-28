@@ -51,6 +51,10 @@ target/bin/datamancer-backend run \
 The check prevents `findings.csv` from being published but still writes the report. Run `echo "$workdir/comparison.html"`
 to get its path, then open it in a browser.
 
+The `--report` file **contains cell values**: keys and compared values from a sample of findings, as well as file
+names, column names and any error message. Treat it like the data itself. Error messages and logs can contain cell
+values too. To share results, use `--readiness-report`, which has no cell values, keys or file paths.
+
 ### Compare in the desktop app
 
 1. From a workflow's data grid, choose **Compare with…** and select or import another dataset. Datamancer proposes

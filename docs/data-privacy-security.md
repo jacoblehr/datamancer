@@ -8,10 +8,12 @@ To report a vulnerability, and for the threat model, see [SECURITY.md](../SECURI
 Datamancer processes your data on your machine. It has no accounts, telemetry or update check, and the Go backend
 makes no HTTP requests of its own.
 
-That is **not** a promise that nothing uses the network. The main DuckDB engine keeps DuckDB's default extension
-autoloading, so DuckDB may download an extension when an operation needs one. (The sandboxes for SQL steps and
-expressions disable it.) The network behaviour of the system webview (WebView2 on Windows, WebKit on macOS and Linux)
-has not been examined, and no network trace has been run.
+DuckDB's extension autoinstall and autoload are off everywhere the backend opens DuckDB, and there is no setting to
+turn them on, so DuckDB does not fetch or load an extension on its own. An operation that needs an extension that is
+not built in fails instead.
+
+That is **not** a promise that nothing uses the network. The network behaviour of the system webview (WebView2 on
+Windows, WebKit on macOS and Linux) has not been examined, and no network trace has been run.
 
 The desktop app talks to its backend over plain HTTP on `127.0.0.1`, on a random port, with a random token made for
 each launch. `datamancer-backend serve` prints that token and port on standard output for the desktop shell to read,
@@ -36,9 +38,13 @@ recipes are all readable by anyone who can read the files. Use full-disk encrypt
 | `~/Datamancer`, `DATAMANCER_PROJECTS_DIR`, or folders you chose | Project folders: recipes (`workflows/`) and your data files (`datasets/`) |
 | Paths you chose | Exports, reports, lineage files, backups, SQLite export targets, automation inbox and output folders |
 | The webview's profile folder | Interface preferences and the web engine's caches |
+| Standard error, kept wherever your terminal, scheduler or service manager puts it | Logs: paths, workflow and file names, and error messages, which **can contain cell values**. Datamancer writes no log file of its own |
 
 The database holds data values as well as settings, for example the sample and most frequent values shown in
-profiles. Treat it as being as sensitive as the data you imported. Deleting something in the app does not securely
+profiles. Treat it as being as sensitive as the data you imported.
+
+Run reports (`--report`) contain cell values. Error messages can quote cell values too, so they can appear in logs,
+in the stored run history, in run reports and in lineage files. Check any of these before sharing them. Deleting something in the app does not securely
 erase it, from the database or from disk.
 
 ## File permissions (Linux, macOS)

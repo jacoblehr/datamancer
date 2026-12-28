@@ -314,7 +314,7 @@ func runCommand(args []string) int {
 	targetFile := flags.String("target-file", "", "JSON SQLite export target (instead of --out)")
 	dataDir := flags.String("data-dir", "", "data directory (default ~/.datamancer-cli)")
 	failOnDrift := flags.Bool("fail-on-drift", false, "reject input drift before export and exit 3")
-	reportPath := flags.String("report", "", "also write an HTML run report (written for failed runs too)")
+	reportPath := flags.String("report", "", "also write an HTML run report containing cell values (written for failed runs too)")
 	readinessPath := flags.String("readiness-report", "", "also write a shareable HTML readiness report without cell values, keys or file paths (written for failed runs too)")
 	lineagePath := flags.String("lineage", "", "also write an OpenLineage run event (JSON; written for failed runs too)")
 	asJSON := flags.Bool("json", false, "print a JSON run summary on stdout (exit codes are unchanged)")
