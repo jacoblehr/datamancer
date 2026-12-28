@@ -116,7 +116,8 @@ export function DatasetExplorer({ datasetId }: Props) {
             datasetId={datasetId}
             compact // the explorer's header already names the dataset and its size
             onOpenProfile={() => setActiveTab('profile')}
-            onApplyFix={(fix) => void newWorkflow(fix)}
+            onApplyFix={(fix) => newWorkflow(fix)}
+            applyLabel="Apply and create workflow"
             onExport={async (format) => {
               const savePath = await saveDialog({
                 defaultPath: `${stripDataExtension(dataset?.name ?? datasetId)}.${format}`,
@@ -132,7 +133,7 @@ export function DatasetExplorer({ datasetId }: Props) {
             }}
           />
         )}
-        {activeTab === 'profile' && <ProfileView datasetId={datasetId} onNavigateToTransform={(fix) => void newWorkflow(fix)} />}
+        {activeTab === 'profile' && <ProfileView datasetId={datasetId} onNavigateToTransform={(fix) => newWorkflow(fix)} applyLabel="Apply and create workflow" />}
       </div>
     </div>
   )

@@ -1,21 +1,32 @@
 import { useState } from 'react'
 import { fixApi, type Diagnosis, type FixSuggestion } from '../api/fixes'
+import { workflowApi } from '../api/workflow'
 import { errorMessage } from '../lib/errors'
 import { useWorkflowStore } from '../store/workflowStore'
-import type { Run } from '../types'
+import type { Run, WorkflowStep } from '../types'
 import { indexBefore } from './fixPlacement'
+import { FixPreviewDialog, specFromStepConfig, type FixPreviewTarget } from './FixPreview'
 import { useToast } from './ToastProvider'
+
+/** Where a step goes before the failed step, and what that position reads: "Applies after step k: name." */
+function placementFor(steps: WorkflowStep[], insertBeforeStepId: string | undefined): { at: number; note: string | null } {
+  const at = indexBefore(steps, insertBeforeStepId)
+  if (at <= 0) return { at, note: null }
+  const sorted = [...steps].sort((a, b) => a.position - b.position)
+  return { at, note: `Applies after step ${at}: ${sorted[at - 1].name}.` }
+}
 
 /**
  * Explains why a run failed and offers fixes, from what the run recorded. A
- * suggested step is added only when the user chooses to, in front of the step
- * that failed; running again shows whether it worked.
+ * suggested step is previewed against the failed step's real input, and added
+ * only when the user applies that preview; running again shows whether it worked.
  */
 export function FixSuggestions({ run }: { run: Run }) {
   const [diagnosis, setDiagnosis] = useState<Diagnosis | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [added, setAdded] = useState<number[]>([])
+  const [pending, setPending] = useState<{ index: number; suggestion: FixSuggestion; target: FixPreviewTarget } | null>(null)
   const steps = useWorkflowStore((state) => state.byId[run.workflowId]?.steps)
   const addStep = useWorkflowStore((state) => state.addStep)
   const toast = useToast()
@@ -32,21 +43,44 @@ export function FixSuggestions({ run }: { run: Run }) {
     }
   }
 
-  async function add(index: number, suggestion: FixSuggestion) {
+  /** Reads the failed step's real input (the steps before it, run on the run's input) and opens the preview. */
+  async function review(index: number, suggestion: FixSuggestion) {
     const step = suggestion.step
-    const at = indexBefore(steps ?? [], suggestion.insertBeforeStepId)
+    const { at, note } = placementFor(steps ?? [], suggestion.insertBeforeStepId)
     if (!step || at < 0) return
+    if (!run.inputDatasetId) {
+      setError('This run has no recorded input, so the fix cannot be previewed.')
+      return
+    }
     setBusy(true)
     setError('')
     try {
-      await addStep(run.workflowId, { type: 'transform', enabled: true, name: step.name, config: step.config }, at)
-      setAdded([...added, index])
-      toast.success(`Added "${step.name}". Run again to see whether it fixed the failure.`)
+      // Steps before the failed one may compare against reference inputs; the run recorded which datasets those were.
+      const references = Object.fromEntries(Object.entries(run.referenceInputs ?? {}).flatMap(([name, reference]) => reference.datasetId ? [[name, reference.datasetId] as const] : []))
+      const input = await workflowApi.materialize(run.workflowId, run.inputDatasetId, { kind: 'before', stepId: suggestion.insertBeforeStepId! }, references)
+      setPending({
+        index,
+        suggestion,
+        target: { title: suggestion.title, spec: specFromStepConfig(step.config), inputDatasetId: input.dataset.id, placementNote: note },
+      })
     } catch (err) {
       setError(errorMessage(err))
     } finally {
       setBusy(false)
     }
+  }
+
+  /** Runs only from the preview's Apply. Re-checks the position, so a workflow change since the preview is refused. */
+  async function applyPending() {
+    const current = pending
+    if (!current?.suggestion.step) return
+    const { at } = placementFor(steps ?? [], current.suggestion.insertBeforeStepId)
+    if (at < 0) throw new Error('The failed step is no longer in this workflow.')
+    const step = current.suggestion.step
+    await addStep(run.workflowId, { type: 'transform', enabled: true, name: step.name, config: step.config }, at)
+    setAdded((prev) => [...prev, current.index])
+    setPending(null)
+    toast.success(`Added "${step.name}". Run again to see whether it fixed the failure.`)
   }
 
   if (!diagnosis) {
@@ -62,11 +96,11 @@ export function FixSuggestions({ run }: { run: Run }) {
     </ul>}
     <ol className="space-y-2">
       {diagnosis.suggestions.map((suggestion, i) => {
-        const placed = suggestion.step ? indexBefore(steps ?? [], suggestion.insertBeforeStepId) >= 0 : false
+        const placed = suggestion.step ? placementFor(steps ?? [], suggestion.insertBeforeStepId).at >= 0 : false
         return <li key={i}>
           <p className="font-medium">{suggestion.title}</p>
           <p className="text-gray-400">{suggestion.explanation}</p>
-          {suggestion.step && <button type="button" className="btn-ghost text-xs" disabled={busy || !placed || added.includes(i)} onClick={() => void add(i, suggestion)}>
+          {suggestion.step && <button type="button" className="btn-ghost text-xs" disabled={busy || !placed || added.includes(i)} onClick={() => void review(i, suggestion)}>
             {added.includes(i) ? 'Added' : 'Add this step before the failed step'}
           </button>}
           {suggestion.step && !placed && <span className="text-gray-400"> The failed step is no longer in this workflow.</span>}
@@ -74,5 +108,11 @@ export function FixSuggestions({ run }: { run: Run }) {
       })}
     </ol>
     {error && <p role="alert" className="text-danger">{error}</p>}
+    {pending && <FixPreviewDialog
+      target={pending.target}
+      applyLabel="Apply step"
+      onClose={() => setPending(null)}
+      onApply={applyPending}
+    />}
   </div>
 }

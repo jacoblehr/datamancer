@@ -1,21 +1,25 @@
 import { useState } from 'react'
-import { transformApi } from '../api/transform'
-import { Dialog } from './Dialog'
+import { FixPreviewDialog, type FixPreviewTarget } from './FixPreview'
 import clsx from 'clsx'
 import { AlertTriangle, CheckCircle2, Info, Wrench, XCircle } from 'lucide-react'
-import type { DiffResult, Issue, TransformSpec } from '../types'
+import type { Issue, TransformSpec } from '../types'
 
 interface Props {
   issues: Issue[]
-  onApplyFix?: (spec: TransformSpec) => void
+  onApplyFix?: (spec: TransformSpec) => void | Promise<void>
+  /** Button text after the preview, e.g. "Apply step". */
+  applyLabel?: string
+  /** Where an applied fix goes, e.g. "Applies after step 2: Trim names.". */
+  placementNote?: string | null
 }
 
 const SEVERITY_ORDER = { error: 0, warning: 1, info: 2 }
 
 /**
- * Issue list grouped by severity with optional "Apply Fix" CTA.
+ * Issue list grouped by severity. A suggested fix is previewed against its
+ * real input before anything is applied.
  */
-export function IssueList({ issues, onApplyFix }: Props) {
+export function IssueList({ issues, onApplyFix, applyLabel = 'Apply step', placementNote = null }: Props) {
   if (issues.length === 0) {
     return (
       <div className="panel-soft flex flex-col items-center justify-center py-12 text-gray-500 text-sm">
@@ -50,7 +54,7 @@ export function IssueList({ issues, onApplyFix }: Props) {
             </h3>
             <div className="space-y-2">
               {group.map((issue) => (
-                <IssueCard key={issue.id} issue={issue} onApplyFix={onApplyFix} />
+                <IssueCard key={issue.id} issue={issue} onApplyFix={onApplyFix} applyLabel={applyLabel} placementNote={placementNote} />
               ))}
             </div>
           </section>
@@ -63,22 +67,26 @@ export function IssueList({ issues, onApplyFix }: Props) {
 function IssueCard({
   issue,
   onApplyFix,
+  applyLabel,
+  placementNote,
 }: {
   issue: Issue
-  onApplyFix?: (spec: TransformSpec) => void
+  onApplyFix?: (spec: TransformSpec) => void | Promise<void>
+  applyLabel: string
+  placementNote: string | null
 }) {
-  const [review, setReview] = useState<{ spec: TransformSpec; result?: DiffResult; error?: string } | null>(null)
-  async function preview() {
+  const [pending, setPending] = useState<FixPreviewTarget | null>(null)
+
+  function openPreview() {
     if (!issue.suggestedFix) return
-    const { columnName, op, params } = issue.suggestedFix
-    const spec = { column: columnName, op, params }
-    setReview({ spec })
-    try {
-      const result = await transformApi.preview(issue.datasetId, spec, 25)
-      setReview((current) => current?.spec === spec ? { spec, result } : current)
-    } catch (err) {
-      setReview((current) => current?.spec === spec ? { spec, error: String(err) } : current)
-    }
+    const { columnName, op, params, label } = issue.suggestedFix
+    const spec: TransformSpec = { column: columnName, op, params }
+    setPending({
+      title: columnName ? `${label} in ${columnName}` : label,
+      spec,
+      inputDatasetId: issue.datasetId,
+      placementNote,
+    })
   }
 
   return (
@@ -114,41 +122,23 @@ function IssueCard({
       {issue.suggestedFix && onApplyFix && (
         <button
           type="button" className="btn-ghost text-xs mt-1 px-2 py-0.5"
-          onClick={() => void preview()}
+          onClick={openPreview}
         >
           <Wrench size={13} aria-hidden />
           Review fix: {issue.suggestedFix.label}
         </button>
       )}
-      {review && (
-        <Dialog open onClose={() => setReview(null)} title={issue.suggestedFix?.label ?? 'Suggested fix'} description={issue.message}>
-          <p className="mt-2 text-gray-400">Preview of the first 25 rows. No changes have been applied.</p>
-          {review.error && <p className="mt-2 text-danger" role="alert">{review.error}</p>}
-          {!review.error && !review.result && <p role="status">Computing preview…</p>}
-          {review.result && <FixComparison result={review.result} column={review.spec.column} />}
-          <div className="mt-3 flex justify-end gap-2">
-            <button type="button" className="btn-ghost" onClick={() => setReview(null)}>Cancel</button>
-            <button type="button" className="btn-primary" disabled={!review.result} onClick={() => { onApplyFix?.(review.spec); setReview(null) }}>Add as workflow step</button>
-          </div>
-        </Dialog>
+      {pending && onApplyFix && (
+        <FixPreviewDialog
+          target={pending}
+          applyLabel={applyLabel}
+          onClose={() => setPending(null)}
+          onApply={async () => {
+            await onApplyFix(pending.spec)
+            setPending(null)
+          }}
+        />
       )}
-    </div>
-  )
-}
-
-function FixComparison({ result, column }: { result: DiffResult; column: string }) {
-  const sides = [['Before', result.before], ['After', result.after]] as const
-  return (
-    <div className="mt-2 grid grid-cols-2 gap-2">
-      {sides.map(([label, data]) => (
-        <section key={label} className="min-w-0 rounded border border-surface-border p-2">
-          <h3>{label} · {data.rowCount} rows in preview</h3>
-          {column && data.rows.slice(0, 8).map((row, index) => {
-            const text = row[column] == null ? '(empty)' : JSON.stringify(row[column])
-            return <p key={index} className="truncate font-mono text-gray-400" title={text}>{text}</p>
-          })}
-        </section>
-      ))}
     </div>
   )
 }

@@ -73,7 +73,10 @@ export function useStepMutations({ workflowId, steps, cursor, activeStepId, onSe
     toast.success(`Added ${drafts.length} step${drafts.length === 1 ? '' : 's'}`)
   }
 
-  /** From ProfileView "Apply fix": add a pre-configured step and open it. */
+  /**
+   * From a fix's Apply after its preview: add a pre-configured step where the
+   * cursor shows its input (the same position the preview read), and open it.
+   */
   async function handleApplyFix(spec: TransformSpec) {
     const created = await createStep({
       name: `Fix: ${spec.op}${spec.column ? ` (${spec.column})` : ''}`,
@@ -83,7 +86,7 @@ export function useStepMutations({ workflowId, steps, cursor, activeStepId, onSe
         ...(spec.params ? { params: spec.params } : {}),
         ...(spec.outputColumn ? { outputColumn: spec.outputColumn } : {}),
       },
-    })
+    }, insertionIndex(steps, cursor))
     onSelect(created, true)
   }
 

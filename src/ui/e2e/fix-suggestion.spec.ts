@@ -37,8 +37,12 @@ test('suggest a fix: duplicate statement IDs fail the check, dedup is proposed',
   await expect(fixes.getByText('Remove duplicates before the check')).toBeVisible()
   await page.screenshot({ path: 'test-results/fix-3-suggestions.png' })
 
-  // Adding the step is the user's choice; it lands before the failed check.
+  // Adding the step is the user's choice: it is previewed on the failed step's input, then applied from the preview.
   await fixes.getByRole('button', { name: 'Add this step before the failed step' }).click()
+  const preview = page.getByRole('dialog', { name: 'Remove duplicates before the check' })
+  await expect(preview.getByText(/rows will change\./)).toBeVisible({ timeout: 30_000 })
+  await expect(preview.getByText('No changes have been applied.')).toBeVisible()
+  await preview.getByRole('button', { name: 'Apply step' }).click()
   await expect(page.getByText(/^Added "Remove duplicates by transaction_id"/)).toBeVisible()
   await expect(page.getByText('7 steps').first()).toBeVisible()
   await page.getByRole('button', { name: 'Run', exact: true }).click()
