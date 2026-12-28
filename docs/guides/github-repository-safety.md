@@ -21,3 +21,42 @@ gh api --include repos/jacoblehr/datamancer/vulnerability-alerts
 ```
 
 Triage the first alerts in the repository's Security tab. Revoke and rotate any exposed credentials before resolving their alerts; do not copy values into issues, logs, or PRs. For Dependabot alerts, review affected code paths, update and test where possible, and record the rationale for any dismissal or deferral.
+
+## Require passing CI on `main` (item 72)
+
+Wait until the grid fix is reviewed and passes the 30-run hosted CI check. Once the branch is on GitHub, run `gh workflow run ci.yml --repo jacoblehr/datamancer --ref <branch> -f repeat_grid=true` to request that check.
+
+The proposal requires pull requests with up-to-date, passing CI, including for administrators. It does not require an approving review on GitHub; the owner can choose a nonzero count if another reviewer will always be available. It blocks force pushes and branch deletion. The check contexts below are the actual job names, scoped to the GitHub Actions app (`15368`). Desktop bundle candidates only run on main pushes, and test discovery runs on a schedule or by hand, so neither is required. CodeQL default setup remains separate from these workflow checks.
+
+Check for preexisting protection and rules before proceeding; the `PUT` replaces classic branch protection, so stop if a policy already exists and reconcile it first:
+
+```sh
+gh api repos/jacoblehr/datamancer/branches/main/protection
+gh api repos/jacoblehr/datamancer/rules/branches/main
+```
+
+After owner approval, and only if the first call reports `Branch not protected` and there are no conflicting rules, run:
+
+```sh
+jq -n '{
+  required_status_checks: {
+    strict: true,
+    checks: ([
+      "Go backend",
+      "Go backend (macos-15)",
+      "Go backend (windows-2025)",
+      "UI",
+      "Browser smoke test (UI + real backend)",
+      "Rust shell",
+      "Linux package"
+    ] | map({context: ., app_id: 15368}))
+  },
+  enforce_admins: true,
+  required_pull_request_reviews: {required_approving_review_count: 0},
+  restrictions: null,
+  allow_force_pushes: false,
+  allow_deletions: false
+}' | gh api --method PUT repos/jacoblehr/datamancer/branches/main/protection --input - --silent
+```
+
+Verify the policy with `gh api repos/jacoblehr/datamancer/branches/main/protection`. On a pull request targeting `main` with a failing required check, confirm the merge control is disabled; do not attempt to merge it.
