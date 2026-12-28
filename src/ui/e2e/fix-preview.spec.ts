@@ -261,14 +261,14 @@ test('run history: preview, stale after a step changes, then apply once', async 
 
   await opener.click()
   const dialog = page.getByRole('dialog', { name: 'Remove duplicates before the check' })
-  await expect(dialog.getByRole('status')).toHaveText(/rows will change\./)
+  await expect(dialog.getByRole('status')).toHaveText(/rows will be removed\./)
   await expect(dialog.getByText(/^Applies after step 2: /)).toBeVisible()
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   await expect(opener).toBeFocused()
   expect(await savedRecipes(backend)).toBe(recipes)
 
   await opener.click()
-  await expect(dialog.getByRole('status')).toHaveText(/rows will change\./)
+  await expect(dialog.getByRole('status')).toHaveText(/rows will be removed\./)
   // The step before the position is renamed elsewhere. The modal blocks every in-app way to
   // reload the workflow, so the Run button behind it is clicked from script to stand in for one.
   await api(backend, 'PUT', `/workflows/${before.id}/steps/${before.steps[1].id}`, { ...before.steps[1], name: 'Renamed elsewhere' })
@@ -280,7 +280,7 @@ test('run history: preview, stale after a step changes, then apply once', async 
   expect((await sample(backend)).steps).toHaveLength(before.steps.length)
 
   await dialog.getByRole('button', { name: 'Preview again' }).click()
-  await expect(dialog.getByRole('status')).toHaveText(/rows will change\./)
+  await expect(dialog.getByRole('status')).toHaveText(/rows will be removed\./)
   await expect(dialog.getByText('Applies after step 2: Renamed elsewhere.')).toBeVisible()
   await apply.dblclick()
   await expect(page.getByText(/^Saved to Statement reconciliation \(sample\)/)).toBeVisible()
