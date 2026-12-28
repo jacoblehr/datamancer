@@ -65,3 +65,41 @@ steps:
 		t.Errorf("warning missing: %q\n%s", summary.Warnings, stderr)
 	}
 }
+
+// Only content that a step could not read is a loss: not a blank cell, not an
+// added column, and not a blank left by a step that adds no value.
+func TestRunCommandReferenceEmptiedIgnoresBlanksThatWereNeverValues(t *testing.T) {
+	dir := t.TempDir()
+	recipe := writeFixture(t, dir, "r.yaml", `version: workflow.v1
+name: Reference blanks
+inputs:
+  - id: main
+  - id: actual
+steps:
+  - id: compare
+    op: compare
+    params:
+      input: actual
+      keys: [{expected: id, actual: id}]
+      fields: [{expected: note, actual: note}]
+      fail_on: []
+      reference_steps:
+        - {op: derived, outputColumn: region_manager, params: {expression: "CASE WHEN id = 1 THEN 'Ada' END"}}
+        - {op: parse_number, column: amount}
+        - {op: parse_number, column: blank}
+        - {op: filter_rows, params: {expression: "id < 3"}}
+`)
+	expected := writeFixture(t, dir, "legacy.csv", "id,note\n1,a\n2,b\n3,c\n")
+	actual := writeFixture(t, dir, "replacement.csv", "id,note,amount,blank\n1,a,5,\n2,b,,\" \"\n3,c,7,\n")
+	stdout, code := captureStdout(t, func() int {
+		return runCommand([]string{"--recipe", recipe, "--input", expected, "--input", "actual=" + actual,
+			"--out", filepath.Join(dir, "out.csv"), "--data-dir", filepath.Join(dir, "data"), "--json"})
+	})
+	var summary RunSummary
+	if err := json.Unmarshal([]byte(stdout), &summary); err != nil || code != exitOK {
+		t.Fatalf("exit %d, err %v\n%s", code, err, stdout)
+	}
+	if len(summary.Steps) != 1 || len(summary.Steps[0].ReferenceEmptied) != 0 || len(summary.Warnings) != 0 {
+		t.Errorf("false alarm: %+v %q", summary.Steps, summary.Warnings)
+	}
+}

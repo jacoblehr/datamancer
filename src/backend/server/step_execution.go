@@ -14,7 +14,6 @@ import (
 	"datamancer/src/backend/domain"
 	"datamancer/src/backend/duckdb"
 	"datamancer/src/backend/store"
-	"datamancer/src/backend/workflow"
 
 	"github.com/google/uuid"
 )
@@ -162,32 +161,32 @@ func (s *Server) applyCompare(ctx context.Context, expected *domain.Dataset, spe
 
 // applyReferenceSteps prepares a compare's reference and counts the values each
 // step turned empty: two empty values compare as equal, so the loss must show.
+// Only steps that keep every row in place are counted, row by row, so a blank
+// that was never a value (a new column, an empty cell) is not reported.
 func (s *Server) applyReferenceSteps(ctx context.Context, reference *domain.Dataset, steps []domain.TransformSpec, projectID, producedBy string) (*domain.Dataset, map[string]int64, error) {
-	if len(steps) == 0 {
-		return reference, nil, nil
-	}
 	current := reference
-	_, nulls, err := s.duckDB.NullCounts(ctx, current.SnapshotPath, current.Columns)
-	if err != nil {
-		return nil, nil, fmt.Errorf("compare: reference_steps: %w", err)
-	}
 	var emptied map[string]int64
 	for i, step := range steps {
 		next, err := s.applyDatasetTransform(ctx, current, step, projectID, producedBy)
 		if err != nil {
 			return nil, nil, fmt.Errorf("compare: reference_steps[%d]: %w", i, err)
 		}
-		metrics, nextNulls, err := s.stepMetrics(ctx, workflow.PlannedStep{Spec: step}, current, next, nulls)
-		if err != nil {
-			return nil, nil, fmt.Errorf("compare: reference_steps[%d]: %w", i, err)
-		}
-		for column, n := range metrics.NewNulls {
-			if emptied == nil {
-				emptied = map[string]int64{}
+		if pairs := rowAlignedColumns(step, current.Columns); len(pairs) > 0 && current.RowCount == next.RowCount {
+			counts, err := s.duckDB.ContentEmptiedByRow(ctx, current.SnapshotPath, next.SnapshotPath, pairs)
+			if err != nil {
+				return nil, nil, fmt.Errorf("compare: reference_steps[%d]: %w", i, err)
 			}
-			emptied[column] += n
+			for column, n := range counts {
+				if n == 0 {
+					continue
+				}
+				if emptied == nil {
+					emptied = map[string]int64{}
+				}
+				emptied[column] += n
+			}
 		}
-		current, nulls = next, nextNulls
+		current = next
 	}
 	return current, emptied, nil
 }
