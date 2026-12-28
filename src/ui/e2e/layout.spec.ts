@@ -36,6 +36,28 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 1440, height: 900
   })
 }
 
+for (const width of [800, 1024, 1440]) {
+  test(`toolbar and data controls do not overlap at ${width}px`, async ({ page, backend }) => {
+    void backend
+    await page.goto('/')
+    await page.getByRole('button', { name: /migration rehearsal/i }).click()
+    await expect(page.getByRole('button', { name: 'Suggest steps' })).toBeVisible()
+    await page.setViewportSize({ width, height: 900 })
+    // Every control is the top element across its own width: none is covered or clipped.
+    const controls = [...await page.getByRole('tablist', { name: 'Data views' }).getByRole('tab').all(),
+      ...await page.getByRole('group', { name: 'Panels' }).getByRole('button').all(),
+      page.getByRole('button', { name: 'Run', exact: true }), page.getByRole('button', { name: 'Suggest steps' }),
+      page.getByRole('textbox', { name: /search/i })]
+    for (const control of controls) {
+      await expect.poll(() => control.evaluate((el) => {
+        const box = el.getBoundingClientRect()
+        return el.scrollWidth <= el.clientWidth && [box.left + 3, box.left + box.width / 2, box.right - 3]
+          .every((x) => el.contains(document.elementFromPoint(x, box.top + box.height / 2)))
+      }), { message: String(control), timeout: 5_000 }).toBe(true)
+    }
+  })
+}
+
 test('charts follow the light theme', async ({ page, backend }) => {
   void backend
   await page.addInitScript(() => localStorage.setItem('datamancer-theme', 'light'))

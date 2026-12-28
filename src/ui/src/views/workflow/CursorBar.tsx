@@ -29,7 +29,7 @@ export function CursorBar({ label, cursor, dataset, result, loading, error, onSh
     // Secondary facts drop out as the pane narrows (container queries), so the
     // label naming the point in the workflow keeps its room.
     <div className="@container flex-none">
-    <div className="flex min-h-10 items-center gap-3 border-b border-surface-border bg-surface-raised/40 px-3 py-1 text-xs">
+    <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 border-b border-surface-border bg-surface-raised/40 px-3 py-1 text-xs">
       {/* Input or Result is the first thing to know about the data shown, so
           it leads the bar; a step in between selects neither. */}
       <div className="tab-bar flex-none" role="group" aria-label="Jump to">
@@ -71,8 +71,9 @@ export function CursorBar({ label, cursor, dataset, result, loading, error, onSh
           <span className="truncate">{error}</span>
         </span>
       )}
-      <div ref={toolsRef} className="ml-auto flex min-w-0 flex-1 items-center justify-end" />
-      {actions && <div className="flex flex-none items-center">{actions}</div>}
+      {/* The search and view controls take a second line rather than run under the actions. */}
+      <div ref={toolsRef} className="ml-auto flex min-w-min flex-1 items-center justify-end empty:min-w-0" />
+      {actions && <div className="ml-auto flex flex-none items-center">{actions}</div>}
     </div>
     </div>
   )

@@ -76,7 +76,8 @@ export function WorkflowToolbar({ name, mode, inspector, running, bindingBusy, r
         </button>
       )}
 
-      <div className="flex min-w-0 flex-1 justify-center">
+      {/* Never narrower than its tabs: the name truncates first. */}
+      <div className="flex flex-1 justify-center">
         <div className="tab-bar" role="tablist" aria-label="Data views">
           {VIEW_TABS.map(({ mode: m, label, Icon }, i) => (
             <button
