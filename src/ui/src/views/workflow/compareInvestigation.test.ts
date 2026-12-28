@@ -12,15 +12,27 @@ const run = (id: string, patch: Partial<Run> = {}): Run => ({
 const state = (patch: Partial<InvestigationState> = {}): InvestigationState => ({ ...initialInvestigationState('inputs-a'), ...patch })
 
 describe('compare investigation reducer', () => {
-  it('selects every terminal run and only retains a matching direct rerun origin', () => {
+  it('selects submitted terminal runs and only retains a matching direct rerun origin', () => {
     const pending = investigationReducer(state({ originFinding: finding, originRunId: 'origin' }), {
       type: 'RERUN_REQUESTED', originFinding: finding, originRunId: 'origin', stepId: 'compare', inputContextKey: 'inputs-a',
     })
-    const direct = investigationReducer(pending, { type: 'NEW_TERMINAL_RUN', run: run('rerun', { previousRunId: 'origin' }) })
+    const direct = investigationReducer(pending, { type: 'NEW_TERMINAL_RUN', source: 'submitted', run: run('rerun', { previousRunId: 'origin' }) })
     expect(direct.selectedCompareRun?.id).toBe('rerun')
     expect(direct.originFinding).toEqual(finding)
-    expect(investigationReducer(pending, { type: 'NEW_TERMINAL_RUN', run: run('failed', { status: 'failed', previousRunId: 'other' }) }).originFinding).toBeNull()
-    expect(investigationReducer(pending, { type: 'NEW_TERMINAL_RUN', run: run('unmatched', { compareSummaries: undefined }) }).selectedCompareRun?.id).toBe('unmatched')
+    expect(investigationReducer(pending, { type: 'NEW_TERMINAL_RUN', source: 'submitted', run: run('failed', { status: 'failed', previousRunId: 'other' }) }).originFinding).toBeNull()
+    expect(investigationReducer(pending, { type: 'NEW_TERMINAL_RUN', source: 'submitted', run: run('unmatched', { compareSummaries: undefined }) }).selectedCompareRun?.id).toBe('unmatched')
+  })
+
+  it('does not attribute a discovered terminal run to the pending investigation', () => {
+    const pending = investigationReducer(state({ selectedCompareRun: run('origin') }), {
+      type: 'RERUN_REQUESTED', originFinding: finding, originRunId: 'origin', stepId: 'compare', inputContextKey: 'inputs-a',
+    })
+    const discovered = run('external', { status: 'failed', previousRunId: 'origin', compareSummaries: undefined })
+    const next = investigationReducer(pending, { type: 'NEW_TERMINAL_RUN', source: 'discovered', run: discovered })
+    expect(next.selectedCompareRun).toBe(discovered)
+    expect(next.originFinding).toBeNull()
+    expect(next.originRunId).toBeNull()
+    expect(next.pendingRerun).toBeNull()
   })
 
   it('selects the exact historical run read-only and clears rerun context', () => {

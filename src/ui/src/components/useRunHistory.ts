@@ -9,7 +9,7 @@ const POLL_MS = 1800
 
 const isLive = (run: Run) => run.status === 'pending' || run.status === 'running'
 
-export function useRunHistory(workflowId: string, refreshKey: string | undefined) {
+export function useRunHistory(workflowId: string, refreshKey: string | undefined, trackedRun?: Run | null) {
   const [tracker] = useState(createRequestTracker)
   const [history, setHistory] = useState<{ runs: Run[]; nextBefore: string | null }>({ runs: [], nextBefore: null })
   const [loading, setLoading] = useState(true)
@@ -38,7 +38,9 @@ export function useRunHistory(workflowId: string, refreshKey: string | undefined
     return tracker.invalidate
   }, [loadPage, refreshKey, tracker])
 
-  const liveKey = JSON.stringify(history.runs.filter(isLive).map((run) => run.id))
+  // The workbench already reads the tracked record. History uses that same
+  // confirmation instead of independently polling the same ID.
+  const liveKey = JSON.stringify(history.runs.filter((run) => isLive(run) && run.id !== trackedRun?.id).map((run) => run.id))
   useEffect(() => {
     const ids: string[] = JSON.parse(liveKey)
     if (ids.length === 0) return
@@ -64,7 +66,8 @@ export function useRunHistory(workflowId: string, refreshKey: string | undefined
   }, [liveKey])
 
   return {
-    runs: history.runs, loading, error: failure?.message,
+    runs: trackedRun ? history.runs.map((run) => run.id === trackedRun.id ? trackedRun : run) : history.runs,
+    loading, error: failure?.message,
     retry: () => loadPage(failure?.before ?? null),
     stale: liveKey !== '[]' && pollFailures >= 3,
     hasMore: history.nextBefore !== null,
