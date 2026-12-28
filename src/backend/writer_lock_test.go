@@ -43,7 +43,7 @@ func writerCommand(t *testing.T, dir string, args ...string) *exec.Cmd {
 
 func startWriter(t *testing.T, dir string) (stop func(crash bool)) {
 	t.Helper()
-	cmd := writerCommand(t, dir)
+	cmd := writerCommand(t, dir, "serve")
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -106,7 +106,7 @@ func TestDataDirectoryWriterExclusion(t *testing.T) {
 		name string
 		args []string
 	}{
-		{name: "desktop"},
+		{name: "desktop", args: []string{"serve"}},
 		{name: "automation", args: []string{"automate"}},
 		{name: "restore", args: []string{"restore", filepath.Join(root, "missing.tar.gz")}},
 		{name: "headless", args: []string{"run", "--recipe", recipe, "--input", "missing.csv", "--out", out, "--data-dir", dir}},

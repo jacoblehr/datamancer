@@ -29,7 +29,7 @@ The Go backend is the authoritative application boundary. Rust provides the desk
 
 `src-tauri/src/lib.rs` initializes Tauri, registers the shell and dialog plugins, starts the sidecar, and exposes the commands `invoke_backend` and `get_backend_connection`.
 
-`src-tauri/src/sidecar.rs` launches the `datamancer-backend` binary, reads its `TOKEN=` and `PORT=` startup handshake, stores the current connection, and supervises unexpected exits. The shell retries a failed backend with backoff and reports exit, restart, and failure events to the UI.
+`src-tauri/src/sidecar.rs` launches `datamancer-backend serve`, reads its `TOKEN=` and `PORT=` startup handshake, stores the current connection, and supervises unexpected exits. The shell retries a failed backend with backoff and reports exit, restart, and failure events to the UI.
 
 `src-tauri/src/commands.rs` is the HTTP bridge. It validates that paths are relative API paths, attaches the per-launch bearer token, forwards supported HTTP methods to `127.0.0.1`, and converts backend errors into a stable `{status, message}` shape for the frontend.
 
@@ -52,7 +52,7 @@ The WebSocket hook in `src/ui/src/hooks/useBackendEvents.ts` obtains the current
 
 ### Go backend
 
-`src/backend/main.go` is both the desktop sidecar entry point and the headless CLI entry point. With no command it opens the desktop service; other commands include `run` (with `--dry-run`), `test`, `inspect` (with `--draft`), `steps` (with `--schema`), `automate`, and `restore`.
+`src/backend/main.go` is both the desktop sidecar entry point and the headless CLI entry point. With `serve` it opens the desktop service (with no command it prints help); other commands include `run` (with `--dry-run`), `test`, `inspect` (with `--draft`), `steps` (with `--schema`), `automate`, and `restore`.
 
 `src/backend/server/` contains the HTTP handlers and orchestration boundary. Routes cover imports, datasets, profiling, transforms, workflows, runs, recipes, automation, projects, reports, maintenance, and event streaming. The server coordinates the store, scheduler, event hub, DuckDB engine, imports, exports, and binding.
 

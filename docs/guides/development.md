@@ -147,7 +147,7 @@ go vet ./...
 go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
 ```
 
-The backend entry point is `src/backend/main.go`. It serves the desktop sidecar with no command and provides headless commands such as `run` (with `--dry-run`), `test`, `inspect` (with `--draft`), `steps` (with `--schema`), `automate`, and `restore`.
+The backend entry point is `src/backend/main.go`. It serves the desktop sidecar with `serve` and provides headless commands such as `run` (with `--dry-run`), `test`, `inspect` (with `--draft`), `steps` (with `--schema`), `automate`, and `restore`.
 
 ## UI development
 
