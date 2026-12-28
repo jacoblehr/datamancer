@@ -3,6 +3,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { open as openDialog } from '@tauri-apps/plugin-dialog'
 import { ArrowRight, Boxes, Files, FolderOpen, GraduationCap, Loader2, Plus, Search, Trash2 } from 'lucide-react'
+import clsx from 'clsx'
 import { useProjectStore } from '../store/projectStore'
 import { useToast } from '../components/ToastProvider'
 import type { Project, ProjectOverview, SamplePack } from '../types'
@@ -160,7 +161,10 @@ export function HomeView({ onOpenProject, onNewProject, onPrepareComparison, onI
     <main className="min-h-0 flex-1 overflow-y-auto bg-surface px-6 py-8">
       <div className="mx-auto w-full max-w-5xl space-y-7">
         <header className="flex items-center justify-between gap-4">
-          <h1 className="text-2xl font-semibold tracking-tight text-gray-100">Home</h1>
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight text-gray-100">Home</h1>
+            <p className="mt-1 text-sm text-gray-300">Verify a data migration: check that the new system’s export matches the old one.</p>
+          </div>
           <div className="flex items-center gap-2">
             <button type="button" className="btn-ghost text-xs" disabled={busy} onClick={() => beginLaunch('about')}>About</button>
             <SettingsMenu className="icon-btn h-8 w-8 border border-surface-border bg-surface-raised/60" />
@@ -192,10 +196,15 @@ export function HomeView({ onOpenProject, onNewProject, onPrepareComparison, onI
                 <button type="button" onClick={() => void openSample(pack.id)} disabled={busy}
                   aria-describedby={pack.id === primarySample ? 'primary-sample-name' : undefined}
                   title={pack.summary}
-                  className="panel-soft relative flex h-full w-full items-center justify-center px-2 py-2 text-center text-xs font-medium text-gray-200 hover:border-brand/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-60">
+                  className={clsx('panel-soft relative flex h-full w-full items-center justify-center px-2 py-2 text-center text-xs font-medium text-gray-200 hover:border-brand/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-60',
+                    pack.id === primarySample && '!border-brand !bg-brand/10')}>
                   {sampleLoading === pack.id && <Loader2 size={11} className="absolute right-1 top-1 animate-spin text-brand" aria-hidden />}
                   {pack.id === primarySample ? (
-                    <span>Open sample<span id="primary-sample-name" className="block font-normal text-gray-400" aria-hidden>{sampleTitle(pack.projectName)}</span></span>
+                    <span>
+                      <span className="block text-2xs font-semibold uppercase tracking-wide text-brand" aria-hidden>Recommended start</span>
+                      <span className="block text-sm font-semibold text-gray-100">Open sample</span>
+                      <span id="primary-sample-name" className="block font-normal text-gray-300" aria-hidden>Verify an {sampleTitle(pack.projectName).toLowerCase()}</span>
+                    </span>
                   ) : <span className="min-w-0 break-words">{sampleTitle(pack.projectName)}</span>}
                 </button>
               </li>

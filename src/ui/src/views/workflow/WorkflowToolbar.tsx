@@ -119,6 +119,7 @@ export function WorkflowToolbar({ name, mode, inspector, running, bindingBusy, r
           className="btn-primary ml-2 px-4 py-1.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
           disabled={running || bindingBusy || Boolean(runDisabledReason)}
           onClick={() => onRun()}
+          data-next-action="run"
           title={runDisabledReason ?? 'Run the workflow on the selected inputs (Ctrl+Enter)'}
         >
           {running || bindingBusy ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Play size={14} aria-hidden />}
