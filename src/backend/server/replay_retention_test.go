@@ -92,7 +92,13 @@ steps:
 
 func TestRetentionRequiresUnchangedPreview(t *testing.T) {
 	dir := t.TempDir()
-	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
+	s, closeServer := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
+	// Orphans are only reclaimed from an existing database with datasets.
+	if err := s.store.SaveDataset(&domain.Dataset{ID: "kept", Name: "kept"}); err != nil {
+		t.Fatal(err)
+	}
+	closeServer()
+	s, _ = lifecycleServer(t, filepath.Join(dir, "metadata.db"))
 	makeOrphan := func(name string) {
 		t.Helper()
 		if err := os.MkdirAll(filepath.Join(dir, "datasets"), 0700); err != nil {
