@@ -231,6 +231,7 @@ func openStore(dataDir string) (*server.Server, func(), error) {
 //
 //	datamancer-backend run --recipe r.yaml --input march.csv [--input prices=p.csv]
 //	                     --out clean.csv [--data-dir DIR] [--fail-on-drift] [--report run.html]
+//	                     [--readiness-report ready.html]
 //
 // --out may contain {yyyy}, {mm}, {dd}, {yyyy-mm}, {yyyy-mm-dd} (today) and
 // {input} (the primary input's file name without extension).
@@ -248,11 +249,12 @@ func runCommand(args []string) int {
 	dataDir := flags.String("data-dir", "", "data directory (default ~/.datamancer-cli)")
 	failOnDrift := flags.Bool("fail-on-drift", false, "reject input drift before export and exit 3")
 	reportPath := flags.String("report", "", "also write an HTML run report (written for failed runs too)")
+	readinessPath := flags.String("readiness-report", "", "also write a shareable HTML readiness report without cell values, keys or file paths (written for failed runs too)")
 	lineagePath := flags.String("lineage", "", "also write an OpenLineage run event (JSON; written for failed runs too)")
 	asJSON := flags.Bool("json", false, "print a JSON run summary on stdout (exit codes are unchanged)")
 	dry := flags.Bool("dry-run", false, "run on a scratch copy and print JSON with the first --limit result rows; nothing is written or remembered")
 	limit := flags.Int("limit", 10, "with --dry-run: rows of the result to return (1-100)")
-	const usageLine = "usage: datamancer-backend run --recipe FILE --input FILE [--input NAME=FILE ...] (--out FILE | --target-file JSON | --dry-run) [--data-dir DIR] [--fail-on-drift] [--report FILE] [--lineage FILE] [--json]"
+	const usageLine = "usage: datamancer-backend run --recipe FILE --input FILE [--input NAME=FILE ...] (--out FILE | --target-file JSON | --dry-run) [--data-dir DIR] [--fail-on-drift] [--report FILE] [--readiness-report FILE] [--lineage FILE] [--json]"
 	flags.Usage = func() {} // errors and help are printed below
 	parseErr := flags.Parse(args)
 	if errors.Is(parseErr, flag.ErrHelp) {
@@ -263,7 +265,7 @@ func runCommand(args []string) int {
 	}
 	if parseErr == nil && *dry {
 		if *recipePath == "" || len(inputs) == 0 || *limit < 1 || *limit > 100 || flags.NArg() != 0 ||
-			*output != "" || *targetFile != "" || *dataDir != "" || *failOnDrift || *reportPath != "" || *lineagePath != "" {
+			*output != "" || *targetFile != "" || *dataDir != "" || *failOnDrift || *reportPath != "" || *readinessPath != "" || *lineagePath != "" {
 			fmt.Fprintln(os.Stderr, "usage: datamancer-backend run --dry-run --recipe FILE --input FILE [--input NAME=FILE ...] [--limit N]")
 			return exitUsage
 		}
@@ -281,6 +283,8 @@ func runCommand(args []string) int {
 		problem = "need exactly one of --out or --target-file (or --dry-run)"
 	case *output != "" && *targetFile != "":
 		problem = "--out and --target-file cannot be combined"
+	case *readinessPath != "" && server.CheckReportPath(*readinessPath) != nil:
+		problem = "--readiness-report must end in .html or .htm"
 	case flags.NArg() != 0:
 		problem = "unexpected argument " + strconv.Quote(flags.Arg(0))
 	}
@@ -327,10 +331,20 @@ func runCommand(args []string) int {
 		if *reportPath != "" {
 			writeRunReport(srv, result, err, server.ExpandOutputTemplate(*reportPath, inputs[""], time.Now()))
 		}
+		if *readinessPath != "" {
+			// Like --report, a failure here does not change the exit code.
+			if err := srv.WriteReadinessReport(result.Run, server.ExpandOutputTemplate(*readinessPath, inputs[""], time.Now())); err != nil {
+				fmt.Fprintln(os.Stderr, "datamancer: readiness report:", err)
+			}
+		}
 		if *lineagePath != "" {
 			writeLineage(ctx, srv, result, inputs, target, err, server.ExpandOutputTemplate(*lineagePath, inputs[""], time.Now()))
 		}
 		printDrift(result.Run.Drift)
+		// Rejected runs report emptied values too: they can explain, or hide, findings.
+		for _, line := range server.StepWarnings(result.Run) {
+			fmt.Fprintln(os.Stderr, "datamancer: "+line)
+		}
 	}
 	if *asJSON {
 		if jsonErr := writeJSON(summarizeRun(result, err)); jsonErr != nil {
@@ -342,9 +356,6 @@ func runCommand(args []string) int {
 		return runExitCode(err)
 	}
 	run := result.Run
-	for _, line := range server.StepWarnings(run) {
-		fmt.Fprintln(os.Stderr, "datamancer: "+line)
-	}
 	fmt.Fprintf(os.Stderr, "datamancer: %d rows in → %d rows out → %s\n", run.Metrics.RowsIn, run.Metrics.RowsOut, result.Output)
 	return exitOK
 }

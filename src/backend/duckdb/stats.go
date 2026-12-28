@@ -90,6 +90,16 @@ type ColumnPair struct{ Before, After string }
 // others cannot hide the emptied ones. Both snapshots must have the same rows
 // in the same order.
 func (s *Store) EmptiedByRow(ctx context.Context, beforePath, afterPath string, pairs []ColumnPair) (map[string]int64, error) {
+	return s.emptiedByRow(ctx, beforePath, afterPath, pairs, "")
+}
+
+// ContentEmptiedByRow is EmptiedByRow without the rows whose value was only
+// whitespace, which had nothing to lose.
+func (s *Store) ContentEmptiedByRow(ctx context.Context, beforePath, afterPath string, pairs []ColumnPair) (map[string]int64, error) {
+	return s.emptiedByRow(ctx, beforePath, afterPath, pairs, `\S`)
+}
+
+func (s *Store) emptiedByRow(ctx context.Context, beforePath, afterPath string, pairs []ColumnPair, content string) (map[string]int64, error) {
 	if len(pairs) == 0 {
 		return map[string]int64{}, nil
 	}
@@ -101,7 +111,11 @@ func (s *Store) EmptiedByRow(ctx context.Context, beforePath, afterPath string, 
 		b, a := fmt.Sprintf("b%d", i), fmt.Sprintf("a%d", i)
 		before[i] = quoteIdent(p.Before) + " AS " + b
 		after[i] = quoteIdent(p.After) + " AS " + a
-		counts[i] = "count(*) FILTER (WHERE b." + b + " IS NOT NULL AND a." + a + " IS NULL)"
+		present := "b." + b + " IS NOT NULL"
+		if content != "" {
+			present += " AND regexp_matches(CAST(b." + b + " AS VARCHAR), " + quoteLiteral(content) + ")"
+		}
+		counts[i] = "count(*) FILTER (WHERE " + present + " AND a." + a + " IS NULL)"
 	}
 	query := "SELECT " + strings.Join(counts, ", ") +
 		" FROM (SELECT " + position + ", " + strings.Join(before, ", ") + " FROM read_parquet(" + quoteLiteral(beforePath) + ", file_row_number = true)) b" +

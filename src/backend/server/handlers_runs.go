@@ -208,6 +208,8 @@ func (s *Server) recordCompare(ctx context.Context, run *domain.Run, planned wor
 	if err != nil || summary == nil {
 		return err
 	}
+	// The compare step's metrics were appended just before this call.
+	run.StepMetrics[len(run.StepMetrics)-1].ReferenceNewNulls = summary.ReferenceEmptied
 	if run.CompareSummaries == nil {
 		run.CompareSummaries = map[string]domain.CompareSummary{}
 	}
@@ -312,6 +314,9 @@ func StepWarnings(run *domain.Run) []string {
 	for _, m := range run.StepMetrics {
 		for _, column := range slices.Sorted(maps.Keys(m.NewNulls)) {
 			lines = append(lines, fmt.Sprintf("step %q: %d value(s) became empty in %s", m.Name, m.NewNulls[column], column))
+		}
+		for _, column := range slices.Sorted(maps.Keys(m.ReferenceNewNulls)) {
+			lines = append(lines, fmt.Sprintf("step %q: %d value(s) became empty in the reference's %s (reference_steps); two empty values compare as equal", m.Name, m.ReferenceNewNulls[column], column))
 		}
 	}
 	return lines
