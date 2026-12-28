@@ -4,6 +4,7 @@ import { useProjectStore } from '../../store/projectStore'
 import { useWorkflowStore } from '../../store/workflowStore'
 import { workflowApi } from '../../api/workflow'
 import { errorDetails } from '../../lib/errors'
+import { blockingCompareStep } from '../../lib/verification'
 import type { InputBinding, Run } from '../../types'
 import { checkRunInputs, remapBinding } from './runInputs'
 import { pollUntilDone, startRun } from './runExecution'
@@ -45,6 +46,9 @@ export function useWorkflowRun({ workflowId, primaryId, referenceMap, referenceP
   const [running, setRunning] = useState(false)
   const [run, setRun] = useState<Run | null>(null)
   const [lastRun, setLastRun] = useState<Run | null>(null)
+  // The newest recorded run when its comparison found blockers. It is recorded
+  // as failed, so lastRun skips it, but Compare still has to show it.
+  const [blockedRun, setBlockedRun] = useState<Run | null>(null)
   const [runError, setRunError] = useState<string | null>(null)
   const [pendingBindings, setPendingBindings] = useState<InputBinding[] | null>(null)
   const [bindingBusy, setBindingBusy] = useState(false)
@@ -63,8 +67,14 @@ export function useWorkflowRun({ workflowId, primaryId, referenceMap, referenceP
 
   useEffect(() => {
     let current = true
-    workflowApi.latestSuccessfulRun(workflowId)
-      .then((latest) => { if (current) setLastRun(latest) })
+    // Set both together: the older success alone would read as a pass while a
+    // newer blocked run is still loading.
+    Promise.all([workflowApi.latestSuccessfulRun(workflowId), workflowApi.listRuns(workflowId, 1, null)])
+      .then(([latest, [newest]]) => {
+        if (!current) return
+        setLastRun(latest)
+        setBlockedRun(newest && blockingCompareStep(newest) ? newest : null)
+      })
       .catch(() => { /* best effort: the Runs panel reports list errors */ })
     return () => { current = false }
   }, [workflowId, runsVersion])
@@ -100,6 +110,7 @@ export function useWorkflowRun({ workflowId, primaryId, referenceMap, referenceP
       onTerminal?.(completed)
       if (completed.status === 'succeeded') {
         setLastRun(completed)
+        setBlockedRun(null)
         onSucceeded(completed)
         mark('run')
         // Next month's run counts once every input is February's file.
@@ -168,7 +179,7 @@ export function useWorkflowRun({ workflowId, primaryId, referenceMap, referenceP
   }
 
   return {
-    running, run, lastRun, runError, dismissRunError: () => setRunError(null),
+    running, run, lastRun, blockedRun, runError, dismissRunError: () => setRunError(null),
     bindingBusy, activeBinding,
     reviewReferenceId: reviewIndex > 0 ? activeBinding?.contractId : undefined,
     cancelReview: () => setPendingBindings(null),
