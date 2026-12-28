@@ -36,6 +36,38 @@ func TestInboxOutputKeepsFixedDirectory(t *testing.T) {
 	}
 }
 
+// The inbox is found under another name even before the output folder exists.
+func TestInboxOutputRejectsOtherNamesForTheInbox(t *testing.T) {
+	dir := t.TempDir()
+	inbox := filepath.Join(dir, "inbox")
+	if err := os.Mkdir(inbox, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(inbox, link); err != nil {
+		t.Fatal(err)
+	}
+	// On a case-insensitive filesystem INBOX is the inbox; elsewhere it is not.
+	upper := filepath.Join(dir, "INBOX")
+	_, upperErr := os.Stat(upper)
+	for _, tc := range []struct {
+		name, folder, output string
+		allowed              bool
+	}{
+		{"output through a link", inbox, filepath.Join(link, "new", "deeper", "out.csv"), false},
+		{"inbox chosen as a link", link, filepath.Join(inbox, "new", "out.csv"), false},
+		{"other letter case", inbox, filepath.Join(upper, "new", "out.csv"), upperErr != nil},
+		{"beside the inbox", link, filepath.Join(dir, "new", "out.csv"), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := validateInboxOutput(tc.folder, tc.output)
+			if (err == nil) != tc.allowed {
+				t.Fatalf("allowed = %v, want %v (%v)", err == nil, tc.allowed, err)
+			}
+		})
+	}
+}
+
 // A watched folder runs new files through the workflow once each, writes the
 // output, and ignores files that were there before it was turned on.
 func TestWatchedFolderRunsNewFiles(t *testing.T) {
