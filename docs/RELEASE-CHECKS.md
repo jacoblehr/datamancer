@@ -12,7 +12,8 @@ labelled prerelease on **all three platforms**, including Linux.
 
 `v0.1.0` is already tagged and published as an unsigned prerelease, so the next candidate is `v0.1.1` or later. Set the
 new version in `src/ui/package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `Cargo.lock` and
-`src-tauri/tauri.conf.json`, and draft notes under `docs/releases/`. Don't create the tag until the release commit is
+`src-tauri/tauri.conf.json`, and draft notes under `docs/releases/`, titled
+`# Datamancer <version>: data migration verification`. Don't create the tag until the release commit is
 selected and the checks below pass.
 
 Only the previous database schema version upgrades, and an unknown version is refused (`initSchema` in
