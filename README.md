@@ -181,8 +181,8 @@ datamancer-backend run --recipe ~/Datamancer/Orders/workflows/monthly.recipe.yam
   --input ~/Datamancer/Orders/datasets/incoming.csv --out clean.csv --fail-on-drift
 ```
 
-Unlike the inbox, `run --out` replaces an existing file without asking. **If `--out` points at an input file, that input is
-overwritten.** See [scheduling](docs/guides/headless.md#scheduling) for cron and launchd examples.
+Unlike the inbox, `run --out` replaces an existing file without asking. It refuses to run only when `--out` is the same
+file as an `--input`. See [scheduling](docs/guides/headless.md#scheduling) for cron and launchd examples.
 
 See [headless runs](docs/guides/headless.md) for inputs, exit codes, regression cases, resource limits, backups, and
 the machine-readable commands (`steps`, `test`, `inspect`, `run --dry-run`) that scripts and coding

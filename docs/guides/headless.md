@@ -39,9 +39,12 @@ expression reads had content (a row with a blank source is not counted). `sql` s
 result rows cannot be matched to input rows by what produced them, so only a rise in empty values in an existing
 column with an unchanged row count is reported. Use a `derived` step or an `assert` check where lost values matter.
 
-`run --out` replaces an existing file without asking. **Never point `--out` at an input file: the run overwrites that
-input with the result and still exits `0`.** `--report` and `--lineage` replace existing files too. Only the desktop
-and `automate` inbox refuses to replace an existing output.
+`run --out` replaces an existing file without asking, except an input: when `--out` is the same file as any `--input`
+(also through a relative path, symlink, hard link, different letter case on a case-insensitive filesystem, or a
+CSV or Parquet `--input` pattern such as `*.csv` that matches it), the run
+is refused before it starts, names both paths, exits `64` and leaves the input unchanged. `--report`,
+`--readiness-report` and `--lineage` are not checked and replace existing files, inputs included. Only the desktop and
+`automate` inbox refuses to replace any existing output.
 
 ## Scheduling
 
