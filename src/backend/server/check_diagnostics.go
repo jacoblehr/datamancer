@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"strconv"
 
 	"datamancer/src/backend/domain"
 	"datamancer/src/backend/duckdb"
@@ -16,7 +17,7 @@ func checkFailure(step domain.WorkflowStep, datasetID string, spec domain.Transf
 		failure.Columns = duckdb.JoinKeys(spec)
 		return failure
 	}
-	if check == "not_null" {
+	if check == "not_null" || check == "nonblank" {
 		if col, ok := spec.Params["column"].(string); ok {
 			failure.Columns = []string{col}
 		}
@@ -48,10 +49,18 @@ func (s *Server) handleCheckSample(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "the check snapshot is unavailable")
 		return
 	}
-	positions, err := s.duckDB.CheckFailureRows(r.Context(), ds.SnapshotPath, *run.CheckFailure)
+	// Pages default to 10 rows (the original size) and never exceed 100.
+	offset, limit := int64(0), int64(10)
+	if v, err := strconv.ParseInt(r.URL.Query().Get("offset"), 10, 64); err == nil && v > 0 {
+		offset = v
+	}
+	if v, err := strconv.ParseInt(r.URL.Query().Get("limit"), 10, 64); err == nil && v > 0 {
+		limit = min(v, 100)
+	}
+	positions, total, err := s.duckDB.CheckFailureRows(r.Context(), ds.SnapshotPath, *run.CheckFailure, offset, limit)
 	if err != nil {
 		writeError(w, http.StatusUnprocessableEntity, "cannot read the retained check snapshot")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"positions": positions, "datasetId": ds.ID})
+	writeJSON(w, http.StatusOK, map[string]any{"positions": positions, "total": total, "offset": offset, "limit": limit, "datasetId": ds.ID})
 }

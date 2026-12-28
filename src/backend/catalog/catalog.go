@@ -344,9 +344,9 @@ func Steps() []Step {
 			Op: domain.OpAssert, Category: "checks", Summary: "Pass data through unchanged, or fail the run when a data-quality check is violated.",
 			Target: TargetNone,
 			Params: []Param{
-				{Name: "check", Type: "string", Required: true, Enum: []string{"unique", "not_null", "row_count"}, Description: "Which check to run."},
+				{Name: "check", Type: "string", Required: true, Enum: []string{"unique", "not_null", "nonblank", "row_count"}, Description: "Which check to run."},
 				{Name: "columns", Type: "string[]", Description: "unique: key columns."},
-				text("column", "not_null: the column that must be filled in.", false),
+				text("column", "not_null: the column that must be filled in. nonblank: the column whose values must not be null, empty or whitespace-only.", false),
 				{Name: "minPercent", Type: "number", Description: "not_null: required fill percentage. Default 100."},
 				{Name: "min", Type: "integer", Description: "row_count: minimum rows."},
 				{Name: "max", Type: "integer", Description: "row_count: maximum rows."},

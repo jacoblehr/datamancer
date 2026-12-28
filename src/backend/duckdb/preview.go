@@ -16,6 +16,8 @@ type PreviewResult struct {
 	Before  *domain.RowSet     `json:"before"`
 	After   *domain.RowSet     `json:"after"`
 	Summary domain.DiffSummary `json:"summary"`
+	// Check is set for an assert step: the rule's result over the whole input.
+	Check *CheckPreview `json:"check,omitempty"`
 }
 
 // rowAligned reports whether output row i is input row i transformed: true
@@ -40,6 +42,9 @@ func (s *Store) Preview(ctx context.Context, input *domain.Dataset, spec domain.
 		return nil, err
 	}
 	defer cleanup()
+	if spec.Op == domain.OpAssert {
+		return s.previewAssert(ctx, input, spec, query, limit, maxBytes)
+	}
 	view := "preview_" + strings.ReplaceAll(uuid.New().String(), "-", "_")
 	if err := s.CreateViewAs(ctx, view, query); err != nil {
 		return nil, fmt.Errorf("transform: %w", err)

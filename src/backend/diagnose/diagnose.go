@@ -48,6 +48,8 @@ func Diagnose(run *domain.Run, wf *domain.Workflow) *Diagnosis {
 		d.unique(run, failure, names)
 	case failure != nil && failure.Check == "not_null":
 		d.notNull(run, failure, names)
+	case failure != nil && failure.Check == "nonblank":
+		d.Summary = fmt.Sprintf("The not-blank check on %s failed: %s.", strings.Join(failure.Columns, ", "), strings.TrimPrefix(failure.Summary, "check failed: "))
 	case failure != nil && failure.Check == "row_count":
 		d.rowCount(run, failure, names)
 	case failure != nil && failure.Check == "unique_reference":

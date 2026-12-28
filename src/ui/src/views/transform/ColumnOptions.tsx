@@ -22,6 +22,7 @@ export function ColumnOptions({ op, params, updateParam, allCols, enumPairs, upd
             <option value="">Choose a check…</option>
             <option value="unique">Values are unique (no duplicate keys)</option>
             <option value="not_null">A column is filled in</option>
+            <option value="nonblank">Values are not blank</option>
             <option value="row_count">Row count is within a range</option>
           </select>
         </Field>
@@ -42,6 +43,14 @@ export function ColumnOptions({ op, params, updateParam, allCols, enumPairs, upd
                 )
               })}
             </div>
+          </Field>
+        )}
+        {params.check === 'nonblank' && (
+          <Field label="Column">
+            <select className="field-input text-xs" value={params.column ?? ''} onChange={(e) => updateParam('column', e.target.value)}>
+              <option value="">Select column…</option>
+              {allCols.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
+            </select>
           </Field>
         )}
         {params.check === 'not_null' && (
