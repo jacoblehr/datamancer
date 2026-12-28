@@ -49,3 +49,7 @@ finally {
     # /T also stops the sidecar and the WebView2 processes.
     if (-not $app.HasExited) { taskkill.exe /PID $app.Id /T /F | Out-Null }
 }
+
+# A failed check has already thrown. taskkill's exit code (for example when the
+# app is already closing) must not fail a successful run.
+$global:LASTEXITCODE = 0

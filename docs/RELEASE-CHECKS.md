@@ -11,7 +11,7 @@ labelled prerelease on **all three platforms**, including Linux.
 ## Preparing a release
 
 `v0.1.0` is already tagged and published as an unsigned prerelease, so the next candidate is `v0.1.1` or later. Set the
-new version in the root and UI `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `Cargo.lock` and
+new version in `src/ui/package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `Cargo.lock` and
 `src-tauri/tauri.conf.json`, and draft notes under `docs/releases/`. Don't create the tag until the release commit is
 selected and the checks below pass.
 

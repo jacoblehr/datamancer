@@ -104,6 +104,7 @@ jobs:
           fi
       - if: runner.os == 'Linux'
         name: Install candidate and smoke-test packaged binaries
+        id: smoke_linux
         shell: bash
         run: |
           set -euo pipefail
@@ -115,6 +116,7 @@ jobs:
           } 2>&1 | tee candidate/smoke-linux.log
       - if: runner.os == 'macOS'
         name: Install candidate and smoke-test startup
+        id: smoke_macos
         timeout-minutes: 10
         shell: bash
         run: |
@@ -122,6 +124,7 @@ jobs:
           bash scripts/smoke-macos-app.sh candidate/*.dmg 2>&1 | tee candidate/smoke-macos.log
       - if: runner.os == 'Windows'
         name: Install candidate and smoke-test startup
+        id: smoke_windows
         timeout-minutes: 10
         shell: pwsh
         run: |
@@ -133,11 +136,14 @@ jobs:
         env:
           PLATFORM: ${{ matrix.platform }}
           CANDIDATE_OUTCOME: ${{ steps.candidate.outcome }}
+          # Only this platform's smoke step runs; the others report "skipped".
+          SMOKE_OUTCOME: ${{ runner.os == 'Linux' && steps.smoke_linux.outcome || runner.os == 'macOS' && steps.smoke_macos.outcome || steps.smoke_windows.outcome }}
         run: |
           {
             printf '### %s desktop candidate\n\n' "$PLATFORM"
             printf -- '- Installer staging: %s\n' "$CANDIDATE_OUTCOME"
-            echo '- CI covers installation, the installed CLI, and desktop startup; the interactive sample, export, dialogs, and relaunch still need verification.'
+            printf -- '- Installation, installed CLI and desktop startup smoke: %s\n' "$SMOKE_OUTCOME"
+            echo '- CI does not check the interactive sample, export, dialogs, or relaunch.'
           } >> "$GITHUB_STEP_SUMMARY"
       - if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
