@@ -11,12 +11,16 @@ Build a workflow in the desktop app, preview each step, and save it as a YAML re
 terminal or in CI, with exit codes for failed checks, to repeat a migration rehearsal on every new export.
 Datamancer processes data where it runs and doesn't require uploading it to a service. Workflow runs don't modify source data.
 
-**[Download Datamancer 0.1.0](https://github.com/jacoblehr/datamancer/releases/tag/v0.1.0)** for Linux x64 (`.deb`),
-macOS ARM64 (`.dmg`), or Windows x64 (`.exe`). The release page includes notes and `SHA256SUMS` to verify your download.
+**Download Datamancer** (unsigned prereleases, not stable releases):
 
-This is an **unsigned prerelease**, not a stable release. CI smoke-tested the Linux package; clean installed-app
-verification is still pending. For development builds, see [CI candidates](docs/RELEASE-CHECKS.md#candidate-artifacts)
-or [build from source](#build-from-source).
+- [Linux x64 `.deb` — v0.1.1](https://github.com/jacoblehr/datamancer/releases/download/v0.1.1/Datamancer_0.1.1_amd64.deb)
+- [macOS ARM64 `.dmg` — v0.1.0 only](https://github.com/jacoblehr/datamancer/releases/download/v0.1.0/Datamancer_0.1.0_aarch64.dmg)
+- [Windows x64 `.exe` — v0.1.0 only](https://github.com/jacoblehr/datamancer/releases/download/v0.1.0/Datamancer_0.1.0_x64-setup.exe)
+
+Verify your download against `SHA256SUMS` on the matching release page: [v0.1.1](https://github.com/jacoblehr/datamancer/releases/tag/v0.1.1)
+or [v0.1.0](https://github.com/jacoblehr/datamancer/releases/tag/v0.1.0). Installation of the v0.1.1 package was manually
+verified only in a Debian 13 (trixie) x64 container; upgrading from v0.1.0 has not been verified. For development builds,
+see [CI candidates](docs/RELEASE-CHECKS.md#candidate-artifacts) or [build from source](#build-from-source).
 
 [Try a sample](#try-it) · [Features](#features) · [Automation](#automate-recurring-runs) · [Headless runs](docs/guides/headless.md) · [Build from source](#build-from-source) · [Roadmap](docs/ROADMAP.md)
 
@@ -101,10 +105,8 @@ rehearsal; if the mapping or policy changed, absence of an old finding is not pr
 
 ### Explore a workflow in the desktop app
 
-The published 0.1.0 prerelease predates the invoice and balance migration samples; build from source to get them.
-
-[Download the prerelease](https://github.com/jacoblehr/datamancer/releases/tag/v0.1.0) or [build from source](#build-from-source),
-then choose **Open sample** for the
+The invoice and balance migration samples are available in the Linux v0.1.1 prerelease and in source builds, but not in
+v0.1.0. With v0.1.1 or a [source build](#build-from-source), choose **Open sample** for the
 [invoice migration](examples/sample-invoice-migration/README.md) rehearsal, or **Monthly orders** under **Samples** for the guided
 [monthly orders workflow](examples/sample-orders/README.md): a 12-step
 cleanup, a price list to join, and next month's export. Run it, switch to **Result**, then use **Runs** to compare it
