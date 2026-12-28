@@ -61,3 +61,14 @@ func TestStringContractAcceptsAnyInferredType(t *testing.T) {
 		t.Fatalf("integer contract over a text column must block: %+v", got)
 	}
 }
+
+// A renamed column that matching cannot pair must be named with the remedy.
+func TestUnmappedRequiredColumnNamesCandidatesAndAliases(t *testing.T) {
+	contract := domain.InputContract{Schema: []domain.ColumnContract{{Name: "id", Required: true}, {Name: "email", Required: true}}}
+	actual := &domain.Dataset{Columns: []domain.Column{{Name: "id"}, {Name: "e_mail"}, {Name: "city"}}}
+	got := Review(contract, actual, []domain.ColumnMapping{{ExpectedName: "id", ActualName: "id"}})
+	want := "required column \"email\" is not mapped (unmapped columns in this file: \"e_mail\", \"city\"). If one of them is \"email\" under another name, add it as an alias (Contract > email > Aliases, or `aliases:` in the recipe)"
+	if len(got.Problems) != 1 || got.Problems[0] != want {
+		t.Fatalf("problems: %q", got.Problems)
+	}
+}

@@ -359,7 +359,7 @@ func Steps() []Step {
 			Target:  TargetNone,
 			Params:  []Param{text("query", "A single SELECT statement reading from the table input.", true)},
 			Example: example("sql", "top-customers", map[string]any{"params": map[string]any{"query": "SELECT * FROM input ORDER BY amount DESC LIMIT 10"}}),
-			Notes:   []string{"Prefer a dedicated step when one exists; SQL steps are harder to review."},
+			Notes:   []string{"Prefer a dedicated step when one exists; SQL steps are harder to review.", "Values a query leaves empty in a new column (such as a failed TRY_CAST) are not reported; use derived when that warning matters."},
 		},
 	}
 }

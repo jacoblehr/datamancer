@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -96,9 +97,36 @@ func retainedDatasets(workflows []*domain.Workflow, runs []*domain.Run, keepRece
 	return keep
 }
 
+// ownedSnapshotName matches only the file names Datamancer writes in datasets/:
+// published snapshots, their temporaries, and the tmp_ file DuckDB's COPY uses
+// while overwriting a temporary. Cleanup never deletes any other name.
+var ownedSnapshotName = regexp.MustCompile(`^([0-9a-f]{64}|(tmp_)?\.snapshot-\d+)\.parquet$`)
+
+// checkOwnedDirs refuses a datasets/ or tmp/ that is a symlink (or anything
+// else but a real directory), so cleanup cannot delete through it.
+func checkOwnedDirs(dataDir string) error {
+	for _, name := range []string{"datasets", "tmp"} {
+		path := filepath.Join(dataDir, name)
+		info, err := os.Lstat(path)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() {
+			return fmt.Errorf("%s must be a real directory, not a symlink or file", path)
+		}
+	}
+	return nil
+}
+
 func (s *Server) buildCleanupPlan(ctx context.Context, keepRecent int) (cleanupPlan, error) {
 	plan := cleanupPlan{Items: []cleanupItem{}}
 	if err := ctx.Err(); err != nil {
+		return plan, err
+	}
+	if err := checkOwnedDirs(s.store.Dir()); err != nil {
 		return plan, err
 	}
 	runs, err := s.store.ListAllRuns() // newest first
@@ -122,7 +150,7 @@ func (s *Server) buildCleanupPlan(ctx context.Context, keepRecent int) (cleanupP
 		stalePreview := ds.Meta[producedByMeta] == producedByPreview && time.Since(ds.CreatedAt) > previewKeepAge
 		if (ds.Meta[producedByMeta] == producedByRun || stalePreview) && !keep[ds.ID] && ds.Meta["pinned"] != "true" {
 			item := cleanupItem{ID: ds.ID, Name: ds.Name, dataset: ds}
-			if info, err := os.Stat(ds.SnapshotPath); err == nil {
+			if info, ok := s.ownedSnapshot(ds.SnapshotPath); ok {
 				item.Bytes = info.Size()
 			}
 			plan.Items = append(plan.Items, item)
@@ -132,9 +160,14 @@ func (s *Server) buildCleanupPlan(ctx context.Context, keepRecent int) (cleanupP
 			referenced[filepath.Clean(ds.SnapshotPath)] = true
 		}
 	}
-	files, err := os.ReadDir(filepath.Join(s.store.Dir(), "datasets"))
-	if err != nil && !os.IsNotExist(err) {
-		return plan, err
+	// A new or empty database is no evidence that a snapshot is unwanted: the
+	// real one may have been moved, lost or not yet restored.
+	var files []os.DirEntry
+	if !s.store.Created() && len(datasets) > 0 {
+		files, err = os.ReadDir(filepath.Join(s.store.Dir(), "datasets"))
+		if err != nil && !os.IsNotExist(err) {
+			return plan, err
+		}
 	}
 	for _, entry := range files {
 		if err := ctx.Err(); err != nil {
@@ -142,10 +175,10 @@ func (s *Server) buildCleanupPlan(ctx context.Context, keepRecent int) (cleanupP
 		}
 		path := filepath.Join(s.store.Dir(), "datasets", entry.Name())
 		info, err := entry.Info()
-		if err != nil || entry.IsDir() || referenced[filepath.Clean(path)] {
+		if err != nil || !info.Mode().IsRegular() || !ownedSnapshotName.MatchString(entry.Name()) || referenced[filepath.Clean(path)] {
 			continue
 		}
-		if strings.HasPrefix(entry.Name(), ".snapshot-") && time.Since(info.ModTime()) < orphanTempAge {
+		if strings.Contains(entry.Name(), ".snapshot-") && time.Since(info.ModTime()) < orphanTempAge {
 			continue // possibly still being written
 		}
 		plan.Items = append(plan.Items, cleanupItem{Name: entry.Name(), Bytes: info.Size(), path: path})
@@ -167,7 +200,8 @@ func (s *Server) buildCleanupPlan(ctx context.Context, keepRecent int) (cleanupP
 // output (run history); intermediates of each workflow's latest keepRecent
 // runs (the step cache). Deleted: other run-produced datasets, step-preview
 // datasets older than previewKeepAge, and orphaned snapshot files (e.g. left
-// by a crash).
+// by a crash). Orphans are left alone when the database was just created or
+// holds no datasets.
 func (s *Server) cleanup(ctx context.Context, keepRecent int, preview bool, token string) (cleanupPlan, GCResult, error) {
 	var result GCResult
 	if !s.snapshotWork.TryLock() {
@@ -200,20 +234,33 @@ func (s *Server) cleanup(ctx context.Context, keepRecent int, preview bool, toke
 	return plan, result, nil
 }
 
+// ownedSnapshot reports whether a recorded path is a file Datamancer may
+// delete: a regular file with a snapshot name, directly inside this data
+// directory's real datasets/ folder. A database can record any path.
+func (s *Server) ownedSnapshot(path string) (os.FileInfo, bool) {
+	if filepath.Dir(path) != filepath.Join(s.store.Dir(), "datasets") ||
+		!ownedSnapshotName.MatchString(filepath.Base(path)) || checkOwnedDirs(s.store.Dir()) != nil {
+		return nil, false
+	}
+	info, err := os.Lstat(filepath.Clean(path))
+	if err != nil || !info.Mode().IsRegular() {
+		return nil, false
+	}
+	return info, true
+}
+
 // deleteDataset removes a dataset's metadata and snapshot file,
-// returning the bytes freed. The caller holds the exclusive snapshotWork lock.
+// returning the bytes freed. A file ownedSnapshot rejects is left in place. The
+// caller holds the exclusive snapshotWork lock.
 func (s *Server) deleteDataset(ds *domain.Dataset) (int64, error) {
 	if err := s.store.DeleteDataset(ds.ID); err != nil {
 		return 0, err
 	}
-	if ds.SnapshotPath == "" {
+	info, ok := s.ownedSnapshot(ds.SnapshotPath)
+	if !ok {
 		return 0, nil
 	}
-	info, err := os.Stat(ds.SnapshotPath)
-	if err != nil {
-		return 0, nil
-	}
-	if err := os.Remove(ds.SnapshotPath); err != nil {
+	if err := os.Remove(filepath.Clean(ds.SnapshotPath)); err != nil {
 		return 0, fmt.Errorf("delete snapshot of %q: %w", ds.ID, err)
 	}
 	return info.Size(), nil

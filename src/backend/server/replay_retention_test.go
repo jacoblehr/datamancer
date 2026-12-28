@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -91,7 +92,13 @@ steps:
 
 func TestRetentionRequiresUnchangedPreview(t *testing.T) {
 	dir := t.TempDir()
-	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
+	s, closeServer := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
+	// Orphans are only reclaimed from an existing database with datasets.
+	if err := s.store.SaveDataset(&domain.Dataset{ID: "kept", Name: "kept"}); err != nil {
+		t.Fatal(err)
+	}
+	closeServer()
+	s, _ = lifecycleServer(t, filepath.Join(dir, "metadata.db"))
 	makeOrphan := func(name string) {
 		t.Helper()
 		if err := os.MkdirAll(filepath.Join(dir, "datasets"), 0700); err != nil {
@@ -101,12 +108,12 @@ func TestRetentionRequiresUnchangedPreview(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	makeOrphan("a.parquet")
+	makeOrphan(strings.Repeat("a", 64) + ".parquet")
 	plan, _, err := s.cleanup(t.Context(), 0, true, "")
 	if err != nil || len(plan.Items) != 1 {
 		t.Fatalf("preview: %+v %v", plan, err)
 	}
-	makeOrphan("b.parquet")
+	makeOrphan(strings.Repeat("b", 64) + ".parquet")
 	if _, _, err := s.cleanup(t.Context(), 0, false, plan.Token); err != errCleanupChanged {
 		t.Fatalf("stale preview accepted: %v", err)
 	}

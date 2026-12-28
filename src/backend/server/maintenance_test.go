@@ -18,7 +18,7 @@ import (
 
 func TestGarbageCollectionKeepsHistoryAndRecentCache(t *testing.T) {
 	dir := t.TempDir()
-	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
+	s, closeServer := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
 	wf := &domain.Workflow{ID: "gc", Steps: []domain.WorkflowStep{
 		{ID: "trim", Position: 0, Type: domain.StepTypeTransform, Enabled: true, Config: domain.StepConfig{"column": "name", "op": "trim"}},
 		{ID: "upper", Position: 1, Type: domain.StepTypeTransform, Enabled: true, Config: domain.StepConfig{"column": "name", "op": "uppercase"}},
@@ -37,7 +37,10 @@ func TestGarbageCollectionKeepsHistoryAndRecentCache(t *testing.T) {
 		_, err := s.store.GetDataset(id)
 		return err == nil
 	}
-	orphan := filepath.Join(dir, "datasets", "orphan.parquet")
+	// Orphans are only reclaimed once the database is no longer new.
+	closeServer()
+	s, _ = lifecycleServer(t, filepath.Join(dir, "metadata.db"))
+	orphan := filepath.Join(dir, "datasets", strings.Repeat("a", 64)+".parquet")
 	if err := os.WriteFile(orphan, []byte("x"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +209,7 @@ func TestDataDirectoryIsPortable(t *testing.T) {
 // Spill directories go under <data>/tmp and stale ones are swept at startup.
 func TestStartupSweepsStaleSpillDirectories(t *testing.T) {
 	dir := t.TempDir()
-	stale := filepath.Join(dir, "tmp", "datamancer-duckdb-crashed")
+	stale := filepath.Join(dir, "tmp", "datamancer-duckdb-4242")
 	if err := os.MkdirAll(stale, 0700); err != nil {
 		t.Fatal(err)
 	}

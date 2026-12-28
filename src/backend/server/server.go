@@ -45,6 +45,9 @@ type Server struct {
 func New(st *store.Store, hub *events.Hub) (*Server, error) {
 	// Spill directories live under the data directory and are swept at
 	// startup (one backend per data directory, as with its SQLite database).
+	if err := checkOwnedDirs(st.Dir()); err != nil {
+		return nil, fmt.Errorf("server: %w", err)
+	}
 	tempRoot := filepath.Join(st.Dir(), "tmp")
 	if err := duckdb.SweepTempRoot(tempRoot); err != nil {
 		log.Printf("server: clean temporary directory: %v", err)

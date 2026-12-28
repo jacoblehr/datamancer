@@ -353,7 +353,8 @@ func emptiedLimitError(wf *domain.Workflow, metrics []domain.StepMetrics) error 
 }
 
 // stepMetrics compares a step's output with its input: rows in and out, and
-// values that became empty. Columns new in the output count all their nulls.
+// values that became empty. A column new in the output is counted only when a
+// step derives it row by row from source columns.
 func (s *Server) stepMetrics(ctx context.Context, planned workflow.PlannedStep, before, after *domain.Dataset, beforeNulls map[string]int64) (domain.StepMetrics, map[string]int64, error) {
 	_, afterNulls, err := s.duckDB.NullCounts(ctx, after.SnapshotPath, after.Columns)
 	if err != nil {
@@ -384,25 +385,55 @@ func (s *Server) stepMetrics(ctx context.Context, planned workflow.PlannedStep, 
 			}
 		}
 	}
+	if planned.Spec.Op == domain.OpDerived && before.RowCount == after.RowCount {
+		output := planned.Spec.OutputColumn
+		if _, existed := beforeNulls[output]; !existed {
+			n, err := s.derivedEmptied(ctx, planned.Spec, before, after)
+			if err != nil {
+				return domain.StepMetrics{}, nil, err
+			}
+			if n > 0 {
+				m.NewNulls = map[string]int64{output: n}
+			}
+		}
+	}
 	if before.RowCount == after.RowCount {
 		for column, n := range afterNulls {
 			if _, counted := exact[column]; counted {
 				continue
 			}
-			prior, existed := beforeNulls[column]
-			if added := n - prior; added > 0 || (!existed && n > 0) {
+			// A column new in the output (a join's lookup value, a renamed
+			// column) never held a value here, so its blanks emptied nothing.
+			if prior, existed := beforeNulls[column]; existed && n > prior {
 				if m.NewNulls == nil {
 					m.NewNulls = map[string]int64{}
 				}
-				if existed {
-					m.NewNulls[column] = added
-				} else {
-					m.NewNulls[column] = n
-				}
+				m.NewNulls[column] = n - prior
 			}
 		}
 	}
 	return m, afterNulls, nil
+}
+
+// derivedEmptied counts the values a derived step lost in the new column it
+// added: rows left empty although every column the expression reads had content.
+func (s *Server) derivedEmptied(ctx context.Context, spec domain.TransformSpec, before, after *domain.Dataset) (int64, error) {
+	expression, _ := spec.Params["expression"].(string)
+	read, err := duckdb.CheckSQLExpression(expression)
+	if err != nil {
+		return 0, err
+	}
+	var sources []string
+	for _, name := range read {
+		// DuckDB matches column names case-insensitively.
+		if i := slices.IndexFunc(before.Columns, func(c domain.Column) bool { return strings.EqualFold(c.Name, name) }); i >= 0 {
+			sources = append(sources, before.Columns[i].Name)
+		}
+	}
+	if len(sources) == 0 {
+		return 0, nil
+	}
+	return s.duckDB.EmptiedFromSources(ctx, before.SnapshotPath, after.SnapshotPath, sources, spec.OutputColumn)
 }
 
 // rowAlignedColumns lists, for steps that keep every row in place (cell

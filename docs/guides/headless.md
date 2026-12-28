@@ -1,5 +1,8 @@
 # Headless runs
 
+Release packages include `datamancer-backend`; see
+[where it is installed](../../README.md#automate-recurring-runs) on each system.
+
 `workflow.v1` is the only supported recipe format. These YAML recipes run without the desktop app, using the same engine and column-matching rules:
 
 ```bash
@@ -30,11 +33,18 @@ or by `--fail-on-drift`, `64` invalid CLI arguments. Exit `3` leaves the destina
 `--fail-on-drift`. In **Contract**, set an emptied-values limit (`max_emptied` on a recipe column) to fail when the
 run reports more newly emptied values than allowed. Steps that keep every row in place (cleaning, parsing and
 validation steps, `cast`, and a `derived` expression that replaces a column) are counted row by row, so values a step
-fills cannot hide values it empties; other steps report their net increase in empty values.
+fills cannot hide values it empties; other steps report their net increase in empty values. A column a join or rename adds is not
+counted, since nothing was there to empty. A new `derived` column counts the rows left empty although every column its
+expression reads had content (a row with a blank source is not counted). `sql` steps cannot warn this way: their
+result rows cannot be matched to input rows by what produced them, so only a rise in empty values in an existing
+column with an unchanged row count is reported. Use a `derived` step or an `assert` check where lost values matter.
 
-`run --out` replaces an existing file without asking. **Never point `--out` at an input file: the run overwrites that
-input with the result and still exits `0`.** `--report` and `--lineage` replace existing files too. Only the desktop
-and `automate` inbox refuses to replace an existing output.
+`run` replaces existing `--out`, `--report`, `--readiness-report` and `--lineage` files without asking, except an
+input: when any of these paths (after `{input}` and date placeholders are filled in) is the same file as any `--input`
+(also through a relative path, symlink, hard link, different letter case on a case-insensitive filesystem, or a
+CSV or Parquet `--input` pattern such as `*.csv` that matches it), the run
+is refused before it starts, names both paths, exits `64` and leaves the input unchanged. Only the desktop and
+`automate` inbox refuses to replace any existing output.
 
 ## Scheduling
 

@@ -116,3 +116,22 @@ func TestJoinAndUnionReferenceDatasets(t *testing.T) {
 		}
 	}
 }
+
+// A join that drops one row and repeats another has the input's row count; the
+// preview must still report both, and no positional "changed" count.
+func TestPreviewJoinReportsDroppedAndAddedRows(t *testing.T) {
+	s := openTestStore(t)
+	people := snapshotOf(t, s, "people", `SELECT * FROM (VALUES (1, 'a'), (2, 'b'), (3, 'c'), (NULL, 'd')) v(id, name)`)
+	tags := snapshotOf(t, s, "tags", `SELECT * FROM (VALUES (1, 'x'), (1, 'y'), (1, 'z'), (2, 'w')) v(id, tag)`)
+	resolve := func(string) (*domain.Dataset, error) { return tags, nil }
+	for how, want := range map[string]struct{ removed, added int64 }{"inner": {2, 2}, "left": {0, 2}} {
+		spec := domain.TransformSpec{Op: domain.OpJoin, Params: map[string]any{"dataset": "tags", "on": "id", "how": how, "matches": "many"}}
+		got, err := s.Preview(t.Context(), people, spec, resolve, 10, 1<<20)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Summary.RemovedRows != want.removed || got.Summary.AddedRows != want.added || got.Summary.ChangedRows != 0 {
+			t.Fatalf("%s join: %+v", how, got.Summary)
+		}
+	}
+}
