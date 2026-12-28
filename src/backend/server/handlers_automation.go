@@ -57,12 +57,33 @@ func (s *Server) handleGetAutomation(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.automationStatus(a, time.Now()))
 }
 
-func (s *Server) lockAutomationRequest(w http.ResponseWriter, r *http.Request, id string) func() {
-	release := s.automationLocks.acquire(r.Context(), id)
-	if release == nil {
-		writeError(w, http.StatusRequestTimeout, "request cancelled while waiting for the inbox")
+// inboxOperation rejects known contention before heavy admission without
+// reserving an inbox while waiting for capacity. After admission it tries the
+// lock once, since the poller or another request might now own the inbox.
+func (s *Server) inboxOperation(heavy func(http.HandlerFunc) http.HandlerFunc, next http.HandlerFunc) http.HandlerFunc {
+	busy := func(w http.ResponseWriter) {
+		writeError(w, http.StatusConflict, "inbox is busy; retry when its current operation finishes")
 	}
-	return release
+	admitted := heavy(func(w http.ResponseWriter, r *http.Request) {
+		release := s.automationLocks.tryAcquire(r.PathValue("id"))
+		if release == nil {
+			busy(w)
+			return
+		}
+		defer release()
+		next(w, r)
+	})
+	return func(w http.ResponseWriter, r *http.Request) {
+		if err := r.Context().Err(); err != nil {
+			s.writeErr(w, err)
+			return
+		}
+		if s.automationLocks.isBusy(r.PathValue("id")) {
+			busy(w)
+			return
+		}
+		admitted(w, r)
+	}
 }
 
 type automationSettings struct {
@@ -113,11 +134,6 @@ func (s *Server) handleSaveAutomation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	release := s.lockAutomationRequest(w, r, id)
-	if release == nil {
-		return
-	}
-	defer release()
 	if _, err := s.store.GetWorkflow(id); err != nil {
 		s.writeErr(w, err)
 		return
@@ -142,11 +158,6 @@ func (s *Server) handleSaveAutomation(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDeleteAutomation(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	release := s.lockAutomationRequest(w, r, id)
-	if release == nil {
-		return
-	}
-	defer release()
 	if err := s.store.DeleteAutomation(id); err != nil {
 		s.internalError(w, err)
 		return
@@ -157,11 +168,6 @@ func (s *Server) handleDeleteAutomation(w http.ResponseWriter, r *http.Request) 
 // handleRunAutomationNow processes settled, unattempted files immediately.
 func (s *Server) handleRunAutomationNow(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	release := s.lockAutomationRequest(w, r, id)
-	if release == nil {
-		return
-	}
-	defer release()
 	a, err := s.store.GetAutomation(id)
 	if err != nil {
 		s.internalError(w, err)
