@@ -304,6 +304,12 @@ func runCommand(args []string) int {
 			return exitUsage
 		}
 	}
+	// Refuse before the data directory is opened, so nothing has run or changed.
+	outPath := server.ExpandOutputTemplate(*output, inputs[""], time.Now())
+	if input, same := inputSameAs(outPath, inputs); same && *output != "" {
+		fmt.Fprintf(os.Stderr, "run: --out %q is the same file as --input %q; choose a different --out path\n", outPath, input)
+		return exitUsage
+	}
 	if *dataDir == "" {
 		home, err := os.UserHomeDir()
 		if err != nil {
@@ -325,7 +331,6 @@ func runCommand(args []string) int {
 		return exitFailed
 	}
 	defer closeAll()
-	outPath := server.ExpandOutputTemplate(*output, inputs[""], time.Now())
 	result, err := srv.RunHeadlessInputs(ctx, string(text), inputs, outPath, server.HeadlessOptions{FailOnDrift: *failOnDrift, Target: target})
 	if result != nil && result.Run != nil {
 		if *reportPath != "" {
@@ -358,6 +363,30 @@ func runCommand(args []string) int {
 	run := result.Run
 	fmt.Fprintf(os.Stderr, "datamancer: %d rows in → %d rows out → %s\n", run.Metrics.RowsIn, run.Metrics.RowsOut, result.Output)
 	return exitOK
+}
+
+// inputSameAs reports the input that is the same file as output, however either
+// is spelled (relative path, symlink, hard link or letter case). Paths are made
+// absolute first, as RunHeadlessInputs does, so this checks the files it would
+// read and write.
+func inputSameAs(output string, inputs inputFlags) (string, bool) {
+	stat := func(path string) (os.FileInfo, error) {
+		abs, err := filepath.Abs(path)
+		if err != nil {
+			return nil, err
+		}
+		return os.Stat(abs)
+	}
+	outInfo, err := stat(output)
+	if err != nil {
+		return "", false // nothing there to overwrite
+	}
+	for _, input := range inputs {
+		if info, err := stat(input); err == nil && os.SameFile(outInfo, info) {
+			return input, true
+		}
+	}
+	return "", false
 }
 
 // runExitCode maps a failed run to the documented exit codes.

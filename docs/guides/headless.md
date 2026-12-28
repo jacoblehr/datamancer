@@ -32,9 +32,11 @@ run reports more newly emptied values than allowed. Steps that keep every row in
 validation steps, `cast`, and a `derived` expression that replaces a column) are counted row by row, so values a step
 fills cannot hide values it empties; other steps report their net increase in empty values.
 
-`run --out` replaces an existing file without asking. **Never point `--out` at an input file: the run overwrites that
-input with the result and still exits `0`.** `--report` and `--lineage` replace existing files too. Only the desktop
-and `automate` inbox refuses to replace an existing output.
+`run --out` replaces an existing file without asking, except an input: when `--out` is the same file as any `--input`
+(also through a relative path, symlink, hard link or different letter case on a case-insensitive filesystem), the run
+is refused before it starts, names both paths, exits `64` and leaves the input unchanged. `--report`,
+`--readiness-report` and `--lineage` are not checked and replace existing files, inputs included. Only the desktop and
+`automate` inbox refuses to replace any existing output.
 
 ## Scheduling
 
