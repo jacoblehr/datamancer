@@ -124,6 +124,7 @@ test('an existing data view can start a separate comparison with a dataset in th
   await expect(page.getByRole('tab', { name: 'Compare', exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: 'Compare with…', exact: true }).click()
   const setup = page.getByRole('dialog', { name: 'Compare two exports' })
+  await expect(setup.getByRole('note')).toContainText('steps in the current workflow are not applied')
   const picker = setup.getByLabel('Replacement dataset')
   const option = await picker.getByRole('option', { name: /orders-2025-02/ }).getAttribute('value')
   await picker.selectOption(option!)

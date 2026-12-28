@@ -131,6 +131,7 @@ export function CompareSetup({ onClose, onPrepare, existing }: {
 
   return <Dialog open title="Compare two exports" onClose={() => void cancel()} className="w-full max-w-2xl p-5">
     <div className="max-h-[65vh] space-y-4 overflow-auto py-2">
+      {existing && <p role="note" className="text-sm text-warning">This compares {existing.legacy.name} as imported. Cleaning and other steps in the current workflow are not applied to the new comparison.</p>}
       {!draft ? <>
         <p className="text-sm text-gray-400">Choose both files from the same rehearsal. Datamancer imports local snapshots and does not edit your source files.</p>
         {existing && <div className="space-y-2 text-sm">
