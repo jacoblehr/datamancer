@@ -256,6 +256,7 @@ function StepRow({
           className="flex w-full min-w-0 items-start gap-2 text-left"
           onClick={() => onSelect(step)}
           aria-current={active ? 'step' : undefined}
+          data-step-row={step.id}
         >
           <StepNumber index={index} />
           <span className="min-w-0 flex-1">

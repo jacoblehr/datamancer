@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { expect, test } from './fixtures'
 import type { Locator, Page } from '@playwright/test'
 
@@ -26,59 +27,80 @@ const PADDED_CSV = [
 
 const REVIEW = 'Review fix: Trim whitespace'
 const HEADING = 'Trim whitespace in transaction_id'
+const duplicates = resolve(dirname(fileURLToPath(import.meta.url)), '../../../examples/sample-reconciliation/statement-duplicate.csv')
 const SHOTS = join(process.cwd(), 'test-results', 'preview-apply')
 
-async function api(backend: Backend, method: string, path: string, body?: unknown): Promise<string> {
+async function api<T = unknown>(backend: Backend, method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(`http://127.0.0.1:${backend.port}${path}`, {
     method,
     headers: { Authorization: `Bearer ${backend.token}`, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   })
-  if (!res.ok) throw new Error(`${method} ${path}: HTTP ${res.status}`)
-  return res.text()
+  if (!res.ok) throw new Error(`${method} ${path}: HTTP ${res.status} ${await res.text()}`)
+  const text = await res.text()
+  // The recipe export is YAML; everything else is JSON.
+  return (text.startsWith('{') || text.startsWith('[') ? JSON.parse(text) : text) as T
 }
 
-/** The sample workflow's id, its step count and its saved recipe text. */
-async function savedState(backend: Backend) {
-  const projects = JSON.parse(await api(backend, 'GET', '/projects')) as { id: string }[]
-  const workflows = JSON.parse(await api(backend, 'GET', `/projects/${projects[0].id}/workflows`)) as { id: string; name: string }[]
-  const workflow = workflows.find((w) => /Statement reconciliation/.test(w.name))
-  if (!workflow) throw new Error(`no sample workflow among ${workflows.map((w) => w.name).join(', ')}`)
-  const detail = JSON.parse(await api(backend, 'GET', `/workflows/${workflow.id}`)) as { steps: unknown[] }
-  const recipe = await api(backend, 'GET', `/workflows/${workflow.id}/recipe`)
-  return { stepCount: detail.steps.length, recipe }
+interface Saved { id: string; name: string; steps: { id: string; name: string; config: Record<string, unknown> }[] }
+
+async function workflows(backend: Backend): Promise<Saved[]> {
+  const projects = await api<{ id: string }[]>(backend, 'GET', '/projects')
+  return api<Saved[]>(backend, 'GET', `/projects/${projects[0].id}/workflows`)
 }
 
-/**
- * Opens the sample workflow with the padded file as input, in its Profile view.
- * 'issues' is the issue list's Review fix; 'inspector' opens the column inspector
- * for transaction_id and uses its Review fix. Returns the button that opens the preview.
- */
-async function openPadded(page: Page, backend: Backend, route: 'issues' | 'inspector'): Promise<Locator> {
-  const csvPath = join(backend.dataDir, 'padded-ids.csv')
-  await writeFile(csvPath, PADDED_CSV, 'utf8')
+/** Every workflow's saved recipe text, for "nothing was saved". */
+async function savedRecipes(backend: Backend): Promise<string> {
+  const all = await workflows(backend)
+  return (await Promise.all(all.map(async (w) => JSON.stringify(await api(backend, 'GET', `/workflows/${w.id}/recipe`))))).join('\n')
+}
+
+async function sample(backend: Backend): Promise<Saved> {
+  const found = (await workflows(backend)).find((w) => /Statement reconciliation/.test(w.name))
+  if (!found) throw new Error('no sample workflow')
+  return api<Saved>(backend, 'GET', `/workflows/${found.id}`)
+}
+
+/** Opens the sample project and imports `file` into it, as the desktop's file dialog would. */
+async function openSampleWith(page: Page, backend: Backend, file: string) {
   await page.goto('/')
   await page.getByRole('button', { name: /statement reconciliation/i }).first().click()
   await expect(page.getByText('Statement reconciliation (sample)').first()).toBeVisible()
-  const projects = JSON.parse(await api(backend, 'GET', '/projects')) as { id: string }[]
-  await api(backend, 'POST', '/import', { projectId: projects[0].id, source: { type: 'file', filePath: csvPath } })
+  const projects = await api<{ id: string }[]>(backend, 'GET', '/projects')
+  await api(backend, 'POST', '/import', { projectId: projects[0].id, source: { type: 'file', filePath: file } })
   await page.reload()
   await page.getByRole('button', { name: 'Open Statement reconciliation' }).first().click()
-  const input = page.locator('select').filter({ has: page.locator('option', { hasText: 'padded-ids.csv' }) }).first()
-  await input.selectOption({ label: (await input.locator('option', { hasText: 'padded-ids.csv' }).textContent()) ?? '' })
-  await page.getByRole('button', { name: 'Profile', exact: true }).first().click()
+}
+
+async function selectInput(page: Page, name: string) {
+  const input = page.locator('select').filter({ has: page.locator('option', { hasText: name }) }).first()
+  await input.selectOption({ label: (await input.locator('option', { hasText: name }).textContent()) ?? '' })
+}
+
+async function paddedFile(backend: Backend): Promise<string> {
+  const path = join(backend.dataDir, 'padded-ids.csv')
+  await writeFile(path, PADDED_CSV, 'utf8')
+  return path
+}
+
+/**
+ * The Profile view of the padded file, in the sample workflow or on the dataset
+ * alone. Returns the issue list's button or the column inspector's.
+ */
+async function openPadded(page: Page, backend: Backend, route: 'issues' | 'inspector', where: 'workflow' | 'dataset' = 'workflow'): Promise<Locator> {
+  await openSampleWith(page, backend, await paddedFile(backend))
+  if (where === 'workflow') await selectInput(page, 'padded-ids.csv')
+  else await page.getByRole('button', { name: /^padded-ids\.csv/ }).first().click()
+  await page.getByRole('tab', { name: 'Profile', exact: true }).click()
+  let opener = page.getByRole('button', { name: REVIEW, exact: true }).first()
   if (route === 'inspector') {
     await page.locator('button[aria-pressed]', { hasText: 'transaction_id' }).first().click()
-    const opener = page.locator('aside').getByRole('button', { name: REVIEW })
-    await expect(opener).toBeVisible()
-    return opener
+    opener = page.locator('aside').getByRole('button', { name: REVIEW })
   }
-  const opener = page.getByRole('button', { name: REVIEW, exact: true }).first()
   await expect(opener).toBeVisible()
   return opener
 }
 
-/** Opens the preview from its opener and waits until the count is known. */
 async function openPreview(page: Page, opener: Locator) {
   await opener.click()
   const dialog = page.getByRole('dialog', { name: HEADING })
@@ -86,90 +108,151 @@ async function openPreview(page: Page, opener: Locator) {
   return dialog
 }
 
-test.describe('preview before apply', () => {
-  test('cancel saves nothing and returns focus to the opener', async ({ page, backend }) => {
-    const opener = await openPadded(page, backend, 'issues')
-    const before = await savedState(backend)
-    const dialog = await openPreview(page, opener)
-
-    // Cancel takes initial focus; the preview states that nothing was applied.
-    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
-    await expect(dialog.getByText('No changes have been applied.')).toBeVisible()
-    await dialog.getByRole('button', { name: 'Cancel' }).click()
-
-    await expect(dialog).toHaveCount(0)
-    await expect(opener).toBeFocused()
-    const after = await savedState(backend)
-    expect(after.stepCount).toBe(before.stepCount)
-    expect(after.recipe).toBe(before.recipe)
+/** Makes step creation fail in the app, to reach the apply-failure state. */
+async function failStepCreation(page: Page) {
+  await page.evaluate(() => {
+    // SAFETY: the e2e shim's backend function, an untyped global.
+    const w = window as unknown as { __datamancerBackend: (...args: unknown[]) => Promise<unknown> }
+    const real = w.__datamancerBackend
+    w.__datamancerBackend = (...args) => args[0] === 'POST' && String(args[1]).endsWith('/steps')
+      ? Promise.resolve({ ok: false, value: { status: 500, message: 'forced failure' } })
+      : real(...args)
   })
+}
 
-  test('escape closes the preview, saves nothing and restores focus', async ({ page, backend }) => {
-    const opener = await openPadded(page, backend, 'issues')
-    const before = await savedState(backend)
-    await openPreview(page, opener)
-    await page.keyboard.press('Escape')
-    await expect(page.getByRole('dialog', { name: HEADING })).toHaveCount(0)
-    await expect(opener).toBeFocused()
-    expect((await savedState(backend)).recipe).toBe(before.recipe)
-  })
+/** Exactly one step row has focus, and it is the selected one. */
+async function expectNewStepFocused(page: Page) {
+  await expect(page.locator('[data-step-row]:focus')).toHaveCount(1)
+  await expect(page.locator('[data-step-row]:focus')).toContainText(/trim|Remove duplicates/i)
+}
 
-  test('keyboard: tab cycles inside the preview, apply is focusable and reachable', async ({ page, backend }) => {
-    const opener = await openPadded(page, backend, 'issues')
-    const dialog = await openPreview(page, opener)
-    const cancel = dialog.getByRole('button', { name: 'Cancel' })
-    const apply = dialog.getByRole('button', { name: 'Apply step' })
-    await expect(cancel).toBeFocused()
-    await page.keyboard.press('Tab')
-    await expect(apply).toBeFocused()
-    await expect(apply).toHaveAttribute('aria-disabled', 'false')
-    // Tab from the last control wraps to the first, staying inside the dialog.
-    await page.keyboard.press('Tab')
-    await expect(cancel).toBeFocused()
-    await page.keyboard.press('Shift+Tab')
-    await expect(apply).toBeFocused()
-    await page.keyboard.press('Escape')
-  })
-
-  test('column inspector apply: one step, saved message, count matches the preview', async ({ page, backend }) => {
-    const opener = await openPadded(page, backend, 'inspector')
-    const before = await savedState(backend)
-    const dialog = await openPreview(page, opener)
-    const apply = dialog.getByRole('button', { name: 'Apply step' })
-    // A double activation must add one step.
-    await apply.dblclick()
-    await expect(page.getByText(/^Saved to /)).toBeVisible()
-    await expect(page.getByRole('dialog', { name: HEADING })).toHaveCount(0)
-    const after = await savedState(backend)
-    expect(after.stepCount).toBe(before.stepCount + 1)
-    expect(after.recipe).toContain('trim')
-    // The new step takes focus; the opener does not.
-    await expect(opener).not.toBeFocused()
-  })
-
-  test('stale: changing the input or step position while open marks the preview out of date', async () => {
-    // Not reachable in the browser: the preview is modal and nothing in the app refreshes the
-    // workflow in the background, so there is no user action that changes the input while it is open.
-    test.skip(true, 'no in-app action changes the input while the modal preview is open')
-  })
-})
-
-const VIEWPORTS = [800, 1024, 1440]
-const THEMES = ['dark', 'light'] as const
-
-test.describe('preview states at each width and theme', () => {
-  for (const width of VIEWPORTS) {
-    for (const theme of THEMES) {
-      test(`screenshot ${width} ${theme}`, async ({ page, backend }) => {
-        mkdirSync(SHOTS, { recursive: true })
-        await page.setViewportSize({ width, height: 900 })
-        const opener = await openPadded(page, backend, 'issues')
-        await page.evaluate((value) => document.documentElement.setAttribute('data-theme', value), theme)
+for (const route of ['issues', 'inspector'] as const) {
+  test.describe(`preview before apply: ${route}`, () => {
+    test('Cancel and Escape save nothing and return focus to the opener', async ({ page, backend }) => {
+      const opener = await openPadded(page, backend, route)
+      const before = await savedRecipes(backend)
+      for (const close of ['cancel', 'escape'] as const) {
         const dialog = await openPreview(page, opener)
         await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
-        await page.screenshot({ path: join(SHOTS, `preview-${width}-${theme}.png`) })
-        await dialog.getByRole('button', { name: 'Cancel' }).click()
-      })
-    }
-  }
+        await expect(dialog.getByText('No changes have been applied.')).toBeVisible()
+        if (close === 'cancel') await page.keyboard.press('Enter')
+        else await page.keyboard.press('Escape')
+        await expect(dialog).toHaveCount(0)
+        await expect(opener).toBeFocused()
+      }
+      expect(await savedRecipes(backend)).toBe(before)
+    })
+
+    test('double activation adds one step and focuses it', async ({ page, backend }) => {
+      const opener = await openPadded(page, backend, route)
+      const before = await sample(backend)
+      const dialog = await openPreview(page, opener)
+      await dialog.getByRole('button', { name: 'Apply step' }).dblclick()
+      await expect(page.getByText('Saved to Statement reconciliation (sample)')).toBeVisible()
+      await expect(dialog).toHaveCount(0)
+      await expectNewStepFocused(page)
+      expect((await sample(backend)).steps).toHaveLength(before.steps.length + 1)
+    })
+  })
+}
+
+test('keyboard: Tab stays inside the preview and Enter applies once', async ({ page, backend }) => {
+  const opener = await openPadded(page, backend, 'issues')
+  const before = await sample(backend)
+  await opener.focus()
+  await page.keyboard.press('Enter')
+  const dialog = page.getByRole('dialog', { name: HEADING })
+  await expect(dialog.getByRole('status')).toHaveText('3 of 6 rows will change.')
+  const cancel = dialog.getByRole('button', { name: 'Cancel' })
+  const apply = dialog.getByRole('button', { name: 'Apply step' })
+  await expect(cancel).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(apply).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(cancel).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(apply).toBeFocused()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
+  await expectNewStepFocused(page)
+  expect((await sample(backend)).steps).toHaveLength(before.steps.length + 1)
 })
+
+test('dataset view: a failed apply leaves no workflow, a double apply makes one', async ({ page, backend }) => {
+  const opener = await openPadded(page, backend, 'issues', 'dataset')
+  const before = await workflows(backend)
+  const dialog = await openPreview(page, opener)
+  const apply = dialog.getByRole('button', { name: 'Apply and create workflow' })
+
+  await failStepCreation(page)
+  await apply.click()
+  await expect(dialog.getByRole('alert')).toHaveText('Couldn’t apply the step. Nothing was changed.')
+  expect(await workflows(backend)).toHaveLength(before.length)
+
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await page.reload()
+  await page.getByRole('button', { name: 'Open Statement reconciliation' }).first().click()
+  await page.getByRole('button', { name: /^padded-ids\.csv/ }).first().click()
+  await page.getByRole('tab', { name: 'Profile', exact: true }).click()
+  await openPreview(page, page.getByRole('button', { name: REVIEW, exact: true }).first())
+  await apply.dblclick()
+  await expect(page.getByText('Saved to Clean padded-ids.csv')).toBeVisible()
+  await expectNewStepFocused(page)
+  const after = await workflows(backend)
+  expect(after).toHaveLength(before.length + 1)
+  expect((await api<Saved>(backend, 'GET', `/workflows/${after.find((w) => w.name === 'Clean padded-ids.csv')!.id}`)).steps).toHaveLength(1)
+})
+
+test('run history: preview, stale after a step changes, then apply once', async ({ page, backend }) => {
+  await openSampleWith(page, backend, duplicates)
+  await selectInput(page, 'statement-duplicate.csv')
+  await page.getByRole('button', { name: 'Run', exact: true }).click()
+  await page.getByRole('button', { name: 'Runs' }).click()
+  await expect(page.getByText(/^Check failed:/).first()).toBeVisible()
+  await page.getByRole('button', { name: 'Suggest a fix' }).first().click()
+  const opener = page.getByLabel('Suggested fixes').getByRole('button', { name: 'Add this step before the failed step' })
+  const before = await sample(backend)
+  const recipes = await savedRecipes(backend)
+
+  await opener.click()
+  const dialog = page.getByRole('dialog', { name: 'Remove duplicates before the check' })
+  await expect(dialog.getByRole('status')).toHaveText(/rows will change\./)
+  await expect(dialog.getByText(/^Applies after step 2: /)).toBeVisible()
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(opener).toBeFocused()
+  expect(await savedRecipes(backend)).toBe(recipes)
+
+  await opener.click()
+  await expect(dialog.getByRole('status')).toHaveText(/rows will change\./)
+  // The step before the position is renamed elsewhere; Ctrl+Enter starts a run, which reloads the workflow.
+  await api(backend, 'PUT', `/workflows/${before.id}/steps/${before.steps[1].id}`, { ...before.steps[1], name: 'Renamed elsewhere' })
+  await page.keyboard.press('Control+Enter')
+  await expect(dialog.getByRole('status')).toHaveText('The data changed. Preview again.')
+  const apply = dialog.getByRole('button', { name: 'Apply step' })
+  await expect(apply).toHaveAttribute('aria-disabled', 'true')
+  await apply.click({ force: true })
+  expect((await sample(backend)).steps).toHaveLength(before.steps.length)
+
+  await dialog.getByRole('button', { name: 'Preview again' }).click()
+  await expect(dialog.getByRole('status')).toHaveText(/rows will change\./)
+  await expect(dialog.getByText('Applies after step 2: Renamed elsewhere.')).toBeVisible()
+  await apply.dblclick()
+  await expect(page.getByText(/^Saved to Statement reconciliation \(sample\)/)).toBeVisible()
+  await expectNewStepFocused(page)
+  expect((await sample(backend)).steps).toHaveLength(before.steps.length + 1)
+})
+
+for (const width of [800, 1024, 1440]) {
+  for (const theme of ['dark', 'light'] as const) {
+    test(`screenshot ${width} ${theme}`, async ({ page, backend }) => {
+      mkdirSync(SHOTS, { recursive: true })
+      await page.addInitScript((value) => localStorage.setItem('datamancer-theme', value), theme)
+      // Set up at full width, then narrow with the preview open.
+      const dialog = await openPreview(page, await openPadded(page, backend, 'issues'))
+      await page.setViewportSize({ width, height: 900 })
+      await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
+      await expect(dialog.getByRole('button', { name: 'Apply step' })).toBeInViewport()
+      await page.screenshot({ path: join(SHOTS, `preview-${width}-${theme}.png`) })
+    })
+  }
+}

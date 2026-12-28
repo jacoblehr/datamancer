@@ -4,6 +4,7 @@ import { errorMessage } from '../../lib/errors'
 import { useTabStore } from '../../store/tabStore'
 import { useWorkflowStore } from '../../store/workflowStore'
 import type { StepCursor, TransformSpec, WorkflowStep } from '../../types'
+import { focusStepWhenShown } from '../../components/focusStep'
 
 export function insertionIndex(steps: WorkflowStep[], cursor: StepCursor) {
   if (cursor.kind === 'input') return 0
@@ -89,6 +90,7 @@ export function useStepMutations({ workflowId, steps, cursor, activeStepId, onSe
     }, insertionIndex(steps, cursor))
     toast.success(`Saved to ${useWorkflowStore.getState().byId[workflowId]?.name ?? 'the workflow'}`)
     onSelect(created, true)
+    focusStepWhenShown(created.id)
   }
 
   return { mutate, removeStepWithUndo, createStep, insertStepsAtCursor, handleApplyFix }

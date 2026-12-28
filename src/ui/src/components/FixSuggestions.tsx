@@ -3,7 +3,8 @@ import { fixApi, type Diagnosis, type FixSuggestion } from '../api/fixes'
 import { workflowApi } from '../api/workflow'
 import { errorMessage } from '../lib/errors'
 import { useWorkflowStore } from '../store/workflowStore'
-import type { Run, TransformSpec, WorkflowStep } from '../types'
+import type { Run, WorkflowStep } from '../types'
+import { focusStepWhenShown } from './focusStep'
 import { indexBefore } from './fixPlacement'
 import { FixPreviewDialog, specFromStepConfig } from './FixPreview'
 import { useToast } from './ToastProvider'
@@ -26,8 +27,7 @@ export function FixSuggestions({ run }: { run: Run }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [added, setAdded] = useState<number[]>([])
-  // The input is read once per preview; the placement note is live, so a workflow change since then marks it stale.
-  const [pending, setPending] = useState<{ index: number; suggestion: FixSuggestion; title: string; spec: TransformSpec; inputDatasetId: string } | null>(null)
+  const [pending, setPending] = useState<{ index: number; suggestion: FixSuggestion } | null>(null)
   const steps = useWorkflowStore((state) => state.byId[run.workflowId]?.steps)
   const addStep = useWorkflowStore((state) => state.addStep)
   const toast = useToast()
@@ -44,39 +44,35 @@ export function FixSuggestions({ run }: { run: Run }) {
     }
   }
 
-  /** Reads the failed step's real input (the steps before it, run on the run's input) and opens the preview. */
-  async function review(index: number, suggestion: FixSuggestion) {
-    const step = suggestion.step
-    const { at } = placementFor(steps ?? [], suggestion.insertBeforeStepId)
-    if (!step || at < 0) return
+  /** Opens the preview of one suggestion. */
+  function review(index: number, suggestion: FixSuggestion) {
+    if (!suggestion.step || placementFor(steps ?? [], suggestion.insertBeforeStepId).at < 0) return
     if (!run.inputDatasetId) {
       setError('This run has no recorded input, so the fix cannot be previewed.')
       return
     }
-    setBusy(true)
     setError('')
-    try {
-      // Steps before the failed one may compare against reference inputs; the run recorded which datasets those were.
-      const references = Object.fromEntries(Object.entries(run.referenceInputs ?? {}).flatMap(([name, reference]) => reference.datasetId ? [[name, reference.datasetId] as const] : []))
-      const input = await workflowApi.materialize(run.workflowId, run.inputDatasetId, { kind: 'before', stepId: suggestion.insertBeforeStepId! }, references)
-      setPending({ index, suggestion, title: suggestion.title, spec: specFromStepConfig(step.config), inputDatasetId: input.dataset.id })
-    } catch (err) {
-      setError(errorMessage(err))
-    } finally {
-      setBusy(false)
-    }
+    setPending({ index, suggestion })
   }
 
-  /** Runs only from the preview's Apply. Re-checks the position, so a workflow change since the preview is refused. */
+  /** Builds the failed step's real input: the steps before it, run on the run's input. */
+  async function readInput(beforeStepId: string): Promise<string> {
+    // Steps before the failed one may compare against reference inputs; the run recorded which datasets those were.
+    const references = Object.fromEntries(Object.entries(run.referenceInputs ?? {}).flatMap(([name, reference]) => reference.datasetId ? [[name, reference.datasetId] as const] : []))
+    const input = await workflowApi.materialize(run.workflowId, run.inputDatasetId!, { kind: 'before', stepId: beforeStepId }, references)
+    return input.dataset.id
+  }
+
   async function applyPending() {
     const current = pending
     if (!current?.suggestion.step) return
     const { at } = placementFor(steps ?? [], current.suggestion.insertBeforeStepId)
     if (at < 0) throw new Error('The failed step is no longer in this workflow.')
     const step = current.suggestion.step
-    await addStep(run.workflowId, { type: 'transform', enabled: true, name: step.name, config: step.config }, at)
+    const created = await addStep(run.workflowId, { type: 'transform', enabled: true, name: step.name, config: step.config }, at)
     setAdded((prev) => [...prev, current.index])
     setPending(null)
+    focusStepWhenShown(created.id)
     toast.success(`Saved to ${useWorkflowStore.getState().byId[run.workflowId]?.name ?? 'the workflow'}. Run again to see whether it fixed the failure.`)
   }
 
@@ -97,7 +93,7 @@ export function FixSuggestions({ run }: { run: Run }) {
         return <li key={i}>
           <p className="font-medium">{suggestion.title}</p>
           <p className="text-gray-400">{suggestion.explanation}</p>
-          {suggestion.step && <button type="button" className="btn-ghost text-xs" disabled={busy || !placed || added.includes(i)} onClick={() => void review(i, suggestion)}>
+          {suggestion.step && <button type="button" className="btn-ghost text-xs" disabled={busy || !placed || added.includes(i)} onClick={() => review(i, suggestion)}>
             {added.includes(i) ? 'Added' : 'Add this step before the failed step'}
           </button>}
           {suggestion.step && !placed && <span className="text-gray-400"> The failed step is no longer in this workflow.</span>}
@@ -106,7 +102,15 @@ export function FixSuggestions({ run }: { run: Run }) {
     </ol>
     {error && <p role="alert" className="text-danger">{error}</p>}
     {pending && <FixPreviewDialog
-      target={{ title: pending.title, spec: pending.spec, inputDatasetId: pending.inputDatasetId, placementNote: placementFor(steps ?? [], pending.suggestion.insertBeforeStepId).note }}
+      target={{
+        title: pending.suggestion.title,
+        spec: specFromStepConfig(pending.suggestion.step!.config),
+        inputDatasetId: run.inputDatasetId!,
+        readInput: () => readInput(pending.suggestion.insertBeforeStepId!),
+        placementNote: placementFor(steps ?? [], pending.suggestion.insertBeforeStepId).note,
+        // An edit to any step can change what the failed step reads.
+        revision: JSON.stringify((steps ?? []).map((step) => [step.id, step.position, step.enabled, step.config])),
+      }}
       applyLabel="Apply step"
       onClose={() => setPending(null)}
       onApply={applyPending}

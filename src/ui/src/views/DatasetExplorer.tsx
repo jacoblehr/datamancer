@@ -5,6 +5,7 @@ import { GridView } from './GridView'
 import { ProfileView } from './ProfileView'
 import { useDatasetStore } from '../store/datasetStore'
 import { workflowApi } from '../api/workflow'
+import { focusStepWhenShown } from '../components/focusStep'
 import { useToast } from '../components/ToastProvider'
 import { useProjectStore } from '../store/projectStore'
 import { useTabStore } from '../store/tabStore'
@@ -33,7 +34,7 @@ export function DatasetExplorer({ datasetId }: Props) {
   const loadDataset = useDatasetStore((s) => s.loadDataset)
   const dataset = useDatasetStore((s) => s.datasets[datasetId])
   const toast = useToast()
-  const { activeProject, createWorkflowInProject } = useProjectStore()
+  const { activeProject, createWorkflowInProject, deleteWorkflowFromProject } = useProjectStore()
   const { openTab } = useTabStore()
   const [creating, setCreating] = useState(false)
 
@@ -41,8 +42,10 @@ export function DatasetExplorer({ datasetId }: Props) {
   async function newWorkflow(fix?: TransformSpec) {
     if (!activeProject || !dataset) return
     setCreating(true)
+    let createdId: string | null = null
     try {
       const wf = await createWorkflowInProject(activeProject.id, `Clean ${dataset.name}`)
+      createdId = wf.id
       await workflowApi.selectInputs(wf.id, { [SELECTED_PRIMARY_INPUT]: dataset.id })
       if (fix) {
         const config = {
@@ -51,11 +54,18 @@ export function DatasetExplorer({ datasetId }: Props) {
           ...(fix.params ? { params: fix.params } : {}),
           ...(fix.outputColumn ? { outputColumn: fix.outputColumn } : {}),
         }
-        await workflowApi.addStep(wf.id, { type: 'transform', name: describeConfig(config), enabled: true, config })
+        const step = await workflowApi.addStep(wf.id, { type: 'transform', name: describeConfig(config), enabled: true, config })
+        openTab({ id: wf.id, type: 'workflow', resourceId: wf.id, title: wf.name })
+        toast.success(`Saved to ${wf.name}`)
+        focusStepWhenShown(step.id)
+        return
       }
       openTab({ id: wf.id, type: 'workflow', resourceId: wf.id, title: wf.name })
     } catch (err) {
-      toast.error(errorMessage(err))
+      if (!fix) { toast.error(errorMessage(err)); return }
+      // The preview reports "Nothing was changed", so take back a half-made workflow and let it see the failure.
+      if (createdId) await deleteWorkflowFromProject(createdId).catch(() => toast.error(errorMessage(err)))
+      throw err
     } finally {
       setCreating(false)
     }

@@ -17,8 +17,12 @@ export interface FixPreviewTarget {
   /** Heading, e.g. "Trim whitespace in customer_id". */
   title: string
   spec: TransformSpec
-  /** The dataset the new step will read: the real input at its position. */
+  /** The dataset the new step will read: the real input at its position. With `readInput`, the dataset it is derived from. */
   inputDatasetId: string
+  /** Builds the step's real input on each preview, when no dataset holds it yet. */
+  readInput?: () => Promise<string>
+  /** Changes when something else the preview depends on does, e.g. the steps before the position. */
+  revision?: string
   /** "Applies after step 2: Trim names." or null when the step goes first. */
   placementNote: string | null
 }
@@ -56,7 +60,7 @@ export function FixPreviewDialog({ target, applyLabel, onApply, onClose }: {
   onClose: () => void
 }) {
   // The key covers everything the result depends on; a result for another key is stale.
-  const key = JSON.stringify([target.inputDatasetId, target.spec, target.placementNote])
+  const key = JSON.stringify([target.inputDatasetId, target.spec, target.placementNote, target.revision])
   const [state, setState] = useState<PreviewState>({ key, status: 'loading' })
   const [applyError, setApplyError] = useState('')
   const [applying, setApplying] = useState(false)
@@ -72,7 +76,9 @@ export function FixPreviewDialog({ target, applyLabel, onApply, onClose }: {
     const token = tracker.begin()
     setState({ key, status: 'loading' })
     try {
-      const result = await transformApi.preview(target.inputDatasetId, target.spec, FIX_PREVIEW_SAMPLE_ROWS)
+      const inputId = target.readInput ? await target.readInput() : target.inputDatasetId
+      if (!tracker.isCurrent(token)) return
+      const result = await transformApi.preview(inputId, target.spec, FIX_PREVIEW_SAMPLE_ROWS)
       if (tracker.isCurrent(token)) setState({ key, status: 'ready', result })
     } catch (err) {
       if (tracker.isCurrent(token)) setState({ key, status: 'error', message: errorMessage(err) })
