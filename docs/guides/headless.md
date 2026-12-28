@@ -22,6 +22,8 @@ key. Columns are declared with their stored types (`DATE`, `TIMESTAMP`, `DECIMAL
 [OpenLineage](https://openlineage.io) run event (the recipe as the job; input files and the output with their schemas
 and the output row count; no cell values), both including for rejected runs.
 
+`--readiness-report ready.html` writes the desktop's shareable readiness report, also for rejected runs and alongside `--report`. It holds verdicts, counts, the tolerances and blocking policy, counts of values emptied by `reference_steps`, column names, step IDs and fingerprints, but no cell values, key values or file paths. This applies to that file only, not to `--report`, `--lineage`, `--json` or the terminal output. The file is readable by its owner only; check the column names before sharing it.
+
 Exit codes: `0` success, `1` failure, `2` needs a column mapping decision, `3` rejected by a data check (an `assert`
 step, a join whose reference repeats a key, an emptied-values limit, or a [compare findings gate](#compare-steps))
 or by `--fail-on-drift`, `64` invalid CLI arguments. Exit `3` leaves the destination and previous baseline untouched. With `--json`, a failed run's `reason` field tells the causes apart: `gate`, `check` or `drift` (exit 3), `needs-review` (exit 2) or `failed` (exit 1). Drift is advisory without
@@ -80,9 +82,52 @@ Machine-readable commands let scripts, CI jobs and coding agents write and check
 
 A `compare` step is an ordinary ordered workflow step. The current pipeline dataset is the expected side; `params.input` names the reference (actual) input. The reference can be prepared with a bounded, ordered `reference_steps` list, which runs only against that named input. The step replaces the pipeline dataset with findings, so later `filter_rows`, `sort_rows`, or `select` steps consume findings rather than the original rows.
 
+### Ignoring spacing or case in a field
+
+Compared fields are exact by default, and only keys have a `normalization` setting. To ignore spaces or case in a value, set an expression on **both** sides of the field. Each expression names that side's own column:
+
+```yaml
+fields:
+  - expected: phone
+    actual: phone_number
+    expected_expression: "replace(phone, ' ', '')"        # ignore spaces
+    actual_expression: "replace(phone_number, ' ', '')"
+  - expected: email
+    actual: email
+    expected_expression: "lower(email)"                   # ignore case
+    actual_expression: "lower(email)"
+```
+
+Findings then show the expression results, not the original text.
+
+### Cleaning the reference
+
+Steps placed before the `compare` step clean only the expected side. To clean the reference dataset, list the transforms in the compare step's `reference_steps`; a second workflow pipeline for it does not exist. (A field's `actual_expression` can convert that one compared value, but not a key and not the dataset.)
+
+```yaml
+params:
+  input: replacement
+  reference_steps:
+    - {op: parse_currency, column: balance}
+```
+
+A value a parse or cast step cannot read becomes empty, and two empty values compare as equal. The run counts values that had content and were emptied by a `reference_steps` entry which keeps every row in place (parsing, validation, `cast`, or a `derived` expression that replaces a column; not row filters or dedup) in the compare step's metrics (`referenceEmptied` in `--json`) and warns about them; they do not count towards `max_emptied` limits. Check that warning before trusting a pass.
+
+The desktop app lists these steps but edits to them are made in the recipe. **Compare with…** starts a new comparison of the original input: the current workflow's cleaning steps are not carried into it.
+
 Compare keys are positional mappings and may declare explicit normalization such as `trim` or `lowercase`. Fields may map renamed columns and use the existing typed expression language with `expected_expression` and `actual_expression`; numeric fields can declare absolute and/or relative tolerance. Values remain typed for comparison, while findings expose typed display/value metadata and stable side-qualified source row IDs. Null keys and duplicate keys are findings, not an implicit first-row match. A tolerance on a field with an expression needs both sides to be numbers, or the run is rejected. A field with an expression that has a number on either side is compared as exact decimals: a value that is not a number, or has more than 18 decimal places, fails the run.
 
 The guided setup's **Read as a number** follows the same rule. It accepts digits with an optional sign, decimal point and exponent, and ignores underscores between digits, so `1_000` and `1e3` both read as 1000. Commas are refused. Blank stays empty. A number column that was already imported as floating point keeps the precision it was imported with.
+
+Tolerances are flat keys on the field mapping, written as YAML numbers. There is no nested `tolerance` block:
+
+```yaml
+fields:
+  - {expected: balance, actual: balance, absolute: 0.05}   # differ by at most 0.05
+  - {expected: rate, actual: rate, relative: 0.001}        # differ by at most 0.1%
+```
+
+A key mapping accepts `expected`, `actual`, `normalization` and `cast`; a field mapping accepts `expected`, `actual`, `absolute`, `relative`, `expected_expression`, `actual_expression` and `timezone`. `left` and `right` are older spellings of `expected` and `actual`. Any other key is an error, so a misspelt setting cannot silently leave a comparison exact.
 
 Desktop and headless runs use the same comparison engine. By default, findings other than matches and tolerated
 numeric differences reject the run. A compare step can set `params.fail_on` to the categories that should reject it;

@@ -556,6 +556,8 @@ export interface StepMetrics {
   rowsOut: number
   /** Per column: values present before the step and empty after it. */
   newNulls?: Record<string, number>
+  /** A compare step's reference_steps: values they emptied, per column. */
+  referenceNewNulls?: Record<string, number>
 }
 
 /** One automated attempt of a watched folder. */

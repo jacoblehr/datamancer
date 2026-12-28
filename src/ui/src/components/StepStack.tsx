@@ -12,7 +12,7 @@ import {
 } from 'lucide-react'
 import type { Run, StepMetrics, WorkflowStep } from '../types'
 import { hasCompareEvidence } from '../lib/verification'
-import { EmptiedBadge } from '../views/workflow/EmptiedBadge'
+import { EmptiedBadge, emptiedColumns } from '../views/workflow/EmptiedBadge'
 import { stepSubtitle } from '../views/workflow/stepText'
 
 interface Props {
@@ -215,7 +215,7 @@ function StepRow({
 }) {
   const description = stepSubtitle(step)
   const removed = metrics ? metrics.rowsIn - metrics.rowsOut : 0
-  const emptied = Object.entries(metrics?.newNulls ?? {})
+  const emptied = emptiedColumns(metrics)
   const emptiedTotal = emptied.reduce((sum, [, n]) => sum + n, 0)
   // The selected step is kept in view, e.g. one just added below the fold.
   const rowRef = useRef<HTMLDivElement>(null)

@@ -1,4 +1,20 @@
 import { AlertTriangle } from 'lucide-react'
+import type { StepMetrics } from '../../types'
+
+/**
+ * A step's emptied values per column, including those a compare's
+ * reference_steps emptied, which are named as the reference's.
+ */
+export function emptiedColumns(metrics?: Pick<StepMetrics, 'newNulls' | 'referenceNewNulls'>): [string, number][] {
+  return [
+    ...Object.entries(metrics?.newNulls ?? {}),
+    ...Object.entries(metrics?.referenceNewNulls ?? {}).map(([column, n]): [string, number] => [`reference ${column}`, n]),
+  ]
+}
+
+export function emptiedCount(metrics?: Pick<StepMetrics, 'newNulls' | 'referenceNewNulls'>): number {
+  return emptiedColumns(metrics).reduce((sum, [, n]) => sum + n, 0)
+}
 
 /** "11 values emptied", or "11 values emptied in email": the one wording used everywhere. */
 function emptiedLabel(count: number, column?: string): string {

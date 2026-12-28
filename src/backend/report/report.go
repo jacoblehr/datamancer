@@ -62,12 +62,13 @@ type emptied struct {
 }
 
 type stepRow struct {
-	Index   int
-	Name    string
-	Op      string
-	RowsIn  int64
-	RowsOut int64
-	Emptied []emptied
+	ReferenceEmptied []emptied
+	Index            int
+	Name             string
+	Op               string
+	RowsIn           int64
+	RowsOut          int64
+	Emptied          []emptied
 }
 
 var page = template.Must(template.New("report").Funcs(template.FuncMap{
@@ -122,7 +123,7 @@ th{color:#59636e;font-weight:600}td.n{text-align:right;font-variant-numeric:tabu
 {{with .Steps}}<h2>Steps</h2>
 <table><tr><th>#</th><th>Step</th><th class="n">Rows in</th><th class="n">Rows out</th><th>Values emptied</th></tr>
 {{range .}}<tr><td>{{.Index}}</td><td>{{.Name}} <span class="meta">({{.Op}})</span></td><td class="n">{{num .RowsIn}}</td><td class="n">{{num .RowsOut}} <span class="meta">{{delta .RowsIn .RowsOut}}</span></td>
-<td>{{range .Emptied}}<div class="warn">{{num .Count}} in <code>{{.Column}}</code></div>{{end}}</td></tr>{{end}}
+<td>{{range .Emptied}}<div class="warn">{{num .Count}} in <code>{{.Column}}</code></div>{{end}}{{range .ReferenceEmptied}}<div class="warn">{{num .Count}} in reference <code>{{.Column}}</code></div>{{end}}</td></tr>{{end}}
 </table>{{end}}
 
 {{range .Compare}}<h2>Comparison: <code>{{.StepID}}</code></h2>
@@ -156,6 +157,9 @@ func Write(w io.Writer, d Data) error {
 		for _, column := range slices.Sorted(maps.Keys(m.NewNulls)) {
 			row.Emptied = append(row.Emptied, emptied{column, m.NewNulls[column]})
 		}
+		for _, column := range slices.Sorted(maps.Keys(m.ReferenceNewNulls)) {
+			row.ReferenceEmptied = append(row.ReferenceEmptied, emptied{column, m.ReferenceNewNulls[column]})
+		}
 		steps = append(steps, row)
 	}
 	return page.Execute(w, struct {
@@ -177,12 +181,14 @@ var readinessPage = template.Must(template.New("readiness").Parse(`<!doctype htm
 <p>Only the declared checks are covered. Source rows, finding values, file paths and run logs are omitted.</p>
 {{if .Run.Provenance}}<p>Recipe fingerprint: <code>{{.Run.Provenance.RecipeSHA256}}</code></p>{{end}}
 {{if .InputFingerprint}}<p>Input fingerprint: <code>{{.InputFingerprint}}</code></p>{{end}}
-{{range .Sections}}<section><h2>{{.StepID}}: {{.Verdict}}</h2><dl>
+{{range .Sections}}<section><h2>{{.StepID}}: {{.Verdict}}{{if .ReferenceEmptied}} (reference values were emptied, see below){{end}}</h2><dl>
 <dt>Coverage</dt><dd>{{.ExpectedRows}} legacy rows; {{.ActualRows}} replacement rows; {{.FieldsCompared}} mapped fields</dd>
 {{if .ComparedFields}}<dt>Mapped legacy fields</dt><dd>{{range .ComparedFields}}<code>{{.}}</code> {{end}}</dd>{{end}}
 {{if .ExcludedColumns}}<dt>Excluded columns</dt><dd>{{range .ExcludedColumns}}<code>{{.Name}}</code> ({{.Side}}); {{end}}</dd>{{end}}
 <dt>Finding counts</dt><dd>{{.Missing}} missing records; {{.Unexpected}} unexpected records; {{.BlockerFields}} out-of-tolerance field findings; {{.Tolerated}} tolerated fields</dd>
 <dt>Key problems</dt><dd>Duplicate-key rows: {{.ExpectedDupes}} legacy, {{.ActualDupes}} replacement. Null-key rows: {{.ExpectedNulls}} legacy, {{.ActualNulls}} replacement.</dd>
+<dt>Tolerance</dt><dd>{{if not .TolerancesRecorded}}Not recorded for this run{{else}}{{range .Tolerances}}<code>{{.Field}}</code>:{{if .Absolute}} absolute {{.Absolute}}{{end}}{{if .Relative}} relative {{.Relative}}{{end}}; {{else}}None (exact comparison){{end}}{{end}}</dd>
+<dt>Values emptied by reference parsing</dt><dd>{{if not .TolerancesRecorded}}Not recorded for this run{{else if .ReferenceEmptied}}{{range $column, $count := .ReferenceEmptied}}<code>{{$column}}</code>: {{$count}}; {{end}}Two empty values compare as equal, so check these columns before relying on the result.{{else}}None counted{{end}}</dd>
 <dt>Blocking policy</dt><dd>{{range .FailOn}}{{.}}; {{else}}No blocking categories configured{{end}}</dd>
 </dl></section>{{else}}<p>Could not verify: no comparison evidence was recorded.</p>{{end}}
 </html>`))

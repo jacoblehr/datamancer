@@ -19,11 +19,13 @@ import (
 
 // Param describes one entry of a step's params map.
 type Param struct {
-	Name        string   `json:"name"`
-	Type        string   `json:"type"` // string, integer, number, string[], map, object[]
-	Required    bool     `json:"required,omitempty"`
-	Enum        []string `json:"enum,omitempty"`
-	Description string   `json:"description"`
+	Name string `json:"name"`
+	Type string `json:"type"` // string, integer, number, string[], map, object[]
+	// ItemProperties, for object[], closes each item to these JSON Schema properties.
+	ItemProperties map[string]any `json:"-"`
+	Required       bool           `json:"required,omitempty"`
+	Enum           []string       `json:"enum,omitempty"`
+	Description    string         `json:"description"`
 }
 
 // Step describes one transform operation (the `op` of a `type: transform` step).
@@ -61,6 +63,34 @@ func cleaning(op domain.TransformOp, summary string) Step {
 		Op: op, Category: "cleaning", Summary: summary, Target: TargetColumn, OutputColumn: true,
 		Example: example(string(op), string(op)+"-name", map[string]any{"column": "name"}),
 	}
+}
+
+// mappingProperties is the JSON Schema of each key a compare mapping accepts.
+func mappingProperties(keys []string) map[string]any {
+	out := map[string]any{}
+	for _, key := range keys {
+		schema := map[string]any{"type": "string"}
+		switch key {
+		case "absolute", "relative":
+			schema = map[string]any{"type": "number", "minimum": 0}
+		case "normalization":
+			schema["enum"] = anyStrings(domain.CompareKeyNormalizations)
+		case "cast":
+			schema["enum"] = anyStrings(domain.CastTypes)
+		case "expected_expression", "actual_expression", "timezone":
+			schema = map[string]any{"type": []any{"string", "null"}}
+		}
+		out[key] = schema
+	}
+	return out
+}
+
+func anyStrings(values []string) []any {
+	out := make([]any, len(values))
+	for i, v := range values {
+		out[i] = v
+	}
+	return out
 }
 
 // Steps returns every operation a recipe step may use, in a stable order.
@@ -278,8 +308,8 @@ func Steps() []Step {
 			Target: TargetNone,
 			Params: []Param{
 				text("input", "Declared named reference input; the current dataset remains the expected side.", true),
-				{Name: "keys", Type: "object[]", Required: true, Description: "Positional key mappings with expected and actual column names."},
-				{Name: "fields", Type: "object[]", Description: "Optional field mappings with expected, actual, and tolerance settings."},
+				{Name: "keys", Type: "object[]", Required: true, Description: "Positional key mappings with expected and actual column names, and optionally normalization and cast. Other keys are rejected.", ItemProperties: mappingProperties(domain.CompareKeyMappingKeys)},
+				{Name: "fields", Type: "object[]", Description: "Optional field mappings with expected and actual; optional absolute and relative tolerance numbers, expected_expression, actual_expression and timezone. Other keys are rejected.", ItemProperties: mappingProperties(domain.CompareFieldMappingKeys)},
 				{Name: "ignore", Type: "string[]", Description: "Expected/reference columns excluded from automatic comparison."},
 				{Name: "reference_steps", Type: "object[]", Description: "Bounded ordered single-input transforms applied only to the reference."},
 				{Name: "include_matches", Type: "boolean", Description: "Include matched records as match rows; summary counts are unchanged."},
@@ -292,6 +322,7 @@ func Steps() []Step {
 			Notes: []string{
 				"The expected side is the current pipeline dataset; missing is expected-only and unexpected is reference-only.",
 				"Categories are match, value_discrepancy, missing, unexpected, duplicate_key; field results are equal, tolerated, different.",
+				"Tolerances are flat keys on the field mapping, written as YAML numbers: {expected: balance, actual: balance, absolute: 0.05} or relative: 0.001. There is no nested tolerance block.",
 				"reference_steps cannot bind another input, fixed datasets, nested compare, or multi-input operations.",
 			},
 		},

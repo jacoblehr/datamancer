@@ -249,7 +249,7 @@ export function HomeView({ onOpenProject, onNewProject, onPrepareComparison, onI
       )}
       {launch === 'compare' && <CompareSetup onClose={endLaunch} onPrepare={onPrepareComparison} />}
       <Dialog open={launch === 'about'} onClose={endLaunch} title="About Datamancer">
-        <p className="mt-3 text-sm text-gray-300">Transform, compare and verify your data. Save each workflow as a recipe and rerun it on the next export, here or from the command line.</p>
+        <p className="mt-3 text-sm text-gray-300">Data migration verification. Transform, compare and verify your data. Save each workflow as a recipe and rerun it on the next export, here or from the command line.</p>
         <p className="mt-3 text-sm text-gray-300"><strong>Local-first.</strong> Your data and workflows stay on your machine.</p>
         <p className="mt-3 text-xs text-gray-400">
           Datamancer is free software under the GNU Affero General Public License, version 3.{' '}

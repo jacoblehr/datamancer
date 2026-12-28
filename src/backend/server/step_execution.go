@@ -128,11 +128,9 @@ func (s *Server) applyCompare(ctx context.Context, expected *domain.Dataset, spe
 	if err != nil {
 		return nil, err
 	}
-	current := actual
-	for i, step := range compare.ReferenceSteps {
-		if current, err = s.applyDatasetTransform(ctx, current, step, projectID, producedBy); err != nil {
-			return nil, fmt.Errorf("compare: reference_steps[%d]: %w", i, err)
-		}
+	current, referenceEmptied, err := s.applyReferenceSteps(ctx, actual, compare.ReferenceSteps, projectID, producedBy)
+	if err != nil {
+		return nil, err
 	}
 	query, err := s.duckDB.CompareRelation(expected, current, compare)
 	if err != nil {
@@ -143,6 +141,13 @@ func (s *Server) applyCompare(ctx context.Context, expected *domain.Dataset, spe
 		return nil, err
 	}
 	summary.FailOn = compare.FailOn
+	summary.ReferenceEmptied = referenceEmptied
+	summary.TolerancesRecorded = true
+	for _, field := range compare.Fields {
+		if field.Absolute > 0 || field.Relative > 0 {
+			summary.Tolerances = append(summary.Tolerances, domain.CompareTolerance{Field: field.Expected, Absolute: field.Absolute, Relative: field.Relative})
+		}
+	}
 	encoded, err := json.Marshal(summary)
 	if err != nil {
 		return nil, err
@@ -152,6 +157,38 @@ func (s *Server) applyCompare(ctx context.Context, expected *domain.Dataset, spe
 	}
 	meta[compareSummaryMeta] = string(encoded)
 	return s.sqlDataset(ctx, expected, query, key, meta)
+}
+
+// applyReferenceSteps prepares a compare's reference and counts the values each
+// step turned empty: two empty values compare as equal, so the loss must show.
+// Only steps that keep every row in place are counted, row by row, so a blank
+// that was never a value (a new column, an empty cell) is not reported.
+func (s *Server) applyReferenceSteps(ctx context.Context, reference *domain.Dataset, steps []domain.TransformSpec, projectID, producedBy string) (*domain.Dataset, map[string]int64, error) {
+	current := reference
+	var emptied map[string]int64
+	for i, step := range steps {
+		next, err := s.applyDatasetTransform(ctx, current, step, projectID, producedBy)
+		if err != nil {
+			return nil, nil, fmt.Errorf("compare: reference_steps[%d]: %w", i, err)
+		}
+		if pairs := rowAlignedColumns(step, current.Columns); len(pairs) > 0 && current.RowCount == next.RowCount {
+			counts, err := s.duckDB.ContentEmptiedByRow(ctx, current.SnapshotPath, next.SnapshotPath, pairs)
+			if err != nil {
+				return nil, nil, fmt.Errorf("compare: reference_steps[%d]: %w", i, err)
+			}
+			for column, n := range counts {
+				if n == 0 {
+					continue
+				}
+				if emptied == nil {
+					emptied = map[string]int64{}
+				}
+				emptied[column] += n
+			}
+		}
+		current = next
+	}
+	return current, emptied, nil
 }
 
 // compareSummaryMeta carries a compare step's summary on its findings

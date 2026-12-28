@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -201,6 +202,42 @@ func reportInputFingerprint(run *domain.Run) string {
 	return reportFingerprint(parts)
 }
 
+// readinessReport renders the shareable report, which holds no cell values,
+// keys or file paths.
+func readinessReport(run *domain.Run) ([]byte, error) {
+	var buf bytes.Buffer
+	if err := report.WriteReadiness(&buf, run, reportInputFingerprint(run)); err != nil {
+		return nil, fmt.Errorf("render readiness report: %w", err)
+	}
+	return buf.Bytes(), nil
+}
+
+// WriteReadinessReport writes a run's readiness report to path, privately and
+// atomically, with the same path rules as the desktop export.
+func (s *Server) WriteReadinessReport(run *domain.Run, path string) error {
+	if err := CheckReportPath(path); err != nil {
+		return err
+	}
+	if err := s.checkOutsideSnapshots("", path); err != nil {
+		return err
+	}
+	html, err := readinessReport(run)
+	if err != nil {
+		return err
+	}
+	return publishReport(path, html)
+}
+
+// CheckReportPath refuses a report destination that is not an HTML file, so a
+// mistyped path cannot replace a data file.
+func CheckReportPath(path string) error {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".html", ".htm":
+		return nil
+	}
+	return errors.New("report output must end in .html or .htm")
+}
+
 // handleRunReport writes a run's HTML report to outputPath.
 func (s *Server) handleRunReport(w http.ResponseWriter, r *http.Request) {
 	run, err := s.store.GetRun(r.PathValue("id"))
@@ -216,10 +253,8 @@ func (s *Server) handleRunReport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "outputPath is required")
 		return
 	}
-	switch strings.ToLower(filepath.Ext(req.OutputPath)) {
-	case ".html", ".htm":
-	default:
-		writeError(w, http.StatusBadRequest, "report output must end in .html or .htm")
+	if err := CheckReportPath(req.OutputPath); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	if err := s.checkOutsideSnapshots("", req.OutputPath); err != nil {
@@ -228,9 +263,7 @@ func (s *Server) handleRunReport(w http.ResponseWriter, r *http.Request) {
 	}
 	var html []byte
 	if req.Readiness {
-		var buf bytes.Buffer
-		err = report.WriteReadiness(&buf, run, reportInputFingerprint(run))
-		html = buf.Bytes()
+		html, err = readinessReport(run)
 	} else {
 		html, err = s.RunReport(run, "")
 	}
