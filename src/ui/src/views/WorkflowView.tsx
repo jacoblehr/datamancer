@@ -45,6 +45,8 @@ import { CentreMessage } from './workflow/CentreMessage'
 import { ResultButton } from './workflow/ResultButton'
 import { UnsavedChangesNotice } from './workflow/UnsavedChangesNotice'
 import { RunBar, ranEarlierRecipe } from './workflow/RunBar'
+import { RunTracking, trackingUnknown } from './workflow/RunTracking'
+import { isUnconfirmed } from './workflow/workflowRunSession'
 import { ScanDraft } from './workflow/ScanDraft'
 import { coveredKeys } from './workflow/scanDraftSteps'
 import { StepEditorPane } from './workflow/StepEditorPane'
@@ -73,6 +75,13 @@ type StepDraft = {
 
 interface Props {
   workflowId: string
+}
+
+type InlineCompareFocus = {
+  trigger: HTMLButtonElement
+  stepId: string
+  inputContext: string
+  terminalRunId: string | null
 }
 
 function matchesDraftRecipe(workflow: { version: number; recipeSha256?: string } | null, recipe: DraftRecipe) {
@@ -117,10 +126,8 @@ export function WorkflowView({ workflowId }: Props) {
   const referencePairs = useMemo(() => referenceIds.map((id) => [id, inputs.references[id] ?? ''] as const), [referenceIds, inputs.references])
 
   const [mode, setMode] = useState<PanelMode>('grid')
-  // A finished run reports here; it reads the view showing now, not the one the run started from.
-  const modeRef = useRef(mode)
-  modeRef.current = mode
   const [focusSummary, setFocusSummary] = useState(false)
+  const inlineCompareFocus = useRef<InlineCompareFocus | null>(null)
   const summaryFocused = useCallback(() => setFocusSummary(false), [])
   const [activeStep, setActiveStep] = useState<WorkflowStep | null>(null)
   const [cursor, setCursor] = useState<StepCursor>({ kind: 'input' })
@@ -160,7 +167,7 @@ export function WorkflowView({ workflowId }: Props) {
   const investigation = useCompareInvestigation(inputContext)
   const investigationContextValid = investigation.inputContextKey === inputContext
   const contextInvestigation = investigationForContext(investigation, inputContext)
-  const { selectedCompareRun, originFinding, originRunId } = contextInvestigation
+  const { selectedCompareRun, historicalRunSelected, originFinding, originRunId } = contextInvestigation
 
   // Only compute what is on screen: the step editor shows the step's input instead.
   const view = useStepCursor(workflowId, steps, mode === 'transform' ? null : primaryId, referenceMap, cursor)
@@ -171,19 +178,20 @@ export function WorkflowView({ workflowId }: Props) {
   const stepRail = useStepRail(checklist.visible)
   const { mark } = checklist
   const {
-    running, run, lastRun, blockedRun, runError, dismissRunError, bindingBusy, activeBinding, reviewReferenceId, cancelReview,
-    handleRun, handleBindingConfirm, updateReviewMapping, onAutomatedRun,
+    runLocked, run, discoveredTerminal, lastRun, blockedRun, runError, dismissRunError, bindingBusy, activeBinding, reviewReferenceId, cancelReview,
+    handleRun, handleBindingConfirm, updateReviewMapping, onAutomatedRun, trackingKind,
+    knownId, cancelling, checking, cancelNotice, confirmRestart, retryStatus, dismissMissing, cancelRun, replayRun,
   } = useWorkflowRun({
     workflowId, primaryId, referenceMap, referencePairs, inputContext, mark,
-    onTerminal: (terminal) => {
-      investigation.newTerminalRun(terminal)
-      // Run is disabled for the length of a run, so focus has usually fallen away; leave it if the user moved on.
-      const active = document.activeElement
-      if (modeRef.current === 'compare' && (!active || active === document.body || active.matches(':disabled, [data-next-action="run"]'))) setFocusSummary(true)
+    onTerminal: (terminal, source) => {
+      const request = inlineCompareFocus.current
+      // Check ownership before the result replaces the focused trigger.
+      inlineCompareFocus.current = source === 'submitted' && request && document.activeElement === request.trigger
+        ? { ...request, terminalRunId: terminal.id } : null
+      investigation.newTerminalRun(terminal, source)
     },
     onSucceeded: () => {
-      closeDraft()
-      if (mode === 'compare') return
+      if (mode === 'compare' || mode === 'transform' || mode === 'binding' || currentDraft || dirty) return
       setCursor({ kind: 'end' })
       setActiveStep(null)
       setMode('grid')
@@ -197,9 +205,17 @@ export function WorkflowView({ workflowId }: Props) {
   // disabled for the length of a run. Put it on the next action instead, without
   // taking it from wherever the user has since moved.
   const loaded = workflow?.id === workflowId
-  const busy = running || bindingBusy || run?.status === 'pending' || run?.status === 'running'
+  const busy = runLocked || bindingBusy
+  const latestResult = (trackingKind === 'terminal' ? run : null) ?? blockedRun ?? lastRun
+  // A discovered outcome supersedes default evidence as soon as it arrives,
+  // before the terminal callback updates the investigation for subsequent runs.
+  const replaceDefaultEvidence = discoveredTerminal && !historicalRunSelected && discoveredTerminal.id !== selectedCompareRun?.id
+  const compareRun = replaceDefaultEvidence ? discoveredTerminal : selectedCompareRun
+  const compareResult = compareRun ?? latestResult
+  const newerRun = historicalRunSelected && compareResult && latestResult && compareResult.id !== latestResult.id
+    && Date.parse(latestResult.startedAt) >= Date.parse(compareResult.startedAt) ? latestResult : null
   useEffect(() => {
-    if (!loaded || busy) return
+    if (!loaded || busy || trackingKind === 'terminal') return
     // Before any run this is just an opened workflow: a pointer user needs no focus moved.
     if (!run && !activeBinding && !usedKeyboard()) return
     const active = document.activeElement
@@ -208,7 +224,26 @@ export function WorkflowView({ workflowId }: Props) {
       ?? document.querySelector<HTMLElement>('[data-next-action="findings"]')
       ?? document.querySelector<HTMLElement>('[data-next-action="run"]:enabled')
     next?.focus()
-  }, [loaded, busy, run, activeBinding, primaryId])
+  }, [loaded, busy, run, activeBinding, primaryId, trackingKind])
+  const onCompare = mode === 'compare' && investigationContextValid && Boolean(activeStep && primaryId) && !currentDraft
+  useEffect(() => {
+    const request = inlineCompareFocus.current
+    if (!request) return
+    if (!onCompare || request.stepId !== activeStep?.id || request.inputContext !== inputContext
+        || trackingKind === 'idle' || trackingKind === 'gone' || trackingKind === 'checkingSubmit' || isUnconfirmed(trackingKind)) {
+      inlineCompareFocus.current = null
+      return
+    }
+    if (!request.terminalRunId || request.terminalRunId !== compareRun?.id) return
+    inlineCompareFocus.current = null
+    // Only repair focus lost to the page when the inline control was removed.
+    if (!request.trigger.isConnected && document.activeElement === document.body) {
+      document.querySelector<HTMLElement>('[data-compare-summary]')?.focus()
+    }
+  }, [onCompare, activeStep?.id, inputContext, trackingKind, compareRun?.id])
+  useEffect(() => {
+    if (cancelNotice === 'finishedFirst') toast.info('The run finished before it could be cancelled.')
+  }, [cancelNotice, toast])
 
   // ── Loading and resets ─────────────────────────────────────────────────
   useEffect(() => { loadWorkflow(workflowId) }, [workflowId, loadWorkflow])
@@ -257,9 +292,9 @@ export function WorkflowView({ workflowId }: Props) {
   }
 
   // ── Keyboard shortcuts ─────────────────────────────────────────────────
-  const handleRunRef = useRef<() => Promise<void>>(() => Promise.resolve())
+  const handleRunRef = useRef<(onSubmitted?: () => void) => Promise<void>>(() => Promise.resolve())
   const shortcutRef = useRef({ busy: false, primaryId, mode, guard, draft: currentDraft })
-  shortcutRef.current = { busy: running || bindingBusy, primaryId, mode, guard, draft: currentDraft }
+  shortcutRef.current = { busy, primaryId, mode, guard, draft: currentDraft }
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const ctrl = e.ctrlKey || e.metaKey
@@ -301,7 +336,7 @@ export function WorkflowView({ workflowId }: Props) {
   }
   const wf = workflow
 
-  handleRunRef.current = () => new Promise<void>((resolve) => guard(() => { void handleRun().then(resolve) }))
+  handleRunRef.current = (onSubmitted) => new Promise<void>((resolve) => guard(() => { void handleRun(onSubmitted).then(resolve) }))
 
   // ── Editing ────────────────────────────────────────────────────────────
   async function handleSaveName(name: string) {
@@ -318,23 +353,20 @@ export function WorkflowView({ workflowId }: Props) {
     guard(() => {
       setActiveStep(step)
       setCursor({ kind: 'through', stepId: step.id })
-      investigation.selectStep(step.id, run ?? blockedRun ?? lastRun)
-      const selectedRun = contextInvestigation.selectedCompareRun ?? run ?? blockedRun ?? lastRun
-      setMode(step.config.op === 'compare' && mode === 'compare' && hasCompareEvidence(selectedRun, step.id) ? 'compare' : 'transform')
+      investigation.selectStep(step.id, latestResult)
+      setMode(step.config.op === 'compare' && mode === 'compare' && hasCompareEvidence(compareResult, step.id) ? 'compare' : 'transform')
     })
   }
 
-  /** `keepInspector` is for the Compare tab, which only changes the view. */
-  function openFindings(selectedRun: Run, stepId: string, keepInspector = false) {
+  function openFindings(selectedRun: Run, stepId: string, fromHistory = false) {
     const step = steps.find((candidate) => candidate.id === stepId)
     if (!step || !hasCompareEvidence(selectedRun, stepId)) return
     guard(() => {
-      if (investigation.selectedCompareRun?.id === selectedRun.id) investigation.selectStep(stepId, selectedRun)
-      else investigation.selectHistoricalRun(selectedRun, stepId)
+      if (fromHistory || selectedRun.id !== compareResult?.id) investigation.selectHistoricalRun(selectedRun, stepId)
+      else investigation.selectStep(stepId, selectedRun)
       setActiveStep(step)
       setCursor({ kind: 'through', stepId })
       setMode('compare')
-      if (keepInspector) return
       setFocusSummary(true)
       closeFloatingInspector()
     })
@@ -352,18 +384,14 @@ export function WorkflowView({ workflowId }: Props) {
   }
 
   function showCompare() {
-    const candidate = selectedCompareRun ?? run ?? blockedRun ?? lastRun
     const step = steps.find((item) => item.id === activeStep?.id && item.config.op === 'compare')
-      ?? steps.find((item) => item.config.op === 'compare' && hasCompareEvidence(candidate, item.id))
+      ?? steps.find((item) => item.config.op === 'compare' && hasCompareEvidence(compareResult, item.id))
       ?? steps.find((item) => item.config.op === 'compare')
     if (!step) return
-    if (candidate && hasCompareEvidence(candidate, step.id)) {
-      openFindings(candidate, step.id, true)
-      return
-    }
     guard(() => {
       setActiveStep(step)
-      investigation.selectStep(step.id, candidate)
+      if (hasCompareEvidence(compareResult, step.id)) setCursor({ kind: 'through', stepId: step.id })
+      investigation.selectStep(step.id, compareResult)
       setMode('compare')
     })
   }
@@ -536,10 +564,17 @@ export function WorkflowView({ workflowId }: Props) {
     }
   }
 
+  const statusUnknown = trackingUnknown(trackingKind)
+  const trackingStatus = runLocked ? <RunTracking kind={trackingKind} hasRun={Boolean(knownId)} cancelling={cancelling} checking={checking}
+    notice={cancelNotice === 'stillActive' && (trackingKind === 'progress' || trackingKind === 'slow') ? 'Couldn’t cancel. The run is still in progress.' : null}
+    onCheck={retryStatus} onCancel={() => void cancelRun()} onOpenRuns={() => setInspector('runs')}
+    onRestart={() => void confirmRestart().catch((err: unknown) => toast.error(errorMessage(err)))}
+    onDismiss={() => { dismissMissing(); document.querySelector<HTMLElement>('[data-next-action="run"]')?.focus() }} /> : null
+
   paletteRef.current = () => {
     const shownColumns = shownDataset?.columns.map((column) => column.name) ?? []
     return workflowCommands({
-      runDisabledReason: running || bindingBusy ? 'A run is in progress' : runDisabledReason,
+      runDisabledReason: busy ? (statusUnknown ? 'Run status is unknown' : 'A run is being checked or is in progress') : runDisabledReason,
       run: () => void handleRunRef.current(),
       showData: () => showView('grid'),
       showProfile: () => showView('profile'),
@@ -556,7 +591,6 @@ export function WorkflowView({ workflowId }: Props) {
     })
   }
 
-  const onCompare = mode === 'compare' && investigationContextValid && Boolean(activeStep && primaryId) && !currentDraft
   // Editing is reached from the selected step, not a view tab of its own.
   const activeStepNumber = activeStep ? [...steps].sort((a, b) => a.position - b.position).findIndex((s) => s.id === activeStep.id) + 1 : 0
   const stepAction = mode === 'transform' ? (
@@ -595,7 +629,7 @@ export function WorkflowView({ workflowId }: Props) {
           binding={activeBinding}
           datasetName={reviewDataset?.name}
           availableColumns={reviewDataset?.columns.map((column) => column.name)}
-          busy={bindingBusy || running}
+          busy={bindingBusy} runLocked={runLocked}
           onUpdateMapping={updateReviewMapping}
           onConfirm={handleBindingConfirm}
           onChooseInput={() => {
@@ -618,10 +652,12 @@ export function WorkflowView({ workflowId }: Props) {
       )
     }
     if (mode === 'compare' && investigationContextValid && activeStep) {
-      const compareRun = selectedCompareRun
+      const compareOriginFinding = replaceDefaultEvidence ? null : originFinding
+      const compareOriginRunId = replaceDefaultEvidence ? null : originRunId
       return <CompareView key={`${compareRun?.id ?? 'unrun'}:${activeStep.id}`} run={compareRun} step={activeStep} steps={steps}
-        originFinding={originFinding}
-        originRunId={originRunId ?? undefined}
+        newerRun={newerRun}
+        originFinding={compareOriginFinding}
+        originRunId={compareOriginRunId ?? undefined}
         recipeChanged={Boolean(compareRun && ranEarlierRecipe(compareRun, wf.recipeSha256))}
         focusSummary={focusSummary}
         onSummaryFocused={summaryFocused}
@@ -646,11 +682,15 @@ export function WorkflowView({ workflowId }: Props) {
         onOpenRunDetails={() => setInspector('runs')}
         onExportFindings={compareRun ? () => void exportFindings(compareRun.id, activeStep.id, wf.name) : undefined}
         onExportReadiness={compareRun ? () => void exportReadiness(compareRun.id) : undefined}
-        onRunComparison={() => {
-          if (originFinding && originRunId) investigation.requestRerun(originFinding, originRunId, activeStep.id)
-          void handleRunRef.current()
+        onRunComparison={(trigger) => {
+          if (compareOriginFinding && compareOriginRunId) investigation.requestRerun(compareOriginFinding, compareOriginRunId, activeStep.id)
+          void handleRunRef.current(() => {
+            if (document.activeElement === trigger) {
+              inlineCompareFocus.current = { trigger, inputContext, stepId: activeStep.id, terminalRunId: null }
+            }
+          })
         }}
-        busy={running || bindingBusy} />
+        busy={busy} trackingStatus={trackingStatus} trackingKind={trackingKind} />
     }
     const bar = mode === 'transform' ? stepInput : view
     const barDataset = bar.datasetId ? datasets[bar.datasetId] ?? null : null
@@ -737,7 +777,7 @@ export function WorkflowView({ workflowId }: Props) {
         referenceIds={referenceIds}
         projectDatasets={projectDatasets}
         loadedDatasets={datasets}
-        disabled={running || bindingBusy}
+        disabled={busy}
         selected={cursor.kind === 'input' && mode !== 'transform'}
         onShowInput={() => showCursor({ kind: 'input' })}
         onSelectPrimary={(id) => inputs.setPrimary(id || null)}
@@ -772,7 +812,7 @@ export function WorkflowView({ workflowId }: Props) {
         steps={steps}
         activeStepId={mode === 'transform' || cursor.kind === 'through' ? activeStep?.id ?? null : null}
         metrics={stepMetrics}
-        compareRun={investigationContextValid ? (selectedCompareRun ?? run ?? blockedRun ?? lastRun) : null}
+        compareRun={investigationContextValid ? compareResult : null}
         onOpenFindings={onCompare ? undefined : openFindings}
         onSelect={selectStep}
         onAdd={primaryId ? () => openStepDraft({ kind: 'end' }) : undefined}
@@ -839,7 +879,7 @@ export function WorkflowView({ workflowId }: Props) {
     <Layout
       topBar={<WorkflowToolbar name={wf.name} mode={mode} inspector={inspector}
         stepsHidden={stepRail.hidden} onToggleSteps={stepRail.toggle}
-        running={running} bindingBusy={bindingBusy} runDisabledReason={runDisabledReason}
+        running={runLocked} statusUnknown={statusUnknown} bindingBusy={bindingBusy} runDisabledReason={runDisabledReason}
         onRename={handleSaveName} onShowView={showView} onShowCompare={compareStepIds.length ? showCompare : undefined}
         onInspectorChange={setInspector} onRun={() => void handleRunRef.current()} />}
       // The unsaved-changes question lives in the rail, so it shows the rail while it waits.
@@ -848,26 +888,24 @@ export function WorkflowView({ workflowId }: Props) {
       right={inspector && <div ref={inspectorRef} className="contents"><WorkflowInspector inspector={inspector} workflow={wf}
         primary={findDataset(primaryId)} referenceIds={referenceIds}
         references={referenceIds.map((id) => [id, findDataset(inputs.references[id])] as const)}
-        run={investigationContextValid ? (selectedCompareRun ?? run ?? blockedRun ?? lastRun) : null} logs={runLogs} acceptWorkflow={acceptWorkflow}
+        run={investigationContextValid ? (selectedCompareRun ?? run ?? blockedRun ?? lastRun) : null} trackedRun={run} logs={runLogs} acceptWorkflow={acceptWorkflow}
         onOpenDataset={(id, title) => openTab({ id, type: 'dataset', resourceId: id, title })}
         onExportDataset={(id) => void exportDataset(id, `${stripDataExtension(wf.name)}-output`)}
         onAutomatedRun={onAutomatedRun} onCopied={() => mark('headless')} onClose={() => setInspector(null)}
-        compareStepIds={compareStepIds} onOpenFindings={openFindings} /></div>}
+        compareStepIds={compareStepIds} onOpenFindings={(selectedRun, stepId) => openFindings(selectedRun, stepId, true)} runLocked={busy} onReplay={replayRun} /></div>}
       rightPanelKey="workflow-inspector-width"
       bottomAuto
-      // Compare says the result itself; the run bar returns while a run is in progress, to show and cancel it.
-      bottom={(run && !(onCompare && !busy)) || (!run && runError) ? (
-        <>
-          {runError && !run && (
-            <div className="flex h-10 items-center gap-2 border-t border-danger/30 bg-danger/10 px-4 text-xs text-danger" role="alert">
-              <ErrorText raw={runError} truncate />
-              <button type="button" className="icon-btn ml-auto h-6 w-6" onClick={dismissRunError} aria-label="Dismiss"><X size={12} aria-hidden /></button>
-            </div>
-          )}
-          {run && <RunBar run={run} recipeChanged={ranEarlierRecipe(run, wf.recipeSha256)} compareStepIds={compareStepIds} onOpenFindings={(stepId) => openFindings(run, stepId)} onOpenDetails={() => setInspector('runs')}
-            onCancel={() => workflowApi.cancelRun(run.id).catch((err: unknown) => toast.error(errorMessage(err)))} />}
-        </>
-      ) : null}
+      // Compare has the same tracking actions in its summary, not in a second live region.
+      bottom={((!onCompare && (trackingStatus || (run && trackingKind === 'terminal'))) || (runError && !run && !runLocked)) ? <>
+        {!onCompare && trackingStatus && <div className="border-t border-surface-border bg-surface-raised/80 px-4 py-2">{trackingStatus}</div>}
+        {runError && !run && !runLocked && (
+          <div className="flex min-h-10 items-center gap-2 border-t border-danger/30 bg-danger/10 px-4 text-xs text-danger" role="alert">
+            <ErrorText raw={runError} truncate />
+            <button type="button" className="icon-btn ml-auto h-6 w-6" onClick={dismissRunError} aria-label="Dismiss"><X size={12} aria-hidden /></button>
+          </div>
+        )}
+        {run && trackingKind === 'terminal' && !onCompare && <RunBar run={run} recipeChanged={ranEarlierRecipe(run, wf.recipeSha256)} compareStepIds={compareStepIds} onOpenFindings={(stepId) => openFindings(run, stepId)} onOpenDetails={() => setInspector('runs')} />}
+      </> : null}
     />
     </>
   )

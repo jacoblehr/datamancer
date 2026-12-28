@@ -39,6 +39,24 @@ func (s *Server) handleDeleteDataset(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
+	// Runs hold the shared lock while they execute, so none can start or
+	// change evidence while this exclusive check runs. Queued runs are covered
+	// by their unresolved inputs.
+	runs, err := s.store.ListAllRuns()
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	affected := 0
+	for _, run := range runs {
+		if runReferencesDataset(run, id) {
+			affected++
+		}
+	}
+	if affected > 0 {
+		writeError(w, http.StatusConflict, fmt.Sprintf("dataset %q is used by %d saved run(s); deleting it would leave those runs without their input, output or compare evidence. Nothing was deleted", meta.Name, affected))
+		return
+	}
 	// Metadata, cache entry and snapshot file all go.
 	if _, err := s.deleteDataset(meta); err != nil {
 		s.internalError(w, err)

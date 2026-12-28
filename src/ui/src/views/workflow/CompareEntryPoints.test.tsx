@@ -48,10 +48,7 @@ describe('compare entry points', () => {
     expect(eligible).toContain('Succeeded')
   })
 
-  it('offers cancel only while a run is running and cancellable', () => {
-    const running = { ...run, status: 'running' as const, phase: 'execute' as const }
-    expect(renderToStaticMarkup(<RunBar run={running} onOpenDetails={() => undefined} onCancel={() => undefined} />)).toContain('Cancel run')
-    expect(renderToStaticMarkup(<RunBar run={running} onOpenDetails={() => undefined} />)).not.toContain('Cancel run')
-    expect(renderToStaticMarkup(<RunBar run={run} onOpenDetails={() => undefined} onCancel={() => undefined} />)).not.toContain('Cancel run')
+  it('keeps terminal result actions separate from active-run controls', () => {
+    expect(renderToStaticMarkup(<RunBar run={run} onOpenDetails={() => undefined} />)).not.toContain('Cancel run')
   })
 })

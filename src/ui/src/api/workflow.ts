@@ -100,9 +100,10 @@ export const workflowApi = {
     return api('PUT', `/workflows/${workflowId}/inputs`, { inputs })
   },
 
-  listRuns(workflowId: string, limit: number, before: string | null): Promise<Run[]> {
+  listRuns(workflowId: string, limit: number, before: string | null, options?: { status?: Run['status']; timeoutMs: number }): Promise<Run[]> {
     const cursor = before === null ? '' : `&before=${encodeURIComponent(before)}`
-    return api('GET', `/workflows/${workflowId}/runs?limit=${limit}${cursor}`)
+    const status = options?.status ? `&status=${options.status}` : ''
+    return api('GET', `/workflows/${workflowId}/runs?limit=${limit}${cursor}${status}`, undefined, options?.timeoutMs)
   },
 
   async latestSuccessfulRun(workflowId: string): Promise<Run | null> {
@@ -116,8 +117,8 @@ export const workflowApi = {
   },
 
   /** Kick off an async run. Returns immediately with a pending Run. */
-  run(workflowId: string, inputFiles: Record<string, string>, binding?: InputBinding, referenceBindings?: Record<string, InputBinding>): Promise<Run> {
-    return api('POST', `/workflows/${workflowId}/run`, { inputFiles, ...(binding ? { binding } : {}), ...(referenceBindings ? { referenceBindings } : {}) })
+  run(workflowId: string, inputFiles: Record<string, string>, binding?: InputBinding, referenceBindings?: Record<string, InputBinding>, timeoutMs?: number): Promise<Run> {
+    return api('POST', `/workflows/${workflowId}/run`, { inputFiles, ...(binding ? { binding } : {}), ...(referenceBindings ? { referenceBindings } : {}) }, timeoutMs)
   },
 
   /** Write a run's self-contained HTML report to outputPath. */
@@ -126,12 +127,12 @@ export const workflowApi = {
   },
 
   /** Cancel a queued or running run. */
-  cancelRun(runId: string): Promise<Run> {
-    return api('POST', `/runs/${encodeURIComponent(runId)}/cancel`)
+  cancelRun(runId: string, timeoutMs?: number): Promise<Run> {
+    return api('POST', `/runs/${encodeURIComponent(runId)}/cancel`, undefined, timeoutMs)
   },
 
-  getRun(runId: string): Promise<Run> {
-    return api('GET', `/runs/${runId}`)
+  getRun(runId: string, timeoutMs?: number): Promise<Run> {
+    return api('GET', `/runs/${encodeURIComponent(runId)}`, undefined, timeoutMs)
   },
 
   findings(runId: string, stepId: string, filters: { category?: string; fieldResult?: string; field?: string; key?: Record<string, string>; offset?: number }): Promise<FindingsResponse> {
@@ -188,8 +189,8 @@ export const workflowApi = {
     return api('GET', `/runs/${runId}/check-sample`)
   },
 
-  replayRun(runId: string): Promise<Run> {
-    return api('POST', `/runs/${runId}/replay`)
+  replayRun(runId: string, timeoutMs?: number): Promise<Run> {
+    return api('POST', `/runs/${encodeURIComponent(runId)}/replay`, undefined, timeoutMs)
   },
 
   /** The workflow's watched folder, or null. */

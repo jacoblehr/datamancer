@@ -18,6 +18,7 @@ export interface BackendEvent {
 
 // Run event types the backend publishes for a run's live log.
 export const EventTypes = {
+  Reconnected: 'connection.reconnected',
   RunProgress:    'run.progress',
   RunLogAppended: 'run.log.appended',
 } as const
@@ -62,6 +63,7 @@ export function useBackendEvents() {
 
   useEffect(() => {
     unmountedRef.current = false
+    let opened = false
 
     function clearReconnectTimer() {
       if (reconnectTimerRef.current) {
@@ -87,6 +89,8 @@ export function useBackendEvents() {
         wsRef.current = ws
 
         ws.onopen = () => {
+          if (opened || attemptsRef.current > 0) dispatch({ type: EventTypes.Reconnected, payload: null, ts: new Date().toISOString() })
+          opened = true
           attemptsRef.current = 0
         }
 

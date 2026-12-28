@@ -37,12 +37,14 @@ export async function api<T>(
   method: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH',
   path: string,
   body?: unknown,
+  timeoutMs?: number,
 ): Promise<T> {
   try {
     return await invoke<T>('invoke_backend', {
       method,
       path,
       body: body ?? null,
+      ...(timeoutMs !== undefined ? { timeoutMs } : {}),
     })
   } catch (reason) {
     throw toApiError(reason)
