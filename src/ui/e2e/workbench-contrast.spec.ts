@@ -119,3 +119,45 @@ for (const theme of ['light', 'dark'] as const) {
     await page.screenshot({ path: info.outputPath('failed.png'), animations: 'disabled' })
   })
 }
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`data-change controls text contrast (${theme})`, async ({ page, backend: _backend }, info) => {
+    await page.addInitScript((theme) => localStorage.setItem('datamancer-theme', theme), theme)
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Monthly orders', exact: true }).click()
+    await expect(page.getByText(/^Rows 1-39 of 39/)).toBeVisible()
+    await page.getByRole('button', { name: 'Add step', exact: true }).last().click()
+    const draft = page.getByRole('region', { name: 'New step draft' })
+    await draft.getByRole('button', { name: 'Columns', exact: true }).click()
+    await draft.getByRole('button', { name: 'Rename columns', exact: true }).click()
+    const addRename = draft.getByRole('button', { name: 'Add rename', exact: true })
+    await page.mouse.move(0, 0)
+    await check('Add rename', addRename, info)
+    await addRename.hover()
+    await check('Add rename (hover)', addRename, info)
+    await expect(draft.getByText('Choose a column to rename.', { exact: true })).toBeVisible()
+
+    await draft.getByRole('button', { name: 'Change type (blank if unconvertible)', exact: true }).click()
+    await draft.getByRole('checkbox', { name: 'customer', exact: true }).check()
+    await draft.getByRole('combobox', { name: 'New type' }).selectOption('integer')
+    const changedOnly = draft.getByRole('button', { name: 'Changed rows only', exact: true })
+    await page.mouse.move(0, 0)
+    await check('Changed rows only', changedOnly, info)
+    await changedOnly.hover()
+    await check('Changed rows only (hover)', changedOnly, info)
+    await draft.getByRole('button', { name: 'Confirm step' }).click()
+    await expect(draft).toHaveCount(0)
+    await page.getByRole('button', { name: 'Run', exact: true }).click()
+
+    const badges = page.getByText(/\d+ values emptied$/)
+    await expect(badges.first()).toBeVisible()
+    await page.mouse.move(0, 0)
+    for (let i = 0; i < await badges.count(); i++) {
+      const badge = badges.nth(i)
+      await check(`Values emptied badge ${i + 1}`, badge, info)
+      await badge.hover()
+      await check(`Values emptied badge ${i + 1} (hover)`, badge, info)
+    }
+    await page.screenshot({ path: info.outputPath('emptied.png'), animations: 'disabled' })
+  })
+}

@@ -31,7 +31,8 @@ export function EmptiedBadge({ count, column, title, onClick }: {
   title?: string
   onClick?: () => void
 }) {
-  const className = 'inline-flex items-center gap-1 whitespace-nowrap rounded bg-warning/15 px-1.5 text-xs text-warning'
+  // The light theme's warning tone falls below 4.5:1 on its own tint, so it is darkened there.
+  const className = 'inline-flex items-center gap-1 whitespace-nowrap rounded bg-warning/15 px-1.5 text-xs text-warning [[data-theme=light]_&]:text-[rgb(146_64_14)]'
   const body = <><AlertTriangle size={11} className="flex-none" aria-hidden /> {emptiedLabel(count, column)}</>
   if (onClick) {
     return <button type="button" className={`${className} hover:bg-warning/25`} title={title} onClick={onClick}>{body}</button>

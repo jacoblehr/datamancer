@@ -52,7 +52,7 @@ export function TransformPreview({ preview, previewLoading, error, op, columns, 
               <button
                 className={`ml-auto flex items-center gap-1 whitespace-nowrap text-2xs px-2 py-0.5 rounded border transition-colors ${
                   showChangedOnly
-                    ? 'bg-brand/20 border-brand/50 text-brand'
+                    ? 'bg-brand/20 border-brand/50 text-brand-hover'
                     : 'border-surface-border/50 text-gray-500 hover:text-gray-300 hover:border-surface-border'
                 }`}
                 onClick={() => setShowChangedOnly((v) => !v)}

@@ -463,7 +463,7 @@ export function TransformView({ datasetId, step, draft, onUpdateStep, onSpecChan
         </div>
         <p className="text-xs text-gray-400 text-center">
           {joinHint && !canSave ? joinHint : !canPreview && op !== 'join'
-            ? op === 'derived' ? 'Enter an expression and an output column to save.' : 'Choose at least one column to save.'
+            ? op === 'derived' ? 'Enter an expression and an output column to save.' : op === 'rename_columns' ? 'Choose a column to rename.' : 'Choose at least one column to save.'
             : savedOp && !draft && !edited ? 'Change a setting to save the step' : 'The preview updates as you edit; Ctrl+Enter saves'}
         </p>
       </div>
