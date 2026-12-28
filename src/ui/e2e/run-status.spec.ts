@@ -116,6 +116,71 @@ test('Compare preserves findings during long waits and recovers without another 
   }
 })
 
+for (const selection of ['default', 'historical'] as const) {
+  // Reopen with a real passing result, then deliver an external run's status at
+  // the bridge so discovery and reconciliation run without a local submit.
+  test(`Compare shows a discovered run's failure with ${selection} evidence`, async ({ page, backend }) => {
+    const { workflowId } = await installCompareFixture(backend)
+    const workflowName = 'Flagship customer compare (e2e)'
+    await page.goto('/')
+    await page.getByText(workflowName, { exact: true }).click()
+    const workflow = page.getByRole('button', { name: workflowName, exact: true })
+    await workflow.click()
+    await page.getByRole('button', { name: 'Run', exact: true }).click()
+    await expect(page.getByRole('contentinfo').getByText('Succeeded', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: `Close ${workflowName}`, exact: true }).click()
+
+    const runId = 'discovered-compare-run'
+    await page.evaluate(({ workflowId, runId }) => {
+      type Bridge = { invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown> }
+      const browser = window as unknown as { __TAURI_INTERNALS__: Bridge; failDiscoveredRun: boolean }
+      const bridge = browser.__TAURI_INTERNALS__
+      const original = bridge.invoke.bind(bridge)
+      const active = {
+        id: runId, workflowId, status: 'running', phase: 'execute', inputFiles: {},
+        startedAt: new Date().toISOString(), metrics: { rowsIn: 0, rowsOut: 0, duration: 0 },
+      }
+      browser.failDiscoveredRun = false
+      bridge.invoke = async (cmd, args) => {
+        if (cmd === 'invoke_backend' && args?.method === 'GET') {
+          if (args.path === `/workflows/${workflowId}/runs?limit=1&status=running`) {
+            return browser.failDiscoveredRun ? [] : [active]
+          }
+          if (args.path === `/runs/${runId}`) {
+            return browser.failDiscoveredRun
+              ? { ...active, status: 'failed', finishedAt: new Date().toISOString(), error: 'Run interrupted before comparison' }
+              : active
+          }
+        }
+        return original(cmd, args)
+      }
+    }, { workflowId, runId })
+
+    await workflow.click()
+    await expect(page.getByRole('contentinfo').getByText('Run in progress', { exact: true })).toBeVisible()
+    await page.getByRole('tab', { name: 'Compare', exact: true }).click()
+    const priorPass = page.getByRole('region', { name: 'Passed declared checks' })
+    await expect(priorPass).toBeVisible()
+    await expect(priorPass.getByText('Showing the previous run. A newer run is in progress.')).toBeVisible()
+    if (selection === 'historical') {
+      await page.getByRole('button', { name: 'Runs', exact: true }).click()
+      await page.locator('section[aria-labelledby="run-history"]').getByRole('button', { name: 'Open findings' }).click()
+    }
+
+    await page.evaluate(() => { (window as unknown as { failDiscoveredRun: boolean }).failDiscoveredRun = true })
+    if (selection === 'default') {
+      await expect(page.getByRole('heading', { name: 'Comparison run failed' })).toBeVisible()
+      await expect(page.getByText(`Run ${runId} failed before findings were recorded.`)).toBeVisible()
+      await expect(page.getByText('Run interrupted before comparison', { exact: true })).toBeVisible()
+      await expect(priorPass).toHaveCount(0)
+      await expect(page.getByRole('table', { name: 'Compare findings' })).toHaveCount(0)
+    } else {
+      await expect(priorPass.getByRole('status').filter({ hasText: 'Showing historical evidence. The newer run failed.' })).toBeVisible()
+      await expect(priorPass).toBeVisible()
+    }
+  })
+}
+
 // Lose the first comparison submit at the bridge. The previous result stays
 // visible until an explicit retry returns a new result from the real backend.
 test('Compare preserves its previous result and recovers from a lost submit', async ({ page, backend }, testInfo) => {

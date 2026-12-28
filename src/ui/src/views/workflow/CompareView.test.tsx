@@ -143,6 +143,7 @@ describe('CompareView', () => {
     if (typeof investigationForContext !== 'function') return
     const invalid = investigationForContext({
       selectedCompareRun: { ...run, id: 'old-run' },
+      historicalRunSelected: true,
       selectedCompareStepId: 'compare',
       originFinding: finding,
       originRunId: 'origin-run',

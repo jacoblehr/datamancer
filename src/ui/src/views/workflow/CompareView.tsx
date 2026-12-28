@@ -22,6 +22,8 @@ export function requestOwns(requestId: number, currentRequestId: number): boolea
 
 interface Props {
   run: Run | null
+  /** Latest terminal outcome when deliberately showing an older run's findings. */
+  newerRun?: Run | null
   step: WorkflowStep
   /** The workflow's steps; the earlier ones are the "Go to step…" choices. */
   steps?: WorkflowStep[]
@@ -121,7 +123,7 @@ export function FindingsTable({ rows, keyColumns, selected, onSelect }:
   </table>
 }
 
-export function CompareView({ run, step, steps = [], originFinding, originRunId, onEditField, onEditKey, onGoToStep, onOpenRunDetails, onRunComparison, onExportFindings, onExportReadiness, busy = false, trackingStatus, trackingKind, recipeChanged = false, focusSummary = false, onSummaryFocused }: Props) {
+export function CompareView({ run, newerRun, step, steps = [], originFinding, originRunId, onEditField, onEditKey, onGoToStep, onOpenRunDetails, onRunComparison, onExportFindings, onExportReadiness, busy = false, trackingStatus, trackingKind, recipeChanged = false, focusSummary = false, onSummaryFocused }: Props) {
   const summary = run?.compareSummaries?.[step.id]
   const eligible = hasCompareEvidence(run, step.id)
   const verdict = run ? verificationVerdict(run, step.id) : null
@@ -249,6 +251,9 @@ export function CompareView({ run, step, steps = [], originFinding, originRunId,
         </div>
         <div className="flex flex-wrap gap-2">{onExportReadiness && <button type="button" className="btn-ghost text-xs" onClick={onExportReadiness}>Save readiness report</button>}{onExportFindings && <button type="button" className="btn-ghost text-xs" onClick={onExportFindings}><Download size={13} aria-hidden /> Export findings</button>}<button type="button" className="btn-primary text-xs aria-disabled:opacity-60" aria-disabled={busy || !onRunComparison} aria-describedby={trackingStatus ? RUN_TRACKING_DESCRIPTION_ID : undefined} onClick={() => { if (!busy) onRunComparison?.() }}><Check size={13} aria-hidden /> Run comparison</button></div>
       </div>
+      {newerRun && <p role="status" className="mt-2 font-medium text-gray-200" title={`Run ${newerRun.id}`}>
+        Showing historical evidence. The newer run {newerRun.status === 'cancelled' ? 'was cancelled' : newerRun.status}.
+      </p>}
       {trackingStatus && <div className="my-2 border-t border-surface-border pt-2">
         {trackingKind && trackingUnknown(trackingKind) && <p className="mb-1">A newer run’s status is unknown.</p>}
         {(trackingKind === 'progress' || trackingKind === 'slow' || trackingKind === 'reconnecting') && <p className="mb-1">Showing the previous run. A newer run is in progress.</p>}

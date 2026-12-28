@@ -15,8 +15,8 @@ export function useCompareInvestigation(inputContextKey: string) {
   const selectStep = useCallback((stepId: string, latestRun: Run | null) => {
     dispatch({ type: 'SELECT_STEP', stepId, latestRun })
   }, [])
-  const newTerminalRun = useCallback((run: Run) => {
-    dispatch({ type: 'NEW_TERMINAL_RUN', run })
+  const newTerminalRun = useCallback((run: Run, source: 'submitted' | 'discovered') => {
+    dispatch({ type: 'NEW_TERMINAL_RUN', run, source })
   }, [])
   const requestRerun = useCallback((originFinding: FindingRow, originRunId: string, stepId: string) => {
     dispatch({ type: 'RERUN_REQUESTED', originFinding, originRunId, stepId, inputContextKey })

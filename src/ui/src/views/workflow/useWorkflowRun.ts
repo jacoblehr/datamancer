@@ -25,8 +25,8 @@ interface Options {
   inputContext: string
   /** Records walkthrough progress; the hook only names the milestones. */
   mark: (milestone: 'run' | 'february') => void
-  /** Any terminal run, including failed/unmatched results, becomes the current immutable result. */
-  onTerminal?: (run: Run) => void
+  /** A terminal record, including a failed run found by discovery rather than local submission. */
+  onTerminal?: (run: Run, source: 'submitted' | 'discovered') => void
   /** A successful run finished: the view shows its result. */
   onSucceeded: (run: Run) => void
   /** Some input needs a column mapping decision before the run can start. */
@@ -48,6 +48,7 @@ export function useWorkflowRun({ workflowId, primaryId, referenceMap, referenceP
   const [session] = useState(() => workflowRunSession(workflowId))
   const { tracking, knownId, cancelling, checking, cancelNotice, attach, reconcile, dismiss, submit, confirmRestart, cancel } = useStore(session)
   const run = tracking.run
+  const discoveredTerminal = tracking.kind === 'terminal' && tracking.inputContext === null ? run : null
   const runLocked = runControlsLocked(tracking.kind)
   const mounted = useRef(false)
   useEffect(() => {
@@ -109,13 +110,14 @@ export function useWorkflowRun({ workflowId, primaryId, referenceMap, referenceP
     if (tracking.kind !== 'terminal' || !tracking.run || handledTerminal.current === tracking.run) return
     const completed = tracking.run
     handledTerminal.current = completed
-    // Still announce the submitted run in the bar, but don't change the view
-    // or investigation when the user is looking at a different set of inputs.
+    // A discovered run updates Compare, but doesn't own navigation or a rerun
+    // investigation. A submission for different inputs doesn't own those either.
     if (tracking.inputContext !== inputContext) {
+      if (tracking.inputContext === null) onTerminal?.(completed, 'discovered')
       setRunsVersion((version) => version + 1)
       return
     }
-    onTerminal?.(completed)
+    onTerminal?.(completed, 'submitted')
     if (completed.status !== 'succeeded') return
     setLastRun(completed)
     setBlockedRun(null)
@@ -194,7 +196,7 @@ export function useWorkflowRun({ workflowId, primaryId, referenceMap, referenceP
   }
 
   return {
-    runLocked, run, lastRun, blockedRun, runError, dismissRunError: () => setRunError(null),
+    runLocked, run, discoveredTerminal, lastRun, blockedRun, runError, dismissRunError: () => setRunError(null),
     trackingKind: tracking.kind, knownId, cancelling, checking, cancelNotice, confirmRestart,
     retryStatus: reconcile, dismissMissing: dismiss, cancelRun: cancel,
     replayRun: (runId: string) => submit(inputContext, { replayedFrom: runId }),
