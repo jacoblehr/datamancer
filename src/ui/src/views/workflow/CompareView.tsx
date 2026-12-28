@@ -53,12 +53,17 @@ function UnfinishedRun({ run, originFinding, busy, onOpenRunDetails, onRunCompar
     </div>
   </StateCard>
 }
+// Status text on the findings table's tints, where the shared danger and warning tokens fall below 4.5:1.
+// Written as values because shades are local to this table: red-400 dark, red-800 and amber-800 light.
+const RED_TEXT = 'text-[rgb(248_113_113)] [[data-theme=light]_&]:text-[rgb(153_27_27)]'
+const AMBER_TEXT = 'text-warning [[data-theme=light]_&]:text-[rgb(146_64_14)]'
+
 export function valueClass(row: FindingRow, side: 'expected' | 'actual'): string {
-  if (row.fieldResult === 'tolerated') return 'bg-warning/10 text-warning'
+  if (row.fieldResult === 'tolerated') return `bg-warning/10 ${AMBER_TEXT}`
   // A missing or unexpected record is wrong only on the side that lacks it.
-  if (row.category === 'missing') return side === 'actual' ? 'bg-danger/10 text-danger' : 'text-gray-300'
-  if (row.category === 'unexpected') return side === 'expected' ? 'bg-danger/10 text-danger' : 'text-gray-300'
-  if (row.fieldResult === 'different' || row.category === 'duplicate_key') return 'bg-danger/10 text-danger'
+  if (row.category === 'missing') return side === 'actual' ? `bg-danger/10 ${RED_TEXT}` : 'text-gray-300'
+  if (row.category === 'unexpected') return side === 'expected' ? `bg-danger/10 ${RED_TEXT}` : 'text-gray-300'
+  if (row.fieldResult === 'different' || row.category === 'duplicate_key') return `bg-danger/10 ${RED_TEXT}`
   return side === 'expected' || side === 'actual' ? 'text-gray-300' : ''
 }
 
@@ -93,7 +98,7 @@ export function FindingsTable({ rows, keyColumns, selected, onSelect }:
     <tbody>{rows.map((row, index) => <tr key={`${index}-${serializeCompleteKey(completeKey(row))}`} aria-selected={selected === row} onClick={() => onSelect(row)} className={`cursor-pointer border-t border-surface-border/50 hover:bg-surface-raised/60 ${selected === row ? 'bg-brand/10' : ''}`}>
       <th scope="row" className="px-2 py-2 text-left align-top font-normal">
         <button type="button" className="text-left text-gray-100 underline-offset-2 hover:underline" aria-label={`Open finding: ${row.field ?? categoryLabel(row.category)}, key ${Object.values(completeKey(row)).map(display).join(', ')}`} onClick={(e) => { e.stopPropagation(); onSelect(row) }}>{row.field ?? categoryLabel(row.category)}</button>
-        {findingStateLabel(row) ? <span className={`ml-2 rounded px-1.5 py-0.5 text-2xs ${row.fieldResult === 'tolerated' ? 'bg-warning/10 text-warning' : 'bg-danger/10 text-danger'}`}>{findingStateLabel(row)}</span> : null}
+        {findingStateLabel(row) ? <span className={`ml-2 rounded px-1.5 py-0.5 text-2xs ${row.fieldResult === 'tolerated' ? `bg-warning/10 ${AMBER_TEXT}` : `bg-danger/10 ${RED_TEXT}`}`}>{findingStateLabel(row)}</span> : null}
         {sourceGroupLabel(row) ? <span className="block text-gray-400">({sourceGroupLabel(row)})</span> : null}
         {keyColumns.map((name) => <span key={name} className="block"><span className="text-gray-400">{name}: </span><span className="font-mono tabular-nums">{display(row[name])}</span></span>)}
       </th>

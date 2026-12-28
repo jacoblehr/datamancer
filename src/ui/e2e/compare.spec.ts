@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import type { Locator } from '@playwright/test'
 import { expect, installCompareFixture, test } from './fixtures'
 
 /** The compare fixture is test-only: it exercises the flagship legacy/replacement pair without adding a gallery sample. */
@@ -216,5 +217,54 @@ for (const sample of ['Open sample', 'Balance migration', 'Migration rehearsal']
       await page.keyboard.press('Escape')
       await expect(finding).toBeFocused()
     }
+  })
+}
+
+/** Nothing is painted over the Replacement or Delta cells: each is the top element at its own left, middle and right. */
+async function expectUncovered(table: Locator, label: string) {
+  const covered = await table.evaluate((el) => [...el.querySelectorAll<HTMLElement>('tbody td:nth-of-type(n+2)')].filter((cell) => {
+    cell.scrollIntoView({ block: 'center' })
+    const box = cell.getBoundingClientRect()
+    return [box.left + 2, box.left + box.width / 2, box.right - 2].some((x) => !cell.contains(document.elementFromPoint(x, box.top + box.height / 2)))
+  }).map((cell) => cell.textContent))
+  expect(covered, label).toEqual([])
+}
+
+for (const width of [800, 1024, 1440]) {
+  test(`Open findings leaves Replacement uncovered at ${width}px`, async ({ page, backend: _backend }) => {
+    const floating = width < 1440
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Open sample', exact: true }).click()
+    await page.getByRole('button', { name: 'Run', exact: true }).click()
+    const runBar = page.getByRole('contentinfo')
+    await expect(runBar).toContainText('Verified with blockers')
+    const runs = page.getByRole('button', { name: 'Runs', exact: true })
+    const history = page.locator('section[aria-labelledby="run-history"]')
+    const compareTab = page.getByRole('tab', { name: 'Compare', exact: true })
+    const table = page.getByRole('table', { name: 'Compare findings' })
+
+    await runs.click()
+    await history.getByRole('button', { name: 'Open findings' }).focus()
+    await page.keyboard.press('Enter')
+    await expect(table).toBeVisible()
+    await expect(history).toHaveCount(floating ? 0 : 1)
+    await expect(floating ? compareTab : history.getByRole('button', { name: 'Open findings' })).toBeFocused()
+    await expectUncovered(table, 'history')
+
+    // Opening Runs by hand from Compare, and the Compare tab itself, leave it open.
+    if (floating) await runs.click()
+    await expect(history).toBeVisible()
+    await compareTab.focus()
+    await page.keyboard.press('Enter')
+    await expect(history).toBeVisible()
+
+    // An entry point outside the panel keeps its focus.
+    const fromRunBar = runBar.getByRole('button', { name: 'Open findings' })
+    await fromRunBar.focus()
+    await page.keyboard.press('Enter')
+    await expect(history).toHaveCount(floating ? 0 : 1)
+    await expect(fromRunBar).toBeFocused()
+    await expectUncovered(table, 'run bar')
   })
 }

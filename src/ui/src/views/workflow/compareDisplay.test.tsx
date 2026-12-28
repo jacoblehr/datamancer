@@ -133,6 +133,12 @@ describe('findings table layout', () => {
     expect(html).not.toContain('tabindex')
   })
 
+  it('uses its own red and amber shades, which read on the selected row in both themes', () => {
+    expect(valueClass(row, 'expected')).toContain('text-[rgb(248_113_113)] [[data-theme=light]_&]:text-[rgb(153_27_27)]')
+    expect(valueClass({ ...row, fieldResult: 'tolerated' } as FindingRow, 'actual')).toContain('text-warning [[data-theme=light]_&]:text-[rgb(146_64_14)]')
+    expect(html).not.toContain('text-danger')
+  })
+
   it('clamps long values with the full text on hover, and keeps empty strings and missing measures', () => {
     expect(html).toContain(`title="${long}"><div class="line-clamp-4">${long}</div>`)
     expect(html).toContain('<div class="line-clamp-4"></div>')
