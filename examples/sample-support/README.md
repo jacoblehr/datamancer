@@ -12,7 +12,7 @@ The recipe appends rows by column name, requires non-empty and unique ticket IDs
 
 ## Desktop
 
-1. Open **Home → More samples → Support response triage**. Check that **Next run uses** shows `email-week-1.csv` as the primary input and `chat-week-1.json` as the `chat` reference.
+1. Open **Home → Samples → Support response triage**. Check that **Next run uses** shows `email-week-1.csv` as the primary input and `chat-week-1.json` as the `chat` reference.
 2. Click **Run**. The result contains five tickets (three email and two chat). `SUP-102` is `late` and `SUP-103` is `needs_review`. Inspect the other rows or export the result as CSV.
 3. Select both week-two files and run again. `SUP-201` is `on_time` at exactly 60 minutes, `SUP-203` is `late` at 61 minutes, and `SUP-205` stays in the output as `needs_review`.
 4. To try the failure path, import `cases/duplicate-id/chat-with-duplicate.json` as the `chat` input and switch the primary back to week one. Run and look for **Ticket IDs must be unique across channels** in **Runs**. No new output is published. Investigate the source before deciding whether the duplicate should be removed.

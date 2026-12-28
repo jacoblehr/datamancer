@@ -10,7 +10,7 @@ country, and the same person exported twice with different details.
 | `contacts-2025-q2.csv` | Next quarter: the export renames `email` → `E-mail` and `company` → `organisation`, and adds three new countries |
 | `contacts.recipe.yaml` | 10 steps: trim, capitalise names, lowercase and validate emails, standardise countries, keep the newest record per person, check that 80% have an email, drop notes |
 
-In the app: **Home → More samples → Contact list cleanup**.
+In the app: **Home → Samples → Contact list cleanup**.
 
 From a terminal:
 

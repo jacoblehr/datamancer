@@ -63,7 +63,7 @@ to get its path, then open it in a browser.
 3. Choose **Save readiness report** to share coverage, counts, and policy without source rows or finding values. Use
    **Export findings** when the recipient needs record keys and compared values.
 
-To try it with synthetic data, open **Migration rehearsal** under **More samples**. It uses the same files as the CLI
+To try it with synthetic data, open **Migration rehearsal** under **Samples**. It uses the same files as the CLI
 quickstart above and is expected to report blockers. Select fresh exports and rerun the saved workflow for the next
 rehearsal; if the mapping or policy changed, absence of an old finding is not proof it was fixed.
 

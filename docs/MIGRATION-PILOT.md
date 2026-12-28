@@ -17,7 +17,7 @@ This checks rejection, no normal publication on rejection, report creation, cate
 
 ## Native rehearsal checks
 
-1. On each installed build, open **Migration rehearsal** from More samples. Run with Data selected. Verify Data stays selected and the run says **Verified with blockers**. Open Compare; find customer `C-002`, inspect both original records, export findings, and save a readiness report. Confirm the readiness report omits customer IDs and balance values. Rerun unchanged and verify the previous rejected comparison is recognized.
+1. On each installed build, open **Migration rehearsal** from Samples. Run with Data selected. Verify Data stays selected and the run says **Verified with blockers**. Open Compare; find customer `C-002`, inspect both original records, export findings, and save a readiness report. Confirm the readiness report omits customer IDs and balance values. Rerun unchanged and verify the previous rejected comparison is recognized.
 2. From a normal workflow's input grid, use **Compare with…** to select an imported dataset and create a separate comparison. Confirm the original workflow is unchanged. Test cancellation and the file picker with the formats the cohort uses.
 
 ## Sessions

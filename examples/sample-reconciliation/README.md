@@ -4,7 +4,7 @@ Compare synthetic bank statement rows with a ledger by **exact transaction ID**.
 
 ## Desktop
 
-1. Open **Home → More samples → Statement reconciliation**. Open the installed workflow. Confirm the statement is `statement-2025-01.csv` and the `ledger` reference is `ledger.csv`.
+1. Open **Home → Samples → Statement reconciliation**. Open the installed workflow. Confirm the statement is `statement-2025-01.csv` and the `ledger` reference is `ledger.csv`.
 2. Run the workflow. Open the result from the run history and export it as CSV. January produces the three rows below, sorted by transaction ID.
 3. Select the installed `statement-2025-02.csv` as the primary input and keep the same ledger. The recipe already recognizes `bank_txn_id` as an alias for `transaction_id`. Run again and expect the two February rows below.
 4. Import `statement-duplicate.csv` from this directory and select it as the primary input. Run again. In the failed run details, look for **Statement IDs must be unique after matching**. The run has no result to export. This fixture is not installed by the gallery.
