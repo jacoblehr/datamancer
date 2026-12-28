@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import type { ColumnMapping, InputBinding } from '../types'
 
 interface Props {
@@ -27,11 +28,15 @@ export function BindingReview({ binding, inputLabel, datasetName, availableColum
   const attention = binding.columnMappings.filter(needsAttention)
   const matched = binding.columnMappings.filter((mapping) => !needsAttention(mapping))
   const title = blocked ? 'Columns need attention' : 'Check the column mapping'
+  // The run stopped here, so reading starts here. The heading, not a button:
+  // a held Enter from Run must not confirm the mapping.
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  useEffect(() => { headingRef.current?.focus() }, [])
 
   return (
     <div className="flex max-w-3xl flex-col gap-4 p-4">
       <div>
-        <h2 className="text-base font-semibold">{title}{inputLabel ? ` · ${inputLabel}` : ''}</h2>
+        <h2 ref={headingRef} tabIndex={-1} data-next-action="review" className="text-base font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">{title}{inputLabel ? ` · ${inputLabel}` : ''}</h2>
         {datasetName && <p className="mt-0.5 break-all text-sm text-gray-200">Input: {datasetName}</p>}
         <p className="mt-0.5 text-xs text-gray-400">
           {blocked

@@ -57,6 +57,7 @@ test('sample walkthrough: open, run, rerun on next month, headless command', asy
   await expect(page.getByText('Input: orders-2025-03-missing-sku.csv')).toBeVisible()
   await expect(page.getByRole('alert').filter({ hasText: /sku/i })).toBeVisible()
   await expect(page.getByText(/This run did not start/)).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Columns need attention' })).toBeFocused()
   await expect(page.getByRole('button', { name: /^Confirm/ })).toHaveCount(0)
   await page.getByRole('button', { name: 'Choose another input' }).click()
   await expect(inputSelect).toBeFocused()
@@ -68,7 +69,7 @@ test('sample walkthrough: open, run, rerun on next month, headless command', asy
   // A bad reference focuses the reference selector, not the primary one.
   await prices.selectOption(marchOrders!)
   await page.getByRole('button', { name: 'Run', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Columns need attention · price list' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Columns need attention · price list' })).toBeFocused()
   await page.getByRole('button', { name: 'Choose another input' }).click()
   await expect(prices).toBeFocused()
   await expect(inputSelect).toHaveValue(februaryOrders!)

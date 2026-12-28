@@ -194,14 +194,14 @@ export function HomeView({ onOpenProject, onNewProject, onPrepareComparison, onI
             {samples.map((pack) => (
               <li key={pack.id} className="min-w-0">
                 <button type="button" onClick={() => void openSample(pack.id)} disabled={busy}
-                  aria-describedby={pack.id === primarySample ? 'primary-sample-name' : undefined}
+                  aria-describedby={pack.id === primarySample ? 'primary-sample-badge primary-sample-name' : undefined}
                   title={pack.summary}
                   className={clsx('panel-soft relative flex h-full w-full items-center justify-center px-2 py-2 text-center text-xs font-medium text-gray-200 hover:border-brand/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-60',
                     pack.id === primarySample && '!border-brand !bg-brand/10')}>
                   {sampleLoading === pack.id && <Loader2 size={11} className="absolute right-1 top-1 animate-spin text-brand" aria-hidden />}
                   {pack.id === primarySample ? (
                     <span>
-                      <span className="block text-2xs font-semibold uppercase tracking-wide text-brand" aria-hidden>Recommended start</span>
+                      <span id="primary-sample-badge" className="block text-2xs font-semibold uppercase tracking-wide text-brand" aria-hidden>Recommended start</span>
                       <span className="block text-sm font-semibold text-gray-100">Open sample</span>
                       <span id="primary-sample-name" className="block font-normal text-gray-300" aria-hidden>Verify an {sampleTitle(pack.projectName).toLowerCase()}</span>
                     </span>

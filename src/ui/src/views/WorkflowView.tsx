@@ -20,6 +20,7 @@ import { CompareSetup, type CompareDraft } from './CompareSetup'
 import { createComparison } from '../lib/createComparison'
 import { GridView } from './GridView'
 import { BindingReview } from '../components/BindingReview'
+import { usedKeyboard } from '../lib/inputModality'
 import { useWorkflowStore } from '../store/workflowStore'
 import { useDatasetStore } from '../store/datasetStore'
 import { useProjectStore } from '../store/projectStore'
@@ -184,12 +185,15 @@ export function WorkflowView({ workflowId }: Props) {
   const busy = running || bindingBusy || run?.status === 'pending' || run?.status === 'running'
   useEffect(() => {
     if (!loaded || busy) return
+    // Before any run this is just an opened workflow: a pointer user needs no focus moved.
+    if (!run && !activeBinding && !usedKeyboard()) return
     const active = document.activeElement
     if (active && active !== document.body && !active.matches(':disabled')) return
-    const next = document.querySelector<HTMLElement>('[data-next-action="findings"]')
+    const next = document.querySelector<HTMLElement>('[data-next-action="review"]')
+      ?? document.querySelector<HTMLElement>('[data-next-action="findings"]')
       ?? document.querySelector<HTMLElement>('[data-next-action="run"]:enabled')
     next?.focus()
-  }, [loaded, busy, run?.id, run?.status, primaryId])
+  }, [loaded, busy, run, activeBinding, primaryId])
 
   // ── Loading and resets ─────────────────────────────────────────────────
   useEffect(() => { loadWorkflow(workflowId) }, [workflowId, loadWorkflow])
@@ -248,7 +252,7 @@ export function WorkflowView({ workflowId }: Props) {
       if (e.key === 'Escape' && openDraft) { closeDraft(); return }
       const tag = (e.target as HTMLElement)?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
-      if (ctrl && e.key === 'Enter' && !openDraft && m !== 'transform' && m !== 'binding') {
+      if (ctrl && e.key === 'Enter' && !e.repeat && !openDraft && m !== 'transform' && m !== 'binding') {
         e.preventDefault()
         if (!busy && input) void handleRunRef.current()
       }
