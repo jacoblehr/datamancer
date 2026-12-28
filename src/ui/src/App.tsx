@@ -105,7 +105,7 @@ export default function App() {
     <ToastProvider>
       <BackendStatusBanner />
       <AutomationNotifier />
-      <div className="h-full flex flex-col overflow-hidden">
+      <div data-view-root className="h-full flex flex-col overflow-hidden">
         {screen === 'home' && (
           <HomeView
             onOpenProject={openProject}
