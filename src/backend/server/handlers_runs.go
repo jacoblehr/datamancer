@@ -162,12 +162,19 @@ func (s *Server) runWorkflow(ctx context.Context, run *domain.Run, wf *domain.Wo
 	if err != nil {
 		return err
 	}
-	for _, planned := range plan {
+	for i, planned := range plan {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		next, err := s.runStep(ctx, run, planned, current, references)
 		if err != nil {
+			if run.CheckFailure != nil && run.CheckFailure.StepID == planned.Step.ID {
+				for _, later := range plan[i+1:] {
+					if later.Spec.Op == domain.OpAssert {
+						run.CheckFailure.LaterChecks++
+					}
+				}
+			}
 			return err
 		}
 		run.StepDatasetIDs = append(run.StepDatasetIDs, next.ID)

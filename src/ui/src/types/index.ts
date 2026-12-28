@@ -540,7 +540,7 @@ export interface Run {
   binding?: InputBinding
   provenance?: { recipeSha256: string; engine: string; snapshots?: Record<string, string> }
   replayedFrom?: string
-  checkFailure?: { stepId: string; stepName: string; check: string; summary: string; snapshotId: string; columns?: string[]; rows?: number }
+  checkFailure?: { stepId: string; stepName: string; check: string; summary: string; snapshotId: string; columns?: string[]; rows?: number; laterChecks?: number }
   /** The snapshot a successful run published. */
   outputDatasetId?: string
   metrics: RunMetrics

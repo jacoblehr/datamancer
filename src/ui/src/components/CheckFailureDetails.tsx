@@ -33,6 +33,7 @@ export function CheckFailureDetails({ run, onOpen }: { run: Run; onOpen: (id: st
       {[rule, columns, count === undefined ? '' : `${count} ${count === 1 ? 'row' : 'rows'} fail`].filter(Boolean).join(' · ')}
     </p>
     <p className="text-gray-300">{plainError(failure.summary)}</p>
+    {failure.laterChecks ? <p className="text-gray-400 text-xs">Later rules were not checked: {failure.laterChecks} {failure.laterChecks === 1 ? 'rule' : 'rules'} did not run.</p> : null}
     {hasRows && !showing && (
       <button type="button" className="btn-ghost text-xs" onClick={() => load(0)}>View affected rows</button>
     )}
