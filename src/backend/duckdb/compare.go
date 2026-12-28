@@ -162,7 +162,7 @@ func (s *Store) CompareRelation(expected, actual *domain.Dataset, spec domain.Co
 		return "", err
 	}
 	// Outside UTC, each side of a field is compared by its UTC reading.
-	toUTC := make([][2]func(string) string, len(fields))
+	zonedSides := make([][2]*zonedSide, len(fields))
 	numeric, exact := make([]bool, len(fields)), make([]bool, len(fields))
 	floatE, floatA := make([]bool, len(fields)), make([]bool, len(fields))
 	for i, f := range fields {
@@ -197,7 +197,7 @@ func (s *Store) CompareRelation(expected, actual *domain.Dataset, spec domain.Co
 				{dataset: actual, name: f.Actual, expression: f.ActualExpression, column: actualCols[f.Actual], role: "actual"},
 			}
 			for side := range sides {
-				if toUTC[i][side], err = s.zonedValue(sides[side], f); err != nil {
+				if zonedSides[i][side], err = s.zonedValue(sides[side], f); err != nil {
 					return "", err
 				}
 			}
@@ -301,8 +301,9 @@ func (s *Store) CompareRelation(expected, actual *domain.Dataset, spec domain.Co
 	for i, f := range fields {
 		ev, av := "j."+quoteIdent("ef_"+strconv.Itoa(i)), "j."+quoteIdent("af_"+strconv.Itoa(i))
 		shownE, shownA := ev, av
-		if toUTC[i][0] != nil {
-			ev, av = toUTC[i][0](ev), toUTC[i][1](av)
+		if zone := zonedSides[i]; zone[0] != nil {
+			shownE, shownA = zone[0].shown(ev), zone[1].shown(av)
+			ev, av = zone[0].utc(ev), zone[1].utc(av)
 		}
 		if exact[i] {
 			// Compare as exact decimals: left to DuckDB, a DOUBLE on either side

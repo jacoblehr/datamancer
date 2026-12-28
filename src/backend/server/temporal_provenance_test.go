@@ -70,8 +70,8 @@ func expectKinds(t *testing.T, name string, ds *domain.Dataset, want map[string]
 }
 
 const temporalCSV = "id,at,z,mixed,bad\n" +
-	"1,2025-01-01 10:00,2025-01-01T10:00+02:00,2025-01-01 10:00,2025-01-01 10:00+25:00\n" +
-	"2,2025-01-02 10:00:05,2025-01-02 10:00:00Z,2025-01-02 10:00+02:00,2025-01-02 10:00+25:00\n"
+	"1,2025-01-01 10:00,2025-01-01T10:00:00+02:00,2025-01-01 10:00,2025-01-01 10:00+25:00\n" +
+	"2,2025-01-02 10:00:05,2025-01-02 10:00:00Z,2025-01-02 10:00:00+02:00,2025-01-02 10:00+25:00\n"
 
 func TestImportRecordsTimestampKinds(t *testing.T) {
 	s := temporalServer(t)
@@ -82,15 +82,19 @@ func TestImportRecordsTimestampKinds(t *testing.T) {
 
 	csv := temporalImport(t, s, file(temporalFile(t, "a.csv", temporalCSV)))
 	expectKinds(t, "csv", csv, want)
-	var offset string
-	if err := s.duckDB.DB().QueryRow("SELECT CAST(z AS VARCHAR) FROM " + duckdb.SnapshotSource(csv.SnapshotPath) + " WHERE id = 1").Scan(&offset); err != nil {
-		t.Fatal(err)
-	}
-	if offset != "2025-01-01 08:00:00" {
-		t.Errorf("+02:00 without seconds = %q", offset)
+	// An offset without seconds stays text, so a compare that names no zone
+	// keeps passing as it did.
+	short := "id,at\n1,2025-01-01 10:00+02:00\n"
+	left := temporalImport(t, s, file(temporalFile(t, "l.csv", short)))
+	right := temporalImport(t, s, file(temporalFile(t, "r.csv", short)))
+	findings, err := s.applyDatasetTransform(t.Context(), left, domain.TransformSpec{Op: domain.OpCompare, Params: map[string]any{
+		"dataset": right.ID, "keys": []any{map[string]any{"expected": "id", "actual": "id"}},
+	}}, "", "")
+	if err != nil || findings.RowCount != 0 || left.Columns[1].DBType != "VARCHAR" {
+		t.Errorf("offset without seconds: %v, columns %v", err, left.Columns)
 	}
 
-	json := `[{"at":"2025-01-01 10:00","z":"2025-01-01T10:00+02:00","mixed":"2025-01-01 10:00"},{"at":"2025-01-02 10:00","z":"2025-01-02T10:00Z","mixed":"2025-01-01 10:00Z"}]`
+	json := `[{"at":"2025-01-01 10:00","z":"2025-01-01T10:00:00+02:00","mixed":"2025-01-01 10:00"},{"at":"2025-01-02 10:00","z":"2025-01-02T10:00:00Z","mixed":"2025-01-01 10:00:00Z"}]`
 	expectKinds(t, "json", temporalImport(t, s, file(temporalFile(t, "a.json", json))), map[string]string{"at": naive, "z": zoned, "mixed": unknown})
 
 	book := excelize.NewFile()
@@ -98,7 +102,7 @@ func TestImportRecordsTimestampKinds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for cell, value := range map[string]any{"A1": "at", "B1": "z", "A2": 45658.5, "B2": "2025-01-01T10:00+02:00"} {
+	for cell, value := range map[string]any{"A1": "at", "B1": "z", "A2": 45658.5, "B2": "2025-01-01T10:00:00+02:00"} {
 		if err := book.SetCellValue("Sheet1", cell, value); err != nil {
 			t.Fatal(err)
 		}
@@ -124,9 +128,9 @@ func TestImportRecordsTimestampKinds(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if _, err := db.Exec(`CREATE TABLE e (at TIMESTAMP, z DATETIME, mixed TIMESTAMP, day DATE);
-		INSERT INTO e VALUES ('2025-01-01 10:00:00', '2025-01-01 10:00+02:00', '2025-01-01 10:00:00', '2025-01-01'),
-		('2025-01-02 10:00:00', '2025-01-02 10:00:00Z', '2025-01-02 10:00:00Z', '2025-01-02')`); err != nil {
+	if _, err := db.Exec(`CREATE TABLE e (at TIMESTAMP, z DATETIME, mixed TIMESTAMP, gostring DATETIME, day DATE);
+		INSERT INTO e VALUES ('2025-01-01 10:00:00', '2025-01-01 10:00:00+02:00', '2025-01-01 10:00:00', '2025-01-01 10:00:00 +0000 UTC', '2025-01-01'),
+		('2025-01-02 10:00:00', '2025-01-02 10:00:00Z', '2025-01-02 10:00:00Z', '2025-01-02 10:00:00 +0000 UTC', '2025-01-02')`); err != nil {
 		t.Fatal(err)
 	}
 	for name, source := range map[string]domain.DatasetSource{
@@ -134,10 +138,18 @@ func TestImportRecordsTimestampKinds(t *testing.T) {
 		"sqlite query": {Type: domain.DatasetSourceSQLite, FilePath: database, Query: "SELECT * FROM e ORDER BY at; -- done"},
 	} {
 		ds := temporalImport(t, s, source)
-		expectKinds(t, name, ds, map[string]string{"at": naive, "z": zoned, "mixed": unknown})
+		expectKinds(t, name, ds, map[string]string{"at": naive, "z": zoned, "mixed": unknown, "gostring": zoned, "day": naive})
+		// The values are what 0.1.1 imported: every column a UTC timestamp.
+		var row string
+		if err := s.duckDB.DB().QueryRow("SELECT concat_ws('|', at, z, mixed, gostring, day) FROM " + duckdb.SnapshotSource(ds.SnapshotPath) + " ORDER BY at LIMIT 1").Scan(&row); err != nil {
+			t.Fatal(err)
+		}
+		if want := "2025-01-01 10:00:00|2025-01-01 08:00:00|2025-01-01 10:00:00|2025-01-01 10:00:00|2025-01-01 00:00:00"; row != want {
+			t.Errorf("%s: row %s, want %s", name, row, want)
+		}
 		for _, c := range ds.Columns {
-			if c.Name == "day" && c.DBType != "DATE" {
-				t.Errorf("%s: day is %s", name, c.DBType)
+			if c.DBType != "TIMESTAMP" {
+				t.Errorf("%s: %s is %s", name, c.Name, c.DBType)
 			}
 		}
 	}
@@ -149,9 +161,9 @@ func TestTransformsKeepTimestampKinds(t *testing.T) {
 		return temporalImport(t, s, domain.DatasetSource{Type: domain.DatasetSourceFile, FilePath: temporalFile(t, "t.csv", content)})
 	}
 	input := source(temporalCSV)
-	other := source("id,later,at\n1,2025-02-01 00:00+01:00,2025-02-01 00:00\n2,2025-02-02 00:00+01:00,2025-02-02 00:00\n")
+	other := source("id,later,at\n1,2025-02-01 00:00:00+01:00,2025-02-01 00:00\n2,2025-02-02 00:00:00+01:00,2025-02-02 00:00\n")
 	sameShape := source(temporalCSV)
-	otherShape := source("id,at,z\n3,2025-01-01 10:00+01:00,2025-01-01 10:00+01:00\n")
+	otherShape := source("id,at,z\n3,2025-01-01 10:00:00+01:00,2025-01-01 10:00:00+01:00\n")
 	step := func(t *testing.T, in *domain.Dataset, spec domain.TransformSpec) *domain.Dataset {
 		t.Helper()
 		out, err := s.applyDatasetTransform(t.Context(), in, spec, "", "")
@@ -210,7 +222,7 @@ func TestReplacementAndBindingKeepTimestampKinds(t *testing.T) {
 	source := func(content string) *domain.Dataset {
 		return temporalImport(t, s, domain.DatasetSource{Type: domain.DatasetSourceFile, FilePath: temporalFile(t, "t.csv", content)})
 	}
-	input := source("id,name,at,z\nk1,old,2025-01-01 10:00,2025-01-01 10:00Z\n")
+	input := source("id,name,at,z\nk1,old,2025-01-01 10:00,2025-01-01 10:00:00Z\n")
 	fix := source("id,value\nk1,new\n")
 
 	replaced, err := s.applyDatasetTransform(t.Context(), input, domain.TransformSpec{

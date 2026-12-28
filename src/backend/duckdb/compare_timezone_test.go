@@ -61,6 +61,26 @@ func TestCompareReadsNaiveTimesInZone(t *testing.T) {
 	}
 }
 
+// Goal: findings tell apart clock readings that look alike but differ as
+// instants. Method: compare the same reading, zone-less against UTC.
+func TestCompareFindingsShowZones(t *testing.T) {
+	s := openTestStore(t)
+	rows := `SELECT 1 AS id, TIMESTAMP '2025-01-15 10:00' AS at`
+	local := zonedDataset(t, s, "shown_local", rows, map[string]string{"at": domain.TimestampNaive})
+	utc := zonedDataset(t, s, "shown_utc", rows, map[string]string{"at": domain.TimestampZoned})
+	query, err := s.compareRelationOf(t, local, utc, zoneSpec(atField("Europe/Paris")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var expected, actual string
+	if err := s.DB().QueryRow("SELECT expected, actual FROM ("+query+")").Scan(&expected, &actual); err != nil {
+		t.Fatal(err)
+	}
+	if expected != "TIMESTAMP:2025-01-15 10:00:00 Europe/Paris = 2025-01-15 09:00:00 UTC" || actual != "TIMESTAMP:2025-01-15 10:00:00 UTC" {
+		t.Errorf("expected %q, actual %q", expected, actual)
+	}
+}
+
 func TestCompareRefusesSkippedAndRepeatedLocalTimes(t *testing.T) {
 	s := openTestStore(t)
 	naive := map[string]string{"at": domain.TimestampNaive}
@@ -119,7 +139,7 @@ func TestCompareRefusesUnclassifiedInZone(t *testing.T) {
 	}{
 		"old expected":     {old, known, field("at"), "reimport"},
 		"old actual":       {known, old, field("at"), "reimport"},
-		"text":             {known, known, field("raw"), "not a timestamp"},
+		"text":             {known, known, field("raw"), "10:00+02:00"},
 		"date":             {known, known, field("day"), "not a timestamp"},
 		"naive expression": {known, known, field("at", "actual_expression", "at + INTERVAL 1 DAY"), "zone is not stated"},
 		"old reference":    {old, known, field("at", "expected_expression", `"at"`), "reimport"},

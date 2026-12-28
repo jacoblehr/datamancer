@@ -113,6 +113,17 @@ func (s *Server) snapshotStream(ctx context.Context, ds *domain.Dataset, source 
 	if err != nil {
 		return err
 	}
+	// A database driver can render a zone-less value as UTC, so what the source
+	// stored outranks what the staged text shows.
+	if declared, ok := source.(interface{ TimestampKinds() map[string]string }); ok {
+		for column, kind := range declared.TimestampKinds() {
+			if kind == "" {
+				delete(ds.Meta, domain.MetaTemporal+column)
+			} else {
+				ds.Meta[domain.MetaTemporal+column] = kind
+			}
+		}
+	}
 	typedView := view + "_typed"
 	if err := s.duckDB.CreateViewAs(ctx, typedView, projection); err != nil {
 		return err

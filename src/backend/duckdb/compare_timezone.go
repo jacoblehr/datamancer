@@ -123,6 +123,9 @@ func (s *Store) timestampKind(side compareSide) (kind, dbType string, err error)
 		name, column = reference, columnMap(side.dataset.Columns)[reference]
 	}
 	if !domain.IsTimestamp(column.DBType) {
+		if column.Type == domain.ColumnTypeString {
+			return "", "", fmt.Errorf("the %s column %q is text, not a timestamp, so a timezone cannot be applied to it; times with an offset or Z but no seconds (10:00+02:00), and columns mixing times with and without an offset, are imported as text: correct the source (10:00:00+02:00) and reimport, or compare with timezone: UTC", side.role, name)
+		}
 		return "", "", fmt.Errorf("the %s column %q is %s, not a timestamp, so a timezone cannot be applied to it; if it holds times, %s", side.role, name, typeName(column), reimportGuidance)
 	}
 	if kind = side.dataset.TimestampKind(name); kind == "" {
@@ -131,10 +134,15 @@ func (s *Store) timestampKind(side compareSide) (kind, dbType string, err error)
 	return kind, column.DBType, nil
 }
 
+// zonedSide compiles one field side outside UTC: utc is what is compared, and
+// shown is what findings display, so that equal-looking clock readings that
+// differ as instants can be told apart.
+type zonedSide struct{ utc, shown func(value string) string }
+
 // zonedValue compiles one field side to its UTC clock reading. Every row of a
 // zone-less side is converted once here, so a skipped or repeated local time
 // fails the compare even on a row that pairs with nothing.
-func (s *Store) zonedValue(side compareSide, field domain.CompareField) (func(string) string, error) {
+func (s *Store) zonedValue(side compareSide, field domain.CompareField) (*zonedSide, error) {
 	kind, dbType, err := s.timestampKind(side)
 	if err != nil {
 		return nil, fmt.Errorf("compare: field %q with timezone %q: %w", field.Expected, field.Timezone, err)
@@ -143,10 +151,13 @@ func (s *Store) zonedValue(side compareSide, field domain.CompareField) (func(st
 		return nil, fmt.Errorf("compare: field %q with timezone %q: the %s side has nanosecond times, which cannot be converted without losing digits; compare with timezone: UTC", field.Expected, field.Timezone, side.role)
 	}
 	if kind == domain.TimestampZoned {
+		utc := func(value string) string { return value }
 		if domain.IsZonedTimestamp(dbType) {
-			return func(value string) string { return "make_timestamp(epoch_us(" + value + "))" }, nil
+			utc = func(value string) string { return "make_timestamp(epoch_us(" + value + "))" }
 		}
-		return func(value string) string { return value }, nil
+		return &zonedSide{utc: utc, shown: func(value string) string {
+			return "CAST(" + utc(value) + " AS VARCHAR) || ' UTC'"
+		}}, nil
 	}
 	convert := func(value string) string {
 		return localToUTCName + "(CAST(" + value + " AS TIMESTAMP), " + quoteLiteral(field.Timezone) + ", " + quoteLiteral(field.Expected) + ")"
@@ -156,7 +167,9 @@ func (s *Store) zonedValue(side compareSide, field domain.CompareField) (func(st
 	if err := s.DB().QueryRow(query).Scan(&converted); err != nil {
 		return nil, fmt.Errorf("compare: read %s field %q in %s: %w", side.role, field.Expected, field.Timezone, err)
 	}
-	return convert, nil
+	return &zonedSide{utc: convert, shown: func(value string) string {
+		return "CAST(" + value + " AS VARCHAR) || " + quoteLiteral(" "+field.Timezone+" = ") + " || CAST(" + convert(value) + " AS VARCHAR) || ' UTC'"
+	}}, nil
 }
 
 // nonUTCZone returns a field timezone that needs conversion, or "".

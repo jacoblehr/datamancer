@@ -227,12 +227,12 @@ A field needs `timezone` when either side is a date and time, including the resu
 
 **With any other zone, times without a zone are read as local times in that zone**, and times that had an offset stay the instant they were. To do this safely, each compared column must record which kind it is:
 
-- Imports of CSV, Excel, JSON, Parquet and SQLite record it for every timestamp column. A text column that mixes times with and without offsets, or has an impossible offset such as `+25:00`, stays text and is refused.
+- Imports of CSV, Excel, JSON, Parquet and SQLite record it for every timestamp column. A CSV, Excel or JSON column that mixes times with and without offsets, or writes an offset without seconds (`10:00+02:00` or `10:00Z`), stays text and is refused. A SQLite date/time column that mixes them imports as before but is unknown.
 - Built-in steps keep the record for values they do not rewrite. A rewritten column, a computed column, a pivot column, and a union of different kinds are unknown.
 - Custom SQL and computed columns are unknown unless they yield `TIMESTAMP WITH TIME ZONE`, for example `strptime(text, '%Y-%m-%d %H:%M%z')`. An expression that is only a column name keeps that column's record. There is no way to declare a computed zone-less time as local.
 - Datasets imported by an earlier version are unknown. Reimport the source; stored data is never rewritten or guessed.
 
-The compare fails, naming the field, when a column is unknown or not a timestamp, or when any row holds a local time the clocks skipped (spring forward) or showed twice (autumn). Keys are matched as stored and are never converted, so a timestamp key must record the same kind on both sides. Findings show the values as stored, not the converted ones. No DuckDB extension is needed.
+The compare fails, naming the field, when a column is unknown or not a timestamp, or when any row holds a local time the clocks skipped (spring forward) or showed twice (autumn). Keys are matched as stored and are never converted, so a timestamp key must record the same kind on both sides. Findings show the zone: a time without one as `2025-01-15 10:00:00 Europe/Berlin = 2025-01-15 09:00:00 UTC`, one with an offset as its UTC value. No DuckDB extension is needed.
 
 Desktop and headless runs use the same comparison engine. By default, findings other than matches and tolerated
 numeric differences reject the run. A compare step can set `params.fail_on` to the categories that should reject it;

@@ -30,6 +30,10 @@ type RowStream struct {
 	columns []string
 	next    func() ([]any, error)
 	closers []func() error
+
+	// timestampKinds overrides what the staged values suggest for columns the
+	// source declares as date/time; "" means unknown. Complete once Next ends.
+	timestampKinds map[string]string
 }
 
 // Columns returns the column names, unique and non-empty.
@@ -412,6 +416,9 @@ func skipValue(dec *json.Decoder, first json.Token) error {
 	return nil
 }
 
+// TimestampKinds reports the kinds only the source itself can tell.
+func (s *RowStream) TimestampKinds() map[string]string { return s.timestampKinds }
+
 // decodeObject returns an object's members and key order (ok=false if item
 // is not an object).
 func decodeObject(item json.RawMessage) (map[string]json.RawMessage, []string, bool, error) {
@@ -464,7 +471,7 @@ func openSQL(ctx context.Context, source domain.DatasetSource) (*RowStream, erro
 		db.Close()
 		return nil, err
 	}
-	rows, err = sqliteTemporalText(ctx, db, rows, query)
+	rows, temporal, stored, err := sqliteTemporalText(ctx, db, rows, query)
 	if err != nil {
 		db.Close()
 		return nil, fmt.Errorf("importer/%s: read original timestamp values: %w", source.Type, err)
@@ -478,6 +485,11 @@ func openSQL(ctx context.Context, source domain.DatasetSource) (*RowStream, erro
 	}
 	stream := &RowStream{Name: name, Meta: sourceMeta(source), columns: uniqueColumns(names),
 		closers: []func() error{db.Close, rows.Close}}
+	stream.timestampKinds = make(map[string]string, len(temporal))
+	for _, i := range temporal {
+		stream.timestampKinds[stream.columns[i]] = ""
+	}
+	seen := make([]string, len(stored))
 	stream.next = func() ([]any, error) {
 		if !rows.Next() {
 			if err := rows.Err(); err != nil {
@@ -485,17 +497,28 @@ func openSQL(ctx context.Context, source domain.DatasetSource) (*RowStream, erro
 			}
 			return nil, io.EOF
 		}
-		values := make([]any, len(names))
-		pointers := make([]any, len(names))
+		values := make([]any, len(names)+len(stored))
+		pointers := make([]any, len(values))
 		for i := range values {
 			pointers[i] = &values[i]
 		}
 		if err := rows.Scan(pointers...); err != nil {
 			return nil, err
 		}
+		for i, v := range values[len(names):] {
+			if seen[i] = mergeTimestampKind(seen[i], v); seen[i] != mixedTimestamps {
+				stream.timestampKinds[stream.columns[stored[i]]] = seen[i]
+			} else {
+				stream.timestampKinds[stream.columns[stored[i]]] = ""
+			}
+		}
+		values = values[:len(names)]
 		for i, v := range values {
-			if t, ok := v.([]byte); ok {
+			switch t := v.(type) {
+			case []byte:
 				values[i] = string(t)
+			case time.Time:
+				values[i] = t.Format(time.RFC3339Nano)
 			}
 		}
 		return values, nil
@@ -507,35 +530,70 @@ func openSQL(ctx context.Context, source domain.DatasetSource) (*RowStream, erro
 // cannot follow the statement inside a subquery.
 var trailingSemicolon = regexp.MustCompile(`;(\s|--[^\n]*|/\*([^*]|\*+[^*/])*\*+/)*$`)
 
-// sqliteTemporalText prevents the driver from converting declared date/time
-// text to time.Time (where an absent offset becomes indistinguishable from Z).
-// SQLite's unary + leaves the storage value intact but removes its declared
-// type. Positional CTE names also work for aliased or repeated result names.
-func sqliteTemporalText(ctx context.Context, db *sql.DB, rows *sql.Rows, query string) (*sql.Rows, error) {
+// sqliteTemporalText reruns a query with declared date/time columns so that
+// each row also carries their stored text: the driver reads them as time.Time,
+// where an absent offset is indistinguishable from Z. SQLite's unary + leaves
+// the stored value intact but removes its declared type. The values themselves
+// are read as before. temporal lists the date/time columns and stored the ones
+// whose text follows the row. If the query cannot be wrapped, stored is empty
+// and the temporal columns stay unclassified.
+func sqliteTemporalText(ctx context.Context, db *sql.DB, rows *sql.Rows, query string) (_ *sql.Rows, temporal, stored []int, err error) {
 	types, err := rows.ColumnTypes()
 	if err != nil {
 		rows.Close()
-		return nil, err
+		return nil, nil, nil, err
 	}
 	names := make([]string, len(types))
-	projection := make([]string, len(types))
-	var rewrite bool
+	var texts []string
 	for i, column := range types {
-		name := fmt.Sprintf("c%d", i)
-		names[i], projection[i] = name, name
+		names[i] = fmt.Sprintf("c%d", i)
 		switch strings.ToUpper(column.DatabaseTypeName()) {
 		// The declared types modernc.org/sqlite reads as time.Time.
 		case "DATE", "DATETIME", "TIMESTAMP":
-			projection[i] = "+" + name
-			rewrite = true
+			temporal = append(temporal, i)
+			texts = append(texts, "+"+names[i])
 		}
 	}
-	if !rewrite {
-		return rows, nil
+	if len(temporal) == 0 {
+		return rows, nil, nil, nil
 	}
 	if err := rows.Close(); err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
-	query = trailingSemicolon.ReplaceAllString(query, "")
-	return db.QueryContext(ctx, "WITH datamancer_timestamp_source("+strings.Join(names, ",")+") AS (\n"+query+"\n) SELECT "+strings.Join(projection, ",")+" FROM datamancer_timestamp_source")
+	columns := strings.Join(names, ",")
+	wrapped := "WITH datamancer_timestamp_source(" + columns + ") AS (\n" + trailingSemicolon.ReplaceAllString(query, "") +
+		"\n) SELECT " + columns + "," + strings.Join(texts, ",") + " FROM datamancer_timestamp_source"
+	if rows, err = db.QueryContext(ctx, wrapped); err == nil {
+		return rows, temporal, temporal, nil
+	}
+	rows, err = db.QueryContext(ctx, query)
+	return rows, temporal, nil, err
+}
+
+const mixedTimestamps = "mixed"
+
+var (
+	storedNaiveTime = regexp.MustCompile(`^\d{4}-\d\d-\d\d([T ]\d\d:\d\d(:\d\d(\.\d+)?)?)?$`)
+	// The last two groups are Go's time.String form: "+0000 UTC m=+0.5".
+	storedZonedTime = regexp.MustCompile(`^\d{4}-\d\d-\d\d[T ]\d\d:\d\d(:\d\d(\.\d+)?)?( ?Z| ?[+-]\d\d(:?\d\d)?)( ([A-Z]{2,5}|[+-]\d{2,4}))?( m=[+-][0-9.]+)?$`)
+)
+
+// mergeTimestampKind adds one stored value to a column's kind so far.
+func mergeTimestampKind(kind string, value any) string {
+	if value == nil {
+		return kind
+	}
+	next := mixedTimestamps
+	if text, ok := value.(string); ok {
+		switch {
+		case storedNaiveTime.MatchString(text):
+			next = domain.TimestampNaive
+		case storedZonedTime.MatchString(text):
+			next = domain.TimestampZoned
+		}
+	}
+	if kind == "" || kind == next {
+		return next
+	}
+	return mixedTimestamps
 }

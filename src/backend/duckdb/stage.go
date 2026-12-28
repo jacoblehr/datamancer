@@ -134,9 +134,8 @@ func StageText(v any) (string, bool) {
 // digits.
 const (
 	stagedDate     = `^[0-9]{4}-[0-9]{2}-[0-9]{2}$`
-	stagedMinute   = `^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}`
-	stagedTime     = stagedMinute + `(:[0-9]{2}(\.[0-9]{1,6})?)?`
-	stagedZone     = `(Z|[+-]([01][0-9]|2[0-3])(:?[0-5][0-9])?)$`
+	stagedTime     = `^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]{1,6})?)?`
+	stagedZone     = `(Z|[+-][0-9]{2}(:?[0-9]{2})?)$`
 	maxDecimalSize = 38
 )
 
@@ -186,7 +185,7 @@ func temporalChecks(v, alias string) (tests, aggregates []string) {
 		v + " IS NOT NULL",
 		match(stagedDate) + " AND TRY_CAST(" + v + " AS DATE) IS NOT NULL",
 		match(stagedTime+"$") + " AND TRY_CAST(" + v + " AS TIMESTAMP) IS NOT NULL",
-		match(stagedTime+stagedZone) + " AND TRY_CAST(" + withOffsetSeconds(v) + " AS TIMESTAMP) IS NOT NULL",
+		match(stagedTime+stagedZone) + " AND TRY_CAST(" + v + " AS TIMESTAMP) IS NOT NULL",
 	}
 	for i := range tests {
 		tests[i] = "(" + tests[i] + ") AS " + name(i)
@@ -219,11 +218,6 @@ func inferStagedType(integer, decimal bool, intDigits, scale int64, double, bool
 		return "TIMESTAMP"
 	}
 	return "VARCHAR"
-}
-
-// withOffsetSeconds supplies the seconds DuckDB requires before an offset.
-func withOffsetSeconds(value string) string {
-	return "regexp_replace(" + value + ", " + quoteLiteral("("+stagedMinute+")"+stagedZone) + `, '\1:00\2')`
 }
 
 // TypedProjection selects staged VARCHAR columns cast to inferred types.
@@ -331,18 +325,16 @@ func (s *Store) typedProjection(ctx context.Context, relation string, meta map[s
 		case "BOOLEAN":
 			selected[i] = "lower(" + v + ") = 'true' AS " + v
 		default:
-			value := v
 			if typ == "TIMESTAMP" {
 				kind := domain.TimestampNaive
 				if r.zoned {
 					kind = domain.TimestampZoned
-					value = withOffsetSeconds(v)
 				}
 				if meta != nil {
 					meta[domain.MetaTemporal+c] = kind
 				}
 			}
-			selected[i] = "CAST(" + value + " AS " + typ + ") AS " + v
+			selected[i] = "CAST(" + v + " AS " + typ + ") AS " + v
 		}
 	}
 	return "SELECT " + strings.Join(selected, ", ") + " FROM " + relation, nil
