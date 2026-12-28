@@ -55,6 +55,7 @@ to get its path, then open it in a browser.
 
 1. From a workflow's data grid, choose **Compare with…** and select or import another dataset. Datamancer proposes
    field mappings across case and common spellings (`e_mail`, `qty`/`quantity`) and flags pairs whose types differ.
+   Differently worded names (such as `Member No` and `member_id`) stay **Not compared**; choose them yourself.
    Confirm the key and field mappings. Datamancer creates a separate comparison workflow without changing the original. It compares the original input, so
    the current workflow's cleaning steps are not applied; to clean the replacement side, add
    [`reference_steps`](docs/guides/headless.md#cleaning-the-reference) to the recipe. If you're starting

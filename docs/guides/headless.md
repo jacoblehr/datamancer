@@ -82,6 +82,24 @@ Machine-readable commands let scripts, CI jobs and coding agents write and check
 
 A `compare` step is an ordinary ordered workflow step. The current pipeline dataset is the expected side; `params.input` names the reference (actual) input. The reference can be prepared with a bounded, ordered `reference_steps` list, which runs only against that named input. The step replaces the pipeline dataset with findings, so later `filter_rows`, `sort_rows`, or `select` steps consume findings rather than the original rows.
 
+### Ignoring spacing or case in a field
+
+Compared fields are exact by default, and only keys have a `normalization` setting. To ignore spaces or case in a value, set an expression on **both** sides of the field. Each expression names that side's own column:
+
+```yaml
+fields:
+  - expected: phone
+    actual: phone_number
+    expected_expression: "replace(phone, ' ', '')"        # ignore spaces
+    actual_expression: "replace(phone_number, ' ', '')"
+  - expected: email
+    actual: email
+    expected_expression: "lower(email)"                   # ignore case
+    actual_expression: "lower(email)"
+```
+
+Findings then show the expression results, not the original text.
+
 ### Cleaning the reference
 
 Steps placed before the `compare` step clean only the expected side. To clean the reference dataset, list the transforms in the compare step's `reference_steps`; a second workflow pipeline for it does not exist. (A field's `actual_expression` can convert that one compared value, but not a key and not the dataset.)

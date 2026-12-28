@@ -167,6 +167,7 @@ export function CompareSetup({ onClose, onPrepare, existing }: {
         <section aria-label="Field coverage" className="space-y-2">
           <h3 className="font-semibold">Which values should agree exactly?</h3>
           <p className="text-xs text-gray-400">{fields.length} mapped fields. "Not compared" fields are excluded. Add transforms or tolerances in the workflow editor if needed.</p>
+          {fields.length === 0 && <p role="status" className="text-xs text-warning">No fields are mapped yet. Differently worded column names are not matched automatically; choose the replacement column for each value to compare.</p>}
           <div className="grid grid-cols-2 gap-2 border-b border-surface-border pb-1 text-xs font-medium text-gray-400" aria-hidden>
             <span>Legacy: {draft.legacy.name}</span><span>Replacement: {draft.replacement.name}</span>
           </div>
