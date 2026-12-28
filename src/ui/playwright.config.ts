@@ -5,6 +5,15 @@ import { devPort, previewPort, reuseExistingServers } from './e2e/ports'
 // bridge (see e2e/fixtures.ts). Run with `npm run e2e` (needs Go).
 // Servers are never reused by default: if a port is occupied, the run fails
 // instead of testing another checkout's frontend. E2E_REUSE_SERVERS=1 opts in.
+// Reuse is opt-in. Without it, Playwright must not accept any server answering
+// on the URL: it waits for this run's own server to print its port, so a
+// conflict makes the server exit (strictPort) and fails the run loudly.
+function serverReadiness(url: string, port: number) {
+  return reuseExistingServers
+    ? { url, reuseExistingServer: true }
+    : { wait: { stdout: new RegExp(`Local:\\s+http://localhost:${port}`) } }
+}
+
 export default defineConfig({
   testDir: 'e2e',
   timeout: 120_000,
@@ -22,15 +31,13 @@ export default defineConfig({
   webServer: [
     {
       command: `npx vite --port ${devPort} --strictPort`,
-      url: `http://localhost:${devPort}`,
-      reuseExistingServer: reuseExistingServers,
+      ...serverReadiness(`http://localhost:${devPort}`, devPort),
       timeout: 60_000,
     },
     {
       // The production bundle, for the release-CSP check (e2e/csp.spec.ts).
       command: `npx vite build && npx vite preview --port ${previewPort} --strictPort`,
-      url: `http://localhost:${previewPort}`,
-      reuseExistingServer: reuseExistingServers,
+      ...serverReadiness(`http://localhost:${previewPort}`, previewPort),
       timeout: 180_000,
     },
   ],

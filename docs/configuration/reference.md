@@ -36,6 +36,9 @@ These variables affect tests, benchmarks, or development tooling rather than nor
 | `UPDATE_SCREENSHOTS` | UI screenshot test | Enables screenshot regeneration when set. |
 | `TAURI_ENV_DEBUG` | Vite configuration | Disables minification and enables source maps for the Tauri debug build. |
 | `CI` | Playwright configuration | Selects CI reporting and disables reuse of existing servers. |
+| `E2E_REUSE_SERVERS` | Playwright configuration | Set to `1` to opt in to reusing a server already on port 5173 or 4173. Off by default: each run starts its own server and fails if the port is occupied. |
+| `E2E_DEV_PORT` | Playwright configuration | Rejected when set. The dev server port is fixed at 5173, because the backend trusts WebSocket origins only on that port. |
+| `E2E_PREVIEW_PORT` | Playwright configuration | Rejected when set. The preview port is fixed at 4173 for the same reason. |
 
 ## Defaults and storage locations
 
