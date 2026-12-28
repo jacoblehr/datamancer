@@ -194,3 +194,27 @@ test('opening a sample with the mouse leaves focus alone', async ({ page, backen
   await expect(page.getByText(/^Rows 1-\d+ of 240/)).toBeVisible()
   await expect(page.locator('body')).toBeFocused()
 })
+
+for (const sample of ['Open sample', 'Balance migration', 'Migration rehearsal']) {
+  test(`${sample}: legacy and replacement need no sideways scrolling`, async ({ page, backend: _backend }) => {
+    await page.goto('/')
+    await page.getByRole('button', { name: sample, exact: true }).click()
+    await page.getByRole('button', { name: 'Run', exact: true }).click()
+    await expect(page.getByRole('contentinfo')).toContainText('Verified with blockers')
+    await page.getByRole('tab', { name: 'Compare', exact: true }).click()
+    const table = page.getByRole('table', { name: 'Compare findings' })
+    for (const width of [800, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      await expect.poll(() => table.evaluate((el) => el.parentElement!.scrollWidth - el.parentElement!.clientWidth), { message: `${width}px` }).toBeLessThanOrEqual(0)
+      for (const name of ['Legacy', 'Replacement']) await expect(table.getByRole('columnheader', { name })).toBeInViewport({ ratio: 1 })
+    }
+    const finding = table.getByRole('button').first()
+    for (const key of ['Enter', 'Space']) {
+      await finding.focus()
+      await page.keyboard.press(key)
+      await expect(page.getByRole('dialog', { name: 'Original source rows' })).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(finding).toBeFocused()
+    }
+  })
+}
