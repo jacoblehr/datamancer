@@ -15,7 +15,7 @@ async function backendRequest<T>(backend: Backend, path: string): Promise<T> {
 
 async function openSample(page: Page) {
   await page.goto('/')
-  await page.getByRole('button', { name: 'Open sample' }).first().click()
+  await page.getByRole('button', { name: 'Monthly orders', exact: true }).click()
   await expect(page.getByText(/^Rows 1-39 of 39/)).toBeVisible()
 }
 

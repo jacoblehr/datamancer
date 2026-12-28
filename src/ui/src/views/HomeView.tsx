@@ -12,6 +12,7 @@ import { RunHealth } from '../components/RunHealth'
 import { Dialog } from '../components/Dialog'
 import { projectApi } from '../api/project'
 import { errorMessage } from '../lib/errors'
+import { primarySample } from '../lib/samples'
 import { CompareSetup, type CompareDraft } from './CompareSetup'
 
 const dataExtensions = ['csv', 'tsv', 'xlsx', 'json', 'parquet']
@@ -148,7 +149,7 @@ export function HomeView({ onOpenProject, onNewProject, onPrepareComparison, onI
   const filtered = [...projects]
     .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
     .filter((p) => p.name.toLowerCase().includes(query.trim().toLowerCase()))
-  const samples = packs.length ? packs : [{ id: 'orders', projectName: 'Sample: monthly orders', summary: 'Walk through a monthly orders cleanup.' }]
+  const samples = packs.length ? packs : [{ id: primarySample, projectName: 'Sample: invoice migration', summary: 'Verify migrated invoices.' }]
   const actions = [
     { label: 'Open file', description: 'Start with a data file', icon: FolderOpen, run: () => void openFile() },
     { label: 'Compare two exports', description: 'Reconcile two data exports', icon: Files, run: () => beginLaunch('compare') },
@@ -185,16 +186,16 @@ export function HomeView({ onOpenProject, onNewProject, onPrepareComparison, onI
 
         <section aria-labelledby="sample-heading">
           <h2 id="sample-heading" className="section-label mb-2 flex items-center gap-1.5"><GraduationCap size={14} className="text-brand" aria-hidden /> Samples</h2>
-          <ul className="grid auto-cols-fr grid-flow-col gap-2">
+          <ul className="grid grid-cols-4 gap-2">
             {samples.map((pack) => (
               <li key={pack.id} className="min-w-0">
                 <button type="button" onClick={() => void openSample(pack.id)} disabled={busy}
-                  aria-describedby={pack.id === 'orders' ? 'orders-sample-name' : undefined}
+                  aria-describedby={pack.id === primarySample ? 'primary-sample-name' : undefined}
                   title={pack.summary}
                   className="panel-soft relative flex h-full w-full items-center justify-center px-2 py-2 text-center text-xs font-medium text-gray-200 hover:border-brand/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-60">
                   {sampleLoading === pack.id && <Loader2 size={11} className="absolute right-1 top-1 animate-spin text-brand" aria-hidden />}
-                  {pack.id === 'orders' ? (
-                    <span>Open sample<span id="orders-sample-name" className="block font-normal text-gray-400" aria-hidden>{sampleTitle(pack.projectName)}</span></span>
+                  {pack.id === primarySample ? (
+                    <span>Open sample<span id="primary-sample-name" className="block font-normal text-gray-400" aria-hidden>{sampleTitle(pack.projectName)}</span></span>
                   ) : <span className="min-w-0 break-words">{sampleTitle(pack.projectName)}</span>}
                 </button>
               </li>

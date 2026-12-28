@@ -5,7 +5,7 @@ import { expect, test } from './fixtures'
 test('suggest steps: propose, preview, add', async ({ page, backend }) => {
   void backend
   await page.goto('/')
-  await page.getByRole('button', { name: 'Open sample' }).first().click()
+  await page.getByRole('button', { name: 'Monthly orders', exact: true }).click()
   await expect(page.getByText(/^Rows 1-39 of 39/)).toBeVisible()
 
   await page.getByRole('button', { name: 'Suggest steps' }).click()

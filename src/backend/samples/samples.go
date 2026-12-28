@@ -12,7 +12,7 @@ import (
 	"strings"
 )
 
-//go:embed orders contacts inventory reconciliation support compare/*
+//go:embed orders contacts inventory reconciliation support compare/* invoices balances
 var files embed.FS
 
 // Pack describes a sample project: its data files, its workflow recipes and
@@ -34,6 +34,33 @@ type Pack struct {
 type Recipe struct {
 	File   string
 	Inputs map[string]string
+}
+
+// Invoices is the primary migration sample: composite keys, with codes and
+// dates reformatted by the new system.
+var Invoices = Pack{
+	ID:          "invoices",
+	ProjectName: "Sample: invoice migration",
+	Summary:     "Verify migrated invoices whose company codes, numbers, customer codes and dates were reformatted.",
+	Dir:         "invoices",
+	ExampleDir:  "sample-invoice-migration",
+	Recipes: []Recipe{{
+		File:   "invoices.recipe.yaml",
+		Inputs: map[string]string{"": "legacy-invoices.csv", "migrated": "migrated-invoices.csv"},
+	}},
+}
+
+// Balances is the balance migration sample: tolerance and duplicate keys.
+var Balances = Pack{
+	ID:          "balances",
+	ProjectName: "Sample: balance migration",
+	Summary:     "Verify migrated account balances within a rounding tolerance and catch duplicated accounts.",
+	Dir:         "balances",
+	ExampleDir:  "sample-balance-migration",
+	Recipes: []Recipe{{
+		File:   "balances.recipe.yaml",
+		Inputs: map[string]string{"": "legacy-balances.csv", "migrated": "migrated-balances.csv"},
+	}},
 }
 
 // Orders is the monthly-orders pack (examples/sample-orders).
@@ -114,8 +141,9 @@ var Compare = Pack{
 	}},
 }
 
-// All lists the packs in gallery order.
-var All = []Pack{Orders, Contacts, Inventory, Reconciliation, Support, Compare}
+// All lists the packs in gallery order: migration samples first. The desktop
+// app presents "invoices" as the primary sample.
+var All = []Pack{Invoices, Balances, Compare, Orders, Contacts, Inventory, Reconciliation, Support}
 
 // Lookup returns a pack by ID.
 func Lookup(id string) (Pack, bool) {

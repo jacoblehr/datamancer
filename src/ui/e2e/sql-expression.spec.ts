@@ -5,7 +5,7 @@ import { expect, test } from './fixtures'
 test('a derived column with a typed SQL expression: choose, preview, save', async ({ page, backend }) => {
   void backend
   await page.goto('/')
-  await page.getByRole('button', { name: 'Open sample' }).first().click()
+  await page.getByRole('button', { name: 'Monthly orders', exact: true }).click()
   await expect(page.getByText(/^Rows 1-39 of 39/)).toBeVisible()
 
   // A new step opens in the editor, after the sample's last step (amounts are numbers by then).

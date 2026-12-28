@@ -32,7 +32,7 @@ test('the production build runs under the release CSP', async ({ page, backend }
   })
 
   await page.goto('/')
-  await page.getByRole('button', { name: 'Open sample' }).first().click()
+  await page.getByRole('button', { name: 'Monthly orders', exact: true }).click()
   await expect(page.getByText(/^Rows 1-39 of 39/)).toBeVisible()
   await page.getByRole('button', { name: 'Run', exact: true }).click()
   await expect(page.getByText(/39 rows in → 30 out/)).toBeVisible()

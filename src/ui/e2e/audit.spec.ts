@@ -8,7 +8,7 @@ async function activate(control: Locator) {
 
 async function openOrders(page: Page) {
   await page.goto('/')
-  await activate(page.getByRole('button', { name: 'Open sample' }).first())
+  await activate(page.getByRole('button', { name: 'Monthly orders', exact: true }))
   await expect(page.getByText(/^Rows 1-39 of 39/)).toBeVisible()
 }
 
