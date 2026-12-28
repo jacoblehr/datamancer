@@ -2,6 +2,9 @@ package server
 
 import (
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 
 	"datamancer/src/backend/domain"
 	"datamancer/src/backend/importer"
@@ -38,6 +41,34 @@ func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 	}
 	// Never send full datasets to the frontend.
 	writeJSON(w, http.StatusOK, *ds)
+}
+
+// handleValidateImportFile checks a launcher selection before any project is created.
+// The importer still checks the contents when it reads the file.
+func (s *Server) handleValidateImportFile(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		FilePath string `json:"filePath"`
+	}
+	if err := readBody(w, r, &req); err != nil || req.FilePath == "" {
+		writeError(w, http.StatusBadRequest, "Select a local data file.")
+		return
+	}
+	switch strings.ToLower(filepath.Ext(req.FilePath)) {
+	case ".csv", ".tsv", ".xlsx", ".json", ".parquet":
+	default:
+		writeError(w, http.StatusUnprocessableEntity, "Choose a CSV, TSV, XLSX, JSON or Parquet file.")
+		return
+	}
+	info, err := os.Stat(req.FilePath)
+	if err != nil {
+		writeError(w, http.StatusUnprocessableEntity, "Could not access the selected file.")
+		return
+	}
+	if !info.Mode().IsRegular() {
+		writeError(w, http.StatusUnprocessableEntity, "Choose a regular file, not a folder or special file.")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) handleImportPreview(w http.ResponseWriter, r *http.Request) {
