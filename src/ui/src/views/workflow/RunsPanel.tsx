@@ -11,15 +11,18 @@ import { ErrorText } from '../../components/ErrorText'
 interface Props {
   workflowId: string
   run: Run | null
+  trackedRun?: Run | null
   logs: string[]
   onOpenDataset: (datasetId: string, title: string) => void
   onExportDataset: (datasetId: string) => void
   compareStepIds?: string[]
   onOpenFindings?: (run: Run, stepId: string) => void
+  runLocked?: boolean
+  onReplay?: (runId: string) => Promise<void>
 }
 
 /** Latest run in detail (drift, what each step did, log), then the run history. */
-export function RunsPanel({ workflowId, run, logs, onOpenDataset, onExportDataset, compareStepIds, onOpenFindings }: Props) {
+export function RunsPanel({ workflowId, run, trackedRun, logs, onOpenDataset, onExportDataset, compareStepIds, onOpenFindings, runLocked, onReplay }: Props) {
   const logsEnd = useRef<HTMLDivElement>(null)
   const blocked = Boolean(blockingCompareStep(run))
   useEffect(() => { logsEnd.current?.scrollIntoView({ block: 'nearest' }) }, [logs.length])
@@ -82,11 +85,13 @@ export function RunsPanel({ workflowId, run, logs, onOpenDataset, onExportDatase
         <RunHistory
           key={workflowId}
           workflowId={workflowId}
-          refreshKey={run ? `${run.id}:${run.status}` : undefined}
+          refreshKey={trackedRun ? `${trackedRun.id}:${trackedRun.status}` : undefined}
+          trackedRun={trackedRun}
           onOpenDataset={onOpenDataset}
           onExportDataset={onExportDataset}
           compareStepIds={compareStepIds}
           onOpenFindings={onOpenFindings}
+          runLocked={runLocked} onReplay={onReplay}
         />
       </section>
     </div>

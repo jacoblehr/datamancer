@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useStore } from 'zustand'
 import { useDatasetStore } from '../../store/datasetStore'
 import { useProjectStore } from '../../store/projectStore'
 import { useWorkflowStore } from '../../store/workflowStore'
@@ -7,7 +8,8 @@ import { errorDetails } from '../../lib/errors'
 import { blockingCompareStep } from '../../lib/verification'
 import type { InputBinding, Run } from '../../types'
 import { checkRunInputs, remapBinding } from './runInputs'
-import { pollUntilDone, startRun } from './runExecution'
+import { runControlsLocked, workflowRunSession } from './workflowRunSession'
+import { EventTypes, onBackendEvent } from '../../hooks/useBackendEvents'
 
 export function contextOwns(ownerContext: string, ownerToken: number, currentContext: string, currentToken: number): boolean {
   return ownerContext === currentContext && ownerToken === currentToken
@@ -19,7 +21,7 @@ interface Options {
   /** Reference input ID → dataset ID, for every reference the workflow declares. */
   referenceMap: Record<string, string>
   referencePairs: ReadonlyArray<readonly [string, string]>
-  /** Changes whenever the selected inputs change; in-flight work for an older context is dropped. */
+  /** Changes with the selected inputs; stale approvals and automatic result navigation are discarded. */
   inputContext: string
   /** Records walkthrough progress; the hook only names the milestones. */
   mark: (milestone: 'run' | 'february') => void
@@ -43,8 +45,18 @@ export function useWorkflowRun({ workflowId, primaryId, referenceMap, referenceP
   const datasets = useDatasetStore((s) => s.datasets)
   const projectDatasets = useProjectStore((s) => s.projectDatasets)
 
-  const [running, setRunning] = useState(false)
-  const [run, setRun] = useState<Run | null>(null)
+  const [session] = useState(() => workflowRunSession(workflowId))
+  const { tracking, knownId, cancelling, checking, cancelNotice, attach, reconcile, dismiss, submit, confirmRestart, cancel } = useStore(session)
+  const run = tracking.run
+  const runLocked = runControlsLocked(tracking.kind)
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    const detach = attach()
+    const unsubscribe = onBackendEvent(EventTypes.Reconnected, reconcile)
+    return () => { mounted.current = false; unsubscribe(); detach() }
+  }, [attach, reconcile])
+  const bindingOwner = useRef<number | null>(null)
   const [lastRun, setLastRun] = useState<Run | null>(null)
   // The newest recorded run when its comparison found blockers. It is recorded
   // as failed, so lastRun skips it, but Compare still has to show it.
@@ -83,50 +95,51 @@ export function useWorkflowRun({ workflowId, primaryId, referenceMap, referenceP
   useEffect(() => {
     setPendingBindings(null)
     setRunError(null)
-    setRunning(false)
     setBindingBusy(false)
   }, [inputContext])
 
   const onAutomatedRun = useCallback(() => {
     setRunsVersion((v) => v + 1)
+    reconcile()
     void loadWorkflow(workflowId)
-  }, [workflowId, loadWorkflow])
+  }, [workflowId, loadWorkflow, reconcile])
+
+  const handledTerminal = useRef<Run | null>(null)
+  useEffect(() => {
+    if (tracking.kind !== 'terminal' || !tracking.run || handledTerminal.current === tracking.run) return
+    const completed = tracking.run
+    handledTerminal.current = completed
+    // Still announce the submitted run in the bar, but don't change the view
+    // or investigation when the user is looking at a different set of inputs.
+    if (tracking.inputContext !== inputContext) {
+      setRunsVersion((version) => version + 1)
+      return
+    }
+    onTerminal?.(completed)
+    if (completed.status !== 'succeeded') return
+    setLastRun(completed)
+    setBlockedRun(null)
+    onSucceeded(completed)
+    mark('run')
+    // Next month's run counts once every input is February's file.
+    const nameOf = (id: string) => (datasets[id] ?? projectDatasets.find((d) => d.id === id))?.name ?? ''
+    if (completed.previousRunId && Object.values(completed.inputFiles).every((id) => /2025-02/.test(nameOf(id)))) mark('february')
+    void loadWorkflow(workflowId) // the first run captures the input contract
+  }, [tracking, inputContext, onTerminal, onSucceeded, mark, datasets, projectDatasets, loadWorkflow, workflowId])
+
+  function ownsInputContext() {
+    return mounted.current && contextOwns(inputContext, contextToken, inputContextRef.current, contextOwnerRef.current.token)
+  }
 
   /** Execute only approvals tied to this workflow's selected inputs. */
   async function executeRun([primary, ...lookups]: InputBinding[]) {
-    const ownerToken = contextToken
-    const isCurrent = () => contextOwns(inputContext, ownerToken, inputContextRef.current, contextOwnerRef.current.token)
-    if (!isCurrent() || !primaryId || primary.datasetId !== primaryId) return
+    if (!ownsInputContext() || !primaryId || primary.datasetId !== primaryId) return
     const files = { ...referenceMap, [primary.contractId]: primaryId }
     const approvals = lookups.length ? Object.fromEntries(lookups.map((b) => [b.contractId, b])) : undefined
-    setRunning(true)
-    setRunError(null)
-    setRun(null)
-    try {
-      const started = await startRun(workflowId, files, primary, approvals)
-      if (isCurrent()) setRun(started)
-      const completed = await pollUntilDone(started, (r) => { if (isCurrent()) setRun(r) })
-      if (!isCurrent()) return
-      onTerminal?.(completed)
-      if (completed.status === 'succeeded') {
-        setLastRun(completed)
-        setBlockedRun(null)
-        onSucceeded(completed)
-        mark('run')
-        // Next month's run counts once every input is February's file.
-        const nameOf = (id: string) => (datasets[id] ?? projectDatasets.find((d) => d.id === id))?.name ?? ''
-        if (completed.previousRunId && Object.values(files).every((id) => /2025-02/.test(nameOf(id)))) mark('february')
-        // No toast: the run bar (a status region) already announces the
-        // result and its warnings, and a toast would only cover the data.
-        void loadWorkflow(workflowId) // the first run captures the input contract
-      } else {
-        setRunError(completed.error || `Run ${completed.status}`)
-      }
-    } catch (err) {
-      if (isCurrent()) setRunError(errorDetails(err))
-    } finally {
-      if (isCurrent()) setRunning(false)
-    }
+    // Drift warnings can contain sample values and are not needed to reuse a reviewed mapping.
+    const approved = ({ driftWarnings: _drift, ...binding }: InputBinding) => binding
+    const referenceBindings = approvals && Object.fromEntries(Object.entries(approvals).map(([key, value]) => [key, approved(value)]))
+    await submit(inputContext, { inputFiles: files, binding: approved(primary), referenceBindings })
   }
 
   async function reviewOrRun(bindings: InputBinding[]) {
@@ -140,37 +153,39 @@ export function useWorkflowRun({ workflowId, primaryId, referenceMap, referenceP
     await executeRun(bindings)
   }
 
-  async function handleRun() {
-    if (running || bindingBusy || !primaryId) return
-    setRunError(null)
-    const ownerToken = contextToken
+  async function withBindingCheck(check: () => Promise<void>) {
+    const kind = session.getState().tracking.kind
+    if (!ownsInputContext() || bindingOwner.current === contextToken || runControlsLocked(kind)) return
+    bindingOwner.current = contextToken
     setBindingBusy(true)
+    setRunError(null)
     try {
-      const bindings = await checkRunInputs(workflowId, primaryId, referencePairs)
-      if (inputContextRef.current !== inputContext) return
-      void loadWorkflow(workflowId)
-      await reviewOrRun(bindings)
+      await check()
     } catch (err) {
-      if (inputContextRef.current === inputContext) setRunError(errorDetails(err))
+      if (ownsInputContext()) setRunError(errorDetails(err))
     } finally {
-      if (contextOwns(inputContext, ownerToken, inputContextRef.current, contextOwnerRef.current.token)) setBindingBusy(false)
+      if (bindingOwner.current === contextToken) bindingOwner.current = null
+      if (ownsInputContext()) setBindingBusy(false)
     }
   }
 
+  async function handleRun() {
+    if (!primaryId) return
+    await withBindingCheck(async () => {
+      const bindings = await checkRunInputs(workflowId, primaryId, referencePairs)
+      if (!ownsInputContext()) return
+      void loadWorkflow(workflowId)
+      await reviewOrRun(bindings)
+    })
+  }
+
   async function handleBindingConfirm() {
-    if (!pendingBindings || !activeBinding || bindingBusy || running) return
-    const ownerToken = contextToken
-    setBindingBusy(true)
-    setRunError(null)
-    try {
+    if (!pendingBindings || !activeBinding) return
+    await withBindingCheck(async () => {
       const reviewed = await workflowApi.bind(workflowId, activeBinding.datasetId, activeBinding.columnMappings, activeBinding.contractId)
-      if (inputContextRef.current !== inputContext) return
+      if (!ownsInputContext()) return
       await reviewOrRun(pendingBindings.map((b, i) => i === reviewIndex ? reviewed : b))
-    } catch (err) {
-      if (inputContextRef.current === inputContext) setRunError(errorDetails(err))
-    } finally {
-      if (contextOwns(inputContext, ownerToken, inputContextRef.current, contextOwnerRef.current.token)) setBindingBusy(false)
-    }
+    })
   }
 
   /** Replace one column mapping of the input under review. */
@@ -179,7 +194,10 @@ export function useWorkflowRun({ workflowId, primaryId, referenceMap, referenceP
   }
 
   return {
-    running, run, lastRun, blockedRun, runError, dismissRunError: () => setRunError(null),
+    runLocked, run, lastRun, blockedRun, runError, dismissRunError: () => setRunError(null),
+    trackingKind: tracking.kind, knownId, cancelling, checking, cancelNotice, confirmRestart,
+    retryStatus: reconcile, dismissMissing: dismiss, cancelRun: cancel,
+    replayRun: (runId: string) => submit(inputContext, { replayedFrom: runId }),
     bindingBusy, activeBinding,
     reviewReferenceId: reviewIndex > 0 ? activeBinding?.contractId : undefined,
     cancelReview: () => setPendingBindings(null),

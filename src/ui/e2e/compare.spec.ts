@@ -60,10 +60,11 @@ test('compare investigation: a changed mapping does not prove resolution', async
   await expect(page.getByText('No findings for this run')).toBeVisible({ timeout: 30_000 })
   await expect(page.getByText('Not found under the current rules; resolution not verified')).toBeVisible()
 
-  // An unrelated global rerun must not inherit the old finding origin.
-  await page.getByRole('button', { name: 'Run', exact: true }).click()
-  await expect(verdictHeading(page)).toBeFocused()
+  // An unrelated global rerun must not inherit the old finding origin or steal focus.
+  const runAgain = page.getByRole('button', { name: 'Run', exact: true })
+  await runAgain.click()
   await expect(page.getByText('No findings for this run')).toBeVisible({ timeout: 30_000 })
+  await expect(runAgain).toBeFocused()
   await expect(page.getByText('Cleared', { exact: true })).toHaveCount(0)
   await expect(page.getByText('Still present', { exact: true })).toHaveCount(0)
   await expect(page.getByText('Changed', { exact: true })).toHaveCount(0)
@@ -274,13 +275,14 @@ test('Open sample installs the invoice migration and finds what the migration br
   for (const button of await gallery.all()) {
     expect(await button.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   }
-  // The whole rehearsal from the keyboard: focus follows the next action.
+  // The whole rehearsal from the keyboard: Run keeps focus after completion.
   await primary.focus()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('contentinfo')).toContainText('Verified with blockers')
-  await expect(page.getByRole('contentinfo').getByRole('button', { name: 'Open findings' })).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeFocused()
+  await page.getByRole('contentinfo').getByRole('button', { name: 'Open findings' }).focus()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('tab', { name: 'Compare', exact: true })).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('row').filter({ hasText: 'Unexpected' })).toContainText('9001')
@@ -301,7 +303,9 @@ test('a held Enter does not run the sample or open its findings', async ({ page,
 
   await page.keyboard.down('Enter')
   const openFindings = runBar.getByRole('button', { name: 'Open findings' })
-  await expect(openFindings).toBeFocused()
+  await expect(openFindings).toBeVisible()
+  await expect(run).toBeFocused()
+  await openFindings.focus()
   for (let i = 0; i < 5; i++) await page.keyboard.down('Enter')
   await page.keyboard.up('Enter')
   await expect(page.getByRole('tab', { name: 'Data', exact: true })).toHaveAttribute('aria-selected', 'true')

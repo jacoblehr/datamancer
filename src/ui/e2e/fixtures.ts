@@ -148,10 +148,11 @@ function startBackend(): Promise<{ backend: Backend; child: ChildProcessWithoutN
 
 /** Installs the Tauri bridge stand-in before any app script runs. */
 async function installTauriShim(page: Page, backend: Backend) {
-  await page.exposeFunction('__datamancerBackend', async (method: string, path: string, body: unknown) => {
+  await page.exposeFunction('__datamancerBackend', async (method: string, path: string, body: unknown, timeoutMs?: number) => {
     if (process.env.E2E_TRACE) console.log('->', method, path)
     const res = await fetch(`http://127.0.0.1:${backend.port}${path}`, {
       method,
+      signal: timeoutMs === undefined ? undefined : AbortSignal.timeout(timeoutMs),
       headers: { Authorization: `Bearer ${backend.token}`, ...(body != null && method !== 'GET' ? { 'Content-Type': 'application/json' } : {}) },
       body: body != null && method !== 'GET' ? JSON.stringify(body) : undefined,
     })
@@ -198,8 +199,8 @@ async function installTauriShim(page: Page, backend: Backend) {
       },
       async invoke(cmd: string, args: Record<string, unknown> = {}) {
         if (cmd === 'invoke_backend') {
-          const call = w.__datamancerBackend as (m: unknown, p: unknown, b: unknown) => Promise<{ ok: boolean; value: unknown }>
-          const result = await call(args.method, args.path, args.body)
+          const call = w.__datamancerBackend as (m: unknown, p: unknown, b: unknown, timeout: unknown) => Promise<{ ok: boolean; value: unknown }>
+          const result = await call(args.method, args.path, args.body, args.timeoutMs)
           if (!result.ok) throw result.value
           return result.value
         }

@@ -1,4 +1,4 @@
-use std::sync::OnceLock;
+use std::{sync::OnceLock, time::Duration};
 
 use reqwest::Method;
 use serde::Serialize;
@@ -52,6 +52,7 @@ pub async fn invoke_backend(
     method: String,
     path: String,
     body: Option<Value>,
+    timeout_ms: Option<u64>,
     backend: State<'_, Backend>,
 ) -> Result<Value, BackendError> {
     validate_backend_path(&path).map_err(BackendError::local)?;
@@ -70,6 +71,13 @@ pub async fn invoke_backend(
     let mut req = client()
         .request(method.clone(), &url)
         .bearer_auth(&backend.token);
+    if let Some(ms) = timeout_ms {
+        if !(1..=120_000).contains(&ms) {
+            return Err(BackendError::local("invalid backend request timeout"));
+        }
+        // Bound the actual HTTP request, including the body, not just the UI's wait.
+        req = req.timeout(Duration::from_millis(ms));
+    }
     if method != Method::GET {
         if let Some(json) = body {
             req = req.json(&json);

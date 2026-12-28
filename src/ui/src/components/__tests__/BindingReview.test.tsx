@@ -37,6 +37,6 @@ describe('BindingReview', () => {
     const busy = renderToStaticMarkup(<BindingReview {...props} busy />)
     expect(busy).toContain('Validating…')
     expect(busy).toMatch(/<select[^>]*disabled=""/)
-    expect(busy).toMatch(/<button[^>]*disabled=""/)
+    expect(busy).toMatch(/<button[^>]*aria-disabled="true"/)
   })
 })
