@@ -5,7 +5,7 @@ import { VisibleWhitespace } from '../../components/VisibleWhitespace'
 import { GridView } from '../GridView'
 import { isRowOp } from './spec'
 
-export function TransformPreview({ preview, previewLoading, error, op, columns, outputColumn, canPreview, inputDatasetId }: {
+export function TransformPreview({ preview, previewLoading, error, op, columns, outputColumn, canPreview, inputDatasetId, pendingHint }: {
   preview: DiffResult | null
   /** The data arriving at this step: shown until there is a preview, so the editor never hides the data. */
   inputDatasetId?: string
@@ -15,6 +15,8 @@ export function TransformPreview({ preview, previewLoading, error, op, columns, 
   columns: string[]
   outputColumn: string
   canPreview: boolean
+  /** What is still missing before there can be a preview, when "choose columns" would be wrong. */
+  pendingHint?: string
 }) {
   const [showChangedOnly, setShowChangedOnly] = useState(true)
   // Whole-table operations drop, reorder or rebuild rows, so the nth input row
@@ -25,8 +27,10 @@ export function TransformPreview({ preview, previewLoading, error, op, columns, 
       <div role="region" aria-label="Step preview" className="flex h-96 min-w-0 flex-1 flex-col @xl:h-auto @xl:min-h-0">
         <p className="flex flex-none items-center gap-2 border-b border-surface-border bg-surface-raised/40 px-3 py-1.5 text-xs text-gray-400">
           <Sparkles size={12} className="flex-none text-brand" aria-hidden />
-          <span className="truncate">
-            {op === 'derived'
+          <span className={pendingHint ? undefined : 'truncate'}>
+            {pendingHint
+              ? `The data arriving at this step. ${pendingHint}`
+              : op === 'derived'
               ? 'The data arriving at this step. Enter an expression and an output column, then preview.'
               : canPreview
               ? 'The data arriving at this step. Preview (Ctrl+Enter) to see the before/after.'
@@ -44,7 +48,8 @@ export function TransformPreview({ preview, previewLoading, error, op, columns, 
           {/* Summary stats + changed-only toggle */}
           <div className="mb-3 grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-2 text-xs">
             <PreviewStat label="Total rows" value={preview.summary.totalRows.toLocaleString()} />
-            <PreviewStat label="Changed" value={preview.summary.changedRows.toLocaleString()} tone={preview.summary.changedRows > 0 ? 'warning' : undefined} />
+            {/* A join rebuilds rows, so there is no per-row change to count. */}
+            {op !== 'join' && <PreviewStat label="Changed" value={preview.summary.changedRows.toLocaleString()} tone={preview.summary.changedRows > 0 ? 'warning' : undefined} />}
             <PreviewStat label="New rows" value={preview.summary.addedRows.toLocaleString()} tone={preview.summary.addedRows > 0 ? 'success' : undefined} />
             <PreviewStat label="Removed" value={preview.summary.removedRows.toLocaleString()} tone={preview.summary.removedRows > 0 ? 'danger' : undefined} />
           </div>
@@ -85,7 +90,7 @@ export function TransformPreview({ preview, previewLoading, error, op, columns, 
             </div>
           )}
 
-          {rowOp && <ResultRows diff={preview} />}
+          {rowOp && <ResultRows diff={preview} join={op === 'join'} />}
 
           {/* Per-column diff tables */}
           {!rowOp && (op === 'derived' ? ['derived'] : columns).map((col) => {
@@ -144,15 +149,15 @@ function DiffValue({ value }: { value: string }) {
 }
 
 /** The first rows of a whole-table operation's result. */
-function ResultRows({ diff }: { diff: DiffResult }) {
+function ResultRows({ diff, join }: { diff: DiffResult; join: boolean }) {
   const { removedRows, addedRows } = diff.summary
   const { columns, rows } = diff.after
   const count = (n: number) => `${n.toLocaleString()} ${n === 1 ? 'row' : 'rows'}`
   return (
     <>
       <p className="mb-1.5 text-xs text-gray-400">
-        {removedRows > 0 && `${count(removedRows)} removed. `}
-        {addedRows > 0 && `${count(addedRows)} added. `}
+        {removedRows > 0 && `${count(removedRows)} removed${join ? ' (no match)' : ''}. `}
+        {addedRows > 0 && `${count(addedRows)} added${join ? ' by repeated keys' : ''}. `}
         {rows.length === 0 ? 'The result has no rows.' : `First ${count(rows.length)} of the result:`}
       </p>
       <div className="overflow-x-auto rounded-lg border border-surface-border">

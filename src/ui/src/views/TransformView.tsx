@@ -87,6 +87,10 @@ export function TransformView({ datasetId, step, draft, onUpdateStep, onSpecChan
   const needsHow = needsJoinChoice(op, params.how, step.config, draft)
   const canPreview = op !== 'replace_from_input' && !needsHow && canPreviewForm(form)
   const { preview, previewLoading, previewError, handlePreview: runPreview } = useTransformPreview(spec, datasetId, canPreview, step.id)
+  // What a join still needs; the column picker's wording does not apply to it.
+  const joinHint = op !== 'join' || canPreview ? undefined
+    : needsHow ? 'Choose what happens to rows without a match, then preview.'
+    : 'Choose a dataset and key column to preview the join.'
   const [saveError, setSaveError] = useState<string | null>(null)
   const error = saveError ?? previewError
 
@@ -458,14 +462,14 @@ export function TransformView({ datasetId, step, draft, onUpdateStep, onSpecChan
           </button>
         </div>
         <p className="text-xs text-gray-400 text-center">
-          {needsHow ? 'Choose what happens to rows without a match.' : !canPreview
+          {joinHint && !canSave ? joinHint : !canPreview && op !== 'join'
             ? op === 'derived' ? 'Enter an expression and an output column to save.' : 'Choose at least one column to save.'
             : savedOp && !draft && !edited ? 'Change a setting to save the step' : 'The preview updates as you edit; Ctrl+Enter saves'}
         </p>
       </div>
 
       {/* ── Preview pane ─────────────────────────────────────────── */}
-      <TransformPreview {...{ preview, previewLoading, error, op, columns, outputColumn, canPreview }} inputDatasetId={datasetId} />
+      <TransformPreview {...{ preview, previewLoading, error, op, columns, outputColumn, canPreview }} inputDatasetId={datasetId} pendingHint={joinHint} />
     </div>
     </div>
   )

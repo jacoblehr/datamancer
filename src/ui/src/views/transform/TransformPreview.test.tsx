@@ -1,7 +1,9 @@
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { DiffResult, TransformOp } from '../../types'
 import { TransformPreview } from './TransformPreview'
+
+vi.mock('../GridView', () => ({ GridView: () => null }))
 
 const rows = (ids: string[]) => ({ columns: [{ name: 'member_id' }], rows: ids.map((member_id) => ({ member_id })), rowCount: ids.length })
 
@@ -32,5 +34,19 @@ describe('TransformPreview', () => {
     const html = render('trim', ['1', '1', '2'])
     expect(html).toContain('member_id (before)')
     expect(html).toContain('No rows would be changed')
+  })
+
+  it('reports dropped and repeated rows for a join, with no changed count', () => {
+    const html = render('join', ['1', '1'], { removedRows: 1, addedRows: 1 })
+    expect(html).toContain('1 row removed (no match). 1 row added by repeated keys.')
+    expect(html).not.toContain('>Changed<')
+    expect(html).not.toContain('(before)')
+  })
+
+  it('asks for what a join still needs instead of columns', () => {
+    const html = renderToStaticMarkup(<TransformPreview preview={null} previewLoading={false} error={null} op="join"
+      columns={[]} outputColumn="" canPreview={false} inputDatasetId="d" pendingHint="Choose what happens to rows without a match, then preview." />)
+    expect(html).toContain('Choose what happens to rows without a match')
+    expect(html).not.toContain('Choose columns')
   })
 })
