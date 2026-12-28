@@ -197,7 +197,7 @@ export function HomeView({ onOpenProject, onNewProject, onPrepareComparison, onI
                   aria-describedby={pack.id === primarySample ? 'primary-sample-badge primary-sample-name' : undefined}
                   title={pack.summary}
                   className={clsx('panel-soft relative flex h-full w-full items-center justify-center px-2 py-2 text-center text-xs font-medium text-gray-200 hover:border-brand/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-60',
-                    pack.id === primarySample && '!border-brand !bg-brand/10')}>
+                    pack.id === primarySample && '!border-brand !bg-brand/5')}>
                   {sampleLoading === pack.id && <Loader2 size={11} className="absolute right-1 top-1 animate-spin text-brand" aria-hidden />}
                   {pack.id === primarySample ? (
                     <span>
