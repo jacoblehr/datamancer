@@ -32,6 +32,57 @@ run reports more newly emptied values than allowed. Steps that keep every row in
 validation steps, `cast`, and a `derived` expression that replaces a column) are counted row by row, so values a step
 fills cannot hide values it empties; other steps report their net increase in empty values.
 
+`run --out` replaces an existing file without asking. **Never point `--out` at an input file: the run overwrites that
+input with the result and still exits `0`.** `--report` and `--lineage` replace existing files too. Only the desktop
+and `automate` inbox refuses to replace an existing output.
+
+## Scheduling
+
+Give each scheduled job:
+
+- **Absolute paths** for the binary, `--recipe`, `--input`, `--out`, `--report` and `--data-dir`. Relative paths
+  resolve against the scheduler's working directory.
+- **Its own `--data-dir`**, and keep it the same between runs: it holds the job's contracts and drift baselines.
+  `run` defaults to `~/.datamancer-cli` and ignores `DATAMANCER_DATA_DIR`. Do not point it at the desktop's
+  `~/.datamancer`; only one process may write to a data directory at a time.
+- **Dated file names.** `--out`, `--report`, `--readiness-report` and `--lineage` expand `{yyyy-mm-dd}`, `{yyyy-mm}`,
+  `{yyyy}`, `{mm}`, `{dd}` (today's local date) and `{input}` (the primary input's file name without extension).
+  `--input` expands no placeholders, so let a shell build a dated input name, such as `export-$(date +%F).csv`.
+  A second run on the same day replaces that day's `--out` file.
+
+With cron (`crontab -e`), each job is one line, and `%` must be written `\%`. Create the log directory first:
+
+```cron
+0 6 * * * /usr/local/bin/datamancer-backend run --recipe /home/you/orders/monthly.recipe.yaml --input "/home/you/orders/export-$(date +\%F).csv" --out "/home/you/orders/clean-{yyyy-mm-dd}.csv" --data-dir /home/you/orders/state --fail-on-drift >>/home/you/orders/logs/monthly.log 2>&1
+```
+
+With launchd on macOS (**untested**), save this as `~/Library/LaunchAgents/com.example.orders.plist`, replace
+`you`, create the log directory, and load it with `launchctl bootstrap gui/$(id -u) <plist path>`. launchd does not
+expand `~` or `$HOME` in these values and does not run a shell, so the dated input needs `/bin/sh -c`:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.example.orders</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>exec /usr/local/bin/datamancer-backend run --recipe /Users/you/orders/monthly.recipe.yaml --input "/Users/you/orders/export-$(date +%F).csv" --out "/Users/you/orders/clean-{yyyy-mm-dd}.csv" --data-dir /Users/you/orders/state --fail-on-drift</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>6</integer><key>Minute</key><integer>0</integer></dict>
+  <key>StandardOutPath</key><string>/Users/you/orders/logs/monthly.log</string>
+  <key>StandardErrorPath</key><string>/Users/you/orders/logs/monthly.log</string>
+</dict>
+</plist>
+```
+
+A failed run writes no new output, so an earlier file (with a fixed `--out` name, the previous run's) stays in place.
+Downstream jobs must check the exit code, not only that the file exists.
+
 ## Column types
 
 Every import reads its values as text and picks each column's type from all of its values, not a sample: `BIGINT`,
