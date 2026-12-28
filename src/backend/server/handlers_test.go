@@ -119,6 +119,7 @@ func TestHandleCancelRunRequiresScheduledJob(t *testing.T) {
 		Phase:      domain.RunPhaseExecute,
 		StartedAt:  time.Now(),
 	}
+	saveWorkflowFixtures(t, st, run.WorkflowID)
 	if err := st.SaveRun(run); err != nil {
 		t.Fatalf("SaveRun: %v", err)
 	}

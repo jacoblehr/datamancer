@@ -44,6 +44,9 @@ test('grid navigation uses literal column names and keeps a pin visible across a
   await grid.getByTitle('Inspect region::code').click()
   await page.getByRole('button', { name: 'Pin column', exact: true }).click()
   await expect(grid.getByLabel('Cell field_39: value')).toHaveCount(0)
+  // A late profile opens the inspector and narrows the grid. Wait for that
+  // layout before scrolling; otherwise the old maximum leaves the last cell clipped.
+  await expect(page.getByRole('button', { name: 'Distribution and patterns in Profile' })).toBeVisible()
   await grid.evaluate((element) => { element.scrollLeft = element.scrollWidth })
   await expect(grid.getByLabel('Cell field_39: value')).toBeInViewport()
   await expect(grid.getByLabel('Cell region::code: north')).toBeInViewport()

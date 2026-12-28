@@ -18,6 +18,9 @@ const JOB_ACTION: Partial<Record<AutomationJob['state'], string>> = {
   succeeded: 'Replay', needs_review: 'Review mapping', failed: 'Retry', interrupted: 'Retry',
 }
 
+/** Looks disabled while staying focusable; the click handler must ignore it. */
+export const ARIA_DISABLED = 'aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:active:translate-y-0'
+
 interface Props {
   jobs?: AutomationJob[]
   history?: AutomationEvent[]
@@ -33,8 +36,8 @@ export function AutomationActivity({ jobs = [], history = [], busy, onJobAction 
         {jobs.map((job) => {
           const action = JOB_ACTION[job.state]
           return <ActivityRow key={job.id} event={job.event}>
-            {action && <button type="button" className="btn-ghost px-2 py-0.5 text-xs" disabled={busy}
-              onClick={() => onJobAction(job)}>{action}</button>}
+            {action && <button type="button" className={`btn-ghost px-2 py-0.5 text-xs ${ARIA_DISABLED}`} aria-disabled={busy}
+              onClick={() => { if (!busy) onJobAction(job) }}>{action}</button>}
           </ActivityRow>
         })}
       </ul>

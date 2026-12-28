@@ -105,7 +105,7 @@ func TestWatchedFolderRunsNewFiles(t *testing.T) {
 	lifecycleRequest(t, s, http.MethodPut, "/workflows/"+wf.ID+"/automation", map[string]any{
 		"enabled": true, "folder": inbox, "pattern": "*.csv", "outputPath": out,
 	}, &status)
-	if status.Pending != 0 {
+	if status.Pending == nil || *status.Pending != 0 {
 		t.Fatalf("existing files should count as processed: %+v", status)
 	}
 
@@ -144,12 +144,11 @@ func TestWatchedFolderRunsNewFiles(t *testing.T) {
 	}
 
 	// Run now with nothing new never replays a completed job.
-	var result struct {
-		Events []domain.AutomationEvent `json:"events"`
-	}
-	lifecycleRequest(t, s, http.MethodPost, "/workflows/"+wf.ID+"/automation/run", nil, &result)
-	if len(result.Events) != 1 || result.Events[0].Status != "skipped" {
-		t.Fatalf("run now: %+v", result.Events)
+	lifecycleRequest(t, s, http.MethodPost, "/workflows/"+wf.ID+"/automation/run", nil, nil)
+	awaitInboxIdle(t, s, wf.ID)
+	a, err = s.store.GetAutomation(wf.ID)
+	if err != nil || a == nil || len(a.History) != 3 || a.History[0].Status != "skipped" {
+		t.Fatalf("run now: %+v, %v", a, err)
 	}
 
 	// Disabled automations do nothing.
@@ -276,10 +275,11 @@ func TestInboxRecoveryAndNoClobber(t *testing.T) {
 		t.Fatal(err)
 	}
 	reopened.CheckAutomations(t.Context(), time.Now())
-	var retried domain.AutomationJob
 	retry := base + "/jobs/" + job.ID + "/retry"
-	lifecycleRequest(t, reopened, http.MethodPost, retry, nil, &retried)
-	if retried.State != domain.AutomationFailed || !strings.Contains(retried.Event.Message, "output already exists") {
+	lifecycleRequest(t, reopened, http.MethodPost, retry, nil, nil)
+	awaitInboxIdle(t, reopened, wf.ID)
+	retried, err := reopened.store.GetAutomationJob(wf.ID, job.ID)
+	if err != nil || retried == nil || retried.State != domain.AutomationFailed || !strings.Contains(retried.Event.Message, "output already exists") {
 		t.Fatalf("expected actionable collision: %+v", retried)
 	}
 	if data, err := os.ReadFile(out); err != nil || string(data) != "already published" {
@@ -288,8 +288,10 @@ func TestInboxRecoveryAndNoClobber(t *testing.T) {
 	if err := os.Remove(out); err != nil {
 		t.Fatal(err)
 	}
-	lifecycleRequest(t, reopened, http.MethodPost, retry, nil, &retried)
-	if retried.State != domain.AutomationSucceeded || retried.Attempts != 3 {
+	lifecycleRequest(t, reopened, http.MethodPost, retry, nil, nil)
+	awaitInboxIdle(t, reopened, wf.ID)
+	retried, err = reopened.store.GetAutomationJob(wf.ID, job.ID)
+	if err != nil || retried == nil || retried.State != domain.AutomationSucceeded || retried.Attempts != 3 {
 		t.Fatalf("retry: %+v", retried)
 	}
 }

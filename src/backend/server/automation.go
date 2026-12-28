@@ -2,12 +2,15 @@ package server
 
 import (
 	"context"
+	"errors"
 	"log"
+	"net/http"
 	"sync"
 	"time"
 
 	"datamancer/src/backend/automation"
 	"datamancer/src/backend/domain"
+	"datamancer/src/backend/store"
 )
 
 // EventAutomationRun is published after every automated attempt.
@@ -58,9 +61,19 @@ func (s *Server) startAutomationChecks(ctx context.Context, now time.Time, activ
 		if release == nil {
 			continue
 		}
+		workCtx, finish, err := s.startWorkflowWork(ctx, ctx, id)
+		if err != nil {
+			release()
+			var problem workflowProblem
+			if ctx.Err() == nil && !errors.Is(err, store.ErrNotFound) && !(errors.As(err, &problem) && problem.status == http.StatusConflict) {
+				log.Printf("automation %s: admit check: %v", id, err)
+			}
+			continue
+		}
 		active.Go(func() {
+			defer finish()
 			defer release()
-			if err := s.checkAutomation(ctx, id, now); err != nil {
+			if err := s.checkAutomation(workCtx, id, now); err != nil {
 				log.Printf("automation %s: check: %v", id, err)
 			}
 		})
@@ -114,16 +127,17 @@ func (s *Server) recordAutomation(a *domain.Automation, wf *domain.Workflow, ev 
 
 // processAutomation observes file versions and runs only settled, queued jobs.
 // The caller holds the workflow's inbox lock for the duration of the batch.
-func (s *Server) processAutomation(ctx context.Context, a *domain.Automation, now time.Time, manual bool) []domain.AutomationEvent {
-	var recorded []domain.AutomationEvent
+func (s *Server) processAutomation(ctx context.Context, a *domain.Automation, now time.Time, manual bool) {
+	if ctx.Err() != nil {
+		return
+	}
 	wf, err := s.store.GetWorkflow(a.WorkflowID)
 	record := func(ev domain.AutomationEvent) {
 		s.recordAutomation(a, wf, ev)
-		recorded = append(recorded, ev)
 	}
 	if err != nil {
 		record(domain.AutomationEvent{At: now, Status: domain.AutomationFailed, Message: "workflow not found"})
-		return recorded
+		return
 	}
 	files, err := automation.List(a.Folder, a.Pattern)
 	if err != nil {
@@ -131,12 +145,12 @@ func (s *Server) processAutomation(ctx context.Context, a *domain.Automation, no
 		if manual || len(a.History) == 0 || a.History[0].Message != message {
 			record(domain.AutomationEvent{At: now, Status: domain.AutomationFailed, Message: message})
 		}
-		return recorded
+		return
 	}
 	jobs, err := s.observeInboxJobs(a, files, now)
 	if err != nil {
 		record(domain.AutomationEvent{At: now, Status: domain.AutomationFailed, Message: "cannot queue inbox files: " + err.Error()})
-		return recorded
+		return
 	}
 	if len(jobs) == 0 && manual {
 		record(domain.AutomationEvent{At: now, Status: "skipped", Message: "no new files ready; recent writes wait until settled"})
@@ -155,5 +169,4 @@ func (s *Server) processAutomation(ctx context.Context, a *domain.Automation, no
 			wf = fresh // a first run may have captured contracts
 		}
 	}
-	return recorded
 }

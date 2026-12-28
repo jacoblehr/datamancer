@@ -54,16 +54,12 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 		Binding:    req.Binding,
 		StartedAt:  time.Now(),
 	}
-	if err := s.store.SaveRun(run); err != nil {
-		s.internalError(w, err)
+	accepted, err := s.queueWorkflowRun(r.Context(), run, wf, runOptions{referenceBindings: req.ReferenceBindings})
+	if err != nil {
+		s.writeErr(w, err)
 		return
 	}
-
-	// Snapshot the response before the worker can mutate the run.
-	accepted := *run
-	// Execute asynchronously via scheduler.
-	s.submitRun(context.Background(), run, wf, runOptions{referenceBindings: req.ReferenceBindings})
-	writeJSON(w, http.StatusAccepted, &accepted)
+	writeJSON(w, http.StatusAccepted, accepted)
 }
 
 func (s *Server) handleGetRun(w http.ResponseWriter, r *http.Request) {
@@ -79,6 +75,27 @@ type runOptions struct {
 	failOnDrift       bool
 	snapshotsOnly     bool
 	referenceBindings map[string]domain.InputBinding
+}
+
+// queueWorkflowRun registers before saving the first run record and stays
+// registered until the scheduler (including its completion event) is done.
+func (s *Server) queueWorkflowRun(admission context.Context, run *domain.Run, wf *domain.Workflow, options runOptions) (*domain.Run, error) {
+	ctx, release, err := s.startWorkflowWork(admission, context.Background(), wf.ID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.store.SaveRun(run); err != nil {
+		release()
+		return nil, err
+	}
+	accepted := *run
+	job := s.submitRun(ctx, run, wf, options)
+	go func() {
+		defer release()
+		// The scheduler publishes and persists the outcome independently.
+		_ = job.Wait()
+	}()
+	return &accepted, nil
 }
 
 // submitRun queues the run on the scheduler, which runs one workflow at a

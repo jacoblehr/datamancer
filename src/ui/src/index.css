@@ -163,6 +163,9 @@
   .badge-info { @apply badge bg-info/20 text-info; }
   /* Warning sentences: the light theme needs a darker tone on its tinted row. */
   .compare-warning { @apply text-warning; }
+  /* Warning tone for the event stream banner; light text is darkened for 4.5:1 contrast. */
+  .events-banner-warning { @apply text-warning; }
+  :root[data-theme='light'] .events-banner-warning { color: rgb(146 64 14); }
   :root[data-theme='light'] .compare-warning { color: rgb(146 64 14); }
   .badge-warning { @apply badge bg-warning/20 text-warning; }
   /* Status text needs more contrast on its own tint than on a plain surface. */
