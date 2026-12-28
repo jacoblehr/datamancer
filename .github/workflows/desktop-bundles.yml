@@ -84,17 +84,18 @@ jobs:
             echo 'Expected exactly one candidate installer.' >&2
             exit 1
           fi
-          # Main builds carry the release version, so the staged name and BUILD-INFO.txt
-          # mark them as candidates. The app's own package metadata is unchanged.
+          # Every build carries the release version, so the staged name and BUILD-INFO.txt
+          # mark it as an unreleased candidate, whatever ref it was built from. The app's own
+          # package metadata is unchanged.
           version=$(node -p "require('./src-tauri/tauri.conf.json').version")
           short_sha=${GITHUB_SHA:0:7}
           source_name=${installers[0]##*/}
-          installer="${source_name%."$EXTENSION"}-main.$short_sha.$EXTENSION"
+          installer="${source_name%."$EXTENSION"}-candidate.$short_sha.$EXTENSION"
           mkdir candidate
           cp -- "${installers[0]}" "candidate/$installer"
           cd candidate
           {
-            printf 'Version: %s\nKind: main-branch candidate, not a published release\n' "$version"
+            printf 'Version: %s\nKind: unreleased candidate, not a published release; do not publish this file\n' "$version"
             printf 'Commit: %s\nWorkflow run: %s (attempt %s)\nRunner: %s %s\n' \
               "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$RUNNER_OS" "$RUNNER_ARCH"
             case "$RUNNER_OS" in

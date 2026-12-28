@@ -16,7 +16,7 @@ new version in `src/ui/package.json`, `package-lock.json`, `src-tauri/Cargo.toml
 `# Datamancer <version>: data migration verification`. Don't create the tag until the release commit is
 selected and the checks below pass. CI runs `npm run check:versions` and fails if these files disagree.
 
-Main builds use the same version, so their installers are named `Datamancer_<version>-main.<sha7>_<arch>` and their `BUILD-INFO.txt` says they are not a published release. Release installers have no `-main.<sha>` infix.
+Every candidate build uses the release version, so its installer is named Tauri's name with `-candidate.<sha7>` before the extension, for example `Datamancer_0.1.1_amd64-candidate.d087138.deb`. Its `BUILD-INFO.txt` says it is an unreleased candidate. The release name is the same without the `-candidate.<sha7>` infix.
 
 Only the previous database schema version upgrades, and an unknown version is refused (`initSchema` in
 `src/backend/store/store.go`), so bump `SchemaVersion` at most once per release.
@@ -26,6 +26,7 @@ Only the previous database schema version upgrades, and an unknown version is re
 3. Check that every published installer includes `LICENSE` and `THIRD-PARTY-NOTICES.md` (the Debian package installs the licence as `copyright`).
 4. For a stable release, pass every [stable-release gate](#stable-release-gates).
 5. Tag the verified commit. Publish the finalized notes with the corresponding source link and SHA-256 checksums for the **final** installers; regenerate the checksums after signing.
+6. Publish the verified installer under its release name. In the candidate directory, rename the installer to remove `-candidate.<sha7>`, then regenerate `SHA256SUMS` for that renamed file only (`sha256sum -- <file> > SHA256SUMS`, or `shasum -a 256` on macOS). Publish only the installer and `SHA256SUMS`. Keep `BUILD-INFO.txt` and the smoke logs with the artifacts as records; do not publish them.
 
 ## Stable-release gates
 
@@ -82,7 +83,7 @@ Use a disposable VM or test account on each target with no prior Datamancer inst
 | --- | --- | --- |
 | Linux x64 | `sha256sum -c SHA256SUMS` | `sudo apt install ./*.deb`; run `datamancer` from the test user's shell. |
 | macOS ARM64 | `shasum -a 256 -c SHA256SUMS` | Mount the `.dmg`, copy `Datamancer.app` to Applications, and run the executable named by `CFBundleExecutable` in the app's `Contents/Info.plist` from `Contents/MacOS/`. |
-| Windows x64 | `Get-ChildItem *-setup.exe \| Get-FileHash -Algorithm SHA256`; compare the installer hash to `SHA256SUMS` (case-insensitive). | Run the NSIS installer without launching at the end; launch the installed executable from PowerShell (find its path via the installed shortcut). |
+| Windows x64 | `Get-ChildItem *-setup*.exe \| Get-FileHash -Algorithm SHA256`; compare the installer hash to `SHA256SUMS` (case-insensitive). | Run the NSIS installer without launching at the end; launch the installed executable from PowerShell (find its path via the installed shortcut). |
 
 1. Set `DATAMANCER_DATA_DIR` to an absolute path in a new disposable directory **before** starting the installed app. Use `export DATAMANCER_DATA_DIR="$(mktemp -d)"` on Linux/macOS or `$env:DATAMANCER_DATA_DIR = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))).FullName` in PowerShell. Launch from that shell and verify `datamancer.db` appears in that directory. If installer or OS trust policy blocks the test, record the blocker rather than disabling protections system-wide.
 2. Open **Home → Samples → Statement reconciliation** and install the sample. Run the January workflow with the default statement and ledger, open the result, and export it as CSV outside the data directory. Compare header, row order and values to [`jan.csv` in the sample walkthrough](../examples/sample-reconciliation/README.md#cli). Keep the exported CSV as evidence.
