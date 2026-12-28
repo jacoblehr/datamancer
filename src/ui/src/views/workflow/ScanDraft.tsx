@@ -5,7 +5,7 @@ import { transformApi } from '../../api/transform'
 import { Dialog } from '../../components/Dialog'
 import type { DiffResult } from '../../types'
 import { errorMessage } from '../../lib/errors'
-import { chosenSteps, defaultSelection, isExisting, previewSpec, type StepDraft } from './scanDraftSteps'
+import { chosenSteps, defaultSelection, isExisting, previewCounts, previewSpec, type StepDraft } from './scanDraftSteps'
 
 /**
  * Suggest steps: drafts cleanup steps from the dataset's issue scan, with
@@ -79,7 +79,7 @@ export function ScanDraft({ datasetId, existing, onAdd }: { datasetId: string; e
       </span>
       {step.reason && <span className="block text-gray-400">{step.reason}</span>}
       {results && selected.includes(index) && <span className="block text-gray-400">
-        {results[picked.findIndex((p) => p.name === step.name && p.config === step.config)]?.summary.changedRows ?? 0} changed rows in the first 20 rows
+        {previewCounts(results[picked.findIndex((p) => p.name === step.name && p.config === step.config)]?.summary)}
       </span>}
     </label>
   }
