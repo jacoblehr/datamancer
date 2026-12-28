@@ -14,6 +14,7 @@ import { BackendStatusBanner } from './components/BackendStatusBanner'
 import { workflowApi } from './api/workflow'
 import { importApi } from './api/import'
 import { SELECTED_PRIMARY_INPUT } from './types'
+import { primarySample } from './lib/samples'
 
 type Screen = 'home' | 'workspace'
 
@@ -87,7 +88,7 @@ export default function App() {
   }
 
   /** Install a sample pack and open its workflow. */
-  async function handleOpenSample(id = 'orders') {
+  async function handleOpenSample(id = primarySample) {
     const sample = await installSample(id)
     const workflow = sample.workflows[0]
     setInitialTab(workflow ? { id: workflow.id, type: 'workflow', resourceId: workflow.id, title: workflow.name } : null)

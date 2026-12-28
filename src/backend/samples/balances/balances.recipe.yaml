@@ -1,0 +1,31 @@
+version: workflow.v1
+name: Verify migrated account balances (sample)
+inputs:
+  - id: main
+    name: legacy balances
+    required: true
+    columns:
+      - {name: account, type: integer, required: true}
+      - {name: balance, type: float, required: true}
+  - id: migrated
+    name: migrated balances
+    required: true
+    columns:
+      - {name: account_code, type: string, required: true}
+      - {name: closing_balance, type: float, required: true}
+steps:
+  - id: account-code
+    name: Build the new account codes
+    op: derived
+    outputColumn: account_code
+    params:
+      expression: "concat('GL-', account)"
+  - id: compare-balances
+    name: Compare migrated balances
+    op: compare
+    params:
+      input: migrated
+      keys:
+        - {expected: account_code, actual: account_code}
+      fields:
+        - {expected: balance, actual: closing_balance, absolute: 0.05}

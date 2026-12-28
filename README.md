@@ -71,16 +71,20 @@ rehearsal; if the mapping or policy changed, absence of an old finding is not pr
 
 ### Explore a workflow in the desktop app
 
+The published 0.1.0 prerelease predates the invoice and balance migration samples; build from source to get them.
+
 [Download the prerelease](https://github.com/jacoblehr/datamancer/releases/tag/v0.1.0) or [build from source](#build-from-source),
-then choose **Open sample** for the guided
+then choose **Open sample** for the
+[invoice migration](examples/sample-invoice-migration/README.md) rehearsal, or **Monthly orders** under **Samples** for the guided
 [monthly orders workflow](examples/sample-orders/README.md): a 12-step
 cleanup, a price list to join, and next month's export. Run it, switch to **Result**, then use **Runs** to compare it
-with the next month's run. The home screen also offers [contact cleanup](examples/sample-contacts/README.md),
+with the next month's run. The home screen also offers a [balance migration](examples/sample-balance-migration/README.md),
+[contact cleanup](examples/sample-contacts/README.md),
 [stock reorder](examples/sample-inventory/README.md), [bank reconciliation](examples/sample-reconciliation/README.md)
 and [support triage](examples/sample-support/README.md). The [Step Lab](examples/step-lab/README.md) has a runnable
 lesson for every step.
 
-![Datamancer home screen with the monthly orders demo and a gallery of sample workflows](docs/screenshots/sample-gallery.png)
+![Datamancer home screen with the invoice migration sample and a gallery of sample workflows](docs/screenshots/sample-gallery.png)
 
 ![Monthly orders workflow with all 12 steps applied and the 30-row result](docs/screenshots/workflow.png)
 

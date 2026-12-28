@@ -4,7 +4,7 @@ test('the command palette can open project resources with the sidebar collapsed'
   void backend
   await page.addInitScript(() => localStorage.setItem('workspace-sidebar-collapsed', '1'))
   await page.goto('/')
-  await page.getByRole('button', { name: 'Open sample' }).first().click()
+  await page.getByRole('button', { name: 'Monthly orders', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Show project sidebar' })).toBeVisible()
 
   await page.keyboard.press('Control+k')

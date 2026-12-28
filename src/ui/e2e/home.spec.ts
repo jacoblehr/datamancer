@@ -58,15 +58,19 @@ for (const width of layouts) {
     await page.setViewportSize({ width, height: 800 })
     await page.goto('/')
     const samples = page.getByRole('region', { name: 'Samples' }).getByRole('button')
-    async function checkSampleRow() {
-      await expect(samples).toHaveCount(6)
+    async function checkSampleGrid() {
+      await expect(samples).toHaveCount(8)
       const boxes = await bounds(await samples.all())
-      expect(new Set(boxes.map(({ y }) => y)).size).toBe(1)
-      expect(boxes[0].x).toBeGreaterThanOrEqual(0)
-      expect(boxes.at(-1)!.x + boxes.at(-1)!.width).toBeLessThanOrEqual(width)
+      // Two rows of four.
+      expect(new Set(boxes.map(({ y }) => y)).size).toBe(2)
+      expect(new Set(boxes.map(({ x }) => x)).size).toBe(4)
+      for (const box of boxes) {
+        expect(box.x).toBeGreaterThanOrEqual(0)
+        expect(box.x + box.width).toBeLessThanOrEqual(width)
+      }
     }
     await expect(page.getByText('No projects yet')).toBeVisible()
-    await checkSampleRow()
+    await checkSampleGrid()
     const actions = ['Open file', 'Compare two exports', 'New project'].map((name) => page.getByRole('button', { name, exact: true }))
     const actionBounds = await bounds(actions)
     for (const box of actionBounds.slice(1)) {
@@ -133,7 +137,7 @@ for (const width of layouts) {
     const [first, second] = await bounds(await rows.all())
     expect(second.y).toBeGreaterThan(first.y)
     expect(second.width).toBe(first.width)
-    await checkSampleRow()
+    await checkSampleGrid()
     if (screenshots) await page.screenshot({ path: `${screenshots}/home-returning-${width}.png` })
     void backend
   })

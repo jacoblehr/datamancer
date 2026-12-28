@@ -1,92 +1,71 @@
-<!-- generated-by: gsd-doc-writer -->
 # Getting started
 
-Datamancer is a local-first desktop workbench and command-line runner for repeatable tabular-data cleanup. It is built from this repository; no hosted Datamancer service or AI provider is required.
+Datamancer is a local-first desktop workbench and command-line runner for verifying data migrations and reconciling
+datasets. No hosted Datamancer service or AI provider is required.
 
-## Prerequisites
+## Get Datamancer
 
-### CLI-only use
+**Clone the source** (used by the steps below):
 
-- Node.js `>= 20.19.0` or `>= 22.12.0` for the repository scripts.
-- Go `1.26.12`, as pinned by `go.mod`.
-- A native C/C++ compiler and CGO support, required by the DuckDB dependency.
+```bash
+git clone https://github.com/jacoblehr/datamancer.git
+cd datamancer
+```
 
-The CLI does not require Rust, Tauri, or a desktop WebView.
+**Or download the desktop app** from [the releases page](https://github.com/jacoblehr/datamancer/releases): Linux x64
+(`.deb`), macOS ARM64 (`.dmg`) or Windows x64 (`.exe`). These are **unsigned prereleases**, so your operating system may
+warn or refuse to open them; check the download against the release's `SHA256SUMS`. In 0.1.0, the comparison below is
+**Migration rehearsal** under **More samples** on Home.
 
-### Desktop development
+## First run: compare two exports
 
-Desktop development additionally requires stable Rust via `rustup`, the Tauri system dependencies for the host OS, and a graphical session.
+You need Go (the version in `go.mod`) and a C/C++ compiler with CGO, which DuckDB requires. Node.js, Rust and the
+desktop app are not needed. In a Bash shell at the repository root:
 
-On Linux, the repository's build workflow installs these Tauri and package-smoke dependencies:
+```bash
+mkdir -p target/bin
+CGO_ENABLED=1 go build -o target/bin/datamancer-backend ./src/backend
+workdir=$(mktemp -d)
+target/bin/datamancer-backend run \
+  --recipe examples/sample-compare/customers.recipe.yaml \
+  --input examples/sample-compare/legacy-customers.csv \
+  --input replacement=examples/sample-compare/replacement-customers.csv \
+  --data-dir "$workdir/state" --out "$workdir/findings.csv" \
+  --report "$workdir/comparison.html"
+echo "exit $?, report: $workdir/comparison.html"
+```
+
+**Exit `3` is expected:** the sample has one changed balance, one missing customer and one unexpected customer. The run
+does not publish `findings.csv`, but it writes the HTML report. Open it in a browser. Your source files are unchanged.
+
+Then try the larger [invoice migration](../../examples/sample-invoice-migration/README.md) (composite keys, reformatted
+codes and dates) and the [balance migration](../../examples/sample-balance-migration/README.md) (tolerance and duplicate
+keys). For your own exports, see [headless runs](headless.md).
+
+## Desktop app from source
+
+This also needs Node.js `>= 20.19.0` or `>= 22.12.0`, stable Rust via `rustup`, the Tauri system dependencies for your OS
+and a graphical session. On Linux, the build workflow installs:
 
 ```bash
 sudo apt-get update
 sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev xvfb xauth x11-utils dbus-x11
 ```
 
-On macOS, install Xcode Command Line Tools. On Windows, install the Visual Studio C++ build tools, WebView2, and MSYS2 UCRT64 GCC; add `C:\msys64\ucrt64\bin` to `PATH` and set `CGO_ENABLED=1` when building. These are native build prerequisites, not production-release requirements.
-
-## Installation
-
-Clone the repository, enter it, and install JavaScript and Go dependencies:
+On macOS, install Xcode Command Line Tools. On Windows, install the Visual Studio C++ build tools, WebView2 and MSYS2
+UCRT64 GCC; add `C:\msys64\ucrt64\bin` to `PATH` and set `CGO_ENABLED=1`.
 
 ```bash
-git clone https://github.com/jacoblehr/datamancer.git
-cd datamancer
-npm install
-go mod download
+npm ci && go mod download
+npm run dev     # run with hot reload
+npm run build   # or bundle the app for this OS
 ```
 
-`npm install` installs the root Tauri CLI and the `src/ui` workspace dependencies. The repository is private and is intended to be built from source.
-
-## First run: desktop app
-
-Start the Tauri desktop shell with the UI development server and a freshly built Go sidecar:
-
-```bash
-npm run dev
-```
-
-The development UI is served at `http://localhost:5173` by the Tauri configuration. In the app, choose **Open sample** to load a bundled workflow, or import one of the files under `examples/`.
-
-To build the desktop bundle instead of running development mode:
-
-```bash
-npm run build
-```
-
-The configured bundle target is a Linux `.deb`; macOS ARM64 and Windows x64 candidate workflows also exist, but installed-app verification and signed production releases are not complete.
-
-## First run: CLI
-
-Build the backend executable directly, then run the checked-in monthly-customer recipe against its next-month input:
-
-```bash
-mkdir -p target/bin
-go build -o target/bin/datamancer-backend ./src/backend
-
-target/bin/datamancer-backend run \
-  --recipe examples/monthly-customers.recipe.yaml \
-  --input examples/monthly-customers-next.csv \
-  --out target/clean-customers.csv \
-  --data-dir target/datamancer-cli
-```
-
-The recipe uses `workflow.v1`, accepts the input's `customer_name` alias for the required `name` column, trims names, and validates email values. The output is written to `target/clean-customers.csv`; the source files are unchanged. The separate `--data-dir` keeps this example's contract and cache out of the default `~/.datamancer-cli` directory.
-
-Useful data-free CLI checks include:
-
-```bash
-target/bin/datamancer-backend steps --json
-target/bin/datamancer-backend steps --schema
-target/bin/datamancer-backend test --recipe examples/monthly-customers.recipe.yaml
-```
-
-These commands do not need an external database, hosted service, or model provider.
+In the app, choose **Open sample** on Home to load the invoice migration, run it, then open **Compare**.
 
 ## Common setup issues
 
-- **`npm run dev` cannot find Rust or Tauri dependencies:** install stable Rust with `rustup` and the host-specific Tauri WebView packages listed under [Prerequisites](#desktop-development), then rerun `npm install` if dependency installation was interrupted.
+- **`npm run dev` cannot find Rust or Tauri dependencies:** install stable Rust with `rustup` and the host-specific Tauri WebView packages listed under [Desktop app from source](#desktop-app-from-source), then rerun `npm ci` if dependency installation was interrupted.
 - **The Go build fails in DuckDB or CGO:** use a native compiler and ensure CGO is enabled. Windows builds specifically require MSYS2 UCRT64 GCC on `PATH` and `CGO_ENABLED=1`.
 - **The desktop or CLI reports that the data directory is already in use:** Datamancer permits one writer per data directory. Stop the desktop, automation worker, or other CLI process, or pass a different `--data-dir` to the headless command.
 

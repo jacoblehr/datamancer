@@ -119,7 +119,7 @@ test('a default-gated comparison leaves Data selected and can be opened, inspect
 
 test('an existing data view can start a separate comparison with a dataset in the project', async ({ page, backend: _backend }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: 'Open sample', exact: true }).click()
+  await page.getByRole('button', { name: 'Monthly orders', exact: true }).click()
   await expect(page.getByRole('tab', { name: 'Data', exact: true })).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('tab', { name: 'Compare', exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: 'Compare with…', exact: true }).click()
@@ -139,4 +139,22 @@ test('an existing data view can start a separate comparison with a dataset in th
   await page.getByRole('button', { name: 'Run comparison', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Run comparison' })).toBeVisible()
   await expect(page.getByRole('contentinfo')).toContainText('Verified with blockers')
+})
+
+test('Open sample installs the invoice migration and finds what the migration broke', async ({ page, backend: _backend }) => {
+  await page.goto('/')
+  const primary = page.getByRole('button', { name: 'Open sample', exact: true })
+  await expect(primary).toHaveAccessibleDescription('Invoice migration')
+  // Migration samples lead the gallery, and no sample is squeezed or clipped.
+  const gallery = page.getByRole('region', { name: 'Samples' }).getByRole('button')
+  await expect(gallery).toHaveText([/Invoice migration/, 'Balance migration', 'Migration rehearsal', 'Monthly orders',
+    'Contact list cleanup', 'Reorder report', 'Statement reconciliation', 'Support response triage'])
+  for (const button of await gallery.all()) {
+    expect(await button.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  }
+  await primary.click()
+  await page.getByRole('button', { name: 'Run', exact: true }).click()
+  await expect(page.getByRole('contentinfo')).toContainText('Verified with blockers')
+  await page.getByRole('tab', { name: 'Compare', exact: true }).click()
+  await expect(page.getByRole('row').filter({ hasText: 'Unexpected' })).toContainText('9001')
 })

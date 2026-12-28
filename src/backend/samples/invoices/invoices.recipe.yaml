@@ -1,0 +1,58 @@
+version: workflow.v1
+name: Verify migrated open invoices (sample)
+inputs:
+  - id: main
+    name: legacy invoices
+    required: true
+    columns:
+      - {name: company_code, type: string, required: true}
+      - {name: invoice_ref, type: string, required: true}
+      - {name: invoice_date, type: string, required: true}
+      - {name: customer_code, type: string, required: true}
+      - {name: amount, type: float, required: true}
+  - id: migrated
+    name: migrated invoices
+    required: true
+    columns:
+      - {name: company, type: string, required: true}
+      - {name: invoice_number, type: integer, required: true}
+      - {name: invoice_date, type: date, required: true}
+      - {name: customer_id, type: string, required: true}
+      - {name: amount, type: float, required: true}
+steps:
+  - id: company
+    name: Uppercase legacy company codes
+    op: derived
+    outputColumn: company
+    params:
+      expression: "upper(company_code)"
+  - id: invoice-number
+    name: Read the invoice number from the legacy reference
+    op: derived
+    outputColumn: invoice_number
+    params:
+      expression: "CAST(replace(invoice_ref, 'INV-', '') AS BIGINT)"
+  - id: customer
+    name: Reformat legacy customer codes
+    op: derived
+    outputColumn: customer_id
+    params:
+      expression: "upper(replace(customer_code, '-', ''))"
+  - id: invoice-date
+    name: Read legacy day/month/year dates
+    op: parse_date
+    column: invoice_date
+    params:
+      format: "%d/%m/%Y"
+  - id: compare-invoices
+    name: Compare migrated invoices
+    op: compare
+    params:
+      input: migrated
+      keys:
+        - {expected: company, actual: company}
+        - {expected: invoice_number, actual: invoice_number}
+      fields:
+        - {expected: invoice_date, actual: invoice_date}
+        - {expected: customer_id, actual: customer_id}
+        - {expected: amount, actual: amount}

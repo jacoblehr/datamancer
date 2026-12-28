@@ -148,7 +148,7 @@ func TestInstallGallerySamplesRun(t *testing.T) {
 	var packs []map[string]any
 	s, _ := lifecycleServer(t, filepath.Join(t.TempDir(), "metadata.db"))
 	lifecycleRequest(t, s, http.MethodGet, "/samples", nil, &packs)
-	if len(packs) != 6 || packs[0]["id"] != "orders" || packs[1]["summary"] == "" || packs[3]["id"] != "reconciliation" || packs[4]["id"] != "support" || packs[5]["id"] != "compare" {
+	if len(packs) != 8 || packs[0]["id"] != "invoices" || packs[1]["id"] != "balances" || packs[2]["id"] != "compare" || packs[3]["id"] != "orders" || packs[3]["summary"] == "" {
 		t.Fatalf("gallery: %+v", packs)
 	}
 }

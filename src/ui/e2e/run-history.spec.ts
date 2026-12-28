@@ -3,7 +3,7 @@ import { expect, test } from './fixtures'
 test('run history pages from the last run shown and polls only the active run', async ({ page, backend }) => {
   void backend
   await page.goto('/')
-  await page.getByRole('button', { name: 'Open sample' }).first().click()
+  await page.getByRole('button', { name: 'Monthly orders', exact: true }).click()
   await expect(page.getByText(/^Rows 1-39 of 39/)).toBeVisible()
 
   // One more page than the 50-run first page, so paging is exercised.

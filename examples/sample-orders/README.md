@@ -61,7 +61,7 @@ Things to notice:
 
 ## 2. In-app walkthrough
 
-On the home screen, click **Open sample**. Datamancer creates a *Sample: monthly orders* project, imports these
+On the home screen, choose **Monthly orders** under **Samples**. Datamancer creates a *Sample: monthly orders* project, imports these
 files, and opens the *Monthly orders* workflow with January and the price list already selected. A checklist in the
 left panel guides you through the loop, ticking off each step as you do it:
 

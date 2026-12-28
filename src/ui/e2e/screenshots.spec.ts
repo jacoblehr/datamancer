@@ -10,11 +10,11 @@ test.skip(!process.env.UPDATE_SCREENSHOTS, 'set UPDATE_SCREENSHOTS=1 to regenera
 test('README screenshots', async ({ page, backend }) => {
   void backend
   await page.goto('/')
-  await expect(page.getByText('More samples')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Samples' })).toBeVisible()
   await expect(page.getByText('Statement reconciliation')).toBeVisible()
   await page.screenshot({ path: docs('sample-gallery.png') })
 
-  await page.getByRole('button', { name: 'Open sample' }).first().click()
+  await page.getByRole('button', { name: 'Monthly orders', exact: true }).click()
   await expect(page.getByText(/^Rows 1-39 of 39/)).toBeVisible()
   await page.getByRole('button', { name: 'Run', exact: true }).click()
   await expect(page.getByText(/39 rows in → 30 out/)).toBeVisible()
@@ -32,7 +32,7 @@ test('README screenshots', async ({ page, backend }) => {
 test('README profile and step preview', async ({ page, backend }) => {
   void backend
   await page.goto('/')
-  await page.getByRole('button', { name: 'Open sample' }).first().click()
+  await page.getByRole('button', { name: 'Monthly orders', exact: true }).click()
   await expect(page.getByText(/^Rows 1-39 of 39/)).toBeVisible()
   await page.getByRole('tab', { name: 'Profile' }).click()
   await expect(page.getByRole('combobox', { name: 'Sort columns' })).toBeVisible()
@@ -68,7 +68,7 @@ test('README comparison finding', async ({ page, backend }) => {
 test('README contextual comparison setup', async ({ page, backend }) => {
   void backend
   await page.goto('/')
-  await page.getByRole('button', { name: 'Open sample', exact: true }).click()
+  await page.getByRole('button', { name: 'Monthly orders', exact: true }).click()
   await page.getByRole('button', { name: 'Compare with…', exact: true }).click()
   const setup = page.getByRole('dialog', { name: 'Compare two exports' })
   const datasets = setup.getByLabel('Replacement dataset')

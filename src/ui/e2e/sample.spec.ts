@@ -6,7 +6,7 @@ import { expect, test } from './fixtures'
 test('sample walkthrough: open, run, rerun on next month, headless command', async ({ page, backend }) => {
   void backend
   await page.goto('/')
-  await page.getByRole('button', { name: 'Open sample' }).first().click()
+  await page.getByRole('button', { name: 'Monthly orders', exact: true }).click()
 
   // The workflow opens on the sample with its steps listed.
   await expect(page.getByText('Monthly orders (sample)').first()).toBeVisible()

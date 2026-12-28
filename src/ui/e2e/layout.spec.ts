@@ -3,7 +3,7 @@ import { expect, test } from './fixtures'
 
 async function openSampleAndRun(page: Page) {
   await page.goto('/')
-  await page.getByRole('button', { name: 'Open sample' }).first().click()
+  await page.getByRole('button', { name: 'Monthly orders', exact: true }).click()
   await expect(page.getByText(/^Rows 1-39 of 39/)).toBeVisible()
   await page.getByRole('button', { name: 'Run', exact: true }).click()
   await expect(page.getByText(/39 rows in → 30 out/)).toBeVisible()
@@ -54,7 +54,7 @@ for (const dense of [true, false]) {
     void backend
     await page.addInitScript((d) => localStorage.setItem('grid-dense', String(d)), dense)
     await page.goto('/')
-    await page.getByRole('button', { name: 'Open sample' }).first().click()
+    await page.getByRole('button', { name: 'Monthly orders', exact: true }).click()
     await expect(page.getByText(/^Rows 1-39 of 39/)).toBeVisible()
     const offsets = await page.evaluate(() => {
       const centre = (r: DOMRect) => (r.top + r.bottom) / 2
