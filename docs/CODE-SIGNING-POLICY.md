@@ -44,7 +44,7 @@ Report a suspected vulnerability or a signed file that did not come from this pr
 ## Before applying
 
 - Confirm multi-factor authentication on the GitHub account.
-- Confirm the privacy statement against the release build, including DuckDB's extension autoloading, which the main
-  analysis engine leaves at its default.
+- Confirm the privacy statement against the release build, including that DuckDB's extension autoinstall and autoload
+  are still off.
 - Link this policy from the README and the releases page.
 - Decide whether to qualify the name (other projects are also called Datamancer).

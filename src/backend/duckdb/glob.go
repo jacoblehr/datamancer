@@ -2,13 +2,12 @@ package duckdb
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 )
 
 // Glob returns the files read_csv and read_parquet would match for path.
 func Glob(ctx context.Context, path string) ([]string, error) {
-	db, err := sql.Open("duckdb", "")
+	db, err := OpenDB("")
 	if err != nil {
 		return nil, fmt.Errorf("duckdb: glob: %w", err)
 	}

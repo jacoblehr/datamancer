@@ -36,6 +36,38 @@ jobs:
       - name: Known vulnerabilities (reachable only)
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
+  go-desktop-platforms:
+    # Each platform links its own DuckDB library, with its own built-in
+    # extensions, and extension autoloading is off.
+    name: Go backend (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025]
+    steps:
+      - name: Keep LF line endings in test files
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+      - if: runner.os == 'Windows'
+        name: Set up DuckDB's CGO compiler
+        shell: pwsh
+        run: |
+          # DuckDB's prebuilt archive needs the emulated TLS symbols in GCC 15's libstdc++.
+          # GCC 16 on the runner no longer provides them.
+          & C:\msys64\usr\bin\bash.exe -lc 'pacman --noconfirm --needed -U https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-gcc-libs-15.2.0-14-any.pkg.tar.zst https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-gcc-15.2.0-14-any.pkg.tar.zst'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          'C:\msys64\ucrt64\bin' >> $env:GITHUB_PATH
+      - run: go test ./...
+        env:
+          CGO_ENABLED: '1'
+
   ui:
     name: UI
     runs-on: ubuntu-latest

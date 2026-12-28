@@ -23,7 +23,8 @@ key. Columns are declared with their stored types (`DATE`, `TIMESTAMP`, `DECIMAL
 
 `--report run-{yyyy-mm-dd}.html` writes a run report and `--lineage run.json` an
 [OpenLineage](https://openlineage.io) run event (the recipe as the job; input files and the output with their schemas
-and the output row count; no cell values), both including for rejected runs.
+and the output row count), both including for rejected runs. Lineage has no cell values except where a failed run's
+error message quotes them.
 
 `--readiness-report ready.html` writes the desktop's shareable readiness report, also for rejected runs and alongside `--report`. It holds verdicts, counts, the tolerances and blocking policy, counts of values emptied by `reference_steps`, column names, step IDs and fingerprints, but no cell values, key values or file paths. This applies to that file only, not to `--report`, `--lineage`, `--json` or the terminal output. The file is readable by its owner only; check the column names before sharing it.
 
@@ -226,6 +227,11 @@ Desktop and headless runs use the same comparison engine. By default, findings o
 numeric differences reject the run. A compare step can set `params.fail_on` to the categories that should reject it;
 use `fail_on: []` to make the findings advisory. On rejection, `run` exits `3` without publishing the destination.
 With `--report`, it still writes an HTML report with counts, the policy, and a bounded selection of findings.
+
+**The run report contains cell values.** Its finding samples show keys and expected and actual values, and it also
+names input files, the output path and columns, and quotes any error message. Error messages, and therefore logs,
+stored run history and lineage files, can contain cell values too. Treat all of these like the data itself; share
+the `--readiness-report` file instead.
 See the [customer comparison quickstart](../../README.md#compare-two-customer-exports-from-the-cli) for a runnable example.
 
 ## Recipe regression cases

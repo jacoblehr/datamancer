@@ -67,7 +67,7 @@ func SweepTempRoot(tempRoot string) error {
 // OpenIn is Open with spill directories created under tempRoot ("" = the
 // system temporary directory).
 func OpenIn(path, tempRoot string) (*Store, error) {
-	db, err := sql.Open("duckdb", path)
+	db, err := OpenDB(path)
 	if err != nil {
 		return nil, fmt.Errorf("duckdb: open %q: %w", path, err)
 	}

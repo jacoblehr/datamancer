@@ -2,7 +2,6 @@ package duckdb
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -201,15 +200,13 @@ func (s *Store) sqlStepRelation(ctx context.Context, inputPath string, inputColu
 }
 
 func runSandbox(ctx context.Context, budget Budget, file, spill, inputPath string, inputColumns []domain.Column, query string) error {
-	db, err := sql.Open("duckdb", file)
+	db, err := OpenDB(file)
 	if err != nil {
 		return err
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(1)
 	setup := append(budget.settings(spill),
-		"SET autoinstall_known_extensions = false",
-		"SET autoload_known_extensions = false",
 		"CREATE TABLE input AS "+publicProjection(SnapshotSource(inputPath), inputColumns),
 		"SET enable_external_access = false",
 		"SET lock_configuration = true",
