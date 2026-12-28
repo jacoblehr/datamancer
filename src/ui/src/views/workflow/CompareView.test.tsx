@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { api } from '../../api/index'
 import { workflowApi } from '../../api/workflow'
 import { CompareView, requestOwns, valueClass } from './CompareView'
-import { earlierSteps, FindingDrawer, sideRows, SourceRecords } from './FindingDrawer'
+import { ComparedValues, earlierSteps, FindingDrawer, sideRows, SourceRecords } from './FindingDrawer'
 
 vi.mock('../../api/index', () => ({ api: vi.fn() }))
 import { alignSourceColumns, categoryDeltas, completeKey, findingIdentity, isCompleteKey, queryKeyIfComplete, rerunFindingStatus, rerunSummaryStatus, serializeCompleteKey, sourceGroupLabel, summaryCategories } from './compareFindings'
@@ -188,6 +188,24 @@ describe('CompareView', () => {
     expect(html).toContain('aria-label="Filter findings"')
   })
 
+  it('says input changes and emptied values in the summary only when they apply', () => {
+    const noted = { ...run, drift: [{}, {}], stepMetrics: [{ stepId: 'x', newNulls: { email: 3 } }] } as unknown as typeof run
+    const html = renderToStaticMarkup(<CompareView run={noted} step={step} />)
+    expect(html).toContain('2 input changes')
+    expect(html).toContain('3 values emptied')
+    const quiet = renderToStaticMarkup(<CompareView run={run} step={step} />)
+    expect(quiet).not.toMatch(/input change\b|input changes|emptied/)
+  })
+
+  it('says why a run failed after the comparison, with a link to its details', () => {
+    const failed: Run = { ...run, status: 'failed', error: 'check "no_nulls" failed: 2 rows', checkFailure: { stepId: 'later' } as Run['checkFailure'] }
+    const html = renderToStaticMarkup(<CompareView run={failed} step={step} onOpenRunDetails={() => undefined} />)
+    expect(html).toContain('Could not verify')
+    expect(html).toContain('no_nulls')
+    expect(html).toMatch(/>Details<\/button>/)
+    expect(renderToStaticMarkup(<CompareView run={run} step={step} />)).not.toContain('no_nulls')
+  })
+
   it('disables the Run comparison action while workflow work is active', () => {
     const html = renderToStaticMarkup(<CompareView run={run} step={step} onRunComparison={() => undefined} busy />)
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>.*Run comparison/s)
@@ -213,8 +231,25 @@ describe('FindingDrawer', () => {
 
   it('aligns a single expected/actual pair side by side', () => {
     const html = renderToStaticMarkup(<SourceRecords finding={finding} source={{ rows: { 'expected:1': { balance: 100 }, 'actual:2': { balance: 90 } }, totals: { expected: 1, actual: 1 } }} />)
-    expect(html).toContain('Expected and actual source rows')
+    expect(html).toContain('Original records')
     expect(html).toContain('bg-danger/10')
+  })
+
+  it('leads with the compared values, so a transformed legacy value is not a dash', () => {
+    const transformed: FindingRow = { id: 't', category: 'value_discrepancy', fieldResult: 'different', field: 'balance', expected: 'DOUBLE:250.0', expectedType: 'DOUBLE', actual: 'DOUBLE:275.00', actualType: 'DOUBLE', delta: '25.000', tolerance: '0.000', expectedRowIds: ['expected:1'], actualRowIds: ['actual:2'] }
+    const html = renderToStaticMarkup(<FindingDrawer finding={transformed} source={{ rows: { 'expected:1': { balance_cents: 25000 }, 'actual:2': { balance: '275.00' } }, totals: { expected: 1, actual: 1 } }} loading={false} goToSteps={[]} onClose={() => undefined} onRetry={() => undefined} />)
+    const [compared, records] = html.split('Original records')
+    expect(compared).toContain('Compared values</caption>')
+    expect(compared).toContain('>250.0</td>')
+    expect(compared).toContain('>275.00</td>')
+    expect(compared).toContain('>25</span>')
+    expect(records).toContain('Values as they appear in each file.')
+  })
+
+  it.each([['missing', '>Present</td>.*>Absent</td>'], ['unexpected', '>Absent</td>.*>Present</td>']])('shows %s records as present or absent', (category, order) => {
+    const html = renderToStaticMarkup(<ComparedValues finding={{ id: 'k', category }} />)
+    expect(html).toMatch(new RegExp(order))
+    expect(html).not.toContain('Delta')
   })
 
   it('offers only earlier steps for Go to step, in pipeline order', () => {

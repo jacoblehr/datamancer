@@ -8,7 +8,7 @@
  */
 import { test as base, type Page } from '@playwright/test'
 import { execFileSync, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -37,6 +37,59 @@ export async function installCompareFixture(backend: Backend): Promise<{ project
   const selected = await fetch(`${base}/workflows/${workflow.id}/inputs`, { method: 'PUT', headers, body: JSON.stringify({ inputs: { _primary: legacy.id, replacement: replacement.id } }) })
   if (!selected.ok) throw new Error(`fixture input selection failed: ${selected.status} ${await selected.text()}`)
   return { projectId: project.id, workflowId: workflow.id }
+}
+
+/**
+ * A compare workflow that passes on `ledger`, the selected input, and fails a
+ * check after comparing on `ledger-next`, which gained a column and a row: that
+ * run has a failure reason, emptied values and input changes at once.
+ */
+export async function installFailedCompareFixture(backend: Backend): Promise<void> {
+  const headers = { Authorization: `Bearer ${backend.token}`, 'Content-Type': 'application/json' }
+  async function request<T>(method: string, path: string, body: unknown): Promise<T> {
+    const response = await fetch(`http://127.0.0.1:${backend.port}${path}`, { method, headers, body: JSON.stringify(body) })
+    if (!response.ok) throw new Error(`fixture request ${path} failed: ${response.status} ${await response.text()}`)
+    return await response.json() as T
+  }
+  const files = {
+    'ledger.csv': 'id,amount,code\n1,10,7\n2,20,n/a\n',
+    'ledger-next.csv': 'id,amount,code,channel\n1,10,7,web\n2,20,n/a,web\n3,30,pending,store\n',
+    'ledger-new.csv': 'id,amount\n1,10\n2,20\n',
+    'recipe.yaml': `version: workflow.v1
+name: Failed check after compare (e2e)
+inputs:
+  - id: main
+    name: ledger
+    required: true
+    columns:
+      - {name: id, type: integer, required: true}
+      - {name: amount, type: integer, required: true}
+      - {name: code, type: string, required: true}
+  - id: replacement
+    name: new ledger
+    required: true
+    columns:
+      - {name: id, type: integer, required: true}
+      - {name: amount, type: integer, required: true}
+steps:
+  - {id: codes, name: Read codes as numbers, op: cast, column: code, params: {type: integer}}
+  - id: compare
+    name: Compare ledgers
+    op: compare
+    params:
+      input: replacement
+      keys: [{expected: id, actual: id}]
+      fields: [{expected: amount, actual: amount}]
+      fail_on: [duplicate_key]
+  - {id: size, name: Expect no findings, op: assert, params: {check: row_count, max: 0}}
+`,
+  }
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(backend.dataDir, name), text)
+  const project = await request<{ id: string }>('POST', '/projects', { name: 'Failed check after compare (e2e)' })
+  const load = async (name: string) => (await request<{ id: string }>('POST', '/import', { projectId: project.id, source: { type: 'file', filePath: join(backend.dataDir, name) } })).id
+  const [first, , replacement] = [await load('ledger.csv'), await load('ledger-next.csv'), await load('ledger-new.csv')]
+  const workflow = await request<{ id: string }>('POST', '/workflows/import', { projectId: project.id, filePath: join(backend.dataDir, 'recipe.yaml') })
+  await request('PUT', `/workflows/${workflow.id}/inputs`, { inputs: { _primary: first, replacement } })
 }
 
 /** Installs the Step Lab replace-from-input lesson with both inputs selected. */

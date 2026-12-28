@@ -91,7 +91,7 @@ test('text against numbers and dates is warned, read on request, previewed and r
   await setup.getByRole('button', { name: 'Open comparison' }).click()
   await expect(setup).toHaveCount(0)
   await runComparison(page)
-  await expect(page.getByRole('heading', { name: 'Run comparison' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Verified with blockers' })).toBeVisible()
   await expect(page.getByRole('row').filter({ hasText: 'whole' })).toHaveCount(2)
   await expect(page.getByRole('row').filter({ hasText: /total|shipped/ })).toHaveCount(0)
 })

@@ -36,6 +36,87 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 1440, height: 900
   })
 }
 
+for (const width of [800, 1024, 1440]) {
+  test(`toolbar and data controls do not overlap at ${width}px`, async ({ page, backend }) => {
+    void backend
+    // The rail open is the tightest the data controls get.
+    await page.addInitScript(() => localStorage.setItem('workflow-steps-hidden', '0'))
+    await page.goto('/')
+    await page.getByRole('button', { name: /migration rehearsal/i }).click()
+    await expect(page.getByRole('button', { name: 'Suggest steps' })).toBeVisible()
+    await page.setViewportSize({ width, height: 900 })
+    // Every control is the top element across its own width: none is covered or clipped.
+    const controls = [...await page.getByRole('tablist', { name: 'Data views' }).getByRole('tab').all(),
+      ...await page.getByRole('group', { name: 'Panels' }).getByRole('button').all(),
+      page.getByRole('button', { name: 'Run', exact: true }), page.getByRole('button', { name: 'Suggest steps' }),
+      page.getByRole('textbox', { name: /search/i })]
+    for (const control of controls) {
+      await expect.poll(() => control.evaluate((el) => {
+        const box = el.getBoundingClientRect()
+        return el.scrollWidth <= el.clientWidth && [box.left + 3, box.left + box.width / 2, box.right - 3]
+          .every((x) => el.contains(document.elementFromPoint(x, box.top + box.height / 2)))
+      }), { message: String(control), timeout: 5_000 }).toBe(true)
+    }
+  })
+}
+
+for (const width of [800, 1024]) {
+  test(`the step rail can be hidden and shown at ${width}px, and the choice is remembered`, async ({ page, backend }) => {
+    void backend
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/')
+    await page.getByRole('button', { name: /migration rehearsal/i }).click()
+    const main = page.getByRole('main')
+    const rail = page.getByRole('button', { name: 'Add step' })
+    // Collapsed by default below 1024px only.
+    await expect(rail).toHaveCount(width < 1024 ? 0 : 1)
+    if (width >= 1024) await page.getByRole('button', { name: 'Hide steps' }).click()
+    await expect(rail).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Suggest steps' })).toBeVisible()
+    const collapsed = (await main.boundingBox())!.width
+
+    const show = page.getByRole('button', { name: 'Show steps' })
+    await show.focus()
+    await page.keyboard.press('Enter')
+    const hide = page.getByRole('button', { name: 'Hide steps' })
+    await expect(hide).toBeFocused()
+    await expect(rail).toBeVisible()
+    expect(collapsed - (await main.boundingBox())!.width).toBeGreaterThanOrEqual(250)
+
+    await page.reload()
+    await page.getByRole('button', { name: /migration rehearsal/i }).first().click()
+    await expect(rail).toBeVisible()
+  })
+}
+
+test('the step preview counts its rows on one line at 1024px', async ({ page, backend }) => {
+  void backend
+  await page.setViewportSize({ width: 1024, height: 900 })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Monthly orders', exact: true }).click()
+  await page.getByRole('button', { name: /^1 Trim whitespace/ }).click()
+  await expect(page.getByRole('button', { name: 'Hide steps' })).toHaveText('Hide steps', { useInnerText: true })
+  const line = page.getByTestId('preview-summary')
+  await expect(line).toHaveText(/^39 rows · \d+ changed · 0 new · 0 removed$/)
+  expect((await line.boundingBox())!.height).toBeLessThan(24)
+  expect(await line.evaluate((el) => el.getBoundingClientRect().right <= el.closest('[role="region"]')!.getBoundingClientRect().right)).toBe(true)
+})
+
+test('a sample walkthrough starts with the step rail shown below 1024px until the user chooses', async ({ page, backend }) => {
+  void backend
+  await page.setViewportSize({ width: 960, height: 900 })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Monthly orders', exact: true }).click()
+  const hide = page.getByRole('button', { name: 'Hide steps' })
+  await expect(hide).toHaveText('Hide steps', { useInnerText: true })
+  await expect(page.getByRole('button', { name: 'Add step' })).toBeVisible()
+  await hide.click()
+  await page.reload()
+  await page.getByRole('button', { name: 'Monthly orders', exact: true }).first().click()
+  await expect(page.getByRole('button', { name: 'Show steps' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Add step' })).toHaveCount(0)
+})
+
 test('charts follow the light theme', async ({ page, backend }) => {
   void backend
   await page.addInitScript(() => localStorage.setItem('datamancer-theme', 'light'))

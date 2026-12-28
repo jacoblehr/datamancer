@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ChevronRight, RefreshCw, X } from 'lucide-react'
 import { Dialog } from '../../components/Dialog'
 import type { FindingRow, SourceRow, SourceRowsResponse, WorkflowStep } from '../../types'
-import { AMBER_TEXT, RED_TEXT, alignSourceColumns, categoryLabel, pairSourceColumns, untagged, type ColumnPair } from './compareFindings'
+import { AMBER_TEXT, RED_TEXT, alignSourceColumns, categoryLabel, findingCell, findingMeasure, pairSourceColumns, untagged, type ColumnPair } from './compareFindings'
 
 export function displayValue(value: unknown): string { return value == null ? 'Absent' : String(value) }
 
@@ -36,7 +36,7 @@ function PairedRecord({ finding, expected, actual, pairs, focus }: { finding: Fi
   const verdict = finding.fieldResult === 'tolerated' ? 'Tolerated' : finding.fieldResult === 'different' ? 'Different' : undefined
   const own = focus ?? (finding.field ? { expected: finding.field, actual: finding.field } : undefined)
   const header = (label: string, row?: SourceRow) => <div role="columnheader" className="p-2">{label}{!row && <span className="ml-1 font-normal text-danger">(no record)</span>}</div>
-  return <div role="table" aria-label="Expected and actual source rows">
+  return <div role="table" aria-labelledby="original-records">
     <div role="row" className="grid grid-cols-[minmax(120px,1fr)_1fr_1fr] border-b border-surface-border text-xs font-semibold text-gray-300">
       <div role="columnheader" className="p-2">Column</div>{header('Legacy', expected)}{header('Replacement', actual)}
     </div>
@@ -77,6 +77,8 @@ export function SourceRecords({ finding, source, pairs }: { finding: FindingRow;
   const group = (finding.expectedRowIds?.length ?? 0) > 1 || (finding.actualRowIds?.length ?? 0) > 1
   const omitted = source.omitted?.length ?? 0
   return <>
+    <h3 id="original-records" className="text-xs font-semibold text-gray-100">Original records</h3>
+    <p className="mb-2 text-xs text-gray-400">Values as they appear in each file.</p>
     {group
       ? <><SideGroup label="Legacy" rows={expected} total={source.totals?.expected ?? expected.length} field={finding.field} /><SideGroup label="Replacement" rows={actual} total={source.totals?.actual ?? actual.length} field={finding.field} /></>
       : <PairedRecord finding={finding} expected={expected[0]?.row} actual={actual[0]?.row} pairs={pairs} focus={focusPair(finding, source, pairs)} />}
@@ -96,11 +98,29 @@ function comparedValue(value: FindingRow['expected'], type: string | undefined, 
   return type && otherType && type !== otherType && value != null ? <>{shown} <span className="text-gray-500">({type})</span></> : shown
 }
 
+/** The values the engine compared, from the finding itself: no source rows needed, so transformed values show too. */
+export function ComparedValues({ finding }: { finding: FindingRow }) {
+  // Missing, unexpected, match and duplicate rows carry no field values: say what each side holds instead.
+  const perRecord = finding.category === 'match' || KEY_CATEGORIES.includes(finding.category ?? '')
+  return <section className="mb-4 text-xs">
+    <table className="w-full table-fixed text-left">
+      <caption className="mb-1 text-left font-semibold text-gray-100">Compared values</caption>
+      <thead className="text-gray-300"><tr className="border-b border-surface-border">{['Field', 'Legacy', 'Replacement'].map((label) => <th key={label} scope="col" className="p-2 font-semibold">{label}</th>)}</tr></thead>
+      <tbody><tr className="border-b border-surface-border/50 align-top">
+        <th scope="row" className="break-words p-2 font-mono font-normal text-gray-300">{finding.field ?? 'record'}</th>
+        <td className="break-words p-2 font-mono text-gray-200">{perRecord ? findingCell(finding, 'expected') : comparedValue(finding.expected, finding.expectedType, finding.actualType)}</td>
+        <td className="break-words p-2 font-mono text-gray-200">{perRecord ? findingCell(finding, 'actual') : comparedValue(finding.actual, finding.actualType, finding.expectedType)}</td>
+      </tr></tbody>
+    </table>
+    {!perRecord && <p className="mt-2 text-gray-400">Delta <span className="font-mono tabular-nums text-gray-200">{findingMeasure(finding.delta)}</span> · Tolerance <span className="font-mono tabular-nums text-gray-200">{findingMeasure(finding.tolerance)}</span></p>}
+  </section>
+}
+
 function RecordedRule({ trace, finding }: { trace: NonNullable<SourceRowsResponse['trace']>; finding: FindingRow }) {
   return <section aria-label="Recorded comparison rule" className="mb-4 space-y-2 rounded border border-surface-border p-3 text-xs">
     <h3 className="font-semibold text-gray-100">Recorded comparison rule</h3>
-    <p>Legacy <code>{trace.expectedExpression || trace.expectedColumn}</code> → <code>{comparedValue(finding.expected, finding.expectedType, finding.actualType)}</code></p>
-    <p>Replacement <code>{trace.actualExpression || trace.actualColumn}</code> → <code>{comparedValue(finding.actual, finding.actualType, finding.expectedType)}</code></p>
+    <p>Legacy <code>{trace.expectedExpression || trace.expectedColumn}</code></p>
+    <p>Replacement <code>{trace.actualExpression || trace.actualColumn}</code></p>
     <p>{trace.absolute || trace.relative ? `Tolerance: absolute ${trace.absolute}, relative ${trace.relative}` : 'Exact comparison'} · {finding.fieldResult === 'tolerated' ? 'Tolerated' : 'Different'}</p>
     <p className="text-gray-400">Original records are shown below. Intermediate transformation values are not available here.</p>
   </section>
@@ -130,11 +150,14 @@ export function FindingDrawer({ finding, source, trend, loading, goToSteps, pair
     <p className="truncate border-b border-surface-border px-4 pb-4 text-xs text-gray-400">{categoryLabel(finding.category)} · {finding.field ?? 'record'}{trend && <span className="ml-2 text-warning">{trend} vs. previous comparison</span>}</p>
     <button type="button" className="icon-btn absolute right-3 top-3" aria-label="Close finding" onClick={onClose}><X size={15} aria-hidden /></button>
     {loading && <div role="status" className="p-4 text-xs text-info">Loading source rows…</div>}
-    {source && <div className="min-h-0 flex-1 overflow-auto p-4">
-      {source.trace && <RecordedRule trace={source.trace} finding={finding} />}
-      <SourceRecords finding={finding} source={source} pairs={pairs} />
-    </div>}
-    {!loading && !source && <div role="alert" className="flex-1 p-4 text-xs text-danger">Source rows could not be loaded. Retry to view the recorded input snapshot.</div>}
+    <div className="min-h-0 flex-1 overflow-auto p-4">
+      <ComparedValues finding={finding} />
+      {source && <>
+        {source.trace && <RecordedRule trace={source.trace} finding={finding} />}
+        <SourceRecords finding={finding} source={source} pairs={pairs} />
+      </>}
+      {!loading && !source && <div role="alert" className="text-xs text-danger">Source rows could not be loaded. Retry to view the recorded input snapshot.</div>}
+    </div>
     {choosingStep && <div className="border-t border-surface-border p-3">
       <p id="go-to-step-label" className="mb-2 text-xs font-semibold text-gray-300">Open an earlier step in the editor</p>
       <ul aria-labelledby="go-to-step-label" className="max-h-48 space-y-1 overflow-auto">{goToSteps.map((candidate, index) => <li key={candidate.id}>

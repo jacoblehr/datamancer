@@ -39,7 +39,7 @@ describe('TransformPreview', () => {
   it('reports dropped and repeated rows for a join, with no changed count', () => {
     const html = render('join', ['1', '1'], { removedRows: 1, addedRows: 1 })
     expect(html).toContain('1 row removed (no match). 1 row added by repeated keys.')
-    expect(html).not.toContain('>Changed<')
+    expect(html).not.toMatch(/\d changed/)
     expect(html).not.toContain('(before)')
   })
 
@@ -48,5 +48,11 @@ describe('TransformPreview', () => {
       columns={[]} outputColumn="" canPreview={false} inputDatasetId="d" pendingHint="Choose what happens to rows without a match, then preview." />)
     expect(html).toContain('Choose what happens to rows without a match')
     expect(html).not.toContain('Choose columns')
+  })
+
+  it('counts the preview rows on one line', () => {
+    const html = render('trim', ['1'], { totalRows: 39, changedRows: 19 })
+    const line = html.slice(html.indexOf('data-testid="preview-summary"')).split('</p>')[0]
+    expect(line).toMatch(/>39 rows<\/span>.* · .*>19 changed<\/span> · .*>0 new<\/span> · .*>0 removed<\/span>/)
   })
 })
