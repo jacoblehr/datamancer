@@ -348,7 +348,8 @@ func emptiedLimitError(wf *domain.Workflow, metrics []domain.StepMetrics) error 
 }
 
 // stepMetrics compares a step's output with its input: rows in and out, and
-// values that became empty. Columns new in the output count all their nulls.
+// values that became empty. A column new in the output is counted only when a
+// step derives it row by row from a source column.
 func (s *Server) stepMetrics(ctx context.Context, planned workflow.PlannedStep, before, after *domain.Dataset, beforeNulls map[string]int64) (domain.StepMetrics, map[string]int64, error) {
 	_, afterNulls, err := s.duckDB.NullCounts(ctx, after.SnapshotPath, after.Columns)
 	if err != nil {
@@ -384,16 +385,13 @@ func (s *Server) stepMetrics(ctx context.Context, planned workflow.PlannedStep, 
 			if _, counted := exact[column]; counted {
 				continue
 			}
-			prior, existed := beforeNulls[column]
-			if added := n - prior; added > 0 || (!existed && n > 0) {
+			// A column new in the output (a join's lookup value, a renamed
+			// column) never held a value here, so its blanks emptied nothing.
+			if prior, existed := beforeNulls[column]; existed && n > prior {
 				if m.NewNulls == nil {
 					m.NewNulls = map[string]int64{}
 				}
-				if existed {
-					m.NewNulls[column] = added
-				} else {
-					m.NewNulls[column] = n
-				}
+				m.NewNulls[column] = n - prior
 			}
 		}
 	}

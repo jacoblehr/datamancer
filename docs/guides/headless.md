@@ -28,7 +28,8 @@ or by `--fail-on-drift`, `64` invalid CLI arguments. Exit `3` leaves the destina
 `--fail-on-drift`. In **Contract**, set an emptied-values limit (`max_emptied` on a recipe column) to fail when the
 run reports more newly emptied values than allowed. Steps that keep every row in place (cleaning, parsing and
 validation steps, `cast`, and a `derived` expression that replaces a column) are counted row by row, so values a step
-fills cannot hide values it empties; other steps report their net increase in empty values.
+fills cannot hide values it empties; other steps report their net increase in empty values. Blanks in a column a step adds
+(a join's lookup values, a renamed column, a new `derived` column) are not counted, since nothing was there to empty.
 
 ## Column types
 
