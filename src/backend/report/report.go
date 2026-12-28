@@ -38,7 +38,6 @@ type Data struct {
 type CompareData struct {
 	StepID            string
 	Summary           domain.CompareSummary
-	Policy            string
 	InputFingerprint  string
 	RecipeFingerprint string
 	Categories        []CompareCategory
@@ -49,11 +48,13 @@ type CompareCategory struct {
 	Total   int64
 	Shown   int
 	Omitted int64
-	Samples []CompareSample
+	// Tolerated is how many of Total are within tolerance.
+	Tolerated int64
+	Samples   []CompareSample
 }
 
 type CompareSample struct {
-	Key, ExpectedRawKey, ActualRawKey, Field, Expected, Actual, Delta, Tolerance, Reason string
+	Key, ExpectedRawKey, ActualRawKey, Field, Result, Expected, Actual, Delta, Tolerance, Reason string
 }
 
 type emptied struct {
@@ -114,7 +115,7 @@ th{color:#59636e;font-weight:600}td.n{text-align:right;font-variant-numeric:tabu
 </table>
 
 <h2>Changes since the previous run</h2>
-{{if not .Run.PreviousRunID}}<p class="meta">First run: this input is the baseline.</p>
+{{if not .Run.PreviousRunID}}<p class="meta">{{if .Run.ReplayedFrom}}Replays are not compared with earlier runs or saved as a baseline.{{else if eq .Run.Status "succeeded"}}No earlier successful run; this input is now the baseline.{{else if .Run.InputStats}}No earlier successful run; this input was not saved as a baseline.{{else}}Not compared with an earlier run; this input was not saved as a baseline.{{end}}</p>
 {{else if not .Run.Drift}}<p class="ok">No input drift detected.</p>
 {{else}}<table><tr><th>Where</th><th>Change</th></tr>
 {{range .Run.Drift}}<tr><td><code>{{if .InputID}}{{.InputID}}.{{end}}{{or .Column "dataset"}}</code></td><td class="warn">{{.Message}}</td></tr>{{end}}
@@ -127,19 +128,19 @@ th{color:#59636e;font-weight:600}td.n{text-align:right;font-variant-numeric:tabu
 </table>{{end}}
 
 {{range .Compare}}<h2>Comparison: <code>{{.StepID}}</code></h2>
-<p>Policy <code>{{.Policy}}</code><br>
+<p>Blocking policy (<code>fail_on</code>): {{range $i, $c := .Summary.FailOn}}{{if $i}}, {{end}}<code>{{$c}}</code>{{else}}none, findings do not reject the run{{end}}<br>
 Input fingerprint <code>{{.InputFingerprint}}</code><br>Recipe fingerprint <code>{{.RecipeFingerprint}}</code></p>
 <table><tr><th>Summary</th><th class="n">Count</th></tr>
 <tr><td>Expected rows</td><td class="n">{{num .Summary.ExpectedRows}}</td></tr><tr><td>Actual rows</td><td class="n">{{num .Summary.ActualRows}}</td></tr>
 <tr><td>Expected unique keys</td><td class="n">{{num .Summary.ExpectedUnique}}</td></tr><tr><td>Actual unique keys</td><td class="n">{{num .Summary.ActualUnique}}</td></tr>
 <tr><td>Expected duplicate keys</td><td class="n">{{num .Summary.ExpectedDupes}}</td></tr><tr><td>Actual duplicate keys</td><td class="n">{{num .Summary.ActualDupes}}</td></tr>
 <tr><td>Expected null keys</td><td class="n">{{num .Summary.ExpectedNulls}}</td></tr><tr><td>Actual null keys</td><td class="n">{{num .Summary.ActualNulls}}</td></tr>
-<tr><td>Matched</td><td class="n">{{num .Summary.Matched}}</td></tr><tr><td>Discrepant</td><td class="n">{{num .Summary.Discrepant}}</td></tr>
+<tr><td>Paired by key</td><td class="n">{{num .Summary.Matched}}</td></tr><tr><td>Field differences</td><td class="n">{{num .Summary.Discrepant}}{{if .Summary.Tolerated}} <span class="meta">including {{num .Summary.Tolerated}} within tolerance</span>{{end}}</td></tr>
 <tr><td>Missing</td><td class="n">{{num .Summary.Missing}}</td></tr><tr><td>Unexpected</td><td class="n">{{num .Summary.Unexpected}}</td></tr>
-<tr><td>Tolerated</td><td class="n">{{num .Summary.Tolerated}}</td></tr><tr><td>Fields compared</td><td class="n">{{num .Summary.FieldsCompared}}</td></tr></table>
+<tr><td>Within tolerance (tolerated)</td><td class="n">{{num .Summary.Tolerated}}</td></tr><tr><td>Fields compared</td><td class="n">{{num .Summary.FieldsCompared}}</td></tr></table>
 {{if .Summary.OneSidedColumns}}<p class="meta">One-sided columns: {{range $i, $c := .Summary.OneSidedColumns}}{{if $i}}, {{end}}{{$c.Name}} ({{$c.Side}}){{end}}</p>{{end}}
-{{range .Categories}}<h3>{{.Name}} <span class="meta">({{num .Total}} total; shown {{.Shown}}, omitted {{num .Omitted}})</span></h3>
-{{if .Samples}}<table><tr><th>Key</th><th>Field</th><th>Expected</th><th>Actual</th><th>Delta</th></tr>{{range .Samples}}<tr><td><code>{{.Key}}</code><br><span class="meta">{{.ExpectedRawKey}} → {{.ActualRawKey}}</span></td><td>{{.Field}}</td><td>{{.Expected}}</td><td>{{.Actual}}</td><td>{{.Delta}} <span class="meta">tol {{.Tolerance}}</span></td></tr>{{end}}</table>{{end}}
+{{range .Categories}}<h3>{{.Name}} <span class="meta">({{num .Total}} total; shown {{.Shown}}, omitted {{num .Omitted}}{{if .Tolerated}}; total includes {{num .Tolerated}} within tolerance{{end}})</span></h3>
+{{if .Samples}}<table><tr><th>Key</th><th>Field</th><th>Result</th><th>Expected</th><th>Actual</th><th>Delta</th></tr>{{range .Samples}}<tr><td><code>{{.Key}}</code><br><span class="meta">{{.ExpectedRawKey}} → {{.ActualRawKey}}</span></td><td>{{.Field}}</td><td>{{.Result}}</td><td>{{.Expected}}</td><td>{{.Actual}}</td><td>{{.Delta}} <span class="meta">tol {{.Tolerance}}</span></td></tr>{{end}}</table>{{end}}
 {{end}}{{end}}
 
 {{with .Columns}}<h2>Output columns</h2>

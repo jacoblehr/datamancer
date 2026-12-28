@@ -460,7 +460,12 @@ func runCommand(args []string) int {
 		return runExitCode(err)
 	}
 	run := result.Run
-	fmt.Fprintf(os.Stderr, "datamancer: %d rows in → %d rows out → %s\n", run.Metrics.RowsIn, run.Metrics.RowsOut, result.Output)
+	// A compare step publishes its findings, not the rows that passed.
+	published := "rows out"
+	if len(run.CompareSummaries) > 0 {
+		published = "findings written"
+	}
+	fmt.Fprintf(os.Stderr, "datamancer: %d rows in → %d %s → %s\n", run.Metrics.RowsIn, run.Metrics.RowsOut, published, result.Output)
 	return exitOK
 }
 

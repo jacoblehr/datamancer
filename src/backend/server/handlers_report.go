@@ -135,7 +135,7 @@ func (s *Server) compareReportData(run *domain.Run) []*report.CompareData {
 	data := make([]*report.CompareData, 0, len(stepIDs))
 	for _, stepID := range stepIDs {
 		summary := run.CompareSummaries[stepID]
-		section := &report.CompareData{StepID: stepID, Summary: summary, Policy: "all except match and tolerated", InputFingerprint: inputFP, RecipeFingerprint: recipeFP}
+		section := &report.CompareData{StepID: stepID, Summary: summary, InputFingerprint: inputFP, RecipeFingerprint: recipeFP}
 		counts := []struct {
 			name  string
 			total int64
@@ -173,11 +173,14 @@ func (s *Server) compareReportData(run *domain.Run) []*report.CompareData {
 			remaining -= allocation
 			nonempty--
 			cat := report.CompareCategory{Name: c.name, Total: c.total}
+			if c.name == domain.CompareValueDiscrepancy {
+				cat.Tolerated = summary.Tolerated
+			}
 			if metaErr == nil && summary.FindingsDataset != "" {
 				page, err := s.duckDB.QueryFindingsPage(context.Background(), meta.SnapshotPath, duckdb.FindingsQuery{Category: c.name, Limit: allocation}, maxPageBytes)
 				if err == nil {
 					for _, row := range page.Rows {
-						cat.Samples = append(cat.Samples, report.CompareSample{Key: reportKey(row), ExpectedRawKey: reportText(row["expected_raw_key"]), ActualRawKey: reportText(row["actual_raw_key"]), Field: reportText(row["field"]), Expected: reportText(row["expected"]), Actual: reportText(row["actual"]), Delta: reportText(row["delta"]), Tolerance: reportText(row["tolerance"]), Reason: reportText(row["reason"])})
+						cat.Samples = append(cat.Samples, report.CompareSample{Key: reportKey(row), ExpectedRawKey: reportText(row["expected_raw_key"]), ActualRawKey: reportText(row["actual_raw_key"]), Field: reportText(row["field"]), Result: reportText(row["field_result"]), Expected: reportText(row["expected"]), Actual: reportText(row["actual"]), Delta: reportText(row["delta"]), Tolerance: reportText(row["tolerance"]), Reason: reportText(row["reason"])})
 					}
 				}
 			}

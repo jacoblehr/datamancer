@@ -257,7 +257,7 @@ steps:
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Reported &lt;orders&gt;", "Succeeded", "Blank bad emails", "1 in <code>email</code>", "First run", "in-clean.csv"} {
+	for _, want := range []string{"Reported &lt;orders&gt;", "Succeeded", "Blank bad emails", "1 in <code>email</code>", "No earlier successful run; this input is now the baseline", "in-clean.csv"} {
 		if !strings.Contains(string(html), want) {
 			t.Errorf("report lacks %q", want)
 		}
