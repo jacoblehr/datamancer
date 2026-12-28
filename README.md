@@ -152,7 +152,8 @@ data (Parquet snapshots) stay in its data directory (`~/.datamancer`). To delete
 In a workflow, open **Automate**, choose an inbox folder and a filename pattern such as `incoming-*.{csv,json,parquet}`.
 Files already in the folder are skipped. A file runs once it has not changed for three seconds; write elsewhere and
 rename into the inbox for a reliable hand-off. Output goes to a fixed directory outside the inbox. Use `{input}` or a
-date placeholder in the filename, not the directory. An existing file is never replaced. **Inbox jobs** lets you retry an attempt or approve a column mapping.
+date placeholder in the filename, not the directory. The inbox never replaces an existing output file.
+**Inbox jobs** lets you retry an attempt or approve a column mapping.
 
 ![Workflow automation panel with settings for a watched inbox, file matching, and output](docs/screenshots/automation.png)
 
@@ -162,12 +163,27 @@ directory at a time.
 
 To run on a schedule, call the workflow's recipe file from your scheduler (**Recipe** shows the recipe, opens it in
 your editor, and gives the full command).
-Use the [CLI build above](#compare-two-customer-exports-from-the-cli) and put the binary on your `PATH` or invoke it by absolute path:
+The command-line program `datamancer-backend` ships inside every release package, so you do not need to build it:
+
+| Installed from | Location |
+| --- | --- |
+| Linux `.deb` | `/usr/bin/datamancer-backend` (on `PATH`) |
+| macOS `.dmg`, copied to Applications | `/Applications/Datamancer.app/Contents/MacOS/datamancer-backend` |
+| Windows installer (current user) | `%LOCALAPPDATA%\Datamancer\datamancer-backend.exe` |
+
+The copied command starts with the bare name `datamancer-backend`; where that is not on your `PATH`, replace it with the
+full path. It is written for a POSIX shell, so adjust the quoting and `\` line breaks for Windows. The CLI keeps its own
+data directory (`~/.datamancer-cli`), so it does not see contracts or drift baselines that exist only in the app's data;
+columns declared in the recipe apply to both. From a source checkout, use the
+[CLI build above](#compare-two-customer-exports-from-the-cli).
 
 ```bash
 datamancer-backend run --recipe ~/Datamancer/Orders/workflows/monthly.recipe.yaml \
   --input ~/Datamancer/Orders/datasets/incoming.csv --out clean.csv --fail-on-drift
 ```
+
+Unlike the inbox, `run --out` replaces an existing file without asking. It refuses to run only when `--out` is the same
+file as an `--input`. See [scheduling](docs/guides/headless.md#scheduling) for cron and launchd examples.
 
 See [headless runs](docs/guides/headless.md) for inputs, exit codes, regression cases, resource limits, backups, and
 the machine-readable commands (`steps`, `test`, `inspect`, `run --dry-run`) that scripts and coding

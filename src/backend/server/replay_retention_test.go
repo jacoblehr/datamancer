@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -101,12 +102,12 @@ func TestRetentionRequiresUnchangedPreview(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	makeOrphan("a.parquet")
+	makeOrphan(strings.Repeat("a", 64) + ".parquet")
 	plan, _, err := s.cleanup(t.Context(), 0, true, "")
 	if err != nil || len(plan.Items) != 1 {
 		t.Fatalf("preview: %+v %v", plan, err)
 	}
-	makeOrphan("b.parquet")
+	makeOrphan(strings.Repeat("b", 64) + ".parquet")
 	if _, _, err := s.cleanup(t.Context(), 0, false, plan.Token); err != errCleanupChanged {
 		t.Fatalf("stale preview accepted: %v", err)
 	}

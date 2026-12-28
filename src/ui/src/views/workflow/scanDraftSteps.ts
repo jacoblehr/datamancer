@@ -1,3 +1,4 @@
+import type { DiffSummary } from '../../types'
 import type { DraftItem } from '../../api/recipes'
 import type { TransformOp, TransformSpec } from '../../types'
 
@@ -35,4 +36,10 @@ export function chosenSteps(steps: DraftItem[], selected: number[]): StepDraft[]
 export function previewSpec(step: StepDraft): TransformSpec {
   const { column, op, params } = step.config as { column?: string; op: TransformOp; params?: Record<string, unknown> }
   return { column: column ?? '', op, params }
+}
+
+/** Preview counts cover the whole snapshot; a row-removing step changes no cell. */
+export function previewCounts(summary: DiffSummary | undefined): string {
+  const removed = summary?.removedRows ?? 0
+  return `${summary?.changedRows ?? 0} changed rows${removed > 0 ? `, ${removed} removed` : ''} across the whole dataset`
 }

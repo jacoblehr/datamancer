@@ -17,3 +17,12 @@ export function formatRelativeTime(value: string) {
   if (months < 12) return `${months}mo ago`
   return `${Math.floor(months / 12)}y ago`
 }
+
+/**
+ * A name without its data-file extension, for suggesting export filenames:
+ * a workflow named after "members.csv" should not export "members.csv.csv".
+ * Only known extensions are removed, so "report v1.2" is left alone.
+ */
+export function stripDataExtension(name: string): string {
+  return name.replace(/\.(csv|tsv|xlsx|parquet|json)$/i, '')
+}

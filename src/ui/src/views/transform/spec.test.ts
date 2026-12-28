@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canPreviewForm, makeSpec, pairsFromParams, paramsFor, savedColumns, stepConfigFromSpec } from './spec'
+import { canPreviewForm, needsJoinChoice, makeSpec, pairsFromParams, paramsFor, savedColumns, stepConfigFromSpec } from './spec'
 import type { TransformOp, TransformSpec } from '../../types'
 
 const draft = { params: {}, columns: [], outputColumn: '', enumPairs: [], aggregations: [] }
@@ -97,5 +97,16 @@ describe('paramsFor', () => {
     expect(paramsFor('replace', { mode: 'drop', from: 'a' })).toEqual({ mode: 'drop', from: 'a' })
     expect(paramsFor('trim', { mode: 'exact', from: 'a' })).toEqual({})
     expect(paramsFor('join', { input: 'prices', dataset: 'ds-1', query: 'x' })).toEqual({ input: 'prices', dataset: 'ds-1' })
+  })
+})
+
+describe('needsJoinChoice', () => {
+  it('requires a choice for a new join only', () => {
+    expect(needsJoinChoice('join', undefined, {})).toBe(true)
+    expect(needsJoinChoice('join', undefined, { op: 'filter_rows' })).toBe(true)
+    expect(needsJoinChoice('join', undefined, { op: 'join' }, true)).toBe(true)
+    expect(needsJoinChoice('join', 'left', {})).toBe(false)
+    expect(needsJoinChoice('join', undefined, { op: 'join' })).toBe(false)
+    expect(needsJoinChoice('union', undefined, {})).toBe(false)
   })
 })
