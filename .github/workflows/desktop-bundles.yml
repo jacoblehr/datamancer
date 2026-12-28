@@ -114,31 +114,19 @@ jobs:
               bash scripts/smoke-linux-package.sh
           } 2>&1 | tee candidate/smoke-linux.log
       - if: runner.os == 'macOS'
-        name: Verify licence files in the disk image
+        name: Install candidate and smoke-test startup
+        timeout-minutes: 10
         shell: bash
         run: |
           set -euo pipefail
-          mount_dir=$(mktemp -d)
-          trap 'rmdir "$mount_dir"' EXIT
-          hdiutil attach -readonly -nobrowse -mountpoint "$mount_dir" candidate/*.dmg
-          trap 'hdiutil detach "$mount_dir"; rmdir "$mount_dir"' EXIT
-          notices="$mount_dir/Datamancer.app/Contents/Resources/licenses"
-          cmp LICENSE "$notices/LICENSE"
-          cmp THIRD-PARTY-NOTICES.md "$notices/THIRD-PARTY-NOTICES.md"
-      - if: runner.os != 'Linux'
-        name: Smoke-test built sidecar (not the installer)
-        shell: bash
+          bash scripts/smoke-macos-app.sh candidate/*.dmg 2>&1 | tee candidate/smoke-macos.log
+      - if: runner.os == 'Windows'
+        name: Install candidate and smoke-test startup
+        timeout-minutes: 10
+        shell: pwsh
         run: |
-          set -euo pipefail
-          work=$(mktemp -d)
-          trap 'rm -rf "$work"' EXIT
-          sidecar=target/release/datamancer-backend
-          if [[ "$RUNNER_OS" == Windows ]]; then sidecar+=.exe; fi
-          "$sidecar" run --recipe examples/monthly-customers.recipe.yaml \
-            --input examples/monthly-customers-next.csv --out "$work/clean.csv" --data-dir "$work/state" \
-            2>&1 | tee candidate/smoke-sidecar.log
-          test "$(wc -l < "$work/clean.csv")" -gt 1
-          echo 'Built sidecar produced a non-empty CSV.' | tee -a candidate/smoke-sidecar.log
+          $installer = (Get-Item candidate\*.exe).FullName
+          ./scripts/smoke-windows-app.ps1 -Installer $installer 2>&1 | Tee-Object candidate\smoke-windows.log
       - if: ${{ !cancelled() }}
         name: Record verification scope
         shell: bash
@@ -149,11 +137,7 @@ jobs:
           {
             printf '### %s desktop candidate\n\n' "$PLATFORM"
             printf -- '- Installer staging: %s\n' "$CANDIDATE_OUTCOME"
-            if [[ "$RUNNER_OS" == Linux ]]; then
-              echo '- CI covers package installation, packaged CLI, and desktop startup; the interactive sample, export, and relaunch still need verification.'
-            else
-              echo '- CI covers the build-tree CLI only. Running the installed desktop app is not verified by CI; native testing is still required.'
-            fi
+            echo '- CI covers installation, the installed CLI, and desktop startup; the interactive sample, export, dialogs, and relaunch still need verification.'
           } >> "$GITHUB_STEP_SUMMARY"
       - if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
