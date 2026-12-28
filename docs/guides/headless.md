@@ -45,7 +45,10 @@ input: when any of these paths (after `{input}` and date placeholders are filled
 CSV or Parquet `--input` pattern such as `*.csv` that matches it), the run
 is refused before it starts, names both paths, exits `64` and leaves the input unchanged. The same applies when
 `--report`, `--readiness-report` or `--lineage` is the recipe file or the `--out` file, or when one of them would
-replace another (devices such as `/dev/null` may be shared). Only the desktop and
+replace another (devices such as `/dev/null` may be shared). `run` also refuses, with exit `64` and before anything
+is created or changed, a `--report`, `--readiness-report` or `--lineage` path that is the `--target-file` JSON, the
+database it targets or that database's `-wal`, `-shm` or `-journal` file, or that lies inside the data directory
+(`--data-dir`, default `~/.datamancer-cli`), so write reports outside it. Only the desktop and
 `automate` inbox refuses to replace any existing output.
 
 ## Scheduling
