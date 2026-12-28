@@ -73,7 +73,7 @@ test('compare investigation: a changed mapping does not prove resolution', async
   await expect(page.getByRole('heading', { name: 'Run comparison' })).toBeVisible()
   await expect(page.getByRole('row').filter({ hasText: 'balance' }).first()).toContainText('125')
   await expect(page.getByRole('row').filter({ hasText: 'balance' }).first()).toContainText('150')
-  await expect(page.getByText('First run, nothing to compare against')).toBeVisible()
+  await expect(page.getByText('No earlier comparison to compare against')).toBeVisible()
   await expect(page.getByText('Cleared', { exact: true })).toHaveCount(0)
 })
 

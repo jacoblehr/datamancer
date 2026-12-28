@@ -101,6 +101,16 @@ const (
 	RunPhasePublish  RunPhase = "publish"
 )
 
+// OutputLabel names what a successful run's RowsOut counts. A final compare
+// step publishes its findings, not the rows that passed; later steps make the
+// output ordinary rows again.
+func (r *Run) OutputLabel() string {
+	if n := len(r.StepMetrics); n > 0 && r.StepMetrics[n-1].Op == string(OpCompare) {
+		return "findings written"
+	}
+	return "rows out"
+}
+
 // RunMetrics aggregates key stats for a completed Run.
 type RunMetrics struct {
 	RowsIn   int64         `json:"rowsIn"`

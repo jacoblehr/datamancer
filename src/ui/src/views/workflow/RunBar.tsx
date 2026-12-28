@@ -81,7 +81,7 @@ export function RunBar({ run, onOpenDetails, compareStepIds = [], onOpenFindings
             {run.metrics.rowsIn.toLocaleString()} rows in → <span className="font-medium text-gray-100">{run.metrics.rowsOut.toLocaleString()} out</span>
           </span>
           <span className="text-gray-500 whitespace-nowrap">{formatDuration(run.metrics.duration)}</span>
-          {!run.previousRunId && <span className="text-gray-400 whitespace-nowrap">First run: this input is now the baseline</span>}
+          {!run.previousRunId && !run.replayedFrom && <span className="text-gray-400 whitespace-nowrap">No earlier successful run; this input is now the baseline</span>}
           {run.previousRunId && drift === 0 && (
             <span className="inline-flex items-center gap-1 text-success whitespace-nowrap"><CheckCircle2 size={12} aria-hidden /> No input changes</span>
           )}

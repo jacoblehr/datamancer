@@ -116,9 +116,9 @@ describe('CompareView', () => {
     expect(renderToStaticMarkup(<CompareView run={run} step={step} />)).not.toContain('Export findings')
   })
 
-  it('labels a first run without exposing a finding status', () => {
+  it('labels a run with no earlier comparison without exposing a finding status', () => {
     const html = renderToStaticMarkup(<CompareView run={run} step={step} />)
-    expect(html).toContain('First run, nothing to compare against')
+    expect(html).toContain('No earlier comparison to compare against')
     expect(html).not.toContain('Cleared')
     expect(html).not.toContain('Still present')
     expect(html).not.toContain('Changed')

@@ -221,7 +221,7 @@ export function CompareView({ run, step, steps = [], originFinding, originRunId,
       {Boolean((summary?.excludedColumns ?? summary?.oneSidedColumns)?.length) && <details className="my-1"><summary>Excluded columns</summary>
         {(summary?.excludedColumns ?? summary?.oneSidedColumns)?.map((column) => <span className="mr-3" key={`${column.side}:${column.name}`}>{column.name} ({column.side === 'expected' ? 'legacy' : 'replacement'})</span>)}
       </details>}
-      {!previousRunId ? 'First run, nothing to compare against' : !comparable || !previousSummary ? 'Not comparable with the previous run: policy, inputs, or complete evidence could not be confirmed.' : <>Count change from previous run: {Object.entries(categoryDeltas(previousSummary, summary!)).map(([name, delta]) => <span key={name} className="ml-3 text-warning">{name} {delta > 0 ? '+' : ''}{delta}</span>)}</>}
+      {!previousRunId ? 'No earlier comparison to compare against' : !comparable || !previousSummary ? 'Not comparable with the previous run: policy, inputs, or complete evidence could not be confirmed.' : <>Count change from previous run: {Object.entries(categoryDeltas(previousSummary, summary!)).map(([name, delta]) => <span key={name} className="ml-3 text-warning">{name} {delta > 0 ? '+' : ''}{delta}</span>)}</>}
       {rerunStatus && <strong className="ml-3 text-warning">{rerunStatus === 'Cleared' ? (comparable ? 'No longer flagged under the same rules' : 'Not found under the current rules; resolution not verified') : rerunStatus}</strong>}
     </div>
     {/* One filter row: category chips with their counts, then field and key search. Counts are

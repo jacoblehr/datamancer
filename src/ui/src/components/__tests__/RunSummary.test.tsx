@@ -19,7 +19,7 @@ describe('RunSummary', () => {
   it('reports matched columns and a first run', () => {
     const html = renderToStaticMarkup(<RunSummary run={base} />)
     expect(html).toContain('Matched 1/2 columns')
-    expect(html).toContain('First run')
+    expect(html).toContain('No earlier successful run')
   })
   it('reports drift since the previous run', () => {
     const html = renderToStaticMarkup(<RunSummary run={{ ...base, previousRunId: 'r1', drift: [

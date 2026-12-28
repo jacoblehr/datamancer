@@ -180,6 +180,17 @@ params:
 
 A value a parse or cast step cannot read becomes empty, and two empty values compare as equal. The run counts values that had content and were emptied by a `reference_steps` entry which keeps every row in place (parsing, validation, `cast`, or a `derived` expression that replaces a column; not row filters or dedup) in the compare step's metrics (`referenceEmptied` in `--json`) and warns about them; they do not count towards `max_emptied` limits. Check that warning before trusting a pass.
 
+To require a minimum reference size, for example so a truncated replacement export fails, put a row-count check in `reference_steps`:
+
+```yaml
+params:
+  input: replacement
+  reference_steps:
+    - {op: assert, params: {check: row_count, min: 1000}}
+```
+
+An `assert` step placed before or after `compare` in the workflow does not count the reference: before, it counts the expected dataset; after, it counts findings. A failed check rejects the run with exit `3`.
+
 The desktop app lists these steps but edits to them are made in the recipe. **Compare with…** starts a new comparison of the original input: the current workflow's cleaning steps are not carried into it.
 
 Compare keys are positional mappings and may declare explicit normalization such as `trim` or `lowercase`. Fields may map renamed columns and use the existing typed expression language with `expected_expression` and `actual_expression`; numeric fields can declare absolute and/or relative tolerance. Values remain typed for comparison, while findings expose typed display/value metadata and stable side-qualified source row IDs. Null keys and duplicate keys are findings, not an implicit first-row match. A tolerance on a field with an expression needs both sides to be numbers, or the run is rejected. A field with an expression that has a number on either side is compared as exact decimals: a floating point value is rounded to 18 decimal places, and any other value that is not a number, or has more than 18 decimal places, fails the run.
