@@ -197,9 +197,8 @@ func summarizeRun(result *server.HeadlessResult, runErr error) RunSummary {
 	for _, m := range run.StepMetrics {
 		summary.Steps = append(summary.Steps, StepSummary{ID: m.StepID, Name: m.Name, Op: m.Op, RowsIn: m.RowsIn, RowsOut: m.RowsOut, Emptied: m.NewNulls, ReferenceEmptied: m.ReferenceNewNulls})
 	}
-	if runErr == nil {
-		summary.Warnings = append(summary.Warnings, server.StepWarnings(run)...)
-	}
+	// Rejected runs too: emptied values can explain, or hide, findings.
+	summary.Warnings = append(summary.Warnings, server.StepWarnings(run)...)
 	return summary
 }
 

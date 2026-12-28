@@ -103,3 +103,61 @@ steps:
 		t.Errorf("false alarm: %+v %q", summary.Steps, summary.Warnings)
 	}
 }
+
+// A rejected run still says what reference parsing emptied, in --json warnings
+// and in the shareable report, which must not read as a clean pass.
+func TestRunCommandCarriesReferenceEmptiedToJSONAndReadiness(t *testing.T) {
+	for name, tc := range map[string]struct {
+		failOn string
+		code   int
+	}{"passed": {"[]", exitOK}, "rejected": {"[value_discrepancy]", exitDrift}} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			recipe := writeFixture(t, dir, "r.yaml", `version: workflow.v1
+name: Reference parse
+inputs:
+  - id: main
+  - id: actual
+steps:
+  - id: compare
+    name: Compare
+    op: compare
+    params:
+      input: actual
+      keys: [{expected: id, actual: id}]
+      fields: [{expected: amount, actual: amount}]
+      fail_on: `+tc.failOn+`
+      reference_steps:
+        - {op: parse_currency, column: amount}
+`)
+			expected := writeFixture(t, dir, "legacy.csv", "id,amount\n1,4242.00\n2,5.00\n")
+			actual := writeFixture(t, dir, "replacement.csv", "id,amount\n1,SECRETVALUE\n2,$5.00\n")
+			ready := filepath.Join(dir, "ready.html")
+			stdout, code := captureStdout(t, func() int {
+				return runCommand([]string{"--recipe", recipe, "--input", expected, "--input", "actual=" + actual,
+					"--out", filepath.Join(dir, "out.csv"), "--data-dir", filepath.Join(dir, "data"), "--json", "--readiness-report", ready})
+			})
+			var summary RunSummary
+			if err := json.Unmarshal([]byte(stdout), &summary); err != nil || code != tc.code {
+				t.Fatalf("exit %d, err %v\n%s", code, err, stdout)
+			}
+			if !strings.Contains(strings.Join(summary.Warnings, "\n"), "1 value(s) became empty in the reference's amount") {
+				t.Errorf("warnings = %q", summary.Warnings)
+			}
+			html, err := os.ReadFile(ready)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range []string{"(reference values were emptied, see below)", "<code>amount</code>: 1;"} {
+				if !strings.Contains(string(html), want) {
+					t.Errorf("readiness report lacks %q:\n%s", want, html)
+				}
+			}
+			for _, secret := range []string{"SECRETVALUE", "4242", dir} {
+				if strings.Contains(string(html), secret) {
+					t.Errorf("readiness report leaks %q", secret)
+				}
+			}
+		})
+	}
+}
