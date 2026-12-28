@@ -2,12 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog'
 import { FolderOpen, Loader2, Play } from 'lucide-react'
 import { workflowApi } from '../../api/workflow'
+import { ErrorText } from '../../components/ErrorText'
 import { useToast } from '../../components/ToastProvider'
 import { onBackendEvent } from '../../hooks/useBackendEvents'
-import { AutomationActivity } from './AutomationActivity'
+import { AutomationActivity, ARIA_DISABLED } from './AutomationActivity'
 import { InboxReview } from './InboxReview'
 import type { Automation, AutomationJob, AutomationSettings, InboxApproval, Workflow } from '../../types'
-import { errorMessage } from '../../lib/errors'
+import { errorDetails, errorMessage } from '../../lib/errors'
 
 interface Props {
   workflow: Workflow
@@ -39,36 +40,42 @@ export function AutomationPanel({ workflow, onRan }: Props) {
   const [busy, setBusy] = useState<'save' | 'remove' | 'run' | 'retry' | null>(null)
   const statusRequest = useRef(0)
   const hasLoadedStatus = useRef(false)
-  const draftEdited = useRef(false)
-  const [statusError, setStatusError] = useState<string | null>(null)
+  // Until a read succeeds the form holds defaults, not the saved settings.
+  const [settingsLoaded, setSettingsLoaded] = useState(false)
+  // raw is the request failure behind the message, kept for "Copy details".
+  const [statusError, setStatusError] = useState<{ message: string; raw?: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [reviewJob, setReviewJob] = useState<AutomationJob | null>(null)
 
   const resetSettings = useCallback((status: Automation | null) => {
     ++statusRequest.current // disregard reads started before the save or remove
     hasLoadedStatus.current = true
-    draftEdited.current = false
+    setSettingsLoaded(true)
     setAutomation(status)
-    setStatusError(status?.statusError ?? null)
+    setStatusError(status?.statusError ? { message: status.statusError } : null)
     setDraft(draftFrom(status))
   }, [])
 
   // Keep the last readable settings on failure, but never present them as
-  // current. Only the first successful read can initialize an untouched draft.
+  // current. The first successful read fills the form, which is read-only until
+  // then so that saving cannot replace settings nobody has seen.
   const refreshStatus = useCallback(async () => {
     const request = ++statusRequest.current
     try {
       const status = await workflowApi.getAutomation(workflow.id)
       if (request !== statusRequest.current) return
-      if (!hasLoadedStatus.current && !draftEdited.current) setDraft(draftFrom(status))
+      if (!hasLoadedStatus.current) setDraft(draftFrom(status))
       hasLoadedStatus.current = true
+      setSettingsLoaded(true)
       // A partial status keeps the last count and jobs it could not reread.
       setAutomation((last) => status?.statusError
         ? { ...status, pending: last?.pending, jobs: status.jobs ?? last?.jobs }
         : status)
-      setStatusError(status?.statusError ?? null)
+      setStatusError(status?.statusError ? { message: status.statusError } : null)
     } catch (err) {
-      if (request === statusRequest.current) setStatusError(errorMessage(err))
+      if (request === statusRequest.current) {
+        setStatusError({ message: 'Couldn’t reach Datamancer. Trying again automatically.', raw: errorDetails(err) })
+      }
     } finally {
       if (request === statusRequest.current) setLoading(false)
     }
@@ -98,10 +105,7 @@ export function AutomationPanel({ workflow, onRan }: Props) {
     })
   }, [loading, workflow.id, onRan, refreshStatus])
 
-  const update = (patch: Partial<AutomationSettings>) => {
-    draftEdited.current = true
-    setDraft((d) => ({ ...d, ...patch }))
-  }
+  const update = (patch: Partial<AutomationSettings>) => setDraft((d) => ({ ...d, ...patch }))
 
   async function chooseFolder() {
     const selected = await openDialog({ directory: true, multiple: false, defaultPath: draft.folder || undefined })
@@ -171,6 +175,12 @@ export function AutomationPanel({ workflow, onRan }: Props) {
     }
   }
 
+  // A status that was read before is stale; one never read is unavailable.
+  const stale = statusError !== null && automation?.pending !== undefined
+  // A background poll can set this while a button has focus, so those buttons
+  // use aria-disabled: a disabled button would drop the focus.
+  const actionsBlocked = busy !== null || statusError !== null
+
   if (loading) return <p role="status" className="p-3 text-xs text-gray-400">Loading automation settings…</p>
 
   return (
@@ -182,52 +192,56 @@ export function AutomationPanel({ workflow, onRan }: Props) {
       </details>
 
       {statusError && <p className="text-warning" role="alert">
-        Inbox status {automation?.pending === undefined ? 'is unavailable' : 'is stale'}. {statusError}
+        Inbox status {stale ? 'is stale' : 'is unavailable'}.{' '}
+        {statusError.raw === undefined ? statusError.message : <ErrorText raw={statusError.raw} message={statusError.message} />}
       </p>}
       {automation && (
         <div className="flex items-center gap-2 rounded-md border border-surface-border bg-surface/50 px-2 py-1.5">
           <span className={automation.enabled && !statusError ? 'h-2 w-2 rounded-full bg-success' : 'h-2 w-2 rounded-full bg-gray-500'} aria-hidden />
           <span className="min-w-0 flex-1 text-gray-300">
-            {statusError ? 'Last known: ' : ''}{automation.enabled ? 'Watching for new files' : 'Paused'}
+            {stale ? 'Last known: ' : ''}{automation.enabled ? 'Watching for new files' : 'Paused'}
             {!statusError && !!automation.pending && <span className="text-warning"> · {automation.pending} file(s) waiting</span>}
           </span>
-          <button type="button" className="btn-ghost px-2 py-0.5 text-xs" onClick={() => void runNow()} disabled={busy !== null || statusError !== null}>
+          <button type="button" className={`btn-ghost px-2 py-0.5 text-xs ${ARIA_DISABLED}`} aria-disabled={actionsBlocked}
+            onClick={() => { if (!actionsBlocked) void runNow() }}>
             {busy === 'run' ? <Loader2 size={12} className="animate-spin" aria-hidden /> : <Play size={12} aria-hidden />} Run now
           </button>
         </div>
       )}
 
-      <section className="space-y-2" aria-labelledby="automation-folder">
-        <h3 id="automation-folder" className="section-label">Inbox folder</h3>
-        <div className="flex gap-1.5">
-          <input className="field-input-mono min-w-0 flex-1" value={draft.folder} placeholder="/path/to/inbox"
-            aria-label="Inbox folder" onChange={(e) => update({ folder: e.target.value })} />
-          <button type="button" className="btn-ghost flex-none border border-surface-border px-2 text-xs" onClick={() => void chooseFolder()} aria-label="Choose inbox folder">
-            <FolderOpen size={12} aria-hidden /> Choose…
-          </button>
-        </div>
-        <label className="block space-y-1">
-          <span className="field-label">Files to pick up</span>
-          <input className="field-input-mono" aria-label="Files to pick up" aria-describedby="automation-pattern-help" value={draft.pattern} onChange={(e) => update({ pattern: e.target.value })} />
-        </label>
-        <p id="automation-pattern-help" className="text-gray-400">A file pattern, e.g. <code className="font-mono">{'incoming-*.{csv,json,parquet}'}</code>. Files already in the folder are skipped.</p>
-      </section>
+      <fieldset className="min-w-0 space-y-4" disabled={!settingsLoaded}>
+        <section className="space-y-2" aria-labelledby="automation-folder">
+          <h3 id="automation-folder" className="section-label">Inbox folder</h3>
+          <div className="flex gap-1.5">
+            <input className="field-input-mono min-w-0 flex-1" value={draft.folder} placeholder="/path/to/inbox"
+              aria-label="Inbox folder" onChange={(e) => update({ folder: e.target.value })} />
+            <button type="button" className="btn-ghost flex-none border border-surface-border px-2 text-xs" onClick={() => void chooseFolder()} aria-label="Choose inbox folder">
+              <FolderOpen size={12} aria-hidden /> Choose…
+            </button>
+          </div>
+          <label className="block space-y-1">
+            <span className="field-label">Files to pick up</span>
+            <input className="field-input-mono" aria-label="Files to pick up" aria-describedby="automation-pattern-help" value={draft.pattern} onChange={(e) => update({ pattern: e.target.value })} />
+          </label>
+          <p id="automation-pattern-help" className="text-gray-400">A file pattern, e.g. <code className="font-mono">{'incoming-*.{csv,json,parquet}'}</code>. Files already in the folder are skipped.</p>
+        </section>
 
-      <section className="space-y-2" aria-labelledby="automation-output">
-        <h3 id="automation-output" className="section-label">Output</h3>
-        <div className="flex gap-1.5">
-          <input className="field-input-mono min-w-0 flex-1" value={draft.outputPath} placeholder="Keep in Datamancer only"
-            aria-label="Output file" onChange={(e) => update({ outputPath: e.target.value })} />
-          <button type="button" className="btn-ghost flex-none border border-surface-border px-2 text-xs" onClick={() => void chooseOutput()} aria-label="Choose output file">
-            Choose…
-          </button>
-        </div>
-        <span className="block text-gray-400">Placeholders: {'{yyyy-mm}'}, {'{yyyy-mm-dd}'}, {'{yyyy}'}, {'{mm}'}, {'{dd}'}, {'{input}'} (the file's name)</span>
-        <label className="flex items-start gap-2 text-gray-300">
-          <input type="checkbox" className="mt-0.5" checked={draft.failOnDrift} onChange={(e) => update({ failOnDrift: e.target.checked })} />
-          <span>Don't write output when an input drifts</span>
-        </label>
-      </section>
+        <section className="space-y-2" aria-labelledby="automation-output">
+          <h3 id="automation-output" className="section-label">Output</h3>
+          <div className="flex gap-1.5">
+            <input className="field-input-mono min-w-0 flex-1" value={draft.outputPath} placeholder="Keep in Datamancer only"
+              aria-label="Output file" onChange={(e) => update({ outputPath: e.target.value })} />
+            <button type="button" className="btn-ghost flex-none border border-surface-border px-2 text-xs" onClick={() => void chooseOutput()} aria-label="Choose output file">
+              Choose…
+            </button>
+          </div>
+          <span className="block text-gray-400">Placeholders: {'{yyyy-mm}'}, {'{yyyy-mm-dd}'}, {'{yyyy}'}, {'{mm}'}, {'{dd}'}, {'{input}'} (the file's name)</span>
+          <label className="flex items-start gap-2 text-gray-300">
+            <input type="checkbox" className="mt-0.5" checked={draft.failOnDrift} onChange={(e) => update({ failOnDrift: e.target.checked })} />
+            <span>Don't write output when an input drifts</span>
+          </label>
+        </section>
+      </fieldset>
 
       {/* Pausing is a setting of a saved automation; a new one starts watching. */}
       {automation && (
@@ -244,14 +258,14 @@ export function AutomationPanel({ workflow, onRan }: Props) {
             {busy === 'remove' ? 'Removing…' : 'Remove'}
           </button>
         )}
-        <button type="button" className="btn-primary ml-auto px-3 py-1 text-xs" disabled={busy !== null || !draft.folder.trim()} onClick={() => void save()}>
+        <button type="button" className="btn-primary ml-auto px-3 py-1 text-xs" disabled={busy !== null || !settingsLoaded || !draft.folder.trim()} onClick={() => void save()}>
           {busy === 'save' ? 'Saving…' : automation ? 'Save' : 'Start watching'}
         </button>
       </div>
 
       {reviewJob && <InboxReview key={reviewJob.event.runId} job={reviewJob} onClose={() => setReviewJob(null)}
         onApprove={(approval) => retry(reviewJob.id, approval)} />}
-      <AutomationActivity jobs={automation?.jobs} history={automation?.history} busy={busy !== null || statusError !== null}
+      <AutomationActivity jobs={automation?.jobs} history={automation?.history} busy={actionsBlocked}
         onJobAction={(job) => {
           if (job.state === 'needs_review' && job.event.runId) setReviewJob(job)
           else void retry(job.id)

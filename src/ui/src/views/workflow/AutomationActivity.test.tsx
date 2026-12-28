@@ -27,6 +27,6 @@ describe('AutomationActivity', () => {
     expect(html).toContain('Review mapping')
     expect(html).toContain('Replay')
     expect(html).toContain('Retry')
-    expect(html.match(/disabled=""/g)).toHaveLength(3)
+    expect(html.match(/aria-disabled="true"/g)).toHaveLength(3)
   })
 })

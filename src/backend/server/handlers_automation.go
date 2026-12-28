@@ -57,7 +57,7 @@ func (s *Server) automationStatus(a *domain.Automation) AutomationStatus {
 
 func inboxJobStatusError(status AutomationStatus, err error) AutomationStatus {
 	log.Printf("automation %s: read inbox jobs for status: %v", status.WorkflowID, err)
-	status.StatusError = "Could not read inbox job status. Try again."
+	status.StatusError = "Could not read inbox job status. Trying again automatically."
 	return status
 }
 
