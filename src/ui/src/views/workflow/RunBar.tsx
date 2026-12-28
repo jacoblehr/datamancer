@@ -74,7 +74,7 @@ export function RunBar({ run, onOpenDetails, compareStepIds = [], onOpenFindings
       {blockedStep && (
         <span className="inline-flex items-center gap-2 whitespace-nowrap text-gray-300">
           {blockers.toLocaleString()} finding{blockers === 1 ? '' : 's'} held back the output
-          {onOpenFindings && <button type="button" className="text-brand hover:underline" onClick={() => onOpenFindings(blockedStep)}>Open findings</button>}
+          {onOpenFindings && <button type="button" data-next-action="findings" className="text-brand hover:underline" onClick={() => onOpenFindings(blockedStep)}>Open findings</button>}
         </span>
       )}
       {run.status === 'succeeded' && (
@@ -100,7 +100,7 @@ export function RunBar({ run, onOpenDetails, compareStepIds = [], onOpenFindings
       {compareStepIds.filter((id) => id !== blockedStep && hasCompareEvidence(run, id)).map((id) => (
         <span key={id} className="inline-flex items-center gap-2 whitespace-nowrap">
           {verificationVerdict(run, id)}
-          {onOpenFindings && <button type="button" className="text-brand hover:underline" onClick={() => onOpenFindings(id)}>Open findings</button>}
+          {onOpenFindings && <button type="button" data-next-action="findings" className="text-brand hover:underline" onClick={() => onOpenFindings(id)}>Open findings</button>}
         </span>
       ))}
       {(run.status === 'pending' || run.status === 'running') && (

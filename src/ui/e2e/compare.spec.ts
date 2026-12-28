@@ -144,17 +144,24 @@ test('an existing data view can start a separate comparison with a dataset in th
 test('Open sample installs the invoice migration and finds what the migration broke', async ({ page, backend: _backend }) => {
   await page.goto('/')
   const primary = page.getByRole('button', { name: 'Open sample', exact: true })
-  await expect(primary).toHaveAccessibleDescription('Invoice migration')
+  await expect(primary).toHaveAccessibleDescription('Verify an invoice migration')
+  await expect(primary).toContainText('Recommended start')
+  await expect(page.getByText('Verify a data migration:', { exact: false })).toBeVisible()
   // Migration samples lead the gallery, and no sample is squeezed or clipped.
   const gallery = page.getByRole('region', { name: 'Samples' }).getByRole('button')
-  await expect(gallery).toHaveText([/Invoice migration/, 'Balance migration', 'Migration rehearsal', 'Monthly orders',
+  await expect(gallery).toHaveText([/invoice migration/, 'Balance migration', 'Migration rehearsal', 'Monthly orders',
     'Contact list cleanup', 'Reorder report', 'Statement reconciliation', 'Support response triage'])
   for (const button of await gallery.all()) {
     expect(await button.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   }
-  await primary.click()
-  await page.getByRole('button', { name: 'Run', exact: true }).click()
+  // The whole rehearsal from the keyboard: focus follows the next action.
+  await primary.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeFocused()
+  await page.keyboard.press('Enter')
   await expect(page.getByRole('contentinfo')).toContainText('Verified with blockers')
-  await page.getByRole('tab', { name: 'Compare', exact: true }).click()
+  await expect(page.getByRole('contentinfo').getByRole('button', { name: 'Open findings' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('tab', { name: 'Compare', exact: true })).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('row').filter({ hasText: 'Unexpected' })).toContainText('9001')
 })

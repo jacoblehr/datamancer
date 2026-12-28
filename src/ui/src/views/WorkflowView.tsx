@@ -177,6 +177,20 @@ export function WorkflowView({ workflowId }: Props) {
   })
   const runLogs = useRunStream(run?.id ?? null)
 
+  // Focus falls to the page when a workflow opens from Home, and when Run is
+  // disabled for the length of a run. Put it on the next action instead, without
+  // taking it from wherever the user has since moved.
+  const loaded = workflow?.id === workflowId
+  const busy = running || bindingBusy || run?.status === 'pending' || run?.status === 'running'
+  useEffect(() => {
+    if (!loaded || busy) return
+    const active = document.activeElement
+    if (active && active !== document.body && !active.matches(':disabled')) return
+    const next = document.querySelector<HTMLElement>('[data-next-action="findings"]')
+      ?? document.querySelector<HTMLElement>('[data-next-action="run"]:enabled')
+    next?.focus()
+  }, [loaded, busy, run?.id, run?.status, primaryId])
+
   // ── Loading and resets ─────────────────────────────────────────────────
   useEffect(() => { loadWorkflow(workflowId) }, [workflowId, loadWorkflow])
   useEffect(() => {

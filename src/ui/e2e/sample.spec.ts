@@ -18,6 +18,8 @@ test('sample walkthrough: open, run, rerun on next month, headless command', asy
   await page.getByRole('button', { name: 'Run', exact: true }).click()
   await expect(page.getByText('Succeeded')).toBeVisible()
   await expect(page.getByText(/39 rows in → 30 out/)).toBeVisible()
+  // With nothing to investigate, focus returns to Run.
+  await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeFocused()
   await page.screenshot({ path: 'test-results/walkthrough-2-run.png' })
 
   // Switching the primary file doesn't silently switch a named reference.
