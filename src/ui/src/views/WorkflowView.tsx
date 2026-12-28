@@ -117,6 +117,7 @@ export function WorkflowView({ workflowId }: Props) {
   const [activeStep, setActiveStep] = useState<WorkflowStep | null>(null)
   const [cursor, setCursor] = useState<StepCursor>({ kind: 'input' })
   const [inspector, setInspector] = useState<Inspector | null>(null)
+  const inspectorRef = useRef<HTMLDivElement>(null)
   // The cursor bar hosts the grid's search and controls, saving the grid a row.
   const [gridToolsSlot, setGridToolsSlot] = useState<HTMLDivElement | null>(null)
   const [compareSetupOpen, setCompareSetupOpen] = useState(false)
@@ -309,7 +310,8 @@ export function WorkflowView({ workflowId }: Props) {
     })
   }
 
-  function openFindings(selectedRun: Run, stepId: string) {
+  /** `keepInspector` is for the Compare tab, which only changes the view. */
+  function openFindings(selectedRun: Run, stepId: string, keepInspector = false) {
     const step = steps.find((candidate) => candidate.id === stepId)
     if (!step || !hasCompareEvidence(selectedRun, stepId)) return
     guard(() => {
@@ -318,6 +320,18 @@ export function WorkflowView({ workflowId }: Props) {
       setActiveStep(step)
       setCursor({ kind: 'through', stepId })
       setMode('compare')
+      if (!keepInspector) closeFloatingInspector()
+    })
+  }
+
+  /** A floating inspector covers the findings it just opened. Side by side, it stays. */
+  function closeFloatingInspector() {
+    const panel = inspectorRef.current?.closest('aside')
+    if (!panel || getComputedStyle(panel).position !== 'absolute') return
+    setInspector(null)
+    // Focus that was inside the panel goes with it; put it on the view now showing.
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) document.querySelector<HTMLElement>('[role="tab"][aria-label="Compare"]')?.focus()
     })
   }
 
@@ -328,7 +342,7 @@ export function WorkflowView({ workflowId }: Props) {
       ?? steps.find((item) => item.config.op === 'compare')
     if (!step) return
     if (candidate && hasCompareEvidence(candidate, step.id)) {
-      openFindings(candidate, step.id)
+      openFindings(candidate, step.id, true)
       return
     }
     guard(() => {
@@ -787,14 +801,14 @@ export function WorkflowView({ workflowId }: Props) {
         onInspectorChange={setInspector} onRun={() => void handleRunRef.current()} />}
       left={left}
       center={renderCentre()}
-      right={inspector && <WorkflowInspector inspector={inspector} workflow={wf}
+      right={inspector && <div ref={inspectorRef} className="contents"><WorkflowInspector inspector={inspector} workflow={wf}
         primary={findDataset(primaryId)} referenceIds={referenceIds}
         references={referenceIds.map((id) => [id, findDataset(inputs.references[id])] as const)}
         run={investigationContextValid ? (selectedCompareRun ?? run ?? lastRun) : null} logs={runLogs} acceptWorkflow={acceptWorkflow}
         onOpenDataset={(id, title) => openTab({ id, type: 'dataset', resourceId: id, title })}
         onExportDataset={(id) => void exportDataset(id, `${wf.name}-output`)}
         onAutomatedRun={onAutomatedRun} onCopied={() => mark('headless')} onClose={() => setInspector(null)}
-        compareStepIds={compareStepIds} onOpenFindings={openFindings} />}
+        compareStepIds={compareStepIds} onOpenFindings={openFindings} /></div>}
       rightPanelKey="workflow-inspector-width"
       bottomAuto
       bottom={run || runError ? (
