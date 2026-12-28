@@ -32,6 +32,8 @@ func (s *Server) handleDeleteDataset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer s.snapshotWork.Unlock()
+	s.datasetRefs.Lock()
+	defer s.datasetRefs.Unlock()
 	id := r.PathValue("id")
 	meta, err := s.store.GetDataset(id)
 	if errors.Is(err, store.ErrDatasetNotFound) {
@@ -42,8 +44,8 @@ func (s *Server) handleDeleteDataset(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
-	// Runs hold the shared lock while they execute, so none can start or
-	// change evidence while this exclusive check runs. Queued runs are covered
+	// Runs hold snapshotWork while they execute and datasetRefs guards a new
+	// start, so no evidence changes during this check. Queued runs are covered
 	// by their unresolved inputs.
 	runs, err := s.store.ListAllRuns()
 	if err != nil {

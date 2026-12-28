@@ -1,6 +1,8 @@
 package server
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"maps"
@@ -12,11 +14,15 @@ import (
 	"github.com/google/uuid"
 )
 
-// A run input is a dataset ID or a file path. Dataset IDs are UUIDs, which no
-// importable path is: the importer picks a format by file extension.
+// A run input is a dataset ID or a file path. Dataset IDs are UUIDs, and a
+// 64-character hex name is a step cache key or snapshot name. Neither is an
+// importable path: the importer picks a format by file extension.
 func isDatasetID(input string) bool {
-	_, err := uuid.Parse(input)
-	return err == nil
+	if _, err := uuid.Parse(input); err == nil {
+		return true
+	}
+	decoded, err := hex.DecodeString(input)
+	return err == nil && len(decoded) == sha256.Size
 }
 
 func missingDatasetError(id string) error {
@@ -24,12 +30,12 @@ func missingDatasetError(id string) error {
 }
 
 // saveStartedRun records an accepted run after checking that the datasets it
-// names exist. The shared lock makes the check and the save one step against a
-// delete: the start waits for a delete in progress and then sees the dataset
-// gone, or the delete runs later and sees the saved run.
+// names exist. A start waits for a dataset being deleted and then reports it
+// missing; a later delete sees the saved run, and a running cleanup sees the
+// claim.
 func (s *Server) saveStartedRun(run *domain.Run) error {
-	s.snapshotWork.RLock()
-	defer s.snapshotWork.RUnlock()
+	s.datasetRefs.Lock()
+	defer s.datasetRefs.Unlock()
 	for _, key := range slices.Sorted(maps.Keys(run.InputFiles)) {
 		id := run.InputFiles[key]
 		if !isDatasetID(id) {
@@ -43,5 +49,37 @@ func (s *Server) saveStartedRun(run *domain.Run) error {
 			return err
 		}
 	}
-	return s.store.SaveRun(run)
+	if err := s.store.SaveRun(run); err != nil {
+		return err
+	}
+	if s.startClaims != nil {
+		for _, id := range run.InputFiles {
+			s.startClaims[id] = true
+		}
+	}
+	return nil
+}
+
+// collectStartClaims records run inputs until the returned function is called.
+func (s *Server) collectStartClaims() (stop func()) {
+	s.datasetRefs.Lock()
+	defer s.datasetRefs.Unlock()
+	s.startClaims = map[string]bool{}
+	return func() {
+		s.datasetRefs.Lock()
+		defer s.datasetRefs.Unlock()
+		s.startClaims = nil
+	}
+}
+
+// deleteUnclaimed deletes a cleanup candidate unless a run has started on it
+// since the cleanup began.
+func (s *Server) deleteUnclaimed(ds *domain.Dataset) (freed int64, deleted bool, err error) {
+	s.datasetRefs.Lock()
+	defer s.datasetRefs.Unlock()
+	if s.startClaims[ds.ID] {
+		return 0, false, nil
+	}
+	freed, err = s.deleteDataset(ds)
+	return freed, err == nil, err
 }
