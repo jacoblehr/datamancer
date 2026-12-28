@@ -52,6 +52,16 @@ describe('CompareOptions', () => {
     expect(patched).toMatchObject({ reference_steps: original.reference_steps, unrecognized: 'keep' })
   })
 
+  it('saves typed tolerances as numbers and refuses other text', () => {
+    const patch = (absolute: unknown, relative: unknown = '') => compareParamsPatch({}, { input: 'actual', keys: [{ expected: 'id', actual: 'id' }], fields: [{ expected: 'amount', actual: 'amount', absolute, relative }], ignore: [], includeMatches: false, failOn: [] }).fields?.[0]
+    expect(patch('0.05', ' 1e-3 ')).toMatchObject({ absolute: 0.05, relative: 0.001 })
+    expect(patch('0.')).toMatchObject({ absolute: 0 })
+    expect(patch('  ')).not.toHaveProperty('absolute')
+    for (const bad of ['0,05', '-1', 'abc', 'Infinity', '1e999', '0x10']) {
+      expect(() => patch(bad)).toThrow('absolute tolerance must be a number')
+    }
+  })
+
   it('does not serialize UI-only automatic field markers', () => {
     const patched = compareParamsPatch({ reference_steps: [{ op: 'trim' }] }, { input: 'actual', keys: [{ expected: 'id', actual: 'id' }], fields: [{ expected: 'amount', actual: 'amount', __automatic: true }], ignore: [], includeMatches: false, failOn: [] })
     expect(patched.fields?.[0]).not.toHaveProperty('__automatic')

@@ -194,3 +194,25 @@ test('opening a sample with the mouse leaves focus alone', async ({ page, backen
   await expect(page.getByText(/^Rows 1-\d+ of 240/)).toBeVisible()
   await expect(page.locator('body')).toBeFocused()
 })
+
+test('a typed tolerance is saved as a number the run accepts', async ({ page, backend }) => {
+  await page.goto('/')
+  await installCompareFixture(backend)
+  await page.reload()
+  await page.getByText('Flagship customer compare (e2e)', { exact: true }).click()
+  await page.getByRole('button', { name: 'Flagship customer compare (e2e)', exact: true }).click()
+  await page.getByRole('button', { name: /Compare replacement customers/ }).click()
+
+  const tolerance = page.getByLabel('Absolute tolerance').nth(1)
+  const save = page.getByRole('button', { name: 'Save step' })
+  await tolerance.pressSequentially('0,05')
+  await expect(page.getByText('Absolute tolerance must be a number of zero or more')).toBeVisible()
+  await expect(save).toBeDisabled()
+  await tolerance.clear()
+  await tolerance.pressSequentially('30.5')
+  await save.click()
+  // The run would refuse a tolerance stored as text.
+  await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeEnabled()
+  await page.getByRole('button', { name: 'Run', exact: true }).click()
+  await expect(page.getByText('Succeeded').first()).toBeVisible({ timeout: 30_000 })
+})

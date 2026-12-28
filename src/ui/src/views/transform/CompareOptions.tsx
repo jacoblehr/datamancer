@@ -47,9 +47,32 @@ function normalizationPatch(row: CompareKey): Record<string, unknown> {
   }
 }
 
+const TOLERANCE_RULE = 'must be a number of zero or more, such as 0.05 (use a dot for decimals).'
+
+/** Whether typed text is a tolerance the engine accepts; blank means none. */
+function validTolerance(value: unknown): boolean {
+  const text = String(value ?? '').trim()
+  return text === '' || (/^(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?$/i.test(text) && Number.isFinite(Number(text)))
+}
+
+function ToleranceField({ label, value, onChange }: { label: string; value: unknown; onChange: (value: string) => void }) {
+  const invalid = !validTolerance(value)
+  return <div>
+    <Field label={label}><input className="field-input" inputMode="decimal" aria-invalid={invalid} value={String(value ?? '')} onChange={(e) => onChange(e.target.value)} placeholder="0" /></Field>
+    {invalid && <p role="alert" className="mt-0.5 text-danger">{label} {TOLERANCE_RULE}</p>}
+  </div>
+}
+
 function fieldPatch(row: CompareField): Record<string, unknown> {
   const out: Record<string, unknown> = {}
-  for (const key of ['absolute', 'relative', 'expected_expression', 'actual_expression']) {
+  // The inputs hold what was typed; the recipe needs numbers.
+  for (const key of ['absolute', 'relative'] as const) {
+    const text = String(row[key] ?? '').trim()
+    if (text === '') continue
+    if (!validTolerance(text)) throw new Error(`Field "${row.expected}": ${key} tolerance ${TOLERANCE_RULE}`)
+    out[key] = Number(text)
+  }
+  for (const key of ['expected_expression', 'actual_expression']) {
     const value = row[key]
     if (value !== undefined && value !== '') out[key] = value
   }
@@ -109,7 +132,8 @@ export function CompareOptions({ datasetId, step, onUpdateStep, onDirtyChange }:
   const keyNames = new Set(keys.map((key) => key.expected))
   const automaticFields = fields.length === 0 ? expectedNames.filter((name) => actualNames.includes(name) && !keyNames.has(name) && !ignore.includes(name)) : []
   const displayedFields: CompareField[] = [...fields, ...automaticFields.map((name) => ({ expected: name, actual: name, __automatic: true } as CompareField))]
-  const ready = Boolean(input.trim() && keys.length > 0 && keys.every((row) => row.expected.trim() && row.actual.trim()))
+  const ready = Boolean(input.trim() && keys.length > 0 && keys.every((row) => row.expected.trim() && row.actual.trim())
+    && fields.every((row) => validTolerance(row.absolute) && validTolerance(row.relative)))
 
   function dirty() {
     setSaved(false)
@@ -152,7 +176,7 @@ export function CompareOptions({ datasetId, step, onUpdateStep, onDirtyChange }:
 
     <section className="space-y-2"><h3 className="section-label">Key pairs</h3>{keys.length === 0 && <p className="text-gray-500">No key pairs yet.</p>}{keys.map((row, index) => <div key={index} className="rounded border border-surface-border/60 p-2 space-y-2"><div className="grid gap-2 sm:grid-cols-2"><Field label={`Expected key ${index + 1}`}><input className="field-input-mono" value={row.expected} onChange={(e) => updateKey(index, { expected: e.target.value })} /></Field><Field label={`Actual key ${index + 1}`}><input className="field-input-mono" value={row.actual} onChange={(e) => updateKey(index, { actual: e.target.value })} /></Field></div><div className="grid gap-2 sm:grid-cols-3"><Field label="Normalization"><select className="field-input" value={String(row.normalization ?? '')} onChange={(e) => updateKey(index, { normalization: e.target.value })}><option value="">None</option><option value="trim">Trim</option><option value="lowercase">Lowercase</option><option value="uppercase">Uppercase</option></select></Field><Field label="Cast"><input className="field-input-mono" value={String(row.cast ?? '')} onChange={(e) => updateKey(index, { cast: e.target.value })} placeholder="VARCHAR" /></Field><div className="flex self-end gap-1"><button type="button" className="icon-btn" aria-label={`Move key ${index + 1} up`} disabled={index === 0} onClick={() => moveKey(index, -1)}>↑</button><button type="button" className="icon-btn" aria-label={`Move key ${index + 1} down`} disabled={index === keys.length - 1} onClick={() => moveKey(index, 1)}>↓</button><button type="button" className="icon-btn" aria-label={`Remove key ${index + 1}`} onClick={() => { setKeys((current) => current.filter((_, i) => i !== index)); dirty() }}><Minus size={13} /></button></div></div></div>)}<button type="button" className="flex items-center gap-1 text-brand" onClick={() => { setKeys((current) => [...current, { expected: '', actual: '' }]); dirty() }}><Plus size={12} /> Add key</button></section>
 
-    <section className="space-y-2"><h3 className="section-label">Compared fields</h3>{displayedFields.length === 0 && <p className="text-gray-500">No mapped fields yet.</p>}{displayedFields.map((row, index) => { const automatic = Boolean(row.__automatic); return <div key={`${row.expected}-${index}`} className="rounded border border-surface-border/60 p-2 space-y-2"><div className="grid gap-2 sm:grid-cols-2"><Field label={`Expected field ${index + 1}`}><input className="field-input-mono" disabled={automatic} value={row.expected} onChange={(e) => updateField(index, { expected: e.target.value })} /></Field><Field label={`Actual field ${index + 1}`}><input className="field-input-mono" disabled={automatic} value={row.actual} onChange={(e) => updateField(index, { actual: e.target.value })} /></Field></div>{!automatic && <><div className="flex flex-wrap gap-3"><div className="flex gap-1"><button type="button" className="icon-btn" aria-label={`Move mapping ${index + 1} up`} disabled={index === 0} onClick={() => moveField(index, -1)}>↑</button><button type="button" className="icon-btn" aria-label={`Move mapping ${index + 1} down`} disabled={index === fields.length - 1} onClick={() => moveField(index, 1)}>↓</button><button type="button" className="icon-btn" aria-label={`Remove mapping ${index + 1}`} onClick={() => { setFields((current) => current.filter((_, i) => i !== index)); dirty() }}><Minus size={13} /></button></div></div><div className="grid gap-2 sm:grid-cols-2"><Field label="Absolute tolerance"><input className="field-input" inputMode="decimal" value={String(row.absolute ?? '')} onChange={(e) => updateField(index, { absolute: e.target.value })} placeholder="0" /></Field><Field label="Relative tolerance"><input className="field-input" inputMode="decimal" value={String(row.relative ?? '')} onChange={(e) => updateField(index, { relative: e.target.value })} placeholder="0" /></Field></div><ExpressionField label="Expected expression" params={{ expression: String(row.expected_expression ?? '') }} onChange={(value) => updateField(index, { expected_expression: value })} placeholder="column expression" /><ExpressionField label="Actual expression" params={{ expression: String(row.actual_expression ?? '') }} onChange={(value) => updateField(index, { actual_expression: value })} placeholder="column expression" /></>}</div> })}<button type="button" className="flex items-center gap-1 text-brand" onClick={() => { setFields((current) => [...current, { expected: '', actual: '' }]); dirty() }}><Plus size={12} /> Add mapping</button></section>
+    <section className="space-y-2"><h3 className="section-label">Compared fields</h3>{displayedFields.length === 0 && <p className="text-gray-500">No mapped fields yet.</p>}{displayedFields.map((row, index) => { const automatic = Boolean(row.__automatic); return <div key={`${row.expected}-${index}`} className="rounded border border-surface-border/60 p-2 space-y-2"><div className="grid gap-2 sm:grid-cols-2"><Field label={`Expected field ${index + 1}`}><input className="field-input-mono" disabled={automatic} value={row.expected} onChange={(e) => updateField(index, { expected: e.target.value })} /></Field><Field label={`Actual field ${index + 1}`}><input className="field-input-mono" disabled={automatic} value={row.actual} onChange={(e) => updateField(index, { actual: e.target.value })} /></Field></div>{!automatic && <><div className="flex flex-wrap gap-3"><div className="flex gap-1"><button type="button" className="icon-btn" aria-label={`Move mapping ${index + 1} up`} disabled={index === 0} onClick={() => moveField(index, -1)}>↑</button><button type="button" className="icon-btn" aria-label={`Move mapping ${index + 1} down`} disabled={index === fields.length - 1} onClick={() => moveField(index, 1)}>↓</button><button type="button" className="icon-btn" aria-label={`Remove mapping ${index + 1}`} onClick={() => { setFields((current) => current.filter((_, i) => i !== index)); dirty() }}><Minus size={13} /></button></div></div><div className="grid gap-2 sm:grid-cols-2"><ToleranceField label="Absolute tolerance" value={row.absolute} onChange={(absolute) => updateField(index, { absolute })} /><ToleranceField label="Relative tolerance" value={row.relative} onChange={(relative) => updateField(index, { relative })} /></div><ExpressionField label="Expected expression" params={{ expression: String(row.expected_expression ?? '') }} onChange={(value) => updateField(index, { expected_expression: value })} placeholder="column expression" /><ExpressionField label="Actual expression" params={{ expression: String(row.actual_expression ?? '') }} onChange={(value) => updateField(index, { actual_expression: value })} placeholder="column expression" /></>}</div> })}<button type="button" className="flex items-center gap-1 text-brand" onClick={() => { setFields((current) => [...current, { expected: '', actual: '' }]); dirty() }}><Plus size={12} /> Add mapping</button></section>
 
     {fields.length === 0 && <Field label="Exclude from automatic field mapping"><input className="field-input-mono" value={ignore.join(', ')} onChange={(e) => { setIgnore(e.target.value.split(',').map((v) => v.trim()).filter(Boolean)); dirty() }} placeholder="notes, metadata" /></Field>}
     <label className="flex items-center gap-2"><input type="checkbox" checked={includeMatches} onChange={(e) => { setIncludeMatches(e.target.checked); dirty() }} /> Include matching records</label>
