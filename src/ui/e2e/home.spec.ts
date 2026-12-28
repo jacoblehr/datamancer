@@ -69,6 +69,25 @@ async function checkRecommendedSample(page: Page, width: number) {
     }
     await page.mouse.move(0, 0)
     if (screenshots) await page.screenshot({ path: `${screenshots}/home-sample-${theme}-${width}.png` })
+    // Tab order around the tile, and a brand ring while the keyboard is on it.
+    const before = page.getByRole('button', { name: 'New project', exact: true })
+    await before.focus()
+    await page.keyboard.press('Tab')
+    await expect(tile).toBeFocused()
+    const brand = await marker.evaluate((el) => getComputedStyle(el).color)
+    // Outside a 2px surface-coloured offset, so it stands clear of the brand border.
+    const ring = `${brand} 0px 0px 0px 4px`
+    await expect.poll(() => tile.evaluate((el) => getComputedStyle(el).boxShadow)).toContain(ring)
+    console.log(`focus ${width}px ${theme}: ${await tile.evaluate((el) => getComputedStyle(el).boxShadow)}`)
+    if (screenshots) await page.screenshot({ path: `${screenshots}/home-sample-focus-${theme}-${width}.png` })
+    await page.keyboard.press('Tab')
+    await expect(samples.nth(1)).toBeFocused()
+    await expect.poll(() => tile.evaluate((el) => getComputedStyle(el).boxShadow)).not.toContain(ring)
+    await page.keyboard.press('Shift+Tab')
+    await expect(tile).toBeFocused()
+    await page.keyboard.press('Shift+Tab')
+    await expect(before).toBeFocused()
+    await before.blur()
   }
   await page.evaluate(() => { delete document.documentElement.dataset.theme })
 }
