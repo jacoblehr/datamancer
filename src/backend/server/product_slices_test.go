@@ -92,10 +92,11 @@ func TestInboxApprovalCanUseAndSaveActualSourceColumn(t *testing.T) {
 		t.Fatalf("job: %+v", status.Jobs)
 	}
 	job := status.Jobs[0]
-	var reviewed domain.AutomationJob
 	lifecycleRequest(t, s, http.MethodPost, base+"/jobs/"+job.ID+"/retry", inboxApproval{RunID: job.Event.RunID, SaveAliases: true,
-		Mappings: map[string][]domain.ColumnMapping{"main": {{ExpectedName: "name", ActualName: "person"}}}}, &reviewed)
-	if reviewed.State != domain.AutomationSucceeded {
+		Mappings: map[string][]domain.ColumnMapping{"main": {{ExpectedName: "name", ActualName: "person"}}}}, nil)
+	awaitInboxIdle(t, s, wf.ID)
+	reviewed, err := s.store.GetAutomationJob(wf.ID, job.ID)
+	if err != nil || reviewed == nil || reviewed.State != domain.AutomationSucceeded {
 		t.Fatalf("approved retry failed: %+v", reviewed)
 	}
 	fresh, err := s.store.GetWorkflow(wf.ID)

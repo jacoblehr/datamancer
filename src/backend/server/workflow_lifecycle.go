@@ -14,6 +14,7 @@ type workflowLifecycle struct {
 	mu       sync.Mutex
 	active   map[*workflowWork]struct{}
 	deleting *deletionScope
+	closed   bool
 }
 
 type workflowWork struct {
@@ -39,6 +40,9 @@ func (s *Server) startWorkflowWork(admission, parent context.Context, id string)
 	lifecycle := &s.workflowLifecycle
 	lifecycle.mu.Lock()
 	defer lifecycle.mu.Unlock()
+	if lifecycle.closed {
+		return nil, nil, workflowProblem{http.StatusServiceUnavailable, "server is shutting down"}
+	}
 	// Check the current parent under the admission lock, not the workflow
 	// snapshot a caller may have loaded before deletion began.
 	projectID, err := s.store.WorkflowProjectID(admission, id)
@@ -75,13 +79,7 @@ func (s *Server) deleteWhenQuiet(ctx context.Context, scope deletionScope, remov
 		return workflowProblem{http.StatusConflict, "another workflow or project deletion is in progress; try again later"}
 	}
 	lifecycle.deleting = &scope
-	var draining []<-chan struct{}
-	for work := range lifecycle.active {
-		if scope.contains(work) {
-			work.cancel()
-			draining = append(draining, work.done)
-		}
-	}
+	draining := lifecycle.cancelWork(&scope)
 	lifecycle.mu.Unlock()
 	defer func() {
 		lifecycle.mu.Lock()
@@ -101,4 +99,26 @@ func (s *Server) deleteWhenQuiet(ctx context.Context, scope deletionScope, remov
 		return err
 	}
 	return remove()
+}
+
+// cancelWork is called with mu held. A nil scope cancels all active work.
+func (lifecycle *workflowLifecycle) cancelWork(scope *deletionScope) []<-chan struct{} {
+	var draining []<-chan struct{}
+	for work := range lifecycle.active {
+		if scope == nil || scope.contains(work) {
+			work.cancel()
+			draining = append(draining, work.done)
+		}
+	}
+	return draining
+}
+
+func (lifecycle *workflowLifecycle) close() {
+	lifecycle.mu.Lock()
+	lifecycle.closed = true
+	draining := lifecycle.cancelWork(nil)
+	lifecycle.mu.Unlock()
+	for _, done := range draining {
+		<-done
+	}
 }

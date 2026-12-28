@@ -143,12 +143,9 @@ export function AutomationPanel({ workflow, onRan }: Props) {
   async function runNow() {
     setBusy('run')
     try {
-      const result = await workflowApi.runAutomationNow(workflow.id)
-      applyStatus(result.automation)
-      onRan?.()
-      const failed = (result.events ?? []).filter((e) => e.status !== 'succeeded' && e.status !== 'skipped').length
-      if (failed) toast.error(`${failed} automated run(s) did not succeed — see Recent activity`)
-      else toast.success(result.events?.some((e) => e.status === 'succeeded') ? 'Ran new files' : 'No new files ready')
+      await workflowApi.runAutomationNow(workflow.id)
+      void refreshStatus()
+      toast.success('Inbox check queued — see Recent activity for results')
     } catch (err) {
       toast.error(errorMessage(err))
     } finally {
@@ -159,11 +156,9 @@ export function AutomationPanel({ workflow, onRan }: Props) {
   async function retry(id: string, approval?: InboxApproval) {
     setBusy('retry')
     try {
-      const job = await workflowApi.retryAutomationJob(workflow.id, id, approval)
+      await workflowApi.retryAutomationJob(workflow.id, id, approval)
       void refreshStatus()
-      onRan?.()
-      if (job.state === 'succeeded') toast.success(approval ? 'Reviewed inbox job finished' : 'Inbox job finished')
-      else toast.error(job.event.message ?? 'Inbox job did not succeed')
+      toast.success('Inbox retry queued — see Recent activity for results')
     } catch (err) {
       if (approval) throw err // Display approval errors in the review dialog.
       toast.error(errorMessage(err))

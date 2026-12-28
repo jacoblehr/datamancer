@@ -18,6 +18,10 @@ import (
 	"github.com/google/uuid"
 )
 
+const defaultInboxJobTimeLimit = 2 * time.Minute
+
+var errInboxJobTimeLimit = errors.New("inbox job exceeded its per-job execution limit")
+
 // An approval is scoped to the attempt and captured input versions the user saw.
 type inboxApproval struct {
 	RunID       string                            `json:"runId"`
@@ -101,7 +105,11 @@ func inboxFileReady(job *domain.AutomationJob, now time.Time) bool {
 		job.FileKey == automation.FileVersionKey(info)
 }
 
-func (s *Server) attemptInboxJob(ctx context.Context, a *domain.Automation, wf *domain.Workflow, job *domain.AutomationJob, now time.Time, review *reviewedInboxRun) (domain.AutomationEvent, error) {
+func (s *Server) attemptInboxJob(parent context.Context, a *domain.Automation, wf *domain.Workflow, job *domain.AutomationJob, now time.Time, review *reviewedInboxRun) (domain.AutomationEvent, error) {
+	// Import, scheduling, execution and export share one budget for this file,
+	// not for the whole batch. Persist the outcome even when that budget ends.
+	ctx, cancel := context.WithTimeoutCause(parent, s.inboxJobTimeLimit, errInboxJobTimeLimit)
+	defer cancel()
 	job.State, job.UpdatedAt = domain.AutomationRunning, now
 	job.Attempts++
 	job.Event = domain.AutomationEvent{At: now, File: filepath.Base(job.Path), Status: job.State}
@@ -112,13 +120,18 @@ func (s *Server) attemptInboxJob(ctx context.Context, a *domain.Automation, wf *
 		return domain.AutomationEvent{}, err
 	}
 	ev := job.Event
-	if inboxFileReady(job, now) {
-		ev = s.runAutomationFile(ctx, a, wf, job, now, review)
-	} else {
-		ev.Status, ev.Message = domain.AutomationFailed, "File changed or disappeared before import; check the inbox."
+	if ctx.Err() == nil {
+		if inboxFileReady(job, now) {
+			ev = s.runAutomationFile(ctx, a, wf, job, now, review)
+		} else {
+			ev.Status, ev.Message = domain.AutomationFailed, "File changed or disappeared before import; check the inbox."
+		}
 	}
 	if ctx.Err() != nil && ev.Status != domain.AutomationSucceeded {
 		ev.Status, ev.Message = domain.AutomationInterrupted, "Attempt interrupted. Check the output before retrying."
+		if errors.Is(context.Cause(ctx), errInboxJobTimeLimit) {
+			ev.Message = fmt.Sprintf("%s (%s). Check the output before retrying.", errInboxJobTimeLimit, s.inboxJobTimeLimit)
+		}
 	}
 	job.State = ev.Status
 	if ev.Status == "check_failed" || ev.Status == "drift" {
@@ -128,66 +141,60 @@ func (s *Server) attemptInboxJob(ctx context.Context, a *domain.Automation, wf *
 	return ev, s.store.SaveAutomationJob(job)
 }
 
-func (s *Server) handleRetryInboxJob(w http.ResponseWriter, r *http.Request) {
+func (s *Server) prepareRetryInboxJob(w http.ResponseWriter, r *http.Request) func(context.Context) {
 	var approval inboxApproval
 	if err := readBody(w, r, &approval); err != nil && !errors.Is(err, io.EOF) {
 		writeError(w, http.StatusBadRequest, "invalid inbox approval")
-		return
+		return nil
 	}
 	id := r.PathValue("id")
-	ctx, finish, err := s.startWorkflowWork(r.Context(), r.Context(), id)
-	if err != nil {
-		s.writeErr(w, err)
-		return
-	}
-	defer finish()
 	a, err := s.store.GetAutomation(id)
 	if err != nil {
 		s.internalError(w, err)
-		return
+		return nil
 	}
 	if a == nil {
 		writeError(w, http.StatusNotFound, "this workflow has no inbox")
-		return
+		return nil
 	}
 	now := time.Now()
 	if err := s.recoverInboxJobs(id, now); err != nil {
 		s.internalError(w, err)
-		return
+		return nil
 	}
 	job, err := s.store.GetAutomationJob(id, r.PathValue("jobId"))
 	if err != nil {
 		s.internalError(w, err)
-		return
+		return nil
 	}
 	if job == nil {
 		writeError(w, http.StatusNotFound, "inbox job not found")
-		return
+		return nil
 	}
 	if err := validateInboxRetry(a, job, approval, now); err != nil {
 		writeError(w, http.StatusConflict, err.Error())
-		return
+		return nil
 	}
 	wf, err := s.store.GetWorkflow(id)
 	if err != nil {
 		s.internalError(w, err)
-		return
+		return nil
 	}
 	var review *reviewedInboxRun
 	if len(approval.Mappings) != 0 {
-		review, err = s.reviewInboxRun(ctx, wf, approval)
+		review, err = s.reviewInboxRun(r.Context(), wf, approval)
 		if err != nil {
 			writeError(w, http.StatusUnprocessableEntity, err.Error())
-			return
+			return nil
 		}
 	}
-	ev, err := s.attemptInboxJob(ctx, a, wf, job, now, review)
-	if err != nil {
-		s.internalError(w, err)
-		return
+	return func(ctx context.Context) {
+		ev, err := s.attemptInboxJob(ctx, a, wf, job, now, review)
+		if err != nil {
+			ev = domain.AutomationEvent{At: now, File: filepath.Base(job.Path), Status: domain.AutomationFailed, Message: "cannot save inbox job: " + err.Error()}
+		}
+		s.recordAutomation(a, wf, ev)
 	}
-	s.recordAutomation(a, wf, ev)
-	writeJSON(w, http.StatusOK, job)
 }
 
 func validateInboxRetry(a *domain.Automation, job *domain.AutomationJob, approval inboxApproval, now time.Time) error {

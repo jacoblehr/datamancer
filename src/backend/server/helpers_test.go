@@ -37,6 +37,18 @@ func (s *Server) collectGarbage(ctx context.Context) (GCResult, error) {
 	return result, err
 }
 
+// awaitInboxIdle waits for a just-accepted manual operation to release its lock.
+func awaitInboxIdle(t *testing.T, s *Server, id string) {
+	t.Helper()
+	for range 1000 {
+		if !s.automationLocks.isBusy(id) {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("inbox %q did not become idle within 5s", id)
+}
+
 // CheckAutomations performs one poll and waits for the checks it starts.
 func (s *Server) CheckAutomations(ctx context.Context, now time.Time) {
 	var active sync.WaitGroup
