@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ignoreRepeatedEnter } from '../../lib/inputModality'
 import clsx from 'clsx'
 import { Activity, FileCode2, FolderInput, GitCompare, History, Loader2, Pencil, Play, ScrollText, Table2 } from 'lucide-react'
 import type { Inspector, PanelMode, ViewMode } from './workbenchModes'
@@ -120,6 +121,7 @@ export function WorkflowToolbar({ name, mode, inspector, running, bindingBusy, r
           disabled={running || bindingBusy || Boolean(runDisabledReason)}
           onClick={() => onRun()}
           data-next-action="run"
+          onKeyDown={ignoreRepeatedEnter}
           title={runDisabledReason ?? 'Run the workflow on the selected inputs (Ctrl+Enter)'}
         >
           {running || bindingBusy ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Play size={14} aria-hidden />}

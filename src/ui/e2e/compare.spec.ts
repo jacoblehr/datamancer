@@ -144,7 +144,7 @@ test('an existing data view can start a separate comparison with a dataset in th
 test('Open sample installs the invoice migration and finds what the migration broke', async ({ page, backend: _backend }) => {
   await page.goto('/')
   const primary = page.getByRole('button', { name: 'Open sample', exact: true })
-  await expect(primary).toHaveAccessibleDescription('Verify an invoice migration')
+  await expect(primary).toHaveAccessibleDescription('Recommended start Verify an invoice migration')
   await expect(primary).toContainText('Recommended start')
   await expect(page.getByText('Verify a data migration:', { exact: false })).toBeVisible()
   // Migration samples lead the gallery, and no sample is squeezed or clipped.
@@ -164,4 +164,33 @@ test('Open sample installs the invoice migration and finds what the migration br
   await page.keyboard.press('Enter')
   await expect(page.getByRole('tab', { name: 'Compare', exact: true })).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('row').filter({ hasText: 'Unexpected' })).toContainText('9001')
+})
+
+test('a held Enter does not run the sample or open its findings', async ({ page, backend: _backend }) => {
+  await page.goto('/')
+  const run = page.getByRole('button', { name: 'Run', exact: true })
+  const runBar = page.getByRole('contentinfo')
+  await page.getByRole('button', { name: 'Open sample', exact: true }).focus()
+  // A second keyboard.down of a key already held is a key repeat.
+  await page.keyboard.down('Enter')
+  await expect(run).toBeFocused()
+  for (let i = 0; i < 5; i++) await page.keyboard.down('Enter')
+  await page.waitForTimeout(1000)
+  await expect(runBar).toHaveCount(0)
+  await page.keyboard.up('Enter')
+
+  await page.keyboard.down('Enter')
+  const openFindings = runBar.getByRole('button', { name: 'Open findings' })
+  await expect(openFindings).toBeFocused()
+  for (let i = 0; i < 5; i++) await page.keyboard.down('Enter')
+  await page.keyboard.up('Enter')
+  await expect(page.getByRole('tab', { name: 'Data', exact: true })).toHaveAttribute('aria-selected', 'true')
+})
+
+test('opening a sample with the mouse leaves focus alone', async ({ page, backend: _backend }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Open sample', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeEnabled()
+  await expect(page.getByText(/^Rows 1-\d+ of 240/)).toBeVisible()
+  await expect(page.locator('body')).toBeFocused()
 })
