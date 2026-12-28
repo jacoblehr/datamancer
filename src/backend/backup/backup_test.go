@@ -315,3 +315,29 @@ func TestRestoreRejectsMissingSnapshotsAndCorruptDatabase(t *testing.T) {
 		}
 	}
 }
+
+func TestRestoreRefusesAbsoluteSnapshotPath(t *testing.T) {
+	dir := t.TempDir()
+	st, err := store.Open(filepath.Join(dir, DatabaseName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	outside := filepath.Join(t.TempDir(), "keep.parquet")
+	if err := st.SaveDataset(&domain.Dataset{ID: "ds-1", Name: "orders", SnapshotPath: outside}); err != nil {
+		t.Fatal(err)
+	}
+	archive := filepath.Join(t.TempDir(), "backup.tar.gz")
+	if err := Create(t.Context(), st.DB(), dir, archive); err != nil {
+		t.Fatal(err)
+	}
+	dest := t.TempDir()
+	for _, err := range []error{Verify(archive), Restore(archive, dest)} {
+		if err == nil || !strings.Contains(err.Error(), "absolute snapshot path") {
+			t.Fatalf("absolute path accepted: %v", err)
+		}
+	}
+	if !onlyLockLeft(t, dest) {
+		t.Fatal("destination not left empty")
+	}
+}

@@ -392,7 +392,7 @@ func verifyDataDir(dir string) error {
 			return err
 		}
 		if filepath.IsAbs(path) {
-			continue // outside the data directory; never archived
+			return fmt.Errorf("restore: dataset %s records an absolute snapshot path", id)
 		}
 		path = filepath.ToSlash(path)
 		if !archiveSnapshotName(path) {
