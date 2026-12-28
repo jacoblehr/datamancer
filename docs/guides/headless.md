@@ -167,6 +167,20 @@ fields:
 
 Findings then show the expression results, not the original text.
 
+### Dates written in different formats
+
+To compare dates that the two files write differently, read each side with `strptime` and its own format:
+
+```yaml
+fields:
+  - expected: order_date      # 31/12/2025
+    actual: order_date        # 12/31/2025
+    expected_expression: "CAST(strptime(NULLIF(TRIM(order_date), ''), '%d/%m/%Y') AS DATE)"
+    actual_expression: "CAST(strptime(NULLIF(TRIM(order_date), ''), '%m/%d/%Y') AS DATE)"
+```
+
+Use `strptime`, not `try_strptime`: `strptime` fails the run on a value it cannot read, while `try_strptime` turns it into an empty value, and two empty values compare as equal. If one side is already imported as a date (`2025-12-31`), set the expression on the text side only.
+
 ### Cleaning the reference
 
 Steps placed before the `compare` step clean only the expected side. To clean the reference dataset, list the transforms in the compare step's `reference_steps`; a second workflow pipeline for it does not exist. (A field's `actual_expression` can convert that one compared value, but not a key and not the dataset.)
@@ -206,6 +220,8 @@ fields:
 ```
 
 A key mapping accepts `expected`, `actual`, `normalization` and `cast`; a field mapping accepts `expected`, `actual`, `absolute`, `relative`, `expected_expression`, `actual_expression` and `timezone`. `left` and `right` are older spellings of `expected` and `actual`. Any other key is an error, so a misspelt setting cannot silently leave a comparison exact.
+
+**Times without a zone are treated as UTC.** A time with an offset (`10:00+02:00`) is converted to UTC, so it equals `08:00` written without one. A field needs `timezone: UTC` when either side is a date and time, including the result of an expression. `UTC` is the only accepted value: other zones, such as `Europe/Berlin`, are refused and not converted. If a file holds local times, state each time's offset in the data or in the expression that reads it.
 
 Desktop and headless runs use the same comparison engine. By default, findings other than matches and tolerated
 numeric differences reject the run. A compare step can set `params.fail_on` to the categories that should reject it;

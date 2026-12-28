@@ -60,7 +60,8 @@ Windows permissions have not been examined.
 
 Uninstalling the app does not by itself remove your data. To remove it:
 
-1. Quit the app, and stop any `automate` process and scheduled `run` jobs.
+1. Quit the app, and stop any `automate` process and scheduled `run` jobs (see
+   [stopping](../README.md#logs-stopping-and-the-lock-file)).
 2. Look through your project folders and note where you saved exports, reports, lineage files, backups and
    automation output. Backups contain your data.
 3. Delete `~/.datamancer`, `~/.datamancer-cli`, and any directory you used with `DATAMANCER_DATA_DIR` or
