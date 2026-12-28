@@ -153,12 +153,13 @@ test('an existing data view can start a separate comparison with a dataset in th
 test('Open sample installs the invoice migration and finds what the migration broke', async ({ page, backend: _backend }) => {
   await page.goto('/')
   const primary = page.getByRole('button', { name: 'Open sample', exact: true })
-  await expect(primary).toHaveAccessibleDescription('Recommended start Verify an invoice migration')
-  await expect(primary).toContainText('Recommended start')
+  await expect(primary).toHaveAccessibleDescription('Start here Verify an invoice migration')
+  await expect(primary).toContainText('Start here', { useInnerText: true })
+  await expect(primary).not.toContainText(/recommended start|invoice migration/i, { useInnerText: true })
   await expect(page.getByText('Verify a data migration:', { exact: false })).toBeVisible()
   // Migration samples lead the gallery, and no sample is squeezed or clipped.
   const gallery = page.getByRole('region', { name: 'Samples' }).getByRole('button')
-  await expect(gallery).toHaveText([/invoice migration/, 'Balance migration', 'Migration rehearsal', 'Monthly orders',
+  await expect(gallery).toHaveText([/^Open sample/, 'Balance migration', 'Migration rehearsal', 'Monthly orders',
     'Contact list cleanup', 'Reorder report', 'Statement reconciliation', 'Support response triage'])
   for (const button of await gallery.all()) {
     expect(await button.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
