@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"datamancer/src/backend/domain"
@@ -30,6 +31,9 @@ var ErrDatasetNotFound = fmt.Errorf("dataset %w", ErrNotFound)
 type Store struct {
 	db     *sql.DB
 	dbPath string
+	// recipes serializes workflow writes: a recipe file and its record change
+	// outside a single database transaction.
+	recipes sync.Mutex
 }
 
 // Open opens (or creates) the SQLite database at dbPath.
@@ -249,15 +253,34 @@ func commitSchema(tx *sql.Tx) error {
 // ── Workflows ─────────────────────────────────────────────────────────────────
 
 // SaveWorkflow inserts or updates a workflow. A project workflow's
-// definition is written to its recipe file first.
+// definition is written to its recipe file first, and the file is put back if
+// the record cannot be saved. A crash between the two leaves the new file,
+// which is the definition that reads use.
 func (s *Store) SaveWorkflow(wf *domain.Workflow) error {
+	s.recipes.Lock()
+	defer s.recipes.Unlock()
 	if err := s.assignRecipePath(wf); err != nil {
 		return err
 	}
-	if err := s.writeRecipeFile(s.db, wf); err != nil {
+	staged, err := s.stageRecipeFile(s.db, wf)
+	if err != nil {
 		return err
 	}
-	return s.saveWorkflowRow(wf)
+	defer staged.discard()
+	previous, err := staged.previous()
+	if err != nil {
+		return err
+	}
+	if err := staged.publish(); err != nil {
+		return err
+	}
+	if err := s.saveWorkflowRow(wf); err != nil {
+		if restoreErr := staged.restore(previous); restoreErr != nil {
+			return errors.Join(err, fmt.Errorf("restore recipe file: %w", restoreErr))
+		}
+		return err
+	}
+	return nil
 }
 
 // saveWorkflowRow writes the workflow's record without touching its file.
@@ -351,6 +374,8 @@ func (s *Store) DeleteWorkflow(id string) error {
 }
 
 func (s *Store) deleteWorkflow(id string, removeFile bool) error {
+	s.recipes.Lock()
+	defer s.recipes.Unlock()
 	var recipeRoot *os.Root
 	var leaf string
 	if removeFile {
