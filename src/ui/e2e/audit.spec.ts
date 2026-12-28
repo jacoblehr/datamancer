@@ -77,7 +77,7 @@ for (const { width, height, theme } of [
     await page.screenshot({ path: `test-results/audit-automate-${theme}.png` })
     const preview = page.getByRole('region', { name: 'Step preview' })
     expect((await preview.boundingBox())!.width).toBeGreaterThan(220)
-    const previewTotal = preview.getByText('Total rows', { exact: true })
+    const previewTotal = preview.getByTestId('preview-summary')
     await previewTotal.scrollIntoViewIfNeeded()
     await expect(previewTotal).toBeInViewport()
   })
