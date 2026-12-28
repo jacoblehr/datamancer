@@ -3,6 +3,7 @@ package duckdb
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -323,8 +324,12 @@ func isNumericType(t domain.ColumnType) bool {
 // sideType is the type one side of a field is compared as (the column's, or
 // whatever its expression yields), and whether its values are floating point.
 func (s *Store) sideType(ds *domain.Dataset, column domain.Column, name, expression string) (domain.ColumnType, bool, error) {
+	expr, err := fieldExpression(name, expression)
+	if err != nil {
+		return "", false, err
+	}
 	var dbType string
-	if err := s.DB().QueryRow("SELECT column_type FROM (DESCRIBE SELECT " + fieldExpression(name, expression) + " FROM " + SnapshotSource(ds.SnapshotPath) + ")").Scan(&dbType); err != nil {
+	if err := s.DB().QueryRow("SELECT column_type FROM (DESCRIBE SELECT " + expr + " FROM " + SnapshotSource(ds.SnapshotPath) + ")").Scan(&dbType); err != nil {
 		return "", false, err
 	}
 	floating := dbType == "DOUBLE" || dbType == "FLOAT"
@@ -441,11 +446,32 @@ func normalizeKey(expr string, key domain.CompareKey) string {
 	}
 	return expr
 }
-func fieldExpression(name, expression string) string {
-	if expression != "" {
-		return expression
+var safeCompareExpression = regexp.MustCompile(`^[A-Za-z0-9_"\.\(\),\s+\-*/%:<>!=|&]+$`)
+
+func isSafeCompareExpression(expression string) bool {
+	if expression == "" {
+		return false
 	}
-	return quoteIdent(name)
+	if !safeCompareExpression.MatchString(expression) {
+		return false
+	}
+	upper := strings.ToUpper(expression)
+	for _, token := range []string{";", "--", "/*", "*/", "SELECT ", "FROM ", "UNION ", "INSERT ", "UPDATE ", "DELETE ", "DROP ", "ALTER ", "CREATE ", "ATTACH ", "DETACH ", "COPY "} {
+		if strings.Contains(upper, token) {
+			return false
+		}
+	}
+	return true
+}
+
+func fieldExpression(name, expression string) (string, error) {
+	if expression != "" {
+		if !isSafeCompareExpression(expression) {
+			return "", fmt.Errorf("compare: invalid expression")
+		}
+		return expression, nil
+	}
+	return quoteIdent(name), nil
 }
 func tagged(expr, typ string) string {
 	return "CASE WHEN " + expr + " IS NULL THEN NULL ELSE " + quoteLiteral(typ) + " || ':' || CAST(" + expr + " AS VARCHAR) END"
