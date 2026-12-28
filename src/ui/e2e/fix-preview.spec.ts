@@ -178,6 +178,26 @@ test('keyboard: Tab stays inside the preview and Enter applies once', async ({ p
   expect((await sample(backend)).steps).toHaveLength(before.steps.length + 1)
 })
 
+test('workflow shortcuts do nothing while the preview is open', async ({ page, backend }) => {
+  const opener = await openPadded(page, backend, 'issues')
+  const { id } = await sample(backend)
+  const runs = async () => (await api<unknown[]>(backend, 'GET', `/workflows/${id}/runs?limit=10`)).length
+  const dialog = await openPreview(page, opener)
+  const profileTab = page.getByRole('tab', { name: 'Profile', exact: true })
+
+  await page.keyboard.press('Control+Enter')
+  await page.keyboard.press('Control+1')
+  await expect(dialog).toBeVisible()
+  await expect(profileTab).toHaveAttribute('aria-selected', 'true')
+
+  // Once it is closed both work, and the run they start is the only one.
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Control+Enter')
+  await expect.poll(runs).toBe(1)
+  await page.keyboard.press('Control+1')
+  await expect(profileTab).toHaveAttribute('aria-selected', 'false')
+})
+
 test('dataset view: a failed apply leaves no workflow, a double apply makes one', async ({ page, backend }) => {
   const opener = await openPadded(page, backend, 'issues', 'dataset')
   const before = await workflows(backend)
@@ -224,9 +244,10 @@ test('run history: preview, stale after a step changes, then apply once', async 
 
   await opener.click()
   await expect(dialog.getByRole('status')).toHaveText(/rows will change\./)
-  // The step before the position is renamed elsewhere; Ctrl+Enter starts a run, which reloads the workflow.
+  // The step before the position is renamed elsewhere. The modal blocks every in-app way to
+  // reload the workflow, so the Run button behind it is clicked from script to stand in for one.
   await api(backend, 'PUT', `/workflows/${before.id}/steps/${before.steps[1].id}`, { ...before.steps[1], name: 'Renamed elsewhere' })
-  await page.keyboard.press('Control+Enter')
+  await page.getByRole('button', { name: 'Run', exact: true }).evaluate((button: HTMLElement) => button.click())
   await expect(dialog.getByRole('status')).toHaveText('The data changed. Preview again.')
   const apply = dialog.getByRole('button', { name: 'Apply step' })
   await expect(apply).toHaveAttribute('aria-disabled', 'true')

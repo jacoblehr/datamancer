@@ -297,6 +297,8 @@ export function WorkflowView({ workflowId }: Props) {
   shortcutRef.current = { busy, primaryId, mode, guard, draft: currentDraft }
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
+      // A modal dialog owns the keyboard: no run or view change behind it.
+      if (document.querySelector('[aria-modal="true"]')) return
       const ctrl = e.ctrlKey || e.metaKey
       const { busy, primaryId: input, mode: m, guard: g, draft: openDraft } = shortcutRef.current
       if (e.key === 'Escape' && openDraft) { closeDraft(); return }
