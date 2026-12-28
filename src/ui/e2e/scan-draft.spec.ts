@@ -25,7 +25,7 @@ test('suggest steps: propose, preview, add', async ({ page, backend }) => {
   const add = dialog.getByRole('button', { name: /^Add selected/ })
   await expect(add).toBeDisabled()
   await dialog.getByRole('button', { name: 'Preview selected' }).click()
-  await expect(dialog.getByText(/changed rows in the first 20 rows/).first()).toBeVisible()
+  await expect(dialog.getByText(/changed rows.* across the whole dataset/).first()).toBeVisible()
   await expect(add).toBeEnabled()
   await add.click()
 

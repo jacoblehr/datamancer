@@ -2,7 +2,7 @@ import type { TransformOp, Column, Dataset } from '../../types'
 import { Field } from './Field'
 import { ExpressionField, expressionPlaceholder } from './ExpressionNotes'
 
-export function RowOptions({ op, params, updateParam, allCols, datasets, datasetId }: { op: TransformOp; params: Record<string, string>; updateParam: (key: string, value: string) => void; allCols: Column[]; datasets: Record<string, Dataset>; datasetId: string }) {
+export function RowOptions({ op, params, updateParam, allCols, datasets, datasetId, newJoin }: { op: TransformOp; params: Record<string, string>; updateParam: (key: string, value: string) => void; allCols: Column[]; datasets: Record<string, Dataset>; datasetId: string; newJoin?: boolean }) {
   return (
     <>
     {op === 'filter_rows' && (
@@ -112,9 +112,10 @@ export function RowOptions({ op, params, updateParam, allCols, datasets, dataset
             <Field label="Rows without a match">
               <select
                 className="field-input text-xs"
-                value={params.how ?? 'inner'}
+                value={params.how ?? (newJoin ? '' : 'inner')}
                 onChange={(e) => updateParam('how', e.target.value)}
               >
+                {newJoin && <option value="">Choose…</option>}
                 <option value="inner">Drop them (inner join)</option>
                 <option value="left">Keep them with empty values (left join)</option>
               </select>

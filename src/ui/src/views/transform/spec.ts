@@ -206,6 +206,14 @@ export function readForm(config: Record<string, unknown> | undefined): FormState
   }
 }
 
+/**
+ * A join being added must say what happens to unmatched rows. A step already
+ * saved as a join keeps the recipe default (inner) when it omits `how`.
+ */
+export function needsJoinChoice(op: TransformOp, how: unknown, savedConfig: Record<string, unknown> | undefined, draft = false): boolean {
+  return op === 'join' && !how && (draft || savedConfig?.op !== 'join')
+}
+
 /** Whether the form holds enough to preview: each op names what it cannot run without. */
 export function canPreviewForm({ op, columns, params, enumPairs, outputColumn, aggregations }: FormState): boolean {
   switch (op) {

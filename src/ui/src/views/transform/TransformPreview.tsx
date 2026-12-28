@@ -3,8 +3,9 @@ import { AlertTriangle, CheckCircle2, Filter, Loader2, Sparkles } from 'lucide-r
 import type { ColumnDiff, DiffResult, TransformOp } from '../../types'
 import { VisibleWhitespace } from '../../components/VisibleWhitespace'
 import { GridView } from '../GridView'
+import { isRowOp } from './spec'
 
-export function TransformPreview({ preview, previewLoading, error, op, columns, outputColumn, canPreview, inputDatasetId }: {
+export function TransformPreview({ preview, previewLoading, error, op, columns, outputColumn, canPreview, inputDatasetId, pendingHint }: {
   preview: DiffResult | null
   /** The data arriving at this step: shown until there is a preview, so the editor never hides the data. */
   inputDatasetId?: string
@@ -14,15 +15,22 @@ export function TransformPreview({ preview, previewLoading, error, op, columns, 
   columns: string[]
   outputColumn: string
   canPreview: boolean
+  /** What is still missing before there can be a preview, when "choose columns" would be wrong. */
+  pendingHint?: string
 }) {
   const [showChangedOnly, setShowChangedOnly] = useState(true)
+  // Whole-table operations drop, reorder or rebuild rows, so the nth input row
+  // is not the nth output row and a positional before/after would be wrong.
+  const rowOp = isRowOp(op)
   if (!preview && !previewLoading && !error && inputDatasetId) {
     return (
       <div role="region" aria-label="Step preview" className="flex h-96 min-w-0 flex-1 flex-col @xl:h-auto @xl:min-h-0">
         <p className="flex flex-none items-center gap-2 border-b border-surface-border bg-surface-raised/40 px-3 py-1.5 text-xs text-gray-400">
           <Sparkles size={12} className="flex-none text-brand" aria-hidden />
-          <span className="truncate">
-            {op === 'derived'
+          <span className={pendingHint ? undefined : 'truncate'}>
+            {pendingHint
+              ? `The data arriving at this step. ${pendingHint}`
+              : op === 'derived'
               ? 'The data arriving at this step. Enter an expression and an output column, then preview.'
               : canPreview
               ? 'The data arriving at this step. Preview (Ctrl+Enter) to see the before/after.'
@@ -40,24 +48,27 @@ export function TransformPreview({ preview, previewLoading, error, op, columns, 
           {/* Summary stats + changed-only toggle */}
           <div className="mb-3 grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-2 text-xs">
             <PreviewStat label="Total rows" value={preview.summary.totalRows.toLocaleString()} />
-            <PreviewStat label="Changed" value={preview.summary.changedRows.toLocaleString()} tone={preview.summary.changedRows > 0 ? 'warning' : undefined} />
+            {/* A join rebuilds rows, so there is no per-row change to count. */}
+            {op !== 'join' && <PreviewStat label="Changed" value={preview.summary.changedRows.toLocaleString()} tone={preview.summary.changedRows > 0 ? 'warning' : undefined} />}
             <PreviewStat label="New rows" value={preview.summary.addedRows.toLocaleString()} tone={preview.summary.addedRows > 0 ? 'success' : undefined} />
             <PreviewStat label="Removed" value={preview.summary.removedRows.toLocaleString()} tone={preview.summary.removedRows > 0 ? 'danger' : undefined} />
           </div>
-          <div className="mb-4 flex justify-end">
-            <button
-              className={`flex items-center gap-1 text-2xs px-2 py-0.5 rounded border transition-colors ${
-                showChangedOnly
-                  ? 'bg-brand/20 border-brand/50 text-brand'
-                  : 'border-surface-border/50 text-gray-500 hover:text-gray-300 hover:border-surface-border'
-              }`}
-              onClick={() => setShowChangedOnly((v) => !v)}
-              aria-pressed={showChangedOnly}
-            >
-              <Filter size={10} aria-hidden />
-              {showChangedOnly ? 'Changed rows only' : 'All rows'}
-            </button>
-          </div>
+          {!rowOp && (
+            <div className="mb-4 flex justify-end">
+              <button
+                className={`flex items-center gap-1 text-2xs px-2 py-0.5 rounded border transition-colors ${
+                  showChangedOnly
+                    ? 'bg-brand/20 border-brand/50 text-brand'
+                    : 'border-surface-border/50 text-gray-500 hover:text-gray-300 hover:border-surface-border'
+                }`}
+                onClick={() => setShowChangedOnly((v) => !v)}
+                aria-pressed={showChangedOnly}
+              >
+                <Filter size={10} aria-hidden />
+                {showChangedOnly ? 'Changed rows only' : 'All rows'}
+              </button>
+            </div>
+          )}
 
           {/* Warnings */}
           {preview.summary.warnings && preview.summary.warnings.length > 0 && (
@@ -72,15 +83,17 @@ export function TransformPreview({ preview, previewLoading, error, op, columns, 
           )}
 
           {/* Zero-changes callout */}
-          {preview.summary.changedRows === 0 && (
+          {(!rowOp || op === 'assert') && preview.summary.changedRows === 0 && preview.summary.addedRows === 0 && preview.summary.removedRows === 0 && (
             <div className="mb-4 flex items-center gap-2 rounded border border-surface-border/50 bg-surface-raised/40 px-3 py-2 text-xs text-gray-500">
               <CheckCircle2 size={13} className="text-gray-500" aria-hidden />
               No rows would be changed by this transform.
             </div>
           )}
 
+          {rowOp && <ResultRows diff={preview} join={op === 'join'} />}
+
           {/* Per-column diff tables */}
-          {(op === 'derived' ? ['derived'] : columns).map((col) => {
+          {!rowOp && (op === 'derived' ? ['derived'] : columns).map((col) => {
             const srcCol = col === 'derived' ? '' : col
             const outCol = (columns.length === 1 && outputColumn) ? outputColumn : (col === 'derived' ? outputColumn : col)
             const colDiff = preview.summary.columnDiffs?.find(
@@ -133,6 +146,38 @@ export function TransformPreview({ preview, previewLoading, error, op, columns, 
 function DiffValue({ value }: { value: string }) {
   if (!value) return <em className="text-gray-500">null</em>
   return <VisibleWhitespace value={value} />
+}
+
+/** The first rows of a whole-table operation's result. */
+function ResultRows({ diff, join }: { diff: DiffResult; join: boolean }) {
+  const { removedRows, addedRows } = diff.summary
+  const { columns, rows } = diff.after
+  const count = (n: number) => `${n.toLocaleString()} ${n === 1 ? 'row' : 'rows'}`
+  return (
+    <>
+      <p className="mb-1.5 text-xs text-gray-400">
+        {removedRows > 0 && `${count(removedRows)} removed${join ? ' (no match)' : ''}. `}
+        {addedRows > 0 && `${count(addedRows)} added${join ? ' by repeated keys' : ''}. `}
+        {rows.length === 0 ? 'The result has no rows.' : `First ${count(rows.length)} of the result:`}
+      </p>
+      <div className="overflow-x-auto rounded-lg border border-surface-border">
+        <table aria-label="Result rows" className="w-full text-xs font-mono">
+          <thead className="bg-surface-raised">
+            <tr className="border-b border-surface-border text-gray-400">
+              {columns.map((c) => <th key={c.name} className="whitespace-nowrap px-3 py-2 text-left">{c.name}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row, i) => (
+              <tr key={i} className="border-b border-surface-border/25 last:border-b-0">
+                {columns.map((c) => <td key={c.name} className="whitespace-nowrap px-3 py-2 text-gray-300"><DiffValue value={String(row[c.name] ?? '')} /></td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  )
 }
 
 function DiffTable({ diff, srcCol, outCol, showChangedOnly }: { diff: DiffResult; srcCol: string; outCol: string; showChangedOnly: boolean }) {

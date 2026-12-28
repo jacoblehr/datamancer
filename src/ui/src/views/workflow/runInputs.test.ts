@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { workflowApi } from '../../api/workflow'
 import type { InputBinding, WorkflowStep } from '../../types'
-import { checkRunInputs, referenceInputIds, remapBinding } from './runInputs'
+import { checkRunInputs, previewedReference, referenceInputIds, remapBinding } from './runInputs'
 
 const primary: InputBinding = { datasetId: 'primary', contractId: 'orders', status: 'ready', confidence: 1, columnMappings: [] }
 const prices: InputBinding = { ...primary, datasetId: 'lookup', contractId: 'prices', status: 'needs_review' }
@@ -58,5 +58,18 @@ describe('remapBinding', () => {
 
   it('marks a column missing when the choice is cleared', () => {
     expect(remapBinding(reviewed, 'qty', '').columnMappings[1]).toMatchObject({ actualName: '', missing: true })
+  })
+})
+
+describe('previewedReference', () => {
+  it('pairs a named join or union with its preview dataset', () => {
+    expect(previewedReference({ op: 'join', params: { input: 'prices', dataset: 'd1' } })).toEqual({ input: 'prices', datasetId: 'd1' })
+    expect(previewedReference({ op: 'union', params: { input: 'more', dataset: 'd2' } })).toEqual({ input: 'more', datasetId: 'd2' })
+  })
+
+  it('has nothing to pick without a name or dataset, or for another operation', () => {
+    expect(previewedReference({ op: 'join', params: { input: 'prices' } })).toBeNull()
+    expect(previewedReference({ op: 'join', params: { dataset: 'd1' } })).toBeNull()
+    expect(previewedReference({ op: 'compare', params: { input: 'a', dataset: 'd' } })).toBeNull()
   })
 })

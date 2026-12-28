@@ -2,6 +2,7 @@ package binding
 
 import (
 	"fmt"
+	"strings"
 
 	"datamancer/src/backend/domain"
 )
@@ -43,6 +44,7 @@ func evaluate(contract domain.InputContract, actual *domain.Dataset, b domain.In
 	expected, used := map[string]bool{}, map[string]string{}
 	var total float64
 	var matched int
+	var unmapped []string // required columns nothing is mapped to
 	for i, column := range contract.Schema {
 		if column.Name == "" || expected[column.Name] {
 			b.Problems = append(b.Problems, fmt.Sprintf("empty or duplicate contract column %q", column.Name))
@@ -52,7 +54,7 @@ func evaluate(contract domain.InputContract, actual *domain.Dataset, b domain.In
 		if m.ActualName == "" {
 			m.Missing = true
 			if column.Required {
-				b.Problems = append(b.Problems, fmt.Sprintf("required column %q is not mapped", column.Name))
+				unmapped = append(unmapped, column.Name)
 			} else if m.Reason == "ambiguous_match" {
 				b.Status = domain.BindingStatusNeedsReview
 			}
@@ -81,6 +83,9 @@ func evaluate(contract domain.InputContract, actual *domain.Dataset, b domain.In
 		}
 		total += m.Confidence
 		matched++
+	}
+	for _, name := range unmapped {
+		b.Problems = append(b.Problems, unmappedProblem(name, actual.Columns, used))
 	}
 	// Simultaneous renames may swap columns, but must not overwrite unrelated
 	// columns. Include optional-null placeholders in this collision check.
@@ -111,6 +116,29 @@ func evaluate(contract domain.InputContract, actual *domain.Dataset, b domain.In
 		b.Status = domain.BindingStatusBlocked
 	}
 	return b
+}
+
+// maxListedColumns bounds the candidate list in an unmapped-column problem.
+const maxListedColumns = 20
+
+// unmappedProblem names the file's columns that nothing is mapped to and how to
+// map one, without guessing which is the renamed column. Names only, no values.
+func unmappedProblem(expected string, actual []domain.Column, used map[string]string) string {
+	problem := fmt.Sprintf("required column %q is not mapped", expected)
+	var free []string
+	for _, column := range actual {
+		if _, taken := used[column.Name]; !taken {
+			free = append(free, fmt.Sprintf("%q", column.Name))
+		}
+	}
+	if len(free) == 0 {
+		return problem
+	}
+	if more := len(free) - maxListedColumns; more > 0 {
+		free = append(free[:maxListedColumns], fmt.Sprintf("and %d more", more))
+	}
+	return fmt.Sprintf("%s (unmapped columns in this file: %s). If one of them is %q under another name, add it as an alias (Contract > %s > Aliases, or `aliases:` in the recipe)",
+		problem, strings.Join(free, ", "), expected, expected)
 }
 
 // compatibleTypes reports whether a column of the actual type can be bound

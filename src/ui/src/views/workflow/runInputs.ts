@@ -14,6 +14,14 @@ export function referenceInputIds(steps: WorkflowStep[]): string[] {
   return [...ids].sort()
 }
 
+/** The reference input a saved join or union names, with the dataset it was previewed against. */
+export function previewedReference(config: WorkflowStep['config'] | undefined): { input: string; datasetId: string } | null {
+  if (!config || !['join', 'union'].includes(String(config.op))) return null
+  const params = (config.params ?? {}) as Record<string, unknown>
+  const { input, dataset } = params
+  return typeof input === 'string' && input && typeof dataset === 'string' && dataset ? { input, datasetId: dataset } : null
+}
+
 export async function checkRunInputs(workflowId: string, primary: string, references: ReadonlyArray<readonly [string, string]>): Promise<InputBinding[]> {
   if (references.some(([, datasetId]) => !datasetId)) throw new Error('Select a dataset for each reference input before running.')
   const bindings = [await workflowApi.bind(workflowId, primary)]
