@@ -26,9 +26,9 @@ Only the previous database schema version upgrades, and an unknown version is re
 
 ## Stable-release gates
 
-- **Signed installers.** macOS: Developer ID signed and notarised. Windows: Authenticode signed. Linux: what counts as
-  signed is not yet decided (proposed: published SHA-256 checksums plus a GitHub artifact attestation); decide it before
-  the first stable release.
+- **Signed installers.** macOS: Developer ID signed and notarised. Windows: Authenticode signed. Linux: the definition of
+  signed is **deferred**, so Linux releases stay marked as prereleases until it is decided. Proposed, not adopted:
+  published SHA-256 checksums plus a GitHub artifact attestation.
 - **Manual upgrade keeps data.** Install the previous release, create data with it, install the candidate over it, and
   confirm that projects, datasets, workflows and runs are still there.
 - **Backup and restore note.** The release notes say how to [back up and restore](guides/headless.md) before upgrading.
