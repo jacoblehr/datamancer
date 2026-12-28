@@ -54,8 +54,8 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 		Binding:    req.Binding,
 		StartedAt:  time.Now(),
 	}
-	if err := s.store.SaveRun(run); err != nil {
-		s.internalError(w, err)
+	if err := s.saveStartedRun(run); err != nil {
+		s.writeErr(w, err)
 		return
 	}
 

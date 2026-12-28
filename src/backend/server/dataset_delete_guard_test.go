@@ -90,6 +90,37 @@ func TestDeleteDatasetCountsEveryReferencingRun(t *testing.T) {
 	}
 }
 
+// TestDeleteDatasetNamesReferencingWorkflows checks the refusal names each
+// workflow once: by current name, else the run's captured name, else its ID.
+func TestDeleteDatasetNamesReferencingWorkflows(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
+	if err := s.store.SaveDataset(&domain.Dataset{ID: "ds", Name: "Customers"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, wf := range []*domain.Workflow{{ID: "w1", Name: "Monthly close"}, {ID: "w2", Name: "Unrelated"}} {
+		if err := s.store.SaveWorkflow(wf); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, run := range []*domain.Run{
+		{ID: "a", WorkflowID: "w1", InputDatasetID: "ds"},
+		{ID: "b", WorkflowID: "w1", OutputDatasetID: "ds"},
+		{ID: "c", WorkflowID: "captured", InputDatasetID: "ds", Provenance: &domain.RunProvenance{WorkflowName: "Audit"}},
+		{ID: "d", WorkflowID: "bare-id", InputDatasetID: "ds"},
+		{ID: "e", WorkflowID: "w2", InputDatasetID: "other"},
+	} {
+		if err := s.store.SaveRun(run); err != nil {
+			t.Fatal(err)
+		}
+	}
+	code, body := deleteStatus(t, s, "ds")
+	want := `4 saved run(s) of workflow(s) \"Audit\", \"Monthly close\", \"bare-id\";`
+	if code != http.StatusConflict || !strings.Contains(body, want) || strings.Contains(body, "Unrelated") {
+		t.Fatalf("status %d, body %s; want 409 containing %s", code, body, want)
+	}
+}
+
 // TestDeleteDatasetUnreferencedStillWorks checks that a dataset no run uses is
 // deleted, including one only a workflow or an unrelated run mentions.
 func TestDeleteDatasetUnreferencedStillWorks(t *testing.T) {

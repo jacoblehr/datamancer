@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 
 	"datamancer/src/backend/domain"
 	"datamancer/src/backend/duckdb"
@@ -47,14 +50,19 @@ func (s *Server) handleDeleteDataset(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
-	affected := 0
+	var referencing []*domain.Run
 	for _, run := range runs {
 		if runReferencesDataset(run, id) {
-			affected++
+			referencing = append(referencing, run)
 		}
 	}
-	if affected > 0 {
-		writeError(w, http.StatusConflict, fmt.Sprintf("dataset %q is used by %d saved run(s); deleting it would leave those runs without their input, output or compare evidence. Nothing was deleted", meta.Name, affected))
+	if len(referencing) > 0 {
+		workflows, err := s.store.ListWorkflows()
+		if err != nil {
+			s.internalError(w, err)
+			return
+		}
+		writeError(w, http.StatusConflict, fmt.Sprintf("dataset %q is used by %d saved run(s) of workflow(s) %s; deleting it would leave those runs without their input, output or compare evidence. Nothing was deleted", meta.Name, len(referencing), workflowNames(referencing, workflows)))
 		return
 	}
 	// Metadata, cache entry and snapshot file all go.
@@ -63,6 +71,27 @@ func (s *Server) handleDeleteDataset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// workflowNames lists, sorted and quoted, the workflows the runs belong to. A
+// run whose workflow record is gone is named by the name it captured, or by ID.
+func workflowNames(runs []*domain.Run, workflows []*domain.Workflow) string {
+	current := make(map[string]string, len(workflows))
+	for _, wf := range workflows {
+		current[wf.ID] = wf.Name
+	}
+	byID := make(map[string]string)
+	for _, run := range runs {
+		name := current[run.WorkflowID]
+		if name == "" && run.Provenance != nil {
+			name = run.Provenance.WorkflowName
+		}
+		if name == "" {
+			name = run.WorkflowID
+		}
+		byID[run.WorkflowID] = strconv.Quote(name)
+	}
+	return strings.Join(slices.Sorted(maps.Values(byID)), ", ")
 }
 
 func (s *Server) handleGetRows(w http.ResponseWriter, r *http.Request) {
