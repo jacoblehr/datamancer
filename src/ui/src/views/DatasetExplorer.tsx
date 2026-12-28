@@ -1,15 +1,16 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Activity, Database, Layers, Loader2, Table2 } from 'lucide-react'
 import { save as saveDialog } from '@tauri-apps/plugin-dialog'
 import { GridView } from './GridView'
 import { ProfileView } from './ProfileView'
+import { AffectedRowsView } from './AffectedRowsView'
 import { useDatasetStore } from '../store/datasetStore'
 import { workflowApi } from '../api/workflow'
 import { useToast } from '../components/ToastProvider'
 import { useProjectStore } from '../store/projectStore'
 import { useTabStore } from '../store/tabStore'
 import { describeConfig } from './workflow/stepText'
-import { SELECTED_PRIMARY_INPUT, type TransformSpec } from '../types'
+import { SELECTED_PRIMARY_INPUT, type Issue, type TransformSpec } from '../types'
 import { errorMessage } from '../lib/errors'
 import { stripDataExtension } from '../lib/format'
 
@@ -36,6 +37,9 @@ export function DatasetExplorer({ datasetId }: Props) {
   const { activeProject, createWorkflowInProject } = useProjectStore()
   const { openTab } = useTabStore()
   const [creating, setCreating] = useState(false)
+  // The profile issue whose affected rows are open; the profile stays mounted under it so its scroll and state survive.
+  const [affected, setAffected] = useState<Issue | null>(null)
+  const returnFocusIssueId = useRef<string | null>(null)
 
   /** A workflow that uses this dataset as its input, optionally starting with a fix. */
   async function newWorkflow(fix?: TransformSpec) {
@@ -64,6 +68,16 @@ export function DatasetExplorer({ datasetId }: Props) {
   useEffect(() => {
     if (!dataset) void loadDataset(datasetId)
   }, [dataset, datasetId, loadDataset])
+
+  // Back to profile: focus the issue button that opened the rows, as the spec asks.
+  useEffect(() => {
+    const issueId = returnFocusIssueId.current
+    if (affected || !issueId) return
+    returnFocusIssueId.current = null
+    const opener = Array.from(document.querySelectorAll<HTMLElement>('[data-affected-opener]'))
+      .find((el) => el.getAttribute('data-affected-opener') === issueId)
+    opener?.focus()
+  }, [affected])
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
@@ -111,6 +125,18 @@ export function DatasetExplorer({ datasetId }: Props) {
 
       {/* Content */}
       <div className="flex-1 overflow-hidden">
+        {affected && dataset && (
+          <AffectedRowsView
+            datasetId={datasetId}
+            datasetName={dataset.name}
+            columns={dataset.columns}
+            issue={affected}
+            onBack={() => {
+              returnFocusIssueId.current = affected.id
+              setAffected(null)
+            }}
+          />
+        )}
         {activeTab === 'grid' && (
           <GridView
             datasetId={datasetId}
@@ -132,7 +158,15 @@ export function DatasetExplorer({ datasetId }: Props) {
             }}
           />
         )}
-        {activeTab === 'profile' && <ProfileView datasetId={datasetId} onNavigateToTransform={(fix) => void newWorkflow(fix)} />}
+        {activeTab === 'profile' && (
+          <div className="h-full" hidden={affected !== null}>
+            <ProfileView
+              datasetId={datasetId}
+              onNavigateToTransform={(fix) => void newWorkflow(fix)}
+              onViewAffectedRows={(issue) => setAffected(issue)}
+            />
+          </div>
+        )}
       </div>
     </div>
   )

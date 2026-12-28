@@ -109,6 +109,42 @@ func (s *Server) handleQueryRows(w http.ResponseWriter, r *http.Request) {
 
 // ── Profile ───────────────────────────────────────────────────────────────────
 
+// affectedRowsPageMax bounds one affected-rows page, matching the grid's page size.
+const affectedRowsPageMax = 100
+
+// handleAffectedRows returns one page of the snapshot rows that a whitespace
+// observation flags. It is read-only and never changes the dataset or a workflow.
+func (s *Server) handleAffectedRows(w http.ResponseWriter, r *http.Request) {
+	var q duckdb.AffectedRowsQuery
+	if err := readBody(w, r, &q); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid body")
+		return
+	}
+	q.Offset = max(q.Offset, 0)
+	if q.Limit <= 0 || q.Limit > affectedRowsPageMax {
+		q.Limit = affectedRowsPageMax
+	}
+	meta, err := s.dataset(r.PathValue("id"))
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	if meta.SnapshotPath == "" {
+		writeError(w, http.StatusConflict, "this dataset has no snapshot to search")
+		return
+	}
+	if err := checkPageShape(meta, q.Limit); err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	page, err := s.duckDB.QueryWhitespacePage(r.Context(), meta.SnapshotPath, meta.Columns, q, maxPageBytes)
+	if err != nil {
+		s.writeInputErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, page)
+}
+
 func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	p, err := s.profileDataset(r.Context(), id)
