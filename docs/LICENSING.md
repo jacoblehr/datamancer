@@ -1,10 +1,14 @@
 # Licensing notes
 
-Datamancer is `AGPL-3.0-only`. The full text is in [LICENSE](../LICENSE); the SPDX identifier is set in `package.json`, `src/ui/package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`.
+Datamancer is offered only under `AGPL-3.0-only`; there is no commercial licence or other dual licence. The full text is in [LICENSE](../LICENSE); the SPDX identifier is set in `package.json`, `src/ui/package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`.
 
 ## Change from MIT
 
 Versions published before this change (everything up to commit `2d2bb3c`) were released under the MIT licence, and recipients of those copies keep the rights MIT gave them. Copyright is held by one author (every commit is by Jake Lehr), so the relicensing needed no one else's consent. Releases from this change on are AGPL-3.0-only.
+
+## Contributions
+
+External code contributions are not accepted (see [CONTRIBUTING.md](../CONTRIBUTING.md)). Bug reports and ideas are welcome.
 
 ## Third-party dependencies
 
@@ -28,11 +32,3 @@ Done in the repository:
 - **Reproducible dependencies:** `Cargo.lock` is now committed. It was ignored before, so Rust dependency versions were not pinned for an application build.
 
 The macOS and Windows Tauri bundle configurations also include both files as app resources. On macOS they are in `Datamancer.app/Contents/Resources/licenses/`; on Windows they are in the installed app's `licenses/` directory. Verify the copies in the final installers before publishing.
-
-## If you plan dual licensing or paid editions
-
-These are the open decisions; none is needed to ship the AGPL release.
-
-- **Contributions:** the repository has one author today. [CONTRIBUTING.md](../CONTRIBUTING.md) says external code contributions are not accepted until a contributor licence agreement is in place; the agreement itself (relicensing rights, patent grant, employer consent) is for a lawyer to draft. Bug reports and ideas are welcome without one.
-- **Module boundary:** keep community and any future proprietary extensions behind a clear interface (the Phase 16 plugin design is the natural seam), so proprietary code never has to be linked into the AGPL core.
-- **Review:** have a software IP lawyer review the CLA and any commercial licence text before you sell licences.

@@ -4,9 +4,10 @@ Thanks for your interest in Datamancer.
 
 ## Pull requests
 
-Datamancer is licensed under AGPL-3.0-only and its copyright is held by one author, which keeps the option of offering it under other terms (for example a commercial licence). **External code contributions are not being accepted yet**: until a contributor licence agreement is in place, a contributed patch would arrive under the AGPL only and could not be relicensed.
+Datamancer is offered only under [AGPL-3.0-only](LICENSE). There is no commercial or other alternative licence.
+**External code contributions are not being accepted.**
 
-What is welcome now, with no agreement needed:
+What is welcome:
 
 - Bug reports with the smallest input that reproduces the problem (a recipe plus a few rows of synthetic data is ideal; do not attach real data).
 - Feature ideas and use cases. Describe the recurring job you are trying to run.
