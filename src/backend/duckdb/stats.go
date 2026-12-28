@@ -121,3 +121,25 @@ func (s *Store) EmptiedByRow(ctx context.Context, beforePath, afterPath string, 
 	}
 	return result, nil
 }
+
+// EmptiedFromSources counts rows where a newly derived column is null although
+// every column its expression reads had content, matching rows by position:
+// the expression lost what was there, rather than passing on a blank.
+func (s *Store) EmptiedFromSources(ctx context.Context, beforePath, afterPath string, sources []string, output string) (int64, error) {
+	selected := make([]string, len(sources))
+	filled := make([]string, len(sources))
+	for i, name := range sources {
+		alias := fmt.Sprintf("s%d", i)
+		selected[i] = quoteIdent(name) + " AS " + alias
+		filled[i] = "trim(CAST(b." + alias + " AS VARCHAR)) <> ''"
+	}
+	query := "SELECT count(*) FROM (SELECT file_row_number, " + strings.Join(selected, ", ") +
+		" FROM read_parquet(" + quoteLiteral(beforePath) + ", file_row_number = true)) b" +
+		" JOIN (SELECT file_row_number, " + quoteIdent(output) + " AS out FROM read_parquet(" + quoteLiteral(afterPath) + ", file_row_number = true)) a" +
+		" USING (file_row_number) WHERE a.out IS NULL AND " + strings.Join(filled, " AND ")
+	var n int64
+	if err := s.db.QueryRowContext(ctx, query).Scan(&n); err != nil {
+		return 0, fmt.Errorf("duckdb: emptied values: %w", err)
+	}
+	return n, nil
+}

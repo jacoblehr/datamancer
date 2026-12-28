@@ -3,6 +3,7 @@ package server
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -37,5 +38,29 @@ steps:
 	}
 	if lines := StepWarnings(result.Run); len(lines) != 0 {
 		t.Fatalf("nothing was emptied: %v", lines)
+	}
+}
+
+// A new derived column that loses unreadable values warns; a row whose source
+// was already blank does not.
+func TestNewDerivedColumnReportsLostValues(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := lifecycleServer(t, filepath.Join(dir, "datamancer.db"))
+	input := filepath.Join(dir, "in.csv")
+	if err := os.WriteFile(input, []byte("id,Amount,qty\n1,12.5,2\n2,abc,2\n3,xyz,2\n4,,2\n5,7,\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	recipe := `version: workflow.v1
+name: Derived losses
+steps:
+  - {id: number, name: number, type: transform, op: derived, outputColumn: total, params: {expression: "TRY_CAST(amount AS DOUBLE) * qty"}}
+`
+	result, err := s.RunHeadless(t.Context(), recipe, input, filepath.Join(dir, "out.csv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{`step "number": 2 value(s) became empty in total`}
+	if got := StepWarnings(result.Run); !slices.Equal(got, want) {
+		t.Fatalf("warnings: %q", got)
 	}
 }

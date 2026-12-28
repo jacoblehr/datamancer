@@ -31,8 +31,11 @@ or by `--fail-on-drift`, `64` invalid CLI arguments. Exit `3` leaves the destina
 `--fail-on-drift`. In **Contract**, set an emptied-values limit (`max_emptied` on a recipe column) to fail when the
 run reports more newly emptied values than allowed. Steps that keep every row in place (cleaning, parsing and
 validation steps, `cast`, and a `derived` expression that replaces a column) are counted row by row, so values a step
-fills cannot hide values it empties; other steps report their net increase in empty values. Blanks in a column a step adds
-(a join's lookup values, a renamed column, a new `derived` column) are not counted, since nothing was there to empty.
+fills cannot hide values it empties; other steps report their net increase in empty values. A column a join or rename adds is not
+counted, since nothing was there to empty. A new `derived` column counts the rows left empty although every column its
+expression reads had content (a row with a blank source is not counted). `sql` steps cannot warn this way: their
+result rows cannot be matched to input rows by what produced them, so only a rise in empty values in an existing
+column with an unchanged row count is reported. Use a `derived` step or an `assert` check where lost values matter.
 
 ## Column types
 
