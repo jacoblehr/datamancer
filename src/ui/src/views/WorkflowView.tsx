@@ -750,7 +750,7 @@ export function WorkflowView({ workflowId }: Props) {
         steps={steps}
         activeStepId={mode === 'transform' || cursor.kind === 'through' ? activeStep?.id ?? null : null}
         metrics={stepMetrics}
-        compareRun={investigationContextValid ? (selectedCompareRun ?? run ?? lastRun) : null}
+        compareRun={investigationContextValid ? (selectedCompareRun ?? run ?? blockedRun ?? lastRun) : null}
         onOpenFindings={openFindings}
         onSelect={selectStep}
         onAdd={primaryId ? () => openStepDraft({ kind: 'end' }) : undefined}
@@ -824,7 +824,7 @@ export function WorkflowView({ workflowId }: Props) {
       right={inspector && <div ref={inspectorRef} className="contents"><WorkflowInspector inspector={inspector} workflow={wf}
         primary={findDataset(primaryId)} referenceIds={referenceIds}
         references={referenceIds.map((id) => [id, findDataset(inputs.references[id])] as const)}
-        run={investigationContextValid ? (selectedCompareRun ?? run ?? lastRun) : null} logs={runLogs} acceptWorkflow={acceptWorkflow}
+        run={investigationContextValid ? (selectedCompareRun ?? run ?? blockedRun ?? lastRun) : null} logs={runLogs} acceptWorkflow={acceptWorkflow}
         onOpenDataset={(id, title) => openTab({ id, type: 'dataset', resourceId: id, title })}
         onExportDataset={(id) => void exportDataset(id, `${stripDataExtension(wf.name)}-output`)}
         onAutomatedRun={onAutomatedRun} onCopied={() => mark('headless')} onClose={() => setInspector(null)}

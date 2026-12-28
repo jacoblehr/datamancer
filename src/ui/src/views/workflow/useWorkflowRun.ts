@@ -67,12 +67,15 @@ export function useWorkflowRun({ workflowId, primaryId, referenceMap, referenceP
 
   useEffect(() => {
     let current = true
-    workflowApi.latestSuccessfulRun(workflowId)
-      .then((latest) => { if (current) setLastRun(latest) })
+    // Set both together: the older success alone would read as a pass while a
+    // newer blocked run is still loading.
+    Promise.all([workflowApi.latestSuccessfulRun(workflowId), workflowApi.listRuns(workflowId, 1, null)])
+      .then(([latest, [newest]]) => {
+        if (!current) return
+        setLastRun(latest)
+        setBlockedRun(newest && blockingCompareStep(newest) ? newest : null)
+      })
       .catch(() => { /* best effort: the Runs panel reports list errors */ })
-    workflowApi.listRuns(workflowId, 1, null)
-      .then(([newest]) => { if (current) setBlockedRun(newest && blockingCompareStep(newest) ? newest : null) })
-      .catch(() => {})
     return () => { current = false }
   }, [workflowId, runsVersion])
 
