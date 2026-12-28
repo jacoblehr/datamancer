@@ -31,7 +31,7 @@ func lifecycleServer(t *testing.T, dbPath string) (*Server, func()) {
 	var once sync.Once
 	closeServer := func() {
 		once.Do(func() {
-			s.duckDB.Close()
+			s.Close()
 			st.Close()
 		})
 	}

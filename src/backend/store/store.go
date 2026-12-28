@@ -373,6 +373,16 @@ func (s *Store) GetWorkflow(id string) (*domain.Workflow, error) {
 	return wf, s.applyRecipeFile(s.db, wf)
 }
 
+// WorkflowProjectID looks up lifecycle ownership without opening the recipe file.
+func (s *Store) WorkflowProjectID(ctx context.Context, id string) (string, error) {
+	var projectID sql.NullString
+	err := s.db.QueryRowContext(ctx, `SELECT project_id FROM workflows WHERE id = ?`, id).Scan(&projectID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", fmt.Errorf("store: workflow %q %w", id, ErrNotFound)
+	}
+	return projectID.String, err
+}
+
 // ListWorkflows returns all workflows ordered by updated_at descending.
 func (s *Store) ListWorkflows() ([]*domain.Workflow, error) {
 	return s.listWorkflows(`SELECT data FROM workflows ORDER BY updated_at DESC`)
@@ -418,24 +428,20 @@ func (s *Store) listWorkflows(query string, args ...any) ([]*domain.Workflow, er
 // DeleteWorkflow removes a workflow with its runs and their execution events,
 // and deletes its recipe file.
 func (s *Store) DeleteWorkflow(id string) error {
-	return s.deleteWorkflow(id, true)
-}
-
-func (s *Store) deleteWorkflow(id string, removeFile bool) error {
 	s.recipes.Lock()
 	defer s.recipes.Unlock()
 	var recipeRoot *os.Root
 	var leaf string
-	if removeFile {
-		if wf, err := scanWorkflow(s.db.QueryRow(`SELECT data FROM workflows WHERE id = ?`, id), id); err == nil {
-			recipeRoot, leaf, err = s.workflowRecipe(s.db, wf)
-			if err != nil && !os.IsNotExist(err) {
-				return err
-			}
-			if recipeRoot != nil {
-				defer recipeRoot.Close()
-			}
+	if wf, err := scanWorkflow(s.db.QueryRow(`SELECT data FROM workflows WHERE id = ?`, id), id); err == nil {
+		recipeRoot, leaf, err = s.workflowRecipe(s.db, wf)
+		if err != nil && !os.IsNotExist(err) {
+			return err
 		}
+		if recipeRoot != nil {
+			defer recipeRoot.Close()
+		}
+	} else if !errors.Is(err, ErrNotFound) {
+		return err
 	}
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -467,7 +473,8 @@ func (s *Store) deleteWorkflow(id string, removeFile bool) error {
 
 // ── Runs ──────────────────────────────────────────────────────────────────────
 
-// SaveRun inserts or updates a run record.
+// SaveRun inserts or updates a run record. Inserting needs the owning workflow;
+// a record already stored can always be updated, so it can be closed.
 func (s *Store) SaveRun(run *domain.Run) error {
 	if run.ID == "" {
 		run.ID = uuid.New().String()
@@ -480,17 +487,34 @@ func (s *Store) SaveRun(run *domain.Run) error {
 	if run.FinishedAt != nil {
 		finishedAt = sortable(*run.FinishedAt)
 	}
-	_, err = s.db.Exec(`
+	result, err := s.db.Exec(`
 		INSERT INTO runs (id, workflow_id, status, data, started_at, finished_at)
-		VALUES (?, ?, ?, ?, ?, ?)
+		SELECT ?, ?, ?, ?, ?, ?
+		WHERE EXISTS (SELECT 1 FROM workflows WHERE id = ?)
+			OR EXISTS (SELECT 1 FROM runs WHERE id = ? AND workflow_id = ?)
 		ON CONFLICT(id) DO UPDATE SET
 			status=excluded.status,
 			data=excluded.data,
-			finished_at=excluded.finished_at`,
-		run.ID, run.WorkflowID, string(run.Status), string(data),
-		sortable(run.StartedAt), finishedAt,
+			finished_at=excluded.finished_at
+		WHERE runs.workflow_id = excluded.workflow_id`,
+		run.ID, run.WorkflowID, string(run.Status), string(data), sortable(run.StartedAt), finishedAt,
+		run.WorkflowID, run.ID, run.WorkflowID,
 	)
-	return err
+	return requireWorkflowWrite(result, err, "run", run.WorkflowID)
+}
+
+func requireWorkflowWrite(result sql.Result, err error, record, workflowID string) error {
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return fmt.Errorf("store: cannot save %s: owning workflow %q %w", record, workflowID, ErrNotFound)
+	}
+	return nil
 }
 
 // GetRun returns a run by ID.
@@ -867,15 +891,25 @@ func (s *Store) scanProject(row *sql.Row) (*domain.Project, error) {
 // DeleteProject forgets a project and its workflows' records. The project
 // folder, with its recipe and data files, is left as it is.
 func (s *Store) DeleteProject(id string) error {
-	wfs, err := s.ListWorkflowsByProject(id)
+	// Keep project membership stable against recipe creation while deleting
+	// all metadata in one transaction. Leave the project files alone.
+	s.recipes.Lock()
+	defer s.recipes.Unlock()
+	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
-	for _, wf := range wfs {
-		if err := s.deleteWorkflow(wf.ID, false); err != nil {
+	defer tx.Rollback() //nolint:errcheck
+	for _, statement := range []string{
+		`DELETE FROM runs WHERE workflow_id IN (SELECT id FROM workflows WHERE project_id = ?)`,
+		`DELETE FROM automation_jobs WHERE workflow_id IN (SELECT id FROM workflows WHERE project_id = ?)`,
+		`DELETE FROM automations WHERE workflow_id IN (SELECT id FROM workflows WHERE project_id = ?)`,
+		`DELETE FROM workflows WHERE project_id = ?`,
+		`DELETE FROM projects WHERE id = ?`,
+	} {
+		if _, err := tx.Exec(statement, id); err != nil {
 			return err
 		}
 	}
-	_, err = s.db.Exec(`DELETE FROM projects WHERE id = ?`, id)
-	return err
+	return tx.Commit()
 }

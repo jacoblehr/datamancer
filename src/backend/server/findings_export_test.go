@@ -39,6 +39,7 @@ func TestPublishReportReplacesOnlyTheChosenEntry(t *testing.T) {
 func TestCompareReportUsesAuthoritativeDuplicateGroupTotals(t *testing.T) {
 	st := openTestStore(t)
 	s := newTestServer(t, st, events.New())
+	saveWorkflowFixtures(t, st, "wf")
 	if err := s.duckDB.ExecSQL(t.Context(), `CREATE TABLE duplicate_fixture AS
 		SELECT 'duplicate_key' category, NULL field_result, 'a' id, '["a"]' expected_raw_key, '["a"]' actual_raw_key,
 			NULL field, NULL expected, NULL actual, NULL expected_type, NULL actual_type, NULL delta, NULL tolerance,
@@ -76,6 +77,7 @@ func TestCompareReportUsesAuthoritativeDuplicateGroupTotals(t *testing.T) {
 func TestFindingsExportHandlesZeroRowsAndDateValues(t *testing.T) {
 	st := openTestStore(t)
 	s := newTestServer(t, st, events.New())
+	saveWorkflowFixtures(t, st, "wf")
 	if err := s.duckDB.ExecSQL(t.Context(), `CREATE TABLE date_findings AS
 		SELECT 'value_discrepancy' category, 'different' field_result, 'date-row' id,
 			'["date-row"]' expected_raw_key, '["date-row"]' actual_raw_key, 'as_of' field,
@@ -135,6 +137,7 @@ func TestFindingsExportHandlesZeroRowsAndDateValues(t *testing.T) {
 func TestFindingsExportPublicSeamIsCompleteAndDeterministic(t *testing.T) {
 	st := openTestStore(t)
 	s := newTestServer(t, st, events.New())
+	saveWorkflowFixtures(t, st, "wf")
 	if err := s.duckDB.ExecSQL(t.Context(), `CREATE TABLE export_fixture AS
 		SELECT 'value_discrepancy' category, 'different' field_result, 'a' id,
 			'["a",null]' expected_raw_key, '["A",null]' actual_raw_key, 'amount' field,
@@ -213,6 +216,7 @@ func exportFindingsFile(t *testing.T, s *Server, runID, ext string) string {
 func TestFindingsExportRequiresAPathAndFindings(t *testing.T) {
 	st := openTestStore(t)
 	s := newTestServer(t, st, events.New())
+	saveWorkflowFixtures(t, st, "wf")
 	if err := st.SaveRun(&domain.Run{ID: "run-missing", WorkflowID: "wf", Status: domain.RunStatusSucceeded, StartedAt: time.Now()}); err != nil {
 		t.Fatal(err)
 	}

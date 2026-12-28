@@ -76,7 +76,7 @@ func (s *Server) handleDeleteDataset(w http.ResponseWriter, r *http.Request) {
 }
 
 // workflowNames lists, sorted and quoted, the workflows the runs belong to. A
-// run whose workflow record is gone is named by the name it captured, or by ID.
+// workflow with no current name is named by the name its run captured, or by ID.
 func workflowNames(runs []*domain.Run, workflows []*domain.Workflow) string {
 	current := make(map[string]string, len(workflows))
 	for _, wf := range workflows {

@@ -32,7 +32,7 @@ func TestUITypesMatchDomainStructs(t *testing.T) {
 	}
 	// UI fields served by a wrapper in the server package rather than by the
 	// domain struct (server.AutomationStatus adds them to Automation).
-	extra := map[string]map[string]bool{"Automation": {"jobs": true, "nextRun": true, "pending": true}}
+	extra := map[string]map[string]bool{"Automation": {"jobs": true, "nextRun": true, "pending": true, "statusError": true}}
 	for _, m := range regexp.MustCompile(`(?s)export interface (\w+)(?:<[^>]*>)? (?:extends [\w, ]+ )?\{(.*?)\n\}`).FindAllStringSubmatch(string(ts), -1) {
 		name, body := m[1], m[2]
 		typ, ok := structs[name]

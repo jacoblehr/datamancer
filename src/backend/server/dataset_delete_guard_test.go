@@ -46,6 +46,7 @@ func TestDeleteDatasetRefusesReferencedByRun(t *testing.T) {
 			if err := s.store.SaveDataset(&domain.Dataset{ID: "ds", Name: "Customers", SnapshotPath: snapshot}); err != nil {
 				t.Fatal(err)
 			}
+			saveWorkflowFixtures(t, s.store, "wf")
 			run := tc.run
 			run.ID, run.WorkflowID = "run-1", "wf"
 			if err := s.store.SaveRun(&run); err != nil {
@@ -75,6 +76,7 @@ func TestDeleteDatasetCountsEveryReferencingRun(t *testing.T) {
 	if err := s.store.SaveDataset(&domain.Dataset{ID: "ds", Name: "Customers"}); err != nil {
 		t.Fatal(err)
 	}
+	saveWorkflowFixtures(t, s.store, "wf")
 	for _, run := range []*domain.Run{
 		{ID: "a", WorkflowID: "wf", InputDatasetID: "ds"},
 		{ID: "b", WorkflowID: "wf", OutputDatasetID: "ds"},
@@ -98,7 +100,11 @@ func TestDeleteDatasetNamesReferencingWorkflows(t *testing.T) {
 	if err := s.store.SaveDataset(&domain.Dataset{ID: "ds", Name: "Customers"}); err != nil {
 		t.Fatal(err)
 	}
-	for _, wf := range []*domain.Workflow{{ID: "w1", Name: "Monthly close"}, {ID: "w2", Name: "Unrelated"}} {
+	for _, wf := range []*domain.Workflow{
+		{ID: "w1", Name: "Monthly close"}, {ID: "w2", Name: "Unrelated"},
+		// Unnamed records exercise the captured-name and ID fallbacks.
+		{ID: "captured"}, {ID: "bare-id"},
+	} {
 		if err := s.store.SaveWorkflow(wf); err != nil {
 			t.Fatal(err)
 		}
@@ -130,6 +136,7 @@ func TestDeleteDatasetUnreferencedStillWorks(t *testing.T) {
 	if err := s.store.SaveDataset(&domain.Dataset{ID: "ds", Name: "Loose", SnapshotPath: snapshot}); err != nil {
 		t.Fatal(err)
 	}
+	saveWorkflowFixtures(t, s.store, "wf")
 	if err := s.store.SaveRun(&domain.Run{ID: "r", WorkflowID: "wf", InputDatasetID: "elsewhere"}); err != nil {
 		t.Fatal(err)
 	}
