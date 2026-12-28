@@ -139,9 +139,7 @@ func (s *Server) Serve(ctx context.Context) error {
 	// TOKEN must precede PORT: the Tauri driver treats PORT as "ready".
 	fmt.Fprintf(os.Stdout, "TOKEN=%s\nPORT=%d\n", token, port)
 
-	// Authenticate before admission so unauthenticated requests cannot
-	// occupy operation budget slots.
-	srv := &http.Server{Handler: withLocalAuth(token, port, withOperationBudget(s.mux)), ReadHeaderTimeout: 30 * time.Second}
+	srv := &http.Server{Handler: s.localHandler(token, port), ReadHeaderTimeout: 30 * time.Second}
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(ln) }()
 	select {
@@ -152,6 +150,11 @@ func (s *Server) Serve(ctx context.Context) error {
 		defer cancel()
 		return srv.Shutdown(shutdown)
 	}
+}
+
+// localHandler authenticates before routing, inbox locks, and budget admission.
+func (s *Server) localHandler(token string, port int) http.Handler {
+	return withLocalAuth(token, port, s.mux)
 }
 
 // Close cancels and waits for in-flight runs, then releases the DuckDB engine

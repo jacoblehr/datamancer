@@ -67,7 +67,7 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleGetRun(w http.ResponseWriter, r *http.Request) {
-	run, err := s.store.GetRun(r.PathValue("id"))
+	run, err := s.store.GetRunContext(r.Context(), r.PathValue("id"))
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -543,7 +543,7 @@ func (s *Server) handleListRuns(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleCancelRun(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	run, err := s.store.GetRun(id)
+	run, err := s.store.GetRunContext(r.Context(), id)
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -562,9 +562,10 @@ func (s *Server) handleCancelRun(w http.ResponseWriter, r *http.Request) {
 	select {
 	case <-done:
 	case <-r.Context().Done():
+		s.writeErr(w, r.Context().Err())
 		return
 	}
-	run, err = s.store.GetRun(id)
+	run, err = s.store.GetRunContext(r.Context(), id)
 	if err != nil {
 		s.writeErr(w, err)
 		return

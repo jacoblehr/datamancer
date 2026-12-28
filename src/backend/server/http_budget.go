@@ -5,28 +5,36 @@ import (
 	"net/http"
 )
 
-// WebSockets are long-lived; ordinary HTTP work has the same two-minute budget
-// as scheduled workflows. Earlier caller deadlines/cancellation still win.
-func withOperationBudget(next http.Handler) http.Handler {
-	active := make(chan struct{}, 2)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/events" {
-			next.ServeHTTP(w, r)
-			return
+const (
+	heavyOperationSlots      = 2
+	runControlOperationSlots = 2
+)
+
+// operationBudget gives a group of handlers a shared concurrency limit and a
+// single time budget for both admission and execution. Earlier caller deadlines
+// and cancellation still win.
+func operationBudget(slots int) func(http.HandlerFunc) http.HandlerFunc {
+	active := make(chan struct{}, slots)
+	return func(next http.HandlerFunc) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			ctx, cancel := context.WithTimeout(r.Context(), operationTimeout)
+			defer cancel()
+			if ctx.Err() != nil {
+				writeError(w, http.StatusRequestTimeout, "request cancelled")
+				return
+			}
+			select {
+			case active <- struct{}{}:
+				defer func() { <-active }()
+			case <-ctx.Done():
+				writeError(w, http.StatusGatewayTimeout, "request execution budget exhausted while waiting")
+				return
+			}
+			if ctx.Err() != nil {
+				writeError(w, http.StatusGatewayTimeout, "request execution budget exhausted while waiting")
+				return
+			}
+			next(w, r.WithContext(ctx))
 		}
-		ctx, cancel := context.WithTimeout(r.Context(), operationTimeout)
-		defer cancel()
-		if ctx.Err() != nil {
-			writeError(w, http.StatusRequestTimeout, "request cancelled")
-			return
-		}
-		select {
-		case active <- struct{}{}:
-			defer func() { <-active }()
-		case <-ctx.Done():
-			writeError(w, http.StatusGatewayTimeout, "request execution budget exhausted while waiting")
-			return
-		}
-		next.ServeHTTP(w, r.WithContext(ctx))
-	})
+	}
 }

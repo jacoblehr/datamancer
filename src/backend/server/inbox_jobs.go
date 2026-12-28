@@ -135,11 +135,6 @@ func (s *Server) handleRetryInboxJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	release := s.lockAutomationRequest(w, r, id)
-	if release == nil {
-		return
-	}
-	defer release()
 	a, err := s.store.GetAutomation(id)
 	if err != nil {
 		s.internalError(w, err)
