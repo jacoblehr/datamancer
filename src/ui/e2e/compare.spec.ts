@@ -60,10 +60,11 @@ test('compare investigation: a changed mapping does not prove resolution', async
   await expect(page.getByText('No findings for this run')).toBeVisible({ timeout: 30_000 })
   await expect(page.getByText('Not found under the current rules; resolution not verified')).toBeVisible()
 
-  // An unrelated global rerun must not inherit the old finding origin.
-  await page.getByRole('button', { name: 'Run', exact: true }).click()
-  await expect(verdictHeading(page)).toBeFocused()
+  // An unrelated global rerun must not inherit the old finding origin or steal focus.
+  const runAgain = page.getByRole('button', { name: 'Run', exact: true })
+  await runAgain.click()
   await expect(page.getByText('No findings for this run')).toBeVisible({ timeout: 30_000 })
+  await expect(runAgain).toBeFocused()
   await expect(page.getByText('Cleared', { exact: true })).toHaveCount(0)
   await expect(page.getByText('Still present', { exact: true })).toHaveCount(0)
   await expect(page.getByText('Changed', { exact: true })).toHaveCount(0)
@@ -94,9 +95,15 @@ test('a default-gated comparison leaves Data selected and can be opened, inspect
   await expect(page.getByRole('tab', { name: 'Data', exact: true })).toHaveAttribute('aria-selected', 'true')
   await page.getByRole('tab', { name: 'Compare', exact: true }).click()
   await expect(page.getByText('Verified with blockers')).toHaveCount(1)
-  // A run from here reports here, and focus lands on its result.
-  await page.getByRole('button', { name: 'Run', exact: true }).click()
-  await expect(verdictHeading(page)).toBeFocused()
+  // The header control survives the result update and keeps focus.
+  const runLabel = page.getByRole('region', { name: 'Verified with blockers' }).locator('[title^="Run "]')
+  const previousRun = (await runLabel.getAttribute('title')) ?? ''
+  expect(previousRun).toMatch(/^Run \S+$/)
+  const headerRun = page.getByRole('button', { name: 'Run', exact: true })
+  await headerRun.click()
+  await expect(runLabel).not.toHaveAttribute('title', previousRun)
+  await expect(runLabel).toHaveAttribute('title', /^Run \S+$/)
+  await expect(headerRun).toBeFocused()
   await page.getByRole('button', { name: /open finding: balance/i }).click()
   const drawer = page.getByRole('dialog', { name: 'Original source rows' })
   await expect(drawer).toContainText('25000')
@@ -215,10 +222,37 @@ test('an existing data view can start a separate comparison with a dataset in th
   await expect(page.getByRole('tab', { name: 'Data', exact: true })).toHaveAttribute('aria-selected', 'true')
   await page.getByRole('tab', { name: 'Compare', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'No comparison yet' })).toBeVisible()
+  // The first result replaces the focused inline trigger, so the verdict receives focus.
   await page.getByRole('button', { name: 'Run comparison', exact: true }).click()
   await expect(verdictHeading(page)).toBeFocused()
   await expect(verdictHeading(page)).toHaveText('Verified with blockers')
   await expect(page.getByRole('contentinfo')).toHaveCount(0)
+})
+
+// Exercise the real backend check before comparison on both the first run and a retry.
+test('inline Compare focuses each failure before findings', async ({ page, backend }) => {
+  await installFailedCompareFixture(backend, 'before')
+  await page.goto('/')
+  const name = 'Failed check before compare (e2e)'
+  await page.getByText(name, { exact: true }).click()
+  await page.getByRole('button', { name, exact: true }).click()
+  await page.getByRole('tab', { name: 'Compare', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'No comparison yet' })).toBeVisible()
+
+  const inlineRun = page.getByRole('button', { name: 'Run comparison', exact: true })
+  const failure = page.getByText(/^Run \S+ failed before findings were recorded\.$/)
+  const failureHeading = page.getByRole('heading', { name: 'Comparison run failed' })
+  await inlineRun.click()
+  await expect(failure).toBeVisible()
+  await expect(failureHeading).toBeFocused()
+  const firstFailure = await failure.innerText()
+  await expect(page.getByRole('alert')).toContainText(/check failed/i)
+
+  await inlineRun.click()
+  await expect(failure).not.toHaveText(firstFailure)
+  await expect(failureHeading).toBeFocused()
+  await expect(page.getByRole('alert')).toContainText(/check failed/i)
+  await expect(page.getByRole('table', { name: 'Compare findings' })).toHaveCount(0)
 })
 
 test('a run that fails after comparing explains itself inside the summary at every width', async ({ page, backend }) => {
@@ -274,13 +308,14 @@ test('Open sample installs the invoice migration and finds what the migration br
   for (const button of await gallery.all()) {
     expect(await button.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   }
-  // The whole rehearsal from the keyboard: focus follows the next action.
+  // The whole rehearsal from the keyboard: Run keeps focus after completion.
   await primary.focus()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('contentinfo')).toContainText('Verified with blockers')
-  await expect(page.getByRole('contentinfo').getByRole('button', { name: 'Open findings' })).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeFocused()
+  await page.getByRole('contentinfo').getByRole('button', { name: 'Open findings' }).focus()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('tab', { name: 'Compare', exact: true })).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('row').filter({ hasText: 'Unexpected' })).toContainText('9001')
@@ -301,7 +336,9 @@ test('a held Enter does not run the sample or open its findings', async ({ page,
 
   await page.keyboard.down('Enter')
   const openFindings = runBar.getByRole('button', { name: 'Open findings' })
-  await expect(openFindings).toBeFocused()
+  await expect(openFindings).toBeVisible()
+  await expect(run).toBeFocused()
+  await openFindings.focus()
   for (let i = 0; i < 5; i++) await page.keyboard.down('Enter')
   await page.keyboard.up('Enter')
   await expect(page.getByRole('tab', { name: 'Data', exact: true })).toHaveAttribute('aria-selected', 'true')

@@ -9,6 +9,7 @@ export interface PendingRerun {
 
 export interface InvestigationState {
   selectedCompareRun: Run | null
+  historicalRunSelected: boolean
   selectedCompareStepId: string | null
   originFinding: FindingRow | null
   originRunId: string | null
@@ -18,7 +19,7 @@ export interface InvestigationState {
 }
 
 export type InvestigationAction =
-  | { type: 'NEW_TERMINAL_RUN'; run: Run }
+  | { type: 'NEW_TERMINAL_RUN'; run: Run; source: 'submitted' | 'discovered' }
   | { type: 'SELECT_HISTORICAL_RUN'; run: Run; stepId: string }
   | { type: 'SELECT_STEP'; stepId: string; latestRun: Run | null }
   | { type: 'INPUT_CONTEXT_CHANGED'; inputContextKey: string }
@@ -27,6 +28,7 @@ export type InvestigationAction =
 export function initialInvestigationState(inputContextKey: string): InvestigationState {
   return {
     selectedCompareRun: null,
+    historicalRunSelected: false,
     selectedCompareStepId: null,
     originFinding: null,
     originRunId: null,
@@ -50,13 +52,16 @@ export function investigationForContext(state: InvestigationState, inputContextK
 export function investigationReducer(state: InvestigationState, action: InvestigationAction): InvestigationState {
   switch (action.type) {
     case 'NEW_TERMINAL_RUN': {
-      const pending = state.pendingRerun
+      // Discovery identifies the run record, not a user-requested rerun.
+      if (action.source === 'discovered' && state.historicalRunSelected) return state
+      const pending = action.source === 'submitted' ? state.pendingRerun : null
       const previousRunId = (pending && action.run.compareSummaries?.[pending.stepId]?.previousRunId) ?? action.run.previousRunId
       const directOrigin = pending && pending.inputContextKey === state.inputContextKey && pending.originRunId === previousRunId
       return {
         ...state,
         selectedCompareRun: action.run,
-        selectedCompareStepId: state.pendingRerun?.stepId ?? state.selectedCompareStepId,
+        historicalRunSelected: false,
+        selectedCompareStepId: pending?.stepId ?? state.selectedCompareStepId,
         originFinding: directOrigin ? state.originFinding : null,
         originRunId: directOrigin ? state.originRunId : null,
         pendingRerun: null,
@@ -67,6 +72,7 @@ export function investigationReducer(state: InvestigationState, action: Investig
       return {
         ...state,
         selectedCompareRun: action.run,
+        historicalRunSelected: true,
         selectedCompareStepId: action.stepId,
         originFinding: null,
         originRunId: null,

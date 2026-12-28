@@ -10,14 +10,15 @@ import { RecipePanel } from './RecipePanel'
 import { INSPECTORS } from './WorkflowToolbar'
 import type { Inspector } from './workbenchModes'
 
-export function WorkflowInspector({ inspector, workflow: wf, primary, referenceIds, references, run, logs, acceptWorkflow,
-  onOpenDataset, onExportDataset, onAutomatedRun, onCopied, onClose, compareStepIds, onOpenFindings }: {
+export function WorkflowInspector({ inspector, workflow: wf, primary, referenceIds, references, run, trackedRun, logs, acceptWorkflow,
+  onOpenDataset, onExportDataset, onAutomatedRun, onCopied, onClose, compareStepIds, onOpenFindings, runLocked, onReplay }: {
   inspector: Inspector
   workflow: Workflow
   primary: Dataset | undefined
   referenceIds: string[]
   references: ReadonlyArray<readonly [string, Dataset | undefined]>
   run: Run | null
+  trackedRun: Run | null
   logs: string[]
   acceptWorkflow: (workflow: Workflow) => void
   onOpenDataset: (id: string, title: string) => void
@@ -27,6 +28,8 @@ export function WorkflowInspector({ inspector, workflow: wf, primary, referenceI
   onClose: () => void
   compareStepIds?: string[]
   onOpenFindings?: (run: Run, stepId: string) => void
+  runLocked: boolean
+  onReplay: (runId: string) => Promise<void>
 }) {
   const [contractSelection, setContractSelection] = useState('')
   const toast = useToast()
@@ -69,11 +72,13 @@ export function WorkflowInspector({ inspector, workflow: wf, primary, referenceI
       <RunsPanel
         workflowId={wf.id}
         run={run}
+        trackedRun={trackedRun}
         logs={logs}
         onOpenDataset={onOpenDataset}
         onExportDataset={onExportDataset}
         compareStepIds={compareStepIds}
         onOpenFindings={onOpenFindings}
+        runLocked={runLocked} onReplay={onReplay}
       />
     )
   } else if (inspector === 'automate') {

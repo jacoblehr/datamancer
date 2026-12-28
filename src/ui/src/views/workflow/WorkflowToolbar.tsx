@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ignoreRepeatedEnter } from '../../lib/inputModality'
 import clsx from 'clsx'
 import { Activity, FileCode2, FolderInput, GitCompare, History, ListOrdered, Loader2, Pencil, Play, ScrollText, Table2 } from 'lucide-react'
+import { RUN_TRACKING_DESCRIPTION_ID } from './RunTracking'
 import type { Inspector, PanelMode, ViewMode } from './workbenchModes'
 
 const VIEW_TABS: ReadonlyArray<{ mode: ViewMode; label: string; Icon: typeof Table2 }> = [
@@ -16,12 +17,13 @@ export const INSPECTORS: ReadonlyArray<{ id: Inspector; label: string; Icon: typ
   { id: 'recipe', label: 'Recipe', Icon: FileCode2, title: 'Export the YAML recipe and run it headless' },
 ]
 
-export function WorkflowToolbar({ name, mode, inspector, running, bindingBusy, runDisabledReason,
+export function WorkflowToolbar({ name, mode, inspector, running, statusUnknown = false, bindingBusy, runDisabledReason,
   onRename, onShowView, onShowCompare, onInspectorChange, onRun, stepsHidden = false, onToggleSteps }: {
   name: string
   mode: PanelMode
   inspector: Inspector | null
   running: boolean
+  statusUnknown?: boolean
   bindingBusy: boolean
   runDisabledReason: string | null
   onRename: (name: string) => Promise<void>
@@ -127,15 +129,17 @@ export function WorkflowToolbar({ name, mode, inspector, running, bindingBusy, r
           ))}
         </div>
         <button
-          className="btn-primary ml-2 px-4 py-1.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
-          disabled={running || bindingBusy || Boolean(runDisabledReason)}
-          onClick={() => onRun()}
+          className="btn-primary ml-2 px-4 py-1.5 text-xs aria-disabled:cursor-not-allowed aria-disabled:opacity-60 disabled:cursor-not-allowed disabled:opacity-50"
+          disabled={!running && Boolean(runDisabledReason)}
+          aria-disabled={running || bindingBusy}
+          aria-describedby={running ? RUN_TRACKING_DESCRIPTION_ID : undefined}
+          onClick={() => { if (!running && !bindingBusy && !runDisabledReason) onRun() }}
           data-next-action="run"
           onKeyDown={ignoreRepeatedEnter}
           title={runDisabledReason ?? 'Run the workflow on the selected inputs (Ctrl+Enter)'}
         >
-          {running || bindingBusy ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Play size={14} aria-hidden />}
-          {running ? 'Running…' : bindingBusy ? 'Checking…' : 'Run'}
+          {(running || bindingBusy) && !statusUnknown ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Play size={14} aria-hidden />}
+          {statusUnknown ? 'Status unknown' : running ? 'Running…' : bindingBusy ? 'Checking…' : 'Run'}
         </button>
       </div>
     </div>

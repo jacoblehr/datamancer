@@ -31,7 +31,7 @@ export function RunStatusBadge({ status, blocked = false }: { status: Run['statu
     return <span className="badge-error gap-1 text-xs"><XCircle size={12} aria-hidden /> Failed</span>
   }
   if (status === 'cancelled') return <span className="badge bg-surface-overlay text-xs text-gray-400">Cancelled</span>
-  return <span className="badge-info gap-1 text-xs"><Loader2 size={12} className="animate-spin" aria-hidden /> Running</span>
+  return <span className="badge-info gap-1 text-xs"><Loader2 size={12} className="animate-spin" aria-hidden /> Run in progress</span>
 }
 
 export const INITIAL_HISTORY_LIMIT = 50
@@ -52,21 +52,19 @@ interface Props {
   onOpenDetails: () => void
   compareStepIds?: string[]
   onOpenFindings?: (stepId: string) => void
-  /** Cancel the run while it is pending or running. */
-  onCancel?: () => void
   /** The workflow has been edited since this run, so its outcome may not hold. */
   recipeChanged?: boolean
 }
 
 /** One-line status of the latest run, below the data view. */
-export function RunBar({ run, onOpenDetails, compareStepIds = [], onOpenFindings, onCancel, recipeChanged = false }: Props) {
+export function RunBar({ run, onOpenDetails, compareStepIds = [], onOpenFindings, recipeChanged = false }: Props) {
   const drift = run.drift?.length ?? 0
   const emptied = emptiedValues(run)
   const blockedStep = blockingCompareStep(run)
   const blockedSummary = blockedStep ? run.compareSummaries?.[blockedStep] : undefined
   const blockers = blockedSummary ? blockingFindingCount(blockedSummary) : 0
   return (
-    <div className="flex h-10 items-center gap-3 border-t border-surface-border bg-surface-raised/80 px-4 text-xs min-w-0" role="status">
+    <div className="flex min-h-10 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-surface-border bg-surface-raised/80 px-4 py-1 text-xs" role="status">
       <RunStatusBadge status={run.status} blocked={Boolean(blockedStep)} />
       {recipeChanged && <RecipeChangedNote />}
       {blockedStep && (
@@ -101,15 +99,6 @@ export function RunBar({ run, onOpenDetails, compareStepIds = [], onOpenFindings
           {onOpenFindings && <button type="button" data-next-action="findings" onKeyDown={ignoreRepeatedEnter} className="text-brand hover:underline" onClick={() => onOpenFindings(id)}>Open findings</button>}
         </span>
       ))}
-      {(run.status === 'pending' || run.status === 'running') && (
-        <span className="inline-flex items-center gap-1.5 text-gray-400">
-          <span className="live-dot" aria-hidden />
-          Running · {run.phase.replace(/_/g, ' ')}
-        </span>
-      )}
-      {run.status === 'running' && onCancel && (
-        <button type="button" className="btn-ghost px-2 py-0.5 text-xs flex-none" onClick={onCancel}>Cancel run</button>
-      )}
       {(run.status === 'failed' || run.status === 'cancelled') && !blockedStep && (
         run.error ? <ErrorText raw={run.error} truncate className="text-danger" /> : <span className="text-danger">{`Run ${run.status}`}</span>
       )}

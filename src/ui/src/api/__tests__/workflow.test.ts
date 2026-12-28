@@ -22,10 +22,10 @@ describe('schema-bound workflow API', () => {
   })
 
   it('sends the approved dataset-bound mapping with the run', async () => {
-    await workflowApi.run('workflow', { customers: 'month-2' }, approved)
+    await workflowApi.run('workflow', { customers: 'month-2' }, approved, undefined, 20_000)
     expect(api).toHaveBeenCalledWith('POST', '/workflows/workflow/run', {
       inputFiles: { customers: 'month-2' }, binding: approved,
-    })
+    }, 20_000)
   })
 
   it('sends reference reviews by contract ID for binding and execution', async () => {
@@ -37,7 +37,7 @@ describe('schema-bound workflow API', () => {
     await workflowApi.run('workflow', { customers: 'month-2', prices: 'lookup-file' }, approved, { prices: reference })
     expect(api).toHaveBeenCalledWith('POST', '/workflows/workflow/run', {
       inputFiles: { customers: 'month-2', prices: 'lookup-file' }, binding: approved, referenceBindings: { prices: reference },
-    })
+    }, undefined)
   })
 
   it('imports a YAML recipe into the current project', async () => {
