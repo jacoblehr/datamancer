@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import type { FindingRow, Run } from '../../types'
 import { blockingCompareStep, blockingFindingCount } from '../../lib/verification'
 import { comparePairs, findingCell, findingMeasure, pairSourceColumns, untagged } from './compareFindings'
-import { valueClass } from './CompareView'
+import { FindingsTable, valueClass } from './CompareView'
 import { SourceRecords } from './FindingDrawer'
 import { RunBar } from './RunBar'
 
@@ -102,5 +102,41 @@ describe('finding measures', () => {
     expect(findingMeasure('100.500')).toBe('100.5')
     expect(findingMeasure(null)).toBe('\u2014')
     expect(findingMeasure(3)).toBe('3')
+  })
+})
+
+describe('findings table layout', () => {
+  const long = 'A'.repeat(200)
+  const keyColumns = ['company_code_identifier', 'invoice_document_number', 'fiscal_posting_period']
+  const row = {
+    category: 'value_discrepancy', field: 'amount', fieldResult: 'different', expected: long, actual: '',
+    delta: null, tolerance: '0.010', company_code_identifier: 'AU01', invoice_document_number: 9001, fiscal_posting_period: null,
+  } as unknown as FindingRow
+  const html = renderToStaticMarkup(<FindingsTable rows={[row]} keyColumns={keyColumns} selected={null} onSelect={() => undefined} />)
+
+  it('puts both values beside the finding under four column headers', () => {
+    expect([...html.matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((match) => match[1]))
+      .toEqual(['Finding', 'Legacy', 'Replacement', 'Delta / tolerance'])
+    expect(html).toContain('<caption class="sr-only">Compare findings</caption>')
+    expect(html).not.toContain('min-w-[900px]')
+    expect(html).not.toContain('truncate')
+  })
+
+  it('names each row by its field and keys, with one tab stop', () => {
+    const header = html.slice(html.indexOf('<th scope="row"'), html.indexOf('<td'))
+    for (const name of keyColumns) expect(header).toContain(`${name}: </span>`)
+    expect(header).toContain('>AU01</span>')
+    expect(header).toContain('>9001</span>')
+    expect(header).toContain('>Absent</span>')
+    expect(header).toContain('aria-label="Open finding: amount, key ')
+    expect(html.match(/<button/g)).toHaveLength(1)
+    expect(html).not.toContain('tabindex')
+  })
+
+  it('clamps long values with the full text on hover, and keeps empty strings and missing measures', () => {
+    expect(html).toContain(`title="${long}"><div class="line-clamp-4">${long}</div>`)
+    expect(html).toContain('<div class="line-clamp-4"></div>')
+    expect(html).toContain('Delta </span><span class="font-mono tabular-nums">\u2014</span>')
+    expect(html).toContain('Tolerance </span><span class="font-mono tabular-nums">0.01</span>')
   })
 })
