@@ -3,7 +3,7 @@
 ## Reporting a vulnerability
 
 Please report suspected vulnerabilities privately through
-[GitHub security advisories](https://github.com/jacoblehr/refinery/security/advisories/new) rather than a public issue.
+[GitHub security advisories](https://github.com/jacoblehr/datamancer/security/advisories/new) rather than a public issue.
 Include the affected version or commit, steps to reproduce, and the impact you observed.
 
 ## Threat model
