@@ -24,7 +24,7 @@ Triage the first alerts in the repository's Security tab. Revoke and rotate any 
 
 ## Require passing CI on `main` (item 72)
 
-Wait until the grid fix is reviewed and passes the 30-run hosted CI check. Once the branch is on GitHub, run `gh workflow run ci.yml --repo jacoblehr/datamancer --ref <branch> -f repeat_grid=true` to request that check.
+Wait until the grid fix is reviewed and passes the 30-run stress step in the pull request's browser job. That step runs on pull requests that change the grid spec. Once the manual trigger is available on the default branch, `gh workflow run ci.yml --repo jacoblehr/datamancer --ref <branch> -f repeat_grid=true` also requests the stress step.
 
 The proposal requires pull requests with up-to-date, passing CI, including for administrators. It does not require an approving review on GitHub; the owner can choose a nonzero count if another reviewer will always be available. It blocks force pushes and branch deletion. The check contexts below are the actual job names, scoped to the GitHub Actions app (`15368`). Desktop bundle candidates only run on main pushes, and test discovery runs on a schedule or by hand, so neither is required. CodeQL default setup remains separate from these workflow checks.
 
