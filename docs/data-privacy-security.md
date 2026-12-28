@@ -36,6 +36,7 @@ recipes are all readable by anyone who can read the files. Use full-disk encrypt
 | `~/Datamancer`, `DATAMANCER_PROJECTS_DIR`, or folders you chose | Project folders: recipes (`workflows/`) and your data files (`datasets/`) |
 | Paths you chose | Exports, reports, lineage files, backups, SQLite export targets, automation inbox and output folders |
 | The webview's profile folder | Interface preferences and the web engine's caches |
+| Wherever your terminal, scheduler or service manager sends stderr | Logs. Datamancer writes no log file of its own. Log lines can include file paths, and error messages can quote data values |
 
 The database holds data values as well as settings, for example the sample and most frequent values shown in
 profiles. Treat it as being as sensitive as the data you imported. Deleting something in the app does not securely
@@ -54,7 +55,8 @@ Windows permissions have not been examined.
 
 Uninstalling the app does not by itself remove your data. To remove it:
 
-1. Quit the app, and stop any `automate` process and scheduled `run` jobs.
+1. Quit the app, and stop any `automate` process and scheduled `run` jobs (see
+   [stopping](../README.md#logs-stopping-and-the-lock-file)).
 2. Look through your project folders and note where you saved exports, reports, lineage files, backups and
    automation output. Backups contain your data.
 3. Delete `~/.datamancer`, `~/.datamancer-cli`, and any directory you used with `DATAMANCER_DATA_DIR` or

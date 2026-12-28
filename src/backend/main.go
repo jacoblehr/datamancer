@@ -12,6 +12,7 @@
 //	                                 same list and fails. Neither, nor any
 //	                                 subcommand's --help, touches a directory
 //	datamancer-backend automate       watch configured inboxes without a window
+//	datamancer-backend version        print the version (also --version)
 //	datamancer-backend restore <file>  restore a backup into the data directory
 //	datamancer-backend restore --verify <file>
 //	                                 check a backup without restoring it
@@ -55,6 +56,10 @@ const (
 	exitUsage       = 64
 )
 
+// version is set by scripts/build-sidecar.mjs from tauri.conf.json; a plain
+// "go build" leaves the fallback.
+var version = "devel"
+
 func main() { os.Exit(dispatch(os.Args[1:])) }
 
 const usage = `usage: datamancer-backend <command>
@@ -66,6 +71,7 @@ const usage = `usage: datamancer-backend <command>
   steps [--json | --schema]    list the recipe step types
   automate                     watch configured inboxes without a window
   restore [--verify] <archive> restore or check a backup
+  version                      print the version (also --version)
 
 Use "datamancer-backend <command> --help" for details.`
 
@@ -73,6 +79,7 @@ const (
 	serveUsage    = "usage: datamancer-backend serve\n\nServes the desktop app on a random loopback port and prints TOKEN and PORT.\nData directory: DATAMANCER_DATA_DIR, default ~/.datamancer."
 	automateUsage = "usage: datamancer-backend automate\n\nWatches the configured inboxes until interrupted.\nData directory: DATAMANCER_DATA_DIR, default ~/.datamancer."
 	restoreUsage  = "usage: datamancer-backend restore [--verify] <archive>\n\nRestores a backup into the data directory (DATAMANCER_DATA_DIR, default ~/.datamancer).\nWith --verify, checks the archive without restoring it."
+	versionUsage  = "usage: datamancer-backend version\n\nPrints the version; a build from source without the build script prints devel."
 	testUsage     = "usage: datamancer-backend test --recipe FILE [--cases DIR] [--json]"
 	stepsUsage    = "usage: datamancer-backend steps [--json | --schema]"
 	inspectUsage  = "usage: datamancer-backend inspect --input FILE [--samples | --draft [--out FILE] [--json]]"
@@ -97,12 +104,18 @@ func dispatch(args []string) int {
 	help := map[string]string{
 		"serve": serveUsage, "automate": automateUsage, "restore": restoreUsage,
 		"test": testUsage, "steps": stepsUsage, "inspect": inspectUsage,
+		"version": versionUsage, "--version": versionUsage,
 	}
 	if text, ok := help[command]; ok && slices.ContainsFunc(rest, isHelp) {
 		fmt.Println(text)
 		return exitOK
 	}
 	switch command {
+	case "version", "--version":
+		if len(rest) == 0 {
+			fmt.Println("datamancer-backend " + version)
+			return exitOK
+		}
 	case "run":
 		return runCommand(rest)
 	case "test":
@@ -232,6 +245,8 @@ func runAutomationWorker(dataDir string) error {
 	if err != nil {
 		return err
 	}
+	// Deferred first so it is logged after the store is closed.
+	defer log.Printf("datamancer-backend: stopped")
 	defer closeAll()
 	log.Printf("datamancer-backend: watching configured inboxes, data=%s", dataDir)
 	srv.RunAutomations(ctx, 10*time.Second)
