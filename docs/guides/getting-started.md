@@ -12,10 +12,18 @@ git clone https://github.com/jacoblehr/datamancer.git
 cd datamancer
 ```
 
-**Or download the desktop app** from [the releases page](https://github.com/jacoblehr/datamancer/releases): Linux x64
-(`.deb`), macOS ARM64 (`.dmg`) or Windows x64 (`.exe`). These are **unsigned prereleases**, so your operating system may
-warn or refuse to open them; check the download against the release's `SHA256SUMS`. In 0.1.0, the comparison below is
-**Migration rehearsal** under **More samples** on Home.
+**Or download the desktop app:**
+
+- [Linux x64 `.deb` — v0.1.1](https://github.com/jacoblehr/datamancer/releases/download/v0.1.1/Datamancer_0.1.1_amd64.deb)
+- [macOS ARM64 `.dmg` — v0.1.0 only](https://github.com/jacoblehr/datamancer/releases/download/v0.1.0/Datamancer_0.1.0_aarch64.dmg)
+- [Windows x64 `.exe` — v0.1.0 only](https://github.com/jacoblehr/datamancer/releases/download/v0.1.0/Datamancer_0.1.0_x64-setup.exe)
+
+These are **unsigned prereleases**, so your operating system may warn or refuse to open them. Check your download
+against `SHA256SUMS` on the matching release page: [v0.1.1](https://github.com/jacoblehr/datamancer/releases/tag/v0.1.1)
+or [v0.1.0](https://github.com/jacoblehr/datamancer/releases/tag/v0.1.0). Installation of the v0.1.1 package was manually
+verified only in a Debian 13 (trixie) x64 container; upgrading from v0.1.0 has not been verified.
+
+In v0.1.0, the comparison below is **Migration rehearsal** under **More samples** on Home.
 
 ## First run: compare two exports
 
