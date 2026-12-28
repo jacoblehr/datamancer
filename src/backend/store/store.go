@@ -495,7 +495,12 @@ func (s *Store) SaveRun(run *domain.Run) error {
 
 // GetRun returns a run by ID.
 func (s *Store) GetRun(id string) (*domain.Run, error) {
-	row := s.db.QueryRow(`SELECT data FROM runs WHERE id = ?`, id)
+	return s.GetRunContext(context.Background(), id)
+}
+
+// GetRunContext also bounds the wait for the metadata database connection.
+func (s *Store) GetRunContext(ctx context.Context, id string) (*domain.Run, error) {
+	row := s.db.QueryRowContext(ctx, `SELECT data FROM runs WHERE id = ?`, id)
 	var data string
 	if err := row.Scan(&data); err != nil {
 		if err == sql.ErrNoRows {

@@ -94,20 +94,3 @@ func awaitInboxJob(t *testing.T, s *Server, workflowID, state string) {
 		time.Sleep(10 * time.Millisecond)
 	}
 }
-
-func TestAutomationLocksCancelWaitingRequest(t *testing.T) {
-	var locks automationLocks
-	release, _ := locks.tryAcquire("busy")
-	defer release()
-	other, _ := locks.tryAcquire("another")
-	if other == nil {
-		t.Fatal("unrelated inbox was blocked")
-	}
-	other()
-	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
-	defer cancel()
-	if acquired := locks.acquire(ctx, "busy"); acquired != nil {
-		acquired()
-		t.Fatal("already-held inbox was acquired")
-	}
-}

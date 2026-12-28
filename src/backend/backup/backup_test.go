@@ -99,7 +99,46 @@ func TestRestoreRoundTripPreservesFindingsRunMetadata(t *testing.T) {
 	}
 }
 
+func TestCreateMissingSnapshotPreservesDestination(t *testing.T) {
+	// Leave one database reference dangling while another snapshot is available.
+	dataDir := t.TempDir()
+	st, err := store.Open(filepath.Join(dataDir, DatabaseName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close() //nolint:errcheck
+
+	const missingID = "missing\ndataset"
+	if err := st.SaveDataset(&domain.Dataset{ID: missingID, Name: "orders", SnapshotPath: st.DatasetSnapshotPath(missingID)}); err != nil {
+		t.Fatal(err)
+	}
+	available := st.DatasetSnapshotPath("available")
+	if err := os.MkdirAll(filepath.Dir(available), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(available, []byte("PAR1 snapshot bytes"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	destDir := t.TempDir()
+	dest := filepath.Join(destDir, "backup.tar.gz")
+	const original = "pre-existing backup"
+	if err := os.WriteFile(dest, []byte(original), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Create(t.Context(), st.DB(), dataDir, dest); err == nil || !strings.Contains(err.Error(), `missing 1 dataset snapshot(s), e.g. dataset "missing\ndataset"`) {
+		t.Errorf("Create error = %v; want missing snapshot with a quoted dataset ID", err)
+	}
+	if got, err := os.ReadFile(dest); err != nil || string(got) != original {
+		t.Errorf("existing backup changed: read error = %v", err)
+	}
+	if entries, err := os.ReadDir(destDir); err != nil || len(entries) != 1 {
+		t.Errorf("backup staging left behind: entries = %v, error = %v", entries, err)
+	}
+}
+
 func TestRestoreRoundTrip(t *testing.T) {
+	// Create must still produce an archive that verifies and restores its data.
 	archive := liveDataDir(t)
 	if err := Verify(archive); err != nil {
 		t.Fatalf("verify: %v", err)
@@ -327,10 +366,16 @@ func TestRestoreRefusesAbsoluteSnapshotPath(t *testing.T) {
 	if err := st.SaveDataset(&domain.Dataset{ID: "ds-1", Name: "orders", SnapshotPath: outside}); err != nil {
 		t.Fatal(err)
 	}
-	archive := filepath.Join(t.TempDir(), "backup.tar.gz")
-	if err := Create(t.Context(), st.DB(), dir, archive); err != nil {
+	// Build an invalid archive directly because Create also rejects this reference.
+	dbCopy := filepath.Join(t.TempDir(), DatabaseName)
+	if _, err := st.DB().ExecContext(t.Context(), "VACUUM INTO ?", dbCopy); err != nil {
 		t.Fatal(err)
 	}
+	db, err := os.ReadFile(dbCopy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	archive := writeArchive(t, map[string][]byte{DatabaseName: db})
 	dest := t.TempDir()
 	for _, err := range []error{Verify(archive), Restore(archive, dest)} {
 		if err == nil || !strings.Contains(err.Error(), "absolute snapshot path") {

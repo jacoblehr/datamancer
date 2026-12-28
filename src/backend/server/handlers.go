@@ -5,97 +5,108 @@ import (
 )
 
 func (s *Server) registerRoutes() {
-	s.mux.HandleFunc("GET /health", s.handleHealth)
+	heavy := operationBudget(heavyOperationSlots)
+	// Only the single-run lookup and cancellation have reserved capacity.
+	// History, reports, findings, and new runs still use the heavy budget.
+	runControl := operationBudget(runControlOperationSlots)
+	handle := func(pattern string, handler http.HandlerFunc) {
+		s.mux.HandleFunc(pattern, heavy(handler))
+	}
+	handleInbox := func(pattern string, handler http.HandlerFunc) {
+		s.mux.HandleFunc(pattern, s.inboxOperation(heavy, handler))
+	}
+
+	handle("GET /health", s.handleHealth)
 
 	// Import
-	s.mux.HandleFunc("POST /import", s.handleImport)
-	s.mux.HandleFunc("POST /import/preview", s.handleImportPreview)
-	s.mux.HandleFunc("POST /import/validate-file", s.handleValidateImportFile)
+	handle("POST /import", s.handleImport)
+	handle("POST /import/preview", s.handleImportPreview)
+	handle("POST /import/validate-file", s.handleValidateImportFile)
 
 	// Datasets
-	s.mux.HandleFunc("GET /datasets/{id}", s.handleGetDataset)
-	s.mux.HandleFunc("GET /datasets/{id}/rows", s.handleGetRows)
-	s.mux.HandleFunc("POST /datasets/{id}/query", s.handleQueryRows)
-	s.mux.HandleFunc("DELETE /datasets/{id}", s.handleDeleteDataset)
+	handle("GET /datasets/{id}", s.handleGetDataset)
+	handle("GET /datasets/{id}/rows", s.handleGetRows)
+	handle("POST /datasets/{id}/query", s.handleQueryRows)
+	handle("DELETE /datasets/{id}", s.handleDeleteDataset)
 
 	// Profile
-	s.mux.HandleFunc("POST /profile/{id}", s.handleProfile)
-	s.mux.HandleFunc("GET /profile/{id}", s.handleGetProfile)
+	handle("POST /profile/{id}", s.handleProfile)
+	handle("GET /profile/{id}", s.handleGetProfile)
 
 	// Recipe assistance: no model, no data changes
-	s.mux.HandleFunc("POST /datasets/{id}/generate-recipe", s.handleGenerateRecipe)
-	s.mux.HandleFunc("POST /recipes/validate", s.handleValidateRecipe)
-	s.mux.HandleFunc("GET /catalog", s.handleCatalog)
+	handle("POST /datasets/{id}/generate-recipe", s.handleGenerateRecipe)
+	handle("POST /recipes/validate", s.handleValidateRecipe)
+	handle("GET /catalog", s.handleCatalog)
 
 	// Workflows
-	s.mux.HandleFunc("GET /workflows", s.handleListWorkflows)
-	s.mux.HandleFunc("POST /workflows", s.handleCreateWorkflow)
-	s.mux.HandleFunc("POST /workflows/import", s.handleImportWorkflow)
-	s.mux.HandleFunc("GET /workflows/{id}", s.handleGetWorkflow)
-	s.mux.HandleFunc("GET /workflows/{id}/recipe", s.handleGetWorkflowRecipe)
-	s.mux.HandleFunc("PUT /workflows/{id}", s.handleUpdateWorkflow)
-	s.mux.HandleFunc("GET /maintenance/disk", s.handleDiskUsage)
-	s.mux.HandleFunc("POST /maintenance/retention", s.handleRetention)
-	s.mux.HandleFunc("POST /maintenance/backup", s.handleBackup)
-	s.mux.HandleFunc("PUT /workflows/{id}/contracts/{contractId}/schema", s.handleUpdateContractSchema)
-	s.mux.HandleFunc("DELETE /workflows/{id}", s.handleDeleteWorkflow)
+	handle("GET /workflows", s.handleListWorkflows)
+	handle("POST /workflows", s.handleCreateWorkflow)
+	handle("POST /workflows/import", s.handleImportWorkflow)
+	handle("GET /workflows/{id}", s.handleGetWorkflow)
+	handle("GET /workflows/{id}/recipe", s.handleGetWorkflowRecipe)
+	handle("PUT /workflows/{id}", s.handleUpdateWorkflow)
+	handle("GET /maintenance/disk", s.handleDiskUsage)
+	handle("POST /maintenance/retention", s.handleRetention)
+	handle("POST /maintenance/backup", s.handleBackup)
+	handle("PUT /workflows/{id}/contracts/{contractId}/schema", s.handleUpdateContractSchema)
+	handle("DELETE /workflows/{id}", s.handleDeleteWorkflow)
 
 	// Steps (within a workflow)
-	s.mux.HandleFunc("POST /workflows/{id}/steps", s.handleAddStep)
-	s.mux.HandleFunc("PUT /workflows/{id}/steps/{stepId}", s.handleUpdateStep)
-	s.mux.HandleFunc("DELETE /workflows/{id}/steps/{stepId}", s.handleRemoveStep)
-	s.mux.HandleFunc("PUT /workflows/{id}/steps/{stepId}/position", s.handleReorderStep)
-	s.mux.HandleFunc("POST /workflows/{id}/materialize", s.handleMaterialize)
-	s.mux.HandleFunc("POST /workflows/{id}/replacements", s.handleSaveReplacement)
-	s.mux.HandleFunc("PUT /workflows/{id}/inputs", s.handleSelectInputs)
+	handle("POST /workflows/{id}/steps", s.handleAddStep)
+	handle("PUT /workflows/{id}/steps/{stepId}", s.handleUpdateStep)
+	handle("DELETE /workflows/{id}/steps/{stepId}", s.handleRemoveStep)
+	handle("PUT /workflows/{id}/steps/{stepId}/position", s.handleReorderStep)
+	handle("POST /workflows/{id}/materialize", s.handleMaterialize)
+	handle("POST /workflows/{id}/replacements", s.handleSaveReplacement)
+	handle("PUT /workflows/{id}/inputs", s.handleSelectInputs)
 
 	// Workflow runs
-	s.mux.HandleFunc("GET /workflows/{id}/runs", s.handleListRuns)
+	handle("GET /workflows/{id}/runs", s.handleListRuns)
 
-	s.mux.HandleFunc("GET /workflows/{id}/automation", s.handleGetAutomation)
-	s.mux.HandleFunc("PUT /workflows/{id}/automation", s.handleSaveAutomation)
-	s.mux.HandleFunc("DELETE /workflows/{id}/automation", s.handleDeleteAutomation)
-	s.mux.HandleFunc("POST /workflows/{id}/automation/run", s.handleRunAutomationNow)
-	s.mux.HandleFunc("POST /workflows/{id}/automation/jobs/{jobId}/retry", s.handleRetryInboxJob)
+	handle("GET /workflows/{id}/automation", s.handleGetAutomation)
+	handleInbox("PUT /workflows/{id}/automation", s.handleSaveAutomation)
+	handleInbox("DELETE /workflows/{id}/automation", s.handleDeleteAutomation)
+	handleInbox("POST /workflows/{id}/automation/run", s.handleRunAutomationNow)
+	handleInbox("POST /workflows/{id}/automation/jobs/{jobId}/retry", s.handleRetryInboxJob)
 
 	// Transform
-	s.mux.HandleFunc("POST /transform/preview", s.handleTransformPreview)
+	handle("POST /transform/preview", s.handleTransformPreview)
 
 	// Binding
-	s.mux.HandleFunc("POST /bind", s.handleBind)
+	handle("POST /bind", s.handleBind)
 
 	// Export
-	s.mux.HandleFunc("POST /export", s.handleExport)
+	handle("POST /export", s.handleExport)
 
 	// Runs
-	s.mux.HandleFunc("POST /workflows/{id}/run", s.handleRun)
-	s.mux.HandleFunc("GET /runs/{id}", s.handleGetRun)
-	s.mux.HandleFunc("GET /runs/{id}/compare/{stepId}/findings", s.handleGetFindings)
-	s.mux.HandleFunc("GET /runs/{id}/compare/{stepId}/source-rows", s.handleGetSourceRows)
-	s.mux.HandleFunc("POST /runs/{id}/compare/{stepId}/export", s.handleExportFindings)
-	s.mux.HandleFunc("POST /runs/{id}/cancel", s.handleCancelRun)
-	s.mux.HandleFunc("POST /runs/{id}/report", s.handleRunReport)
-	s.mux.HandleFunc("POST /runs/{id}/replay", s.handleReplayRun)
-	s.mux.HandleFunc("GET /runs/{id}/check-sample", s.handleCheckSample)
-	s.mux.HandleFunc("GET /runs/{id}/fix", s.handleRunFix)
+	handle("POST /workflows/{id}/run", s.handleRun)
+	s.mux.HandleFunc("GET /runs/{id}", runControl(s.handleGetRun))
+	handle("GET /runs/{id}/compare/{stepId}/findings", s.handleGetFindings)
+	handle("GET /runs/{id}/compare/{stepId}/source-rows", s.handleGetSourceRows)
+	handle("POST /runs/{id}/compare/{stepId}/export", s.handleExportFindings)
+	s.mux.HandleFunc("POST /runs/{id}/cancel", runControl(s.handleCancelRun))
+	handle("POST /runs/{id}/report", s.handleRunReport)
+	handle("POST /runs/{id}/replay", s.handleReplayRun)
+	handle("GET /runs/{id}/check-sample", s.handleCheckSample)
+	handle("GET /runs/{id}/fix", s.handleRunFix)
 
 	// Projects
-	s.mux.HandleFunc("GET /projects", s.handleListProjects)
-	s.mux.HandleFunc("GET /projects/overview", s.handleProjectOverviews)
-	s.mux.HandleFunc("GET /projects/{id}/overview", s.handleProjectOverview)
-	s.mux.HandleFunc("POST /projects", s.handleCreateProject)
-	s.mux.HandleFunc("GET /projects/{id}", s.handleGetProject)
-	s.mux.HandleFunc("PUT /projects/{id}", s.handleUpdateProject)
-	s.mux.HandleFunc("DELETE /projects/{id}", s.handleDeleteProject)
-	s.mux.HandleFunc("GET /projects/{id}/workflows", s.handleListProjectWorkflows)
-	s.mux.HandleFunc("GET /projects/{id}/datasets", s.handleListProjectDatasets)
-	s.mux.HandleFunc("GET /samples", s.handleListSamples)
-	s.mux.HandleFunc("POST /samples/{id}", s.handleInstallSample)
+	handle("GET /projects", s.handleListProjects)
+	handle("GET /projects/overview", s.handleProjectOverviews)
+	handle("GET /projects/{id}/overview", s.handleProjectOverview)
+	handle("POST /projects", s.handleCreateProject)
+	handle("GET /projects/{id}", s.handleGetProject)
+	handle("PUT /projects/{id}", s.handleUpdateProject)
+	handle("DELETE /projects/{id}", s.handleDeleteProject)
+	handle("GET /projects/{id}/workflows", s.handleListProjectWorkflows)
+	handle("GET /projects/{id}/datasets", s.handleListProjectDatasets)
+	handle("GET /samples", s.handleListSamples)
+	handle("POST /samples/{id}", s.handleInstallSample)
 
 	// SQL utilities
-	s.mux.HandleFunc("POST /sql/tables", s.handleSQLTables)
+	handle("POST /sql/tables", s.handleSQLTables)
 
-	// WebSocket event stream
+	// The authenticated WebSocket event stream is long-lived and takes no slot.
 	s.mux.HandleFunc("GET /events", s.handleEvents)
 }
 

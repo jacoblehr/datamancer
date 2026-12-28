@@ -54,7 +54,7 @@ func (s *Server) startAutomationChecks(ctx context.Context, now time.Time, activ
 		if ctx.Err() != nil {
 			return
 		}
-		release, _ := s.automationLocks.tryAcquire(id)
+		release := s.automationLocks.tryAcquire(id)
 		if release == nil {
 			continue
 		}

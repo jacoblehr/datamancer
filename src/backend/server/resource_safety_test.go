@@ -30,7 +30,7 @@ func TestPageByteBudgetIsCheckedInsideDuckDB(t *testing.T) {
 }
 func TestHTTPBudgetBoundsConcurrentAdmissions(t *testing.T) {
 	entered, done, release := make(chan struct{}, 2), make(chan struct{}, 2), make(chan struct{})
-	handler := withOperationBudget(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { entered <- struct{}{}; <-release }))
+	handler := operationBudget(heavyOperationSlots)(func(http.ResponseWriter, *http.Request) { entered <- struct{}{}; <-release })
 	for range 2 {
 		go func() {
 			handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/health", nil))

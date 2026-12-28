@@ -237,11 +237,11 @@ func TestCancelledExportPreservesExistingFileAndCleansTemps(t *testing.T) {
 	}
 }
 func TestHTTPBudget(t *testing.T) {
-	handler := withOperationBudget(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+	handler := operationBudget(heavyOperationSlots)(func(_ http.ResponseWriter, r *http.Request) {
 		deadline, bounded := r.Context().Deadline()
 		if !bounded || time.Until(deadline) > operationTimeout {
 			t.Fatal("request is missing execution budget")
 		}
-	}))
+	})
 	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/health", nil))
 }
