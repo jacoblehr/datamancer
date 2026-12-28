@@ -97,7 +97,7 @@ th{color:#59636e;font-weight:600}td.n{text-align:right;font-variant-numeric:tabu
 </style></head><body>
 <h1>{{.Workflow}}</h1>
 <p class="meta">Run <code>{{.Run.ID}}</code> · started {{time .Run.StartedAt}}{{if .Run.FinishedAt}} · took {{dur .Run.Metrics.Duration}}{{end}}</p>
-<p>{{if eq (print .Run.Status) "succeeded"}}<span class="pill ok">Succeeded</span> {{num .Run.Metrics.RowsIn}} rows in → <strong>{{num .Run.Metrics.RowsOut}} rows out</strong>{{if .Output}} → <code>{{.Output}}</code>{{end}}
+<p>{{if eq (print .Run.Status) "succeeded"}}<span class="pill ok">Succeeded</span> {{num .Run.Metrics.RowsIn}} rows in → <strong>{{num .Run.Metrics.RowsOut}} {{.Run.OutputLabel}}</strong>{{if .Output}} → <code>{{.Output}}</code>{{end}}
 {{else}}<span class="pill bad">{{.Run.Status}}</span> {{.Run.Error}}{{end}}</p>
 
 <h2>Run provenance</h2>

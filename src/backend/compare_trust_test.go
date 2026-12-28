@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -98,5 +99,69 @@ steps:
 		t.Fatalf("code=%d stderr=%s", code, stderr)
 	}
 	expectText(stderr, "2 rows in → 0 findings written →")
-	expectText(read(passedReport), "No earlier successful run; this input is now the baseline.")
+	expectText(read(passedReport), "No earlier successful run; this input is now the baseline.",
+		"2 rows in → <strong>0 findings written</strong>")
+}
+
+// Steps after compare publish ordinary rows, so only a final compare is
+// described as writing findings.
+func TestRunCommandCompareOutputLabelFollowsTheLastEnabledStep(t *testing.T) {
+	for name, tc := range map[string]struct {
+		enabled bool
+		want    string
+	}{
+		"later step":          {true, "rows out"},
+		"later step disabled": {false, "findings written"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			recipe := writeFixture(t, dir, "r.yaml", fmt.Sprintf(`version: workflow.v1
+name: Label
+inputs:
+  - id: main
+    columns:
+      - {name: id, type: string}
+      - {name: amount, type: string}
+  - id: actual
+steps:
+  - id: compare
+    name: Compare
+    op: compare
+    params:
+      input: actual
+      keys: [{expected: id, actual: id}]
+      fail_on: []
+  - id: keep
+    name: Keep
+    op: sort_rows
+    enabled: %t
+    params: {column: category}
+`, tc.enabled))
+			expected := writeFixture(t, dir, "legacy.csv", "id,amount\n1,a\n2,b\n")
+			actual := writeFixture(t, dir, "replacement.csv", "id,amount\n1,a\n3,c\n")
+			report := filepath.Join(dir, "report.html")
+
+			reader, writer, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			old := os.Stderr
+			os.Stderr = writer
+			code := runCommand([]string{"--recipe", recipe, "--input", expected, "--input", "actual=" + actual,
+				"--out", filepath.Join(dir, "out.csv"), "--report", report, "--data-dir", filepath.Join(dir, "data")})
+			os.Stderr = old
+			_ = writer.Close()
+			stderr, err := io.ReadAll(reader)
+			if err != nil {
+				t.Fatal(err)
+			}
+			html, err := os.ReadFile(report)
+			if code != exitOK || err != nil {
+				t.Fatalf("code=%d err=%v stderr=%s", code, err, stderr)
+			}
+			if !strings.Contains(string(stderr), " "+tc.want+" →") || !strings.Contains(string(html), " "+tc.want+"</strong>") {
+				t.Fatalf("want %q; stderr=%s html=%s", tc.want, stderr, html)
+			}
+		})
+	}
 }
