@@ -39,3 +39,5 @@ steps:
       fields:
         - {expected: full_name, actual: full_name}
         - {expected: balance, actual: balance}
+        # This sample compares exactly. To allow rounding, add a tolerance to the mapping instead:
+        # - {expected: balance, actual: balance, absolute: 0.01}

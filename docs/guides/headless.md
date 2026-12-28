@@ -82,6 +82,16 @@ A `compare` step is an ordinary ordered workflow step. The current pipeline data
 
 Compare keys are positional mappings and may declare explicit normalization such as `trim` or `lowercase`. Fields may map renamed columns and use the existing typed expression language with `expected_expression` and `actual_expression`; numeric fields can declare absolute and/or relative tolerance. Values remain typed for comparison, while findings expose typed display/value metadata and stable side-qualified source row IDs. Null keys and duplicate keys are findings, not an implicit first-row match.
 
+Tolerances are flat keys on the field mapping, written as YAML numbers. There is no nested `tolerance` block:
+
+```yaml
+fields:
+  - {expected: balance, actual: balance, absolute: 0.05}   # differ by at most 0.05
+  - {expected: rate, actual: rate, relative: 0.001}        # differ by at most 0.1%
+```
+
+A key mapping accepts `expected`, `actual`, `normalization` and `cast`; a field mapping accepts `expected`, `actual`, `absolute`, `relative`, `expected_expression`, `actual_expression` and `timezone`. `left` and `right` are older spellings of `expected` and `actual`. Any other key is an error, so a misspelt setting cannot silently leave a comparison exact.
+
 Desktop and headless runs use the same comparison engine. By default, findings other than matches and tolerated
 numeric differences reject the run. A compare step can set `params.fail_on` to the categories that should reject it;
 use `fail_on: []` to make the findings advisory. On rejection, `run` exits `3` without publishing the destination.

@@ -103,3 +103,30 @@ func TestParseCompareSpecRejectsInvalidSteps(t *testing.T) {
 		})
 	}
 }
+
+func TestParseCompareSpecRejectsUnknownMappingKeys(t *testing.T) {
+	for _, tc := range []struct {
+		params  map[string]any
+		at, key string
+		allowed []string
+	}{
+		{map[string]any{"fields": []any{map[string]any{"expected": "a", "actual": "a", "absolute_tolerance": 0.05}}}, "fields[0]", "absolute_tolerance", CompareFieldMappingKeys},
+		{map[string]any{"fields": []any{map[string]any{"expected": "a", "actual": "a", "tolerance": map[string]any{"absolute": 0.05}}}}, "fields[0]", "tolerance", CompareFieldMappingKeys},
+		{map[string]any{"keys": []any{map[string]any{"expected": "id", "actual": "id", "normalisation": "trim"}}}, "keys[0]", "normalisation", CompareKeyMappingKeys},
+	} {
+		_, err := ParseCompareSpec(compareParams(tc.params))
+		if err == nil {
+			t.Fatalf("%s accepted", tc.key)
+		}
+		want := "compare: params." + tc.at + `: unknown key "` + tc.key + `"; allowed keys are ` + strings.Join(tc.allowed, ", ")
+		if err.Error() != want {
+			t.Errorf("error = %q, want %q", err, want)
+		}
+	}
+	if _, err := ParseCompareSpec(compareParams(map[string]any{
+		"keys":   []any{map[string]any{"left": "id", "right": "id", "cast": "string", "normalization": "trim"}},
+		"fields": []any{map[string]any{"left": "a", "right": "a", "absolute": 1, "relative": 0.1, "expected_expression": "a", "actual_expression": nil, "timezone": "UTC"}},
+	})); err != nil {
+		t.Fatalf("every allowed key: %v", err)
+	}
+}

@@ -117,7 +117,11 @@ func paramSchema(p Param) map[string]any {
 		schema["type"] = "object"
 	case "object[]":
 		schema["type"] = "array"
-		schema["items"] = map[string]any{"type": "object"}
+		items := map[string]any{"type": "object"}
+		if p.ItemProperties != nil {
+			items["properties"], items["additionalProperties"] = p.ItemProperties, false
+		}
+		schema["items"] = items
 	}
 	return schema
 }
