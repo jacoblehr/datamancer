@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -96,9 +97,36 @@ func retainedDatasets(workflows []*domain.Workflow, runs []*domain.Run, keepRece
 	return keep
 }
 
+// ownedSnapshotName matches only the file names Datamancer writes in datasets/:
+// published snapshots, their temporaries, and the tmp_ file DuckDB's COPY uses
+// while overwriting a temporary. Cleanup never deletes any other name.
+var ownedSnapshotName = regexp.MustCompile(`^([0-9a-f]{64}|(tmp_)?\.snapshot-\d+)\.parquet$`)
+
+// checkOwnedDirs refuses a datasets/ or tmp/ that is a symlink (or anything
+// else but a real directory), so cleanup cannot delete through it.
+func checkOwnedDirs(dataDir string) error {
+	for _, name := range []string{"datasets", "tmp"} {
+		path := filepath.Join(dataDir, name)
+		info, err := os.Lstat(path)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() {
+			return fmt.Errorf("%s must be a real directory, not a symlink or file", path)
+		}
+	}
+	return nil
+}
+
 func (s *Server) buildCleanupPlan(ctx context.Context, keepRecent int) (cleanupPlan, error) {
 	plan := cleanupPlan{Items: []cleanupItem{}}
 	if err := ctx.Err(); err != nil {
+		return plan, err
+	}
+	if err := checkOwnedDirs(s.store.Dir()); err != nil {
 		return plan, err
 	}
 	runs, err := s.store.ListAllRuns() // newest first
@@ -142,10 +170,10 @@ func (s *Server) buildCleanupPlan(ctx context.Context, keepRecent int) (cleanupP
 		}
 		path := filepath.Join(s.store.Dir(), "datasets", entry.Name())
 		info, err := entry.Info()
-		if err != nil || entry.IsDir() || referenced[filepath.Clean(path)] {
+		if err != nil || !info.Mode().IsRegular() || !ownedSnapshotName.MatchString(entry.Name()) || referenced[filepath.Clean(path)] {
 			continue
 		}
-		if strings.HasPrefix(entry.Name(), ".snapshot-") && time.Since(info.ModTime()) < orphanTempAge {
+		if strings.Contains(entry.Name(), ".snapshot-") && time.Since(info.ModTime()) < orphanTempAge {
 			continue // possibly still being written
 		}
 		plan.Items = append(plan.Items, cleanupItem{Name: entry.Name(), Bytes: info.Size(), path: path})
