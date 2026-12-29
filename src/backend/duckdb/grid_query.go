@@ -246,13 +246,19 @@ func planGridQuery(path string, columns []domain.Column, q GridQuery) (gridPlan,
 	if usedNames["file_row_number"] {
 		// DuckDB preserves file order for this scan when the snapshot has
 		// its own file_row_number column.
-		plan.base = "SELECT *, (row_number() OVER () - 1) AS " + quoteIdent(rowColumn) + " FROM read_parquet(?)"
+		plan.base = numberedScan(rowColumn)
 	}
 	plan.size = rowBytesSQL(columns)
 	// Quote individual arguments. Plain %v joins their text with spaces and
 	// can make different value selections share a match table.
 	plan.key = fmt.Sprintf("%q\x00%q\x00%#v\x00%q\x00%q", path, plan.where, plan.args, plan.sortCol, plan.base)
 	return plan, nil
+}
+
+// numberedScan reads the snapshot with each row's zero-based position in
+// rowColumn, numbered as the rows stream past.
+func numberedScan(rowColumn string) string {
+	return "SELECT *, (row_number() OVER () - 1) AS " + quoteIdent(rowColumn) + " FROM read_parquet(?)"
 }
 
 // gridText is a column as text, with null as the empty string.

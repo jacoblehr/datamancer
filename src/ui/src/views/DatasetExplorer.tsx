@@ -3,6 +3,7 @@ import { Activity, Database, GitCompare, Layers, Loader2, Table2 } from 'lucide-
 import { save as saveDialog } from '@tauri-apps/plugin-dialog'
 import { GridView } from './GridView'
 import { ProfileView } from './ProfileView'
+import { AffectedRowsView } from './AffectedRowsView'
 import { CompareSetup, type CompareDraft } from './CompareSetup'
 import { createComparison } from '../lib/createComparison'
 import { useDatasetStore } from '../store/datasetStore'
@@ -11,7 +12,7 @@ import { useToast } from '../components/ToastProvider'
 import { useProjectStore } from '../store/projectStore'
 import { useTabStore } from '../store/tabStore'
 import { describeConfig } from './workflow/stepText'
-import { SELECTED_PRIMARY_INPUT, type TransformSpec } from '../types'
+import { SELECTED_PRIMARY_INPUT, type Issue, type TransformSpec } from '../types'
 import { errorMessage } from '../lib/errors'
 import { stripDataExtension } from '../lib/format'
 
@@ -60,7 +61,12 @@ export function DatasetExplorer({ datasetId }: Props) {
     if (document.activeElement === document.body) headingRef.current?.focus()
   }, [])
 
+  // The profile issue whose affected rows are open; the profile stays mounted under it so its scroll and state survive.
+  const [affected, setAffected] = useState<Issue | null>(null)
+  const returnFocusIssueId = useRef<string | null>(null)
+
   function showView(view: ExplorerTab) {
+    setAffected(null)
     if (view === 'profile') setProfileVisited(true)
     setActiveTab(view)
   }
@@ -103,6 +109,27 @@ export function DatasetExplorer({ datasetId }: Props) {
   useEffect(() => {
     if (!dataset) void loadDataset(datasetId)
   }, [dataset, datasetId, loadDataset])
+
+  // A snapshot change (re-import, reload, or a different dataset) closes open rows, so the view never mixes two snapshots.
+  const snapshotKey = dataset ? `${dataset.id}|${dataset.createdAt}|${dataset.rowCount}|${dataset.columns.length}` : ''
+  const openedSnapshotKey = useRef('')
+  function openAffected(issue: Issue) {
+    openedSnapshotKey.current = snapshotKey
+    setAffected(issue)
+  }
+  useEffect(() => {
+    if (affected && snapshotKey !== openedSnapshotKey.current) setAffected(null)
+  }, [affected, snapshotKey])
+
+  // Back to profile: focus the issue button that opened the rows, as the spec asks.
+  useEffect(() => {
+    const issueId = returnFocusIssueId.current
+    if (affected || !issueId) return
+    returnFocusIssueId.current = null
+    const opener = Array.from(document.querySelectorAll<HTMLElement>('[data-affected-opener]'))
+      .find((el) => el.getAttribute('data-affected-opener') === issueId)
+    opener?.focus()
+  }, [affected])
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
@@ -179,6 +206,20 @@ export function DatasetExplorer({ datasetId }: Props) {
 
       {/* Content */}
       <div className="relative flex-1 overflow-hidden">
+        {affected && dataset && activeTab === 'profile' && (
+          <div className="absolute inset-0">
+            <AffectedRowsView
+              datasetId={datasetId}
+              datasetName={dataset.name}
+              columns={dataset.columns}
+              issue={affected}
+              onBack={() => {
+                returnFocusIssueId.current = affected.id
+                setAffected(null)
+              }}
+            />
+          </div>
+        )}
         {/* Hidden rather than unmounted: display:none would lose the scroll position. */}
         <div className={`absolute inset-0 ${activeTab === 'grid' ? '' : 'invisible'}`}>
           <GridView
@@ -203,8 +244,8 @@ export function DatasetExplorer({ datasetId }: Props) {
           />
         </div>
         {profileVisited && (
-          <div className={`absolute inset-0 ${activeTab === 'profile' ? '' : 'invisible'}`}>
-            <ProfileView datasetId={datasetId} onNavigateToTransform={(fix) => void newWorkflow(fix)} />
+          <div className={`absolute inset-0 ${activeTab === 'profile' && !affected ? '' : 'invisible'}`}>
+            <ProfileView datasetId={datasetId} onNavigateToTransform={(fix) => void newWorkflow(fix)} onViewAffectedRows={openAffected} />
           </div>
         )}
       </div>

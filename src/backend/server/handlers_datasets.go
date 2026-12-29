@@ -158,6 +158,53 @@ func (s *Server) handleQueryRows(w http.ResponseWriter, r *http.Request) {
 
 // ── Profile ───────────────────────────────────────────────────────────────────
 
+// affectedRowsPageMax bounds one affected-rows page, matching the grid's page size.
+const affectedRowsPageMax = 100
+
+// handleAffectedRows returns one page of the snapshot rows that a profile
+// observation flags. It is read-only and never changes the dataset or a workflow.
+func (s *Server) handleAffectedRows(w http.ResponseWriter, r *http.Request) {
+	var q duckdb.AffectedRowsQuery
+	if err := readBody(w, r, &q); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid body")
+		return
+	}
+	if q.Kind != duckdb.AffectedKindWhitespace && q.Kind != duckdb.AffectedKindDuplicateRows && q.Kind != duckdb.AffectedKindNull {
+		writeError(w, http.StatusBadRequest, "kind must be leading_trailing_whitespace, high_null_rate or duplicate_rows")
+		return
+	}
+	if q.Kind != duckdb.AffectedKindDuplicateRows && q.Column == "" {
+		writeError(w, http.StatusBadRequest, "this kind of rows needs a column")
+		return
+	}
+	if q.Offset < 0 || q.Limit < 0 {
+		writeError(w, http.StatusBadRequest, "offset and limit must not be negative")
+		return
+	}
+	if q.Limit == 0 || q.Limit > affectedRowsPageMax {
+		q.Limit = affectedRowsPageMax
+	}
+	meta, err := s.dataset(r.PathValue("id"))
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	if meta.SnapshotPath == "" {
+		writeError(w, http.StatusConflict, "this dataset has no snapshot to search")
+		return
+	}
+	if err := checkPageShape(meta, q.Limit); err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	page, err := s.duckDB.QueryAffectedPage(r.Context(), meta.SnapshotPath, meta.Columns, q, maxPageBytes)
+	if err != nil {
+		s.writeInputErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, page)
+}
+
 func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	p, err := s.profileDataset(r.Context(), id)

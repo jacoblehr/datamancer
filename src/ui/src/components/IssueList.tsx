@@ -4,10 +4,13 @@ import { Dialog } from './Dialog'
 import clsx from 'clsx'
 import { AlertTriangle, CheckCircle2, Info, Wrench, XCircle } from 'lucide-react'
 import type { DiffResult, Issue, TransformSpec } from '../types'
+import { affectedRowsKindOf } from '../views/affectedRows'
 
 interface Props {
   issues: Issue[]
   onApplyFix?: (spec: TransformSpec) => void
+  /** Opens the rows an issue flags; only whitespace issues on a column offer it. */
+  onViewAffectedRows?: (issue: Issue) => void
 }
 
 const SEVERITY_ORDER = { error: 0, warning: 1, info: 2 }
@@ -15,7 +18,7 @@ const SEVERITY_ORDER = { error: 0, warning: 1, info: 2 }
 /**
  * Issue list grouped by severity with optional "Apply Fix" CTA.
  */
-export function IssueList({ issues, onApplyFix }: Props) {
+export function IssueList({ issues, onApplyFix, onViewAffectedRows }: Props) {
   if (issues.length === 0) {
     return (
       <div className="panel-soft flex flex-col items-center justify-center py-12 text-gray-500 text-sm">
@@ -50,7 +53,7 @@ export function IssueList({ issues, onApplyFix }: Props) {
             </h3>
             <div className="space-y-2">
               {group.map((issue) => (
-                <IssueCard key={issue.id} issue={issue} onApplyFix={onApplyFix} />
+                <IssueCard key={issue.id} issue={issue} onApplyFix={onApplyFix} onViewAffectedRows={onViewAffectedRows} />
               ))}
             </div>
           </section>
@@ -63,9 +66,11 @@ export function IssueList({ issues, onApplyFix }: Props) {
 function IssueCard({
   issue,
   onApplyFix,
+  onViewAffectedRows,
 }: {
   issue: Issue
   onApplyFix?: (spec: TransformSpec) => void
+  onViewAffectedRows?: (issue: Issue) => void
 }) {
   const [review, setReview] = useState<{ spec: TransformSpec; result?: DiffResult; error?: string } | null>(null)
   async function preview() {
@@ -110,6 +115,17 @@ function IssueCard({
             </code>
           ))}
         </p>
+      )}
+      {onViewAffectedRows && affectedRowsKindOf(issue) && (
+        <button
+          type="button"
+          data-affected-opener={issue.id}
+          aria-label={`View affected rows: ${issue.message}`}
+          className="btn-ghost text-xs mt-1 mr-2 px-2 py-0.5"
+          onClick={() => onViewAffectedRows(issue)}
+        >
+          View affected rows
+        </button>
       )}
       {issue.suggestedFix && onApplyFix && (
         <button
