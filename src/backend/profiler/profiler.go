@@ -5,12 +5,23 @@ package profiler
 
 import (
 	"fmt"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 
 	"datamancer/src/backend/domain"
 )
+
+// BlankPattern matches, in full, text that holds no value: only whitespace,
+// control characters and invisible format characters (zero-width space, word
+// joiner, byte order mark), or nothing. A blank value is null or such text; the
+// nonblank check and the profile share this definition so they cannot disagree.
+const BlankPattern = `[\s\p{Z}\p{Cc}\x{200B}\x{2060}\x{FEFF}]*`
+
+// identifierName matches column names that name an identifier: id, uuid, guid
+// or key as a whole word ("customer_id", "Order ID") or a camelCase Id suffix.
+var identifierName = regexp.MustCompile(`(?i:(^|[_ .-])(id|uuid|guid|key))$|[a-z](Id|ID)$`)
 
 // Finish builds a profile from exact column summaries. duplicates counts extra
 // copies (rows minus distinct rows), which DuplicateRows reports. duplicateRows
@@ -105,6 +116,9 @@ func columnProfile(s *ColumnSummary, rows int64) domain.ColumnProfile {
 		Name:         s.Name,
 		InferredType: inferType(s),
 		NullRate:     rate(s.Nulls, rows),
+		NullCount:    s.Nulls,
+		BlankCount:   s.Nulls + s.Blanks,
+		BlankRate:    rate(s.Nulls+s.Blanks, rows),
 		UniqueRate:   rate(s.Distinct, rows),
 		Patterns:     patterns(s),
 	}
@@ -175,13 +189,14 @@ func columnIssues(datasetID string, s *ColumnSummary, cp domain.ColumnProfile, r
 	fix := func(label string, op domain.TransformOp) *domain.SuggestedFix {
 		return &domain.SuggestedFix{Label: label, ColumnName: s.Name, Op: op}
 	}
-	if cp.NullRate > 0.2 {
+	// Mostly-blank columns are reported; an identifier is reported for any blank.
+	if cp.BlankRate > 0.2 || (cp.BlankCount > 0 && identifierName.MatchString(s.Name)) {
 		severity := domain.IssueSeverityWarning
-		if cp.NullRate >= 0.5 {
+		if cp.BlankRate >= 0.5 {
 			severity = domain.IssueSeverityError
 		}
-		add(domain.IssueTypeHighNullRate, severity,
-			fmt.Sprintf("%.0f%% of values in %q are null", cp.NullRate*100, s.Name), s.Nulls, nil, nil)
+		add(domain.IssueTypeBlankValues, severity,
+			fmt.Sprintf("%d blank (%d empty or spaces, %d null) in %q", cp.BlankCount, s.Blanks, s.Nulls, s.Name), cp.BlankCount, nil, nil)
 	}
 	if coverage := rate(s.Emails, s.NonEmpty); coverage > 0 && coverage < 0.95 && s.BadEmails > 0 {
 		add(domain.IssueTypeInvalidEmail, domain.IssueSeverityWarning,

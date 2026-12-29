@@ -119,6 +119,7 @@ func (s *Store) summarizeColumn(ctx context.Context, view, column, name string) 
 		count(*) FILTER (WHERE ` + ne + ` AND NOT is_num AND ` + isDate3 + `),
 		count(*) FILTER (WHERE ` + ne + ` AND NOT is_num AND NOT ` + isDate3 + ` AND ` + isBool + `),
 		count(*) FILTER (WHERE raw IS NOT NULL AND raw <> val),
+		count(*) FILTER (WHERE regexp_full_match(raw, ` + quoteLiteral(profiler.BlankPattern) + `)),
 		min(num), max(num), avg(num), stddev_pop(num),
 		quantile_cont(num, [0.05, 0.25, 0.5, 0.75, 0.95]),
 		min(val) FILTER (WHERE ` + ne + `), max(val) FILTER (WHERE ` + ne + `),
@@ -132,7 +133,7 @@ func (s *Store) summarizeColumn(ctx context.Context, view, column, name string) 
 	if err := s.db.QueryRowContext(ctx, query).Scan(
 		&sum.Nulls, &sum.Distinct, &sum.NonEmpty, &sum.Integers, &sum.Floats, &sum.Bools, &sum.Dates,
 		&sum.Emails, &sum.BadEmails, &sum.URLs, &sum.ISODates, &sum.ISODateTimes, &sum.SlashDates, &sum.DashDates,
-		&sum.Numbers, &sum.MixDate, &sum.MixBool, &sum.Whitespace,
+		&sum.Numbers, &sum.MixDate, &sum.MixBool, &sum.Whitespace, &sum.Blanks,
 		&numMin, &numMax, &mean, &stddev, &quantiles,
 		&textMin, &textMax, &lenMin, &lenMax, &lenMean, &lenMedian,
 	); err != nil {

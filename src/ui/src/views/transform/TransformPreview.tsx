@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { AlertTriangle, CheckCircle2, Filter, Loader2, Sparkles } from 'lucide-react'
 import type { ColumnDiff, DiffResult, TransformOp } from '../../types'
-import { VisibleWhitespace } from '../../components/VisibleWhitespace'
+import { CellText } from '../../components/VisibleWhitespace'
 import { GridView } from '../GridView'
 import { isRowOp } from './spec'
 
@@ -138,12 +138,6 @@ export function TransformPreview({ preview, previewLoading, error, op, columns, 
   )
 }
 
-/** A diff cell: null in italics; whitespace a trim or replace changed is drawn. */
-function DiffValue({ value }: { value: string }) {
-  if (!value) return <em className="text-gray-500">null</em>
-  return <VisibleWhitespace value={value} />
-}
-
 /** The first rows of a whole-table operation's result. */
 function ResultRows({ diff, join }: { diff: DiffResult; join: boolean }) {
   const { removedRows, addedRows } = diff.summary
@@ -166,7 +160,7 @@ function ResultRows({ diff, join }: { diff: DiffResult; join: boolean }) {
           <tbody>
             {rows.map((row, i) => (
               <tr key={i} className="border-b border-surface-border/25 last:border-b-0">
-                {columns.map((c) => <td key={c.name} className="whitespace-nowrap px-3 py-2 text-gray-300"><DiffValue value={String(row[c.name] ?? '')} /></td>)}
+                {columns.map((c) => <td key={c.name} className="whitespace-nowrap px-3 py-2 text-gray-300"><CellText value={row[c.name]} /></td>)}
               </tr>
             ))}
           </tbody>
@@ -182,8 +176,10 @@ function DiffTable({ diff, srcCol, outCol, showChangedOnly }: { diff: DiffResult
 
   const allPairs = beforeRows.map((beforeRow, i) => {
     const afterRow = afterRows[i] ?? {}
-    const before = String(beforeRow[srcCol || outCol] ?? '')
-    const after = String(afterRow[outCol] ?? '')
+    // Null stays null: a step that empties a value changes what it says.
+    const text = (value: unknown) => value == null ? null : String(value)
+    const before = text(beforeRow[srcCol || outCol])
+    const after = text(afterRow[outCol])
     return { before, after, changed: before !== after, idx: i }
   })
   const shownPairs = showChangedOnly ? allPairs.filter((p) => p.changed) : allPairs
@@ -213,9 +209,9 @@ function DiffTable({ diff, srcCol, outCol, showChangedOnly }: { diff: DiffResult
           )}
           {shownPairs.map((pair) => (
             <tr key={pair.idx} className={`border-b border-surface-border/25 last:border-b-0 ${pair.changed ? 'bg-warning/5' : ''}`}>
-              <td className="px-3 py-2 text-gray-400"><DiffValue value={pair.before} /></td>
+              <td className="px-3 py-2 text-gray-400"><CellText value={pair.before} /></td>
               <td className={`px-3 py-2 ${pair.changed ? 'text-success' : 'text-gray-300'}`}>
-                <DiffValue value={pair.after} />
+                <CellText value={pair.after} />
               </td>
             </tr>
           ))}

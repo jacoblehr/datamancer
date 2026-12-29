@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import type { Column } from '../../types'
 import { TypeGlyph } from '../../components/ColumnType'
+import { CellText } from '../../components/VisibleWhitespace'
 import { DATA_COLUMN_WIDTH, ROW_HEADER_WIDTH, type GridCellAddress, type GridRow, type SortDir } from './model'
 
 interface VirtualRowProps {
@@ -143,6 +144,7 @@ interface GridCellProps {
 // with transform steps.
 function GridCell({ value, cellId, columnId, copied, selected, onSelect, onCopy, onMenu }: GridCellProps) {
   const displayValue = value == null ? '' : String(value)
+  const spokenValue = value == null ? 'null' : value === '' ? 'empty' : displayValue
   return (
     // Mouse selection; keyboard users move the selection with the arrow keys
     // handled by the table container in GridView.
@@ -152,11 +154,11 @@ function GridCell({ value, cellId, columnId, copied, selected, onSelect, onCopy,
       onClick={onSelect}
       onContextMenu={onMenu && ((event) => { event.preventDefault(); onMenu(event.clientX, event.clientY) })}
       title={displayValue || undefined}
-      aria-label={`Cell ${columnId}: ${displayValue || 'null'}`}
+      aria-label={`Cell ${columnId}: ${spokenValue}`}
       data-cell-id={cellId}
     >
-      <span className="block min-w-0 flex-1 truncate pr-5 font-mono text-xs leading-4 text-gray-300">
-        {value == null ? <span className="italic text-gray-500">null</span> : displayValue}
+      <span className="block min-w-0 flex-1 truncate pr-5 whitespace-pre font-mono text-xs leading-4 text-gray-300">
+        <CellText value={value} />
       </span>
       <span className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-0.5">
         <button

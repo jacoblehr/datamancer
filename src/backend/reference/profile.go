@@ -17,6 +17,7 @@ import (
 // Profile is the in-memory model of duckdb.Store's profile: the same
 // ColumnSummary definitions (see the profiler package) computed over rows.
 var (
+	reBlank     = regexp.MustCompile("^(?:" + profiler.BlankPattern + ")$")
 	reInteger   = regexp.MustCompile(profiler.IntegerPattern)
 	reNumber    = regexp.MustCompile(transform.NumberPattern)
 	reEmail     = regexp.MustCompile(profiler.EmailPattern)
@@ -130,6 +131,9 @@ func summarizeColumn(name string, rows []domain.Row) profiler.ColumnSummary {
 		}
 		raw := transform.Text(v)
 		distinct[raw] = true
+		if reBlank.MatchString(raw) {
+			s.Blanks++
+		}
 		value := strings.TrimSpace(raw)
 		if raw != value {
 			s.Whitespace++

@@ -10,7 +10,7 @@ import { errorMessage } from '../lib/errors'
 import { ProfileColumnCards } from './profile/ProfileColumnCards'
 import { ProfileCharts } from './charts/ProfileCharts'
 
-type SortBy = 'name' | 'null_rate' | 'unique_rate' | 'type'
+type SortBy = 'name' | 'blank_rate' | 'unique_rate' | 'type'
 
 interface Props {
   datasetId: string
@@ -181,13 +181,13 @@ export function ProfileView({ datasetId, onNavigateToTransform, applyLabel, appl
       const matchesFilter =
         columnFilter === 'all'
           || (columnFilter === 'issues' && (issueCountByColumn[col.name] ?? 0) > 0)
-          || (columnFilter === 'missing' && col.nullRate > 0)
+          || (columnFilter === 'missing' && col.blankCount > 0)
       const matchesType = typeFilter === null || col.inferredType === typeFilter
       return matchesQuery && matchesFilter && matchesType
     })
     .sort((a, b) => {
       switch (sortBy) {
-        case 'null_rate':   return b.nullRate - a.nullRate
+        case 'blank_rate':   return b.blankRate - a.blankRate
         case 'unique_rate': return b.uniqueRate - a.uniqueRate
         case 'type':        return a.inferredType.localeCompare(b.inferredType) || a.name.localeCompare(b.name)
         default:            return a.name.localeCompare(b.name)
@@ -198,7 +198,7 @@ export function ProfileView({ datasetId, onNavigateToTransform, applyLabel, appl
 
   const isFiltered = query.trim() !== '' || typeFilter !== null || columnFilter !== 'all'
   const issuesWithColumns = profile.issues.filter((i) => i.column)
-  const missingCols = profile.columnProfiles.filter((c) => c.nullRate > 0)
+  const missingCols = profile.columnProfiles.filter((c) => c.blankCount > 0)
 
   async function handleApplyFix(spec: TransformSpec) {
     if (onNavigateToTransform) await onNavigateToTransform(spec)
@@ -242,7 +242,7 @@ export function ProfileView({ datasetId, onNavigateToTransform, applyLabel, appl
           <div className="mb-3 flex flex-wrap items-center gap-2">
             {/* Show all / issues / missing */}
             <div className="tab-bar">
-              {([['all', 'All'], ['issues', `Issues${issuesWithColumns.length > 0 ? ` (${issuesWithColumns.length})` : ''}`], ['missing', `Missing${missingCols.length > 0 ? ` (${missingCols.length})` : ''}`]] as const).map(([value, label]) => (
+              {([['all', 'All'], ['issues', `Issues${issuesWithColumns.length > 0 ? ` (${issuesWithColumns.length})` : ''}`], ['missing', `Blank${missingCols.length > 0 ? ` (${missingCols.length})` : ''}`]] as const).map(([value, label]) => (
                 <button
                   key={value}
                   className={columnFilter === value ? 'tab-item-active' : 'tab-item-inactive'}
@@ -263,7 +263,7 @@ export function ProfileView({ datasetId, onNavigateToTransform, applyLabel, appl
                 onChange={(e) => setSortBy(e.target.value as SortBy)}
               >
                 <option value="name">Name A–Z</option>
-                <option value="null_rate">High null first</option>
+                <option value="blank_rate">Most blank first</option>
                 <option value="unique_rate">High unique first</option>
                 <option value="type">By type</option>
               </select>

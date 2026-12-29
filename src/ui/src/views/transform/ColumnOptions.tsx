@@ -21,8 +21,8 @@ export function ColumnOptions({ op, params, updateParam, allCols, enumPairs, upd
           <select className="field-input text-xs" value={params.check ?? ''} onChange={(e) => updateParam('check', e.target.value)}>
             <option value="">Choose a check…</option>
             <option value="unique">Values are unique (no duplicate keys)</option>
-            <option value="not_null">A column is filled in</option>
-            <option value="nonblank">Values are not blank</option>
+            <option value="not_null">Share of values that are not null</option>
+            <option value="nonblank">Values are not blank (empty, spaces or null)</option>
             <option value="row_count">Row count is within a range</option>
           </select>
         </Field>
@@ -61,9 +61,10 @@ export function ColumnOptions({ op, params, updateParam, allCols, enumPairs, upd
                 {allCols.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
               </select>
             </Field>
-            <Field label="Filled in at least (%)">
+            <Field label="Not null at least (%)">
               <input className="field-input" inputMode="decimal" placeholder="100" value={params.minPercent ?? ''} onChange={(e) => updateParam('minPercent', e.target.value)} />
             </Field>
+            <p className="text-xs text-gray-400">Empty text and spaces count as filled. To stop them, use Values are not blank.</p>
           </>
         )}
         {params.check === 'row_count' && (

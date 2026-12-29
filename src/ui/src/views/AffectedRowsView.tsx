@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { profilerApi, type AffectedRowsKind, type AffectedRowsPage } from '../api/profiler'
-import { VisibleWhitespace } from '../components/VisibleWhitespace'
+import { CellText } from '../components/VisibleWhitespace'
 import type { Column, Issue } from '../types'
 import { errorMessage } from '../lib/errors'
 import { affectedRowsKindOf } from './affectedRows'
@@ -199,11 +199,10 @@ export function RowsView({ heading, summary: summarize, columns, highlight, sour
                       const value = row[c.name]
                       return (
                         <td key={c.name} className="px-2 py-1 font-mono text-gray-200 whitespace-pre">
-                          {value === null || value === undefined
-                            ? <span className="text-gray-500 italic">null</span>
-                            : c.name === highlight && typeof value === 'string'
-                              ? <VisibleWhitespace value={value} />
-                              : String(value)}
+                          {/* The observed column marks all its whitespace; blank and padded cells are marked in every column. */}
+                          {c.name === highlight || value == null || value === '' || String(value) !== String(value).trim()
+                            ? <CellText value={value} />
+                            : String(value)}
                         </td>
                       )
                     })}

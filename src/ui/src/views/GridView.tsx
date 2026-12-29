@@ -140,7 +140,7 @@ export function GridView({ emptyText, datasetId, onExport, exportHeading, compac
     const definition = dataset?.columns.find(({ name }) => name === column)
     if (!row || !definition) return
     const value = row.values[column]
-    let text = value == null ? 'null' : typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value)
+    let text = value == null ? 'null' : value === '' ? 'empty' : typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value)
     if (typeof value === 'string' && definition.type === 'json') {
       try { text = JSON.stringify(JSON.parse(value), null, 2) } catch { /* show raw value */ }
     }
