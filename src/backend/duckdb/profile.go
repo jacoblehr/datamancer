@@ -66,6 +66,24 @@ func (s *Store) duplicateCounts(ctx context.Context, view string, columns int) (
 	return rows, rows - distinct, members, nil
 }
 
+// numberSQL, boolSQL and date3SQL classify the trimmed text "val". The profile
+// and the rows view share them, so a count and its rows cannot disagree.
+func numberSQL() string {
+	return "(" + matches("val", transform.NumberPattern) + " AND isfinite(TRY_CAST(val AS DOUBLE)))"
+}
+
+func boolSQL() string {
+	words := make([]string, len(profiler.BoolWords))
+	for i, w := range profiler.BoolWords {
+		words[i] = quoteLiteral(w)
+	}
+	return "(lower(val) IN (" + strings.Join(words, ", ") + "))"
+}
+
+func date3SQL() string {
+	return "(" + matches("val", profiler.ISODatePattern) + " OR " + matches("val", profiler.SlashDate) + " OR " + matches("val", profiler.DashDate) + ")"
+}
+
 // goTextSQL is transform.Text of the column's values (NULL for nil): DuckDB's
 // VARCHAR cast for text, integer and boolean columns, the text UDF otherwise.
 func goTextSQL(column domain.Column) string {
@@ -88,13 +106,7 @@ func (s *Store) summarizeColumn(ctx context.Context, view, column, name string) 
 	sum := profiler.ColumnSummary{Name: name}
 	// v: raw text, trimmed value, and the classification each engine shares.
 	isInt := "(" + matches("val", profiler.IntegerPattern) + " AND TRY_CAST(val AS BIGINT) IS NOT NULL)"
-	isNum := "(" + matches("val", transform.NumberPattern) + " AND isfinite(TRY_CAST(val AS DOUBLE)))"
-	words := make([]string, len(profiler.BoolWords))
-	for i, w := range profiler.BoolWords {
-		words[i] = quoteLiteral(w)
-	}
-	isBool := "(lower(val) IN (" + strings.Join(words, ", ") + "))"
-	isDate3 := "(" + matches("val", profiler.ISODatePattern) + " OR " + matches("val", profiler.SlashDate) + " OR " + matches("val", profiler.DashDate) + ")"
+	isNum, isBool, isDate3 := numberSQL(), boolSQL(), date3SQL()
 	isTypedDate := "(" + isDate3 + " OR " + matches("val", profiler.ISODateTime) + " OR " + matches("val", profiler.YMDSlashDate) + " OR " + matches("val", profiler.ShortDate) + ")"
 	base := "(SELECT __i, raw, val, is_int, is_num, CASE WHEN is_num THEN TRY_CAST(val AS DOUBLE) END AS num FROM (" +
 		"SELECT __i, raw, val, val <> '' AND " + isInt + " AS is_int, val <> '' AND " + isNum + " AS is_num FROM (" +

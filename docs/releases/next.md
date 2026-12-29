@@ -1,3 +1,7 @@
 # Unreleased
 
-Nothing yet. Changes previously listed here are in the [0.1.2 notes](v0.1.2.md).
+## Still in the output
+
+- After a successful run, the workflow lists what is still wrong in the output, whether each line is new, more, fewer or
+  the same as in the previous run, and what your steps fixed. Each remaining line opens its rows. Observations never
+  block publishing.

@@ -169,8 +169,8 @@ func (s *Server) handleAffectedRows(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
-	if q.Kind != duckdb.AffectedKindWhitespace && q.Kind != duckdb.AffectedKindDuplicateRows && q.Kind != duckdb.AffectedKindNull {
-		writeError(w, http.StatusBadRequest, "kind must be leading_trailing_whitespace, high_null_rate or duplicate_rows")
+	if !slices.Contains(duckdb.AffectedKinds(), q.Kind) {
+		writeError(w, http.StatusBadRequest, "kind must be one of "+strings.Join(duckdb.AffectedKinds(), ", "))
 		return
 	}
 	if q.Kind != duckdb.AffectedKindDuplicateRows && q.Column == "" {
