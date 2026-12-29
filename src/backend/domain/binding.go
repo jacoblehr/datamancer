@@ -35,6 +35,9 @@ type ColumnMapping struct {
 	// Unused marks a missing column no enabled step reads: the run goes on
 	// without it.
 	Unused bool `json:"unused,omitempty"`
+	// FilledEmpty marks a missing column that is not required: the run goes on
+	// and fills it with empty values, whether or not a step reads it.
+	FilledEmpty bool `json:"filledEmpty,omitempty"`
 	// UsedBy names the steps that need a missing column.
 	UsedBy []string `json:"usedBy,omitempty"`
 }
@@ -65,12 +68,21 @@ const (
 // LeftOut names the columns this run went on without: missing from the input
 // and read by no enabled step.
 func (b *InputBinding) LeftOut() []string {
+	return b.missingNames(func(m ColumnMapping) bool { return m.Unused })
+}
+
+// FilledEmpty names the missing columns this run filled with empty values.
+func (b *InputBinding) FilledEmpty() []string {
+	return b.missingNames(func(m ColumnMapping) bool { return m.FilledEmpty })
+}
+
+func (b *InputBinding) missingNames(keep func(ColumnMapping) bool) []string {
 	if b == nil {
 		return nil
 	}
 	var names []string
 	for _, mapping := range b.ColumnMappings {
-		if mapping.Unused && mapping.Missing {
+		if mapping.Missing && keep(mapping) {
 			names = append(names, mapping.ExpectedName)
 		}
 	}

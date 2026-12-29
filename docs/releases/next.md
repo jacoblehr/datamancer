@@ -4,13 +4,18 @@
 
 Command-line, scheduled and watched-folder runs now follow the same rule as runs in the app: a missing column stops a
 run only if a step or rule uses it. Before, they stopped on any missing required column (exit `2`, or **Needs review**
-in the inbox).
+in the inbox). Reference inputs follow it too: a compare no longer stops because its reference lacks a column it does
+not read.
+
+**The one exception:** a column with **Required** unticked (`required: false`) never stops a run, even when a step uses
+it. As before, it is filled with empty values; it is now listed wherever a run lists missing columns.
 
 **This changes what automation writes: a run that used to stop can now succeed, and its output no longer has the
 column.** Check anything downstream that expects a column your steps never use.
 
 - `run` prints `Not in this file (not used): …`, `New in this file: …` and `The output no longer includes: …` on standard
-  error; `--json` has `notInFile`, `newColumns` and `droppedColumns`. The exit code of a passing run is still `0`.
+  error; `Not in this file (filled with empty values): …` names filled columns; `--json` has `notInFile`, `filledEmpty`,
+  `newColumns` and `droppedColumns`. The exit code of a passing run is still `0`.
 - A watched folder's recent activity reads `Succeeded · left out: …`; run history names the columns.
 - The drift gate (`--fail-on-drift`, or **Don't write output when an input drifts**, on by default) still holds output
   back when the previous run had the column.

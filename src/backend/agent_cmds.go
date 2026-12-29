@@ -172,9 +172,11 @@ type RunSummary struct {
 	Drift        []domain.DriftWarning   `json:"drift"`
 	Warnings     []string                `json:"warnings"`
 	CheckFailure *domain.RunCheckFailure `json:"checkFailure,omitempty"`
-	// Column changes that did not stop the run: unused columns the input
-	// lacks, columns it adds, and columns the output had last time.
+	// Column changes that did not stop the run: columns the inputs lack (and
+	// which of those were filled with empty values), columns the primary input
+	// adds, and columns the output had last time.
 	NotInFile      []string `json:"notInFile,omitempty"`
+	FilledEmpty    []string `json:"filledEmpty,omitempty"`
 	NewColumns     []string `json:"newColumns,omitempty"`
 	DroppedColumns []string `json:"droppedColumns,omitempty"`
 }
@@ -196,7 +198,7 @@ func summarizeRun(result *server.HeadlessResult, runErr error) RunSummary {
 	}
 	summary.RowsIn, summary.RowsOut = run.Metrics.RowsIn, run.Metrics.RowsOut
 	summary.CheckFailure = run.CheckFailure
-	summary.NotInFile, summary.DroppedColumns = run.Binding.LeftOut(), run.DroppedColumns
+	summary.NotInFile, summary.FilledEmpty, summary.DroppedColumns = run.ColumnsNotInFile(), run.ColumnsFilledEmpty(), run.DroppedColumns
 	if run.Binding != nil {
 		summary.NewColumns = run.Binding.NewColumns
 	}

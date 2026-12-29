@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { missingColumns } from '../../lib/missingColumns'
 import type { Run } from '../../types'
 
 const SHOWN_MAX = 5
@@ -21,16 +22,18 @@ function ColumnNames({ label, names }: { label: string; names: string[] }) {
 }
 
 function hasInputChanges(run: Run): boolean {
-  const binding = run.binding
-  return Boolean(binding?.newColumns?.length || binding?.columnMappings?.some((m) => m.unused && m.missing) || run.droppedColumns?.length)
+  const { leftOut, filledEmpty } = missingColumns(run)
+  return Boolean(run.binding?.newColumns?.length || leftOut.length || filledEmpty.length || run.droppedColumns?.length)
 }
 
 /** How a run's file differed from what the workflow expects, without stopping it. */
 export function InputChanges({ run }: { run: Run }) {
   if (!hasInputChanges(run)) return null
+  const { leftOut, filledEmpty } = missingColumns(run)
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
-      <ColumnNames label="Not in this file (not used)" names={(run.binding?.columnMappings ?? []).filter((m) => m.unused && m.missing).map((m) => m.expectedName)} />
+      <ColumnNames label="Not in this file (not used)" names={leftOut} />
+      <ColumnNames label="Not in this file (filled with empty values)" names={filledEmpty} />
       <ColumnNames label="New in this file" names={run.binding?.newColumns ?? []} />
       <ColumnNames label="The output no longer includes" names={run.droppedColumns ?? []} />
     </div>

@@ -277,11 +277,7 @@ func (s *Server) resolveInboxReview(wf *domain.Workflow, prior *domain.Run, appr
 		}
 		contract := &wf.InputContracts[idx]
 		// The run judges a missing column the same way (prepareRunInputs).
-		var uses binding.Uses
-		if key == primary {
-			uses = s.primaryColumnUses(wf, nil)
-		}
-		resolved := binding.ReviewUses(*contract, ds, mappings, uses)
+		resolved := binding.ReviewUses(*contract, ds, mappings, s.columnUses(wf, *contract, key != primary))
 		if resolved.Status != domain.BindingStatusReady {
 			return nil, false, fmt.Errorf("input %q: %v", key, resolved.Problems)
 		}

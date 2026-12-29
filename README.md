@@ -213,7 +213,8 @@ Files already in the folder are skipped. A file runs once it has not changed for
 rename into the inbox for a reliable hand-off. Output goes to a fixed directory outside the inbox. Use `{input}` or a
 date placeholder in the filename, not the directory. The inbox never replaces an existing output file.
 **Inbox jobs** lets you retry an attempt or approve a column mapping.
-A missing column stops a run only if a step or rule uses it. Other missing columns are listed with the run, and the
+A missing column stops a run only if a step or rule uses it (a column with **Required** unticked is the one exception:
+it never stops a run and is filled with empty values). Other missing columns are listed with the run, and the
 output no longer has them: recent activity reads `Succeeded · left out: notes`. With **Don't write output when an input
 drifts** on (the default), a column the previous run had still holds the output back. See
 [missing columns](docs/guides/headless.md#missing-columns).

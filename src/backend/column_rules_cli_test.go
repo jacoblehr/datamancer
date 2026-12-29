@@ -76,3 +76,41 @@ steps:
 		t.Fatalf("used: %d %+v %v", code, summary, err)
 	}
 }
+
+// Command line: a reference is needed only for what its steps read, and every
+// missing column is listed, those filled with empty values by name.
+func TestRunCommandScopesReferenceColumns(t *testing.T) {
+	dir := t.TempDir()
+	recipe := writeFixture(t, dir, "r.yaml", `version: workflow.v1
+name: Reference columns
+inputs:
+  - id: main
+    columns:
+      - {name: id, type: integer, required: true}
+      - {name: value, type: string, required: true}
+  - id: reference
+    columns:
+      - {name: id, type: integer, required: true}
+      - {name: value, type: string, required: true}
+      - {name: notes, type: string, required: true}
+      - {name: tag, type: string}
+steps:
+  - id: compare
+    op: compare
+    params:
+      input: reference
+      keys: [{expected: id, actual: id}]
+      fields: [{expected: value, actual: value}]
+`)
+	input := writeFixture(t, dir, "in.csv", "id,value\n1,paid\n")
+	reference := writeFixture(t, dir, "ref.csv", "id,value\n1,paid\n")
+	stdout, code := captureStdout(t, func() int {
+		return runCommand([]string{"--recipe", recipe, "--input", input, "--input", "reference=" + reference,
+			"--out", filepath.Join(dir, "out.csv"), "--data-dir", filepath.Join(dir, "data"), "--json"})
+	})
+	var summary RunSummary
+	if err := json.Unmarshal([]byte(stdout), &summary); err != nil || code != exitOK ||
+		!slices.Equal(summary.NotInFile, []string{"reference.notes", "reference.tag"}) || !slices.Equal(summary.FilledEmpty, []string{"reference.tag"}) {
+		t.Fatalf("code %d, err %v, %s", code, err, stdout)
+	}
+}

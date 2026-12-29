@@ -201,7 +201,7 @@ func TestMaterializeBindsThroughContractAliases(t *testing.T) {
 		t.Fatalf("bound preview missing publication metadata: %v", stored.Meta)
 	}
 	run := &domain.Run{InputFiles: map[string]string{"main": renamed.ID}}
-	bound, err := s.prepareInput(t.Context(), run, wf, "main", false, nil, true, nil)
+	bound, err := s.prepareInput(t.Context(), run, wf, "main", false, nil, true)
 	if err != nil {
 		t.Fatal(err)
 	}

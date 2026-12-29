@@ -53,17 +53,20 @@ export function AutomationActivity({ jobs = [], history = [], busy, onJobAction 
   </>
 }
 
+/** " · left out: a, b, c and 2 more", or nothing. */
+function listed(label: string, names: string[] = []): string {
+  const more = names.length - LEFT_OUT_SHOWN_MAX
+  return names.length === 0 ? '' : ` · ${label}: ${names.slice(0, LEFT_OUT_SHOWN_MAX).join(', ')}${more > 0 ? ` and ${more} more` : ''}`
+}
+
 function ActivityRow({ event, historical = false, children }: {
   event: AutomationEvent
   historical?: boolean
   children?: React.ReactNode
 }) {
   const { Icon, className, label } = STATUS[event.status] ?? STATUS.failed
-  const leftOut = event.leftOut ?? []
-  const more = leftOut.length - LEFT_OUT_SHOWN_MAX
   // A run waiting for review did not go on without anything.
-  const without = event.status !== 'needs_review' && leftOut.length > 0
-    ? ` · left out: ${leftOut.slice(0, LEFT_OUT_SHOWN_MAX).join(', ')}${more > 0 ? ` and ${more} more` : ''}` : ''
+  const without = event.status === 'needs_review' ? '' : listed('left out', event.leftOut) + listed('filled empty', event.filledEmpty)
   return <li className="space-y-1 p-2">
     <div className="flex items-center gap-2">
       {historical && <Icon size={12} className={className} aria-hidden />}

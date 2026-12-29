@@ -85,7 +85,7 @@ func (s *Server) handleBind(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
-	var uses binding.Uses
+	uses := s.columnUses(wf, *contract, reference)
 	if !reference {
 		columns, err := s.selectedReferenceColumns(r.Context(), wf, req.References)
 		if err != nil {

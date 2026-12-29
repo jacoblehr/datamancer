@@ -5,6 +5,7 @@ import { blockingCompareStep, blockingFindingCount, hasCompareEvidence, verifica
 import type { Run } from '../../types'
 import { EmptiedBadge, emptiedCount } from './EmptiedBadge'
 import { ErrorText } from '../../components/ErrorText'
+import { missingColumns } from '../../lib/missingColumns'
 
 export function formatDuration(ns: number): string {
   const ms = ns / 1_000_000
@@ -68,12 +69,15 @@ export function RunBar({ run, onOpenDetails, compareStepIds = [], onOpenFindings
   const blockers = blockedSummary ? blockingFindingCount(blockedSummary) : 0
   const succeeded = run.status === 'succeeded'
   const failed = (run.status === 'failed' || run.status === 'cancelled') && !blockedStep
-  const leftOut = succeeded ? (run.binding?.columnMappings ?? []).filter((m) => m.unused && m.missing).length : 0
+  const missing = missingColumns(run)
+  const leftOut = succeeded ? missing.leftOut.length : 0
+  const filledEmpty = succeeded ? missing.filledEmpty.length : 0
   const added = succeeded ? run.binding?.newColumns?.length ?? 0 : 0
   // The full column lists are in Details; here they are counted.
   const changes = succeeded ? [
     drift > 0 && `${drift} input change${drift === 1 ? '' : 's'}`,
     leftOut > 0 && `${leftOut} left out`,
+    filledEmpty > 0 && `${filledEmpty} filled empty`,
     added > 0 && `${added} new column${added === 1 ? '' : 's'}`,
   ].filter(Boolean).join(' · ') : ''
   const verdicts = compareStepIds.filter((id) => id !== blockedStep && hasCompareEvidence(run, id))

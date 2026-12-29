@@ -38,6 +38,9 @@ type AutomationEvent struct {
 	Output  string `json:"output,omitempty"`
 	// LeftOut names the columns the file lacked and the run went on without.
 	LeftOut []string `json:"leftOut,omitempty"`
+	// FilledEmpty names the columns the file lacked and the run filled with
+	// empty values.
+	FilledEmpty []string `json:"filledEmpty,omitempty"`
 }
 
 // AutomationJob records one observed version of an inbox file independently

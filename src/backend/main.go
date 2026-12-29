@@ -680,7 +680,8 @@ func printColumnChanges(run *domain.Run) {
 			fmt.Fprintf(os.Stderr, "datamancer: %s: %s\n", label, strings.Join(names, ", "))
 		}
 	}
-	line("Not in this file (not used)", run.Binding.LeftOut())
+	line("Not in this file (not used)", run.ColumnsLeftOut())
+	line("Not in this file (filled with empty values)", run.ColumnsFilledEmpty())
 	if run.Binding != nil {
 		line("New in this file", run.Binding.NewColumns)
 	}

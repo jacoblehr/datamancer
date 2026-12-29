@@ -110,8 +110,12 @@ func (s *Server) recordAutomation(a *domain.Automation, wf *domain.Workflow, ev 
 	if ev.Status != domain.AutomationSucceeded && ev.Status != "skipped" {
 		log.Printf("automation %s: %s %s: %s", a.WorkflowID, ev.Status, ev.File, ev.Message)
 	}
-	if ev.Status == domain.AutomationSucceeded && len(ev.LeftOut) > 0 {
-		log.Printf("automation %s: succeeded %s: left out: %s", a.WorkflowID, ev.File, strings.Join(ev.LeftOut, ", "))
+	if ev.Status == domain.AutomationSucceeded {
+		for label, names := range map[string][]string{"left out": ev.LeftOut, "filled empty": ev.FilledEmpty} {
+			if len(names) > 0 {
+				log.Printf("automation %s: succeeded %s: %s: %s", a.WorkflowID, ev.File, label, strings.Join(names, ", "))
+			}
+		}
 	}
 	a.History = append([]domain.AutomationEvent{ev}, a.History...)
 	if len(a.History) > domain.AutomationHistoryLimit {

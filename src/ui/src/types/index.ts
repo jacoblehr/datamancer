@@ -504,6 +504,8 @@ export interface ColumnMapping {
   missing: boolean
   /** A missing column no enabled step reads; the run goes on without it. */
   unused?: boolean
+  /** A missing column that is not required; the run fills it with empty values. */
+  filledEmpty?: boolean
   /** The steps that need a missing column. */
   usedBy?: string[]
 }
@@ -609,6 +611,8 @@ export interface AutomationEvent {
   output?: string
   /** Unused columns the file lacked; the run went on without them. */
   leftOut?: string[]
+  /** Columns the file lacked and the run filled with empty values. */
+  filledEmpty?: string[]
 }
 
 export interface AutomationJob {

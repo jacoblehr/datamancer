@@ -83,7 +83,7 @@ func (s *Server) runAutomationFile(ctx context.Context, a *domain.Automation, wf
 		return err
 	}).Wait()
 	// Set for held-back runs too: drift counts a left-out column.
-	ev.LeftOut = run.Binding.LeftOut()
+	ev.LeftOut, ev.FilledEmpty = run.ColumnsLeftOut(), run.ColumnsFilledEmpty()
 	switch {
 	case IsBindingNotReady(err):
 		return fail(domain.AutomationNeedsReview, inboxReviewMessage(run))
