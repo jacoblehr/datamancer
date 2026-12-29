@@ -12,18 +12,18 @@ git clone https://github.com/jacoblehr/datamancer.git
 cd datamancer
 ```
 
-**Or download the desktop app.** The releases predate the preparation features (open one file, view affected rows,
-preview fixes, publish passing output, run on a new file). For those, run from source; see
-[what the releases lack](../../README.md#what-the-releases-lack).
+**Or download the desktop app.** The macOS and Windows downloads are still v0.1.0, which lacks the preparation features
+(open one file, view affected rows, preview fixes, publish passing output, run on a new file).
 
-- [Linux x64 `.deb` — v0.1.1](https://github.com/jacoblehr/datamancer/releases/download/v0.1.1/Datamancer_0.1.1_amd64.deb)
+- [Linux x64 `.deb` — v0.1.2](https://github.com/jacoblehr/datamancer/releases/download/v0.1.2/Datamancer_0.1.2_amd64.deb)
 - [macOS ARM64 `.dmg` — v0.1.0 only](https://github.com/jacoblehr/datamancer/releases/download/v0.1.0/Datamancer_0.1.0_aarch64.dmg)
 - [Windows x64 `.exe` — v0.1.0 only](https://github.com/jacoblehr/datamancer/releases/download/v0.1.0/Datamancer_0.1.0_x64-setup.exe)
 
 These are **unsigned prereleases**, so your operating system may warn or refuse to open them. Check your download
-against `SHA256SUMS` on the matching release page: [v0.1.1](https://github.com/jacoblehr/datamancer/releases/tag/v0.1.1)
-or [v0.1.0](https://github.com/jacoblehr/datamancer/releases/tag/v0.1.0). Installation of the v0.1.1 package was manually
-verified only in a Debian 13 (trixie) x64 container; upgrading from v0.1.0 has not been verified.
+against `SHA256SUMS` on the matching release page: [v0.1.2](https://github.com/jacoblehr/datamancer/releases/tag/v0.1.2)
+or [v0.1.0](https://github.com/jacoblehr/datamancer/releases/tag/v0.1.0). Installation of the v0.1.2 package, and an
+upgrade from v0.1.1, were verified only in a Debian 13 (trixie) x64 container; upgrading from v0.1.0 has not been
+verified.
 
 In v0.1.0, the comparison below is **Migration rehearsal** under **More samples** on Home.
 
