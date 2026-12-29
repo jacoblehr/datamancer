@@ -1,5 +1,7 @@
+import { useState } from 'react'
 import clsx from 'clsx'
 import { VisibleWhitespace } from './VisibleWhitespace'
+import { FixPreviewDialog } from './FixPreview'
 import { AlertTriangle, BarChart3, Info, X, XCircle } from 'lucide-react'
 import {
   BarChart,
@@ -18,7 +20,14 @@ interface Props {
   profile: ColumnProfile
   issues?: Issue[]
   onClose?: () => void
-  onApplyFix?: (spec: TransformSpec) => void
+  /** Dataset the fix would read: the real input at the position it goes. */
+  datasetId: string
+  /** Shown after the placement note, e.g. "Apply and create workflow". */
+  applyLabel?: string
+  /** "Applies after step 2: Trim names." or null when the step goes first. */
+  placementNote?: string | null
+  /** Runs after the preview is confirmed; the preview saves nothing itself. */
+  onApplyFix?: (spec: TransformSpec) => void | Promise<void>
   /** Only the essentials (nulls, uniqueness, issues and their fixes), beside the grid. */
   summary?: boolean
   /** Shown with summary: open the column in the full Profile view. */
@@ -28,8 +37,10 @@ interface Props {
 /**
  * Right-panel inspector for a single column's profile data.
  */
-export function ColumnInspector({ profile, issues, onClose, onApplyFix, summary = false, onOpenProfile }: Props) {
+export function ColumnInspector({ profile, issues, onClose, datasetId, applyLabel = 'Apply step', placementNote = null, onApplyFix, summary = false, onOpenProfile }: Props) {
   const ct = useChartTheme()
+  // The fix awaiting its preview; the target is built from live props so a changed input marks the preview stale.
+  const [pendingFix, setPendingFix] = useState<{ title: string; spec: TransformSpec } | null>(null)
   const isNumeric = profile.inferredType === 'integer' || profile.inferredType === 'float'
   const isString = profile.inferredType === 'string'
 
@@ -250,13 +261,13 @@ export function ColumnInspector({ profile, issues, onClose, onApplyFix, summary 
                   {issue.suggestedFix && onApplyFix && (
                     <button
                       className="mt-1.5 ml-[19px] text-brand hover:text-brand-hover transition-colors text-2xs font-medium"
-                      onClick={() => onApplyFix({
-                        column: issue.suggestedFix!.columnName,
-                        op: issue.suggestedFix!.op,
-                        params: issue.suggestedFix!.params,
-                      })}
+                      onClick={() => {
+                        const fix = issue.suggestedFix!
+                        const spec: TransformSpec = { column: fix.columnName, op: fix.op, params: fix.params }
+                        setPendingFix({ title: fix.columnName ? `${fix.label} in ${fix.columnName}` : fix.label, spec })
+                      }}
                     >
-                      Apply fix: {issue.suggestedFix.label} →
+                      Review fix: {issue.suggestedFix.label}
                     </button>
                   )}
                 </div>
@@ -265,6 +276,17 @@ export function ColumnInspector({ profile, issues, onClose, onApplyFix, summary 
           </section>
         )}
       </div>
+      {pendingFix && onApplyFix && (
+        <FixPreviewDialog
+          target={{ ...pendingFix, inputDatasetId: datasetId, placementNote }}
+          applyLabel={applyLabel}
+          onClose={() => setPendingFix(null)}
+          onApply={async () => {
+            await onApplyFix(pendingFix.spec)
+            setPendingFix(null)
+          }}
+        />
+      )}
     </div>
   )
 }

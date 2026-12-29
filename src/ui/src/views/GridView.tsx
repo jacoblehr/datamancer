@@ -44,8 +44,12 @@ interface Props {
   emptyText?: string
   /** Hide the title block when the surrounding view already names the data. */
   compact?: boolean
-  /** Turn a profile issue's suggested fix into a workflow step. */
-  onApplyFix?: (spec: TransformSpec) => void
+  /** Turn a profile issue's suggested fix into a workflow step; runs only after its preview is applied. */
+  onApplyFix?: (spec: TransformSpec) => void | Promise<void>
+  /** Button text after the preview, e.g. "Apply and create workflow". */
+  applyLabel?: string
+  /** Where an applied fix goes, e.g. "Applies after step 2: Trim names.". */
+  applyNote?: string | null
   /** Turn the current filters and sort into workflow steps. */
   onMakeSteps?: (steps: StepDraft[]) => void | Promise<void>
   /** Render search and the grid's controls into this element (the surrounding view's bar) instead of a row of their own. */
@@ -54,7 +58,7 @@ interface Props {
   onOpenProfile?: () => void
 }
 
-export function GridView({ emptyText, datasetId, onExport, exportHeading, compact = false, onApplyFix, onMakeSteps, toolbarSlot, onOpenProfile }: Props) {
+export function GridView({ emptyText, datasetId, onExport, exportHeading, compact = false, onApplyFix, applyLabel, applyNote = null, onMakeSteps, toolbarSlot, onOpenProfile }: Props) {
   const dataset = useDatasetStore((s) => s.datasets[datasetId])
   const profile = useDatasetStore((s) => s.profiles[datasetId])
   const loadProfile = useDatasetStore((s) => s.loadProfile)
@@ -473,6 +477,9 @@ export function GridView({ emptyText, datasetId, onExport, exportHeading, compac
           <ColumnInspector
             profile={activeColProfile}
             issues={profile?.issues.filter((issue) => issue.column === activeColProfile.name)}
+            datasetId={datasetId}
+            applyLabel={applyLabel}
+            placementNote={applyNote}
             onApplyFix={onApplyFix}
             onClose={() => inspectColumn(datasetId, null)}
             summary

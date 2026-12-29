@@ -297,6 +297,8 @@ export function WorkflowView({ workflowId }: Props) {
   shortcutRef.current = { busy, primaryId, mode, guard, draft: currentDraft }
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
+      // A modal dialog owns the keyboard: no run or view change behind it.
+      if (document.querySelector('[aria-modal="true"]')) return
       const ctrl = e.ctrlKey || e.metaKey
       const { busy, primaryId: input, mode: m, guard: g, draft: openDraft } = shortcutRef.current
       if (e.key === 'Escape' && openDraft) { closeDraft(); return }
@@ -486,6 +488,10 @@ export function WorkflowView({ workflowId }: Props) {
     } }
   }
   const displayDatasetId = view.datasetId
+  // A fix applied from this view lands at the cursor, where its preview reads the input; name that step for the user.
+  const applyIndex = insertionIndex(steps, cursor)
+  const applyPrevious = applyIndex > 0 ? [...steps].sort((a, b) => a.position - b.position)[applyIndex - 1] : undefined
+  const applyNote = applyPrevious ? `Applies after step ${applyIndex}: ${applyPrevious.name}.` : null
   const shownDataset = displayDatasetId ? datasets[displayDatasetId] ?? null : null
   const enabledSteps = steps.filter((s) => s.enabled).length
   const missingReference = referenceIds.some((id) => !inputs.references[id])
@@ -737,10 +743,10 @@ export function WorkflowView({ workflowId }: Props) {
         </div>
       )
     } else if (mode === 'profile') {
-      body = <ProfileView datasetId={displayDatasetId} onNavigateToTransform={handleApplyFix} />
+      body = <ProfileView datasetId={displayDatasetId} onNavigateToTransform={handleApplyFix} applyLabel="Apply step" applyNote={applyNote} />
     } else {
       body = <GridView datasetId={displayDatasetId} compact toolbarSlot={gridToolsSlot}
-        exportHeading={describeCursor(cursor, steps)} onExport={(format) => void exportDataset(displayDatasetId, wf.name, format)} onApplyFix={handleApplyFix} onMakeSteps={insertStepsAtCursor} onOpenProfile={() => showView('profile')} />
+        exportHeading={describeCursor(cursor, steps)} onExport={(format) => void exportDataset(displayDatasetId, wf.name, format)} onApplyFix={handleApplyFix} applyLabel="Apply step" applyNote={applyNote} onMakeSteps={insertStepsAtCursor} onOpenProfile={() => showView('profile')} />
     }
     return (
       <div className="flex h-full min-h-0 flex-col">

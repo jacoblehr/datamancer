@@ -8,6 +8,7 @@ import { CompareSetup, type CompareDraft } from './CompareSetup'
 import { createComparison } from '../lib/createComparison'
 import { useDatasetStore } from '../store/datasetStore'
 import { workflowApi } from '../api/workflow'
+import { focusStepWhenShown } from '../components/focusStep'
 import { useToast } from '../components/ToastProvider'
 import { useProjectStore } from '../store/projectStore'
 import { useTabStore } from '../store/tabStore'
@@ -45,7 +46,7 @@ export function DatasetExplorer({ datasetId }: Props) {
   const dataset = useDatasetStore((s) => s.datasets[datasetId])
   const toast = useToast()
   const importFile = useDatasetStore((s) => s.importFile)
-  const { activeProject, createWorkflowInProject, projectDatasets, addProjectDataset, loadProjectWorkflows } = useProjectStore()
+  const { activeProject, createWorkflowInProject, deleteWorkflowFromProject, projectDatasets, addProjectDataset, loadProjectWorkflows } = useProjectStore()
   const { openTab } = useTabStore()
   const [creating, setCreating] = useState(false)
   const [comparing, setComparing] = useState(false)
@@ -85,8 +86,10 @@ export function DatasetExplorer({ datasetId }: Props) {
   async function newWorkflow(fix?: TransformSpec) {
     if (!activeProject || !dataset) return
     setCreating(true)
+    let createdId: string | null = null
     try {
       const wf = await createWorkflowInProject(activeProject.id, `Clean ${dataset.name}`)
+      createdId = wf.id
       await workflowApi.selectInputs(wf.id, { [SELECTED_PRIMARY_INPUT]: dataset.id })
       if (fix) {
         const config = {
@@ -95,12 +98,19 @@ export function DatasetExplorer({ datasetId }: Props) {
           ...(fix.params ? { params: fix.params } : {}),
           ...(fix.outputColumn ? { outputColumn: fix.outputColumn } : {}),
         }
-        await workflowApi.addStep(wf.id, { type: 'transform', name: describeConfig(config), enabled: true, config })
+        const step = await workflowApi.addStep(wf.id, { type: 'transform', name: describeConfig(config), enabled: true, config })
+        openTab({ id: wf.id, type: 'workflow', resourceId: wf.id, title: wf.name })
+        toast.success(`Saved to ${wf.name}`)
+        focusStepWhenShown(step.id)
+        return
       }
       openTab({ id: wf.id, type: 'workflow', resourceId: wf.id, title: wf.name })
       focusOpenedTab()
     } catch (err) {
-      toast.error(errorMessage(err))
+      if (!fix) { toast.error(errorMessage(err)); return }
+      // The preview reports "Nothing was changed", so take back a half-made workflow and let it see the failure.
+      if (createdId) await deleteWorkflowFromProject(createdId).catch(() => toast.error(errorMessage(err)))
+      throw err
     } finally {
       setCreating(false)
     }
@@ -227,7 +237,8 @@ export function DatasetExplorer({ datasetId }: Props) {
             emptyText={dataset?.rowCount === 0 ? 'This file has no rows.' : undefined}
             compact // the explorer's header already names the dataset and its size
             onOpenProfile={() => showView('profile')}
-            onApplyFix={(fix) => void newWorkflow(fix)}
+            onApplyFix={(fix) => newWorkflow(fix)}
+            applyLabel="Apply and create workflow"
             onExport={async (format) => {
               const savePath = await saveDialog({
                 defaultPath: `${stripDataExtension(dataset?.name ?? datasetId)}.${format}`,
@@ -245,7 +256,7 @@ export function DatasetExplorer({ datasetId }: Props) {
         </div>
         {profileVisited && (
           <div className={`absolute inset-0 ${activeTab === 'profile' && !affected ? '' : 'invisible'}`}>
-            <ProfileView datasetId={datasetId} onNavigateToTransform={(fix) => void newWorkflow(fix)} onViewAffectedRows={openAffected} />
+            <ProfileView datasetId={datasetId} onNavigateToTransform={(fix) => newWorkflow(fix)} applyLabel="Apply and create workflow" onViewAffectedRows={openAffected} />
           </div>
         )}
       </div>

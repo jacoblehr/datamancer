@@ -14,7 +14,11 @@ type SortBy = 'name' | 'null_rate' | 'unique_rate' | 'type'
 
 interface Props {
   datasetId: string
-  onNavigateToTransform?: (spec: TransformSpec) => void
+  onNavigateToTransform?: (spec: TransformSpec) => void | Promise<void>
+  /** Button text after the preview, e.g. "Apply step". */
+  applyLabel?: string
+  /** Where an applied fix goes, e.g. "Applies after step 2: Trim names.". */
+  applyNote?: string | null
   onViewAffectedRows?: (issue: Issue) => void
 }
 
@@ -22,7 +26,7 @@ interface Props {
  * Profile view — column cards grid + issue list.
  * Column cards stream in progressively once profiling completes.
  */
-export function ProfileView({ datasetId, onNavigateToTransform, onViewAffectedRows }: Props) {
+export function ProfileView({ datasetId, onNavigateToTransform, applyLabel, applyNote = null, onViewAffectedRows }: Props) {
   const dataset = useDatasetStore((s) => s.datasets[datasetId])
   const profile = useDatasetStore((s) => s.profiles[datasetId])
   const loadProfile = useDatasetStore((s) => s.loadProfile)
@@ -197,9 +201,7 @@ export function ProfileView({ datasetId, onNavigateToTransform, onViewAffectedRo
   const missingCols = profile.columnProfiles.filter((c) => c.nullRate > 0)
 
   async function handleApplyFix(spec: TransformSpec) {
-    if (onNavigateToTransform) {
-      onNavigateToTransform(spec)
-    }
+    if (onNavigateToTransform) await onNavigateToTransform(spec)
   }
 
   return (
@@ -333,7 +335,7 @@ export function ProfileView({ datasetId, onNavigateToTransform, onViewAffectedRo
                 No issues detected
               </div>
             ) : (
-              <IssueList issues={profile.issues} onApplyFix={onNavigateToTransform ? handleApplyFix : undefined} onViewAffectedRows={onViewAffectedRows} />
+              <IssueList issues={profile.issues} applyLabel={applyLabel} placementNote={applyNote} onApplyFix={onNavigateToTransform ? handleApplyFix : undefined} onViewAffectedRows={onViewAffectedRows} />
             )}
           </ProfileSection>
         )}
@@ -359,6 +361,9 @@ export function ProfileView({ datasetId, onNavigateToTransform, onViewAffectedRo
             profile={activeColProfile}
             issues={activeColIssues}
             onClose={() => setActiveColumn(null)}
+            datasetId={datasetId}
+            applyLabel={applyLabel}
+            placementNote={applyNote}
             onApplyFix={onNavigateToTransform}
           />
         </aside>
