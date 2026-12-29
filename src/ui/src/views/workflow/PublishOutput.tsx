@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 import { Upload } from 'lucide-react'
 import { fileName, publishStatusText, publishTime } from './publishText'
 import type { PublishController } from './usePublishOutput'
@@ -7,7 +7,13 @@ import type { PublishController } from './usePublishOutput'
  * The publish state line and its button. It announces nothing itself: the
  * workbench has one live region, however many places show this.
  */
-export function PublishOutput({ publish }: { publish: PublishController }) {
+export function PublishOutput({ publish, action, note }: {
+  publish: PublishController
+  /** Follows the Publish button. */
+  action?: ReactNode
+  /** Shares the second line with the last publication. */
+  note?: ReactNode
+}) {
   const statusId = useId()
   const { state, unreachable, publishing, failure } = publish
   const enabled = !publishing && !unreachable && (state?.state === 'ready' || state?.state === 'published')
@@ -23,9 +29,15 @@ export function PublishOutput({ publish }: { publish: PublishController }) {
           aria-disabled={!enabled} aria-describedby={statusId} onClick={() => void publish.publish()}>
           <Upload size={12} aria-hidden /> Publish output
         </button>
+        {action}
       </div>
-      {last && state.state !== 'published' && (
-        <p className="min-w-0 break-words text-gray-400" title={last.path}>Last published {publishTime(last.time)} to {fileName(last.path)}</p>
+      {((last && state.state !== 'published') || note) && (
+        <div className="flex min-w-0 items-center gap-x-3">
+          {last && state.state !== 'published' && (
+            <p className="min-w-0 max-w-full flex-none break-words text-gray-400" title={last.path}>Last published {publishTime(last.time)} to {fileName(last.path)}</p>
+          )}
+          {note}
+        </div>
       )}
       {failure && (
         <div className="flex min-w-0 flex-wrap items-center gap-2 text-danger">
