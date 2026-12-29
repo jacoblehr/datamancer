@@ -85,6 +85,22 @@ test('blank values are named in the preview, grid, profile and check form', asyn
   await expect(page.getByText('2 blank (1 empty or spaces, 1 null)').first()).toBeVisible()
   await shot(page, '6-profile-result')
 
+  // Inside the saved workflow the same observation opens its rows, on the result and on the input.
+  const blankRows = page.getByRole('button', { name: /^View affected rows: 2 blank \(1 empty or spaces, 1 null\) in "customer_id"/ })
+  const rowsHeading = page.getByRole('heading', { name: /^Affected rows: 2 blank/ })
+  for (const [side, marker] of [['Result', 'empty'], ['Input', '···']] as const) {
+    await page.getByRole('button', { name: side, exact: true }).or(page.getByRole('tab', { name: side, exact: true })).first().click()
+    await blankRows.focus()
+    await page.keyboard.press('Enter')
+    await expect(rowsHeading).toBeFocused()
+    await expect(page.getByRole('cell', { name: 'barbara@example.test' })).toBeVisible()
+    await expect(page.getByRole('cell', { name: 'Katherine' })).toBeVisible()
+    await expect(page.locator('tbody tr').filter({ hasText: 'barbara@example.test' }).locator('td').nth(1)).toContainText(marker)
+    await shot(page, `6-workflow-rows-${side.toLowerCase()}`)
+    await page.getByRole('button', { name: 'Back to profile' }).click()
+    await expect(blankRows).toBeFocused()
+  }
+
   // Check names say what counts, and the not-null rule says what it lets through.
   await page.getByRole('button', { name: 'Add step', exact: true }).first().click()
   const draft = page.getByRole('region', { name: 'New step draft' })
