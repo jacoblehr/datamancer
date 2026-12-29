@@ -160,14 +160,3 @@ func (s *Store) duplicatePositions(ctx context.Context, numbered, position strin
 	}
 	return positions, found.Err()
 }
-
-// rowDigestSQL is a SHA-256 identifying a row by the text of its values. Each
-// value is encoded as its length, a colon and the text (NULL as "-"), so
-// different rows never share an encoding.
-func rowDigestSQL(texts []string) string {
-	parts := []string{"''"}
-	for _, text := range texts {
-		parts = append(parts, "coalesce(length("+text+") || ':' || "+text+", '-')")
-	}
-	return "sha256(" + strings.Join(parts, " || ") + ")"
-}
