@@ -61,12 +61,27 @@ func combineSQL(left, right *domain.Dataset, spec domain.TransformSpec) (string,
 		conditions = append(conditions, "l."+quoteIdent(k)+" = r."+quoteIdent(k))
 	}
 	selected := []string{}
-	taken := map[string]bool{}
 	for _, c := range left.Columns {
 		selected = append(selected, "l."+quoteIdent(c.Name))
+	}
+	for _, c := range joinRightColumns(left.Columns, right.Columns, isKey) {
+		selected = append(selected, "r."+quoteIdent(c.input)+" AS "+quoteIdent(c.output))
+	}
+	return "SELECT " + strings.Join(selected, ", ") + " FROM " +
+		"(SELECT *, row_number() OVER () AS " + li + " FROM " + lsrc + ") l " + join.how + " JOIN " +
+		"(SELECT *, row_number() OVER () AS " + ri + " FROM " + rsrc + ") r ON " + strings.Join(conditions, " AND ") +
+		" ORDER BY l." + li + ", r." + ri + " NULLS FIRST", nil
+}
+
+type joinColumn struct{ input, output string }
+
+func joinRightColumns(left, right []domain.Column, isKey map[string]bool) []joinColumn {
+	taken := make(map[string]bool, len(left)+len(right))
+	for _, c := range left {
 		taken[strings.ToLower(c.Name)] = true
 	}
-	for _, c := range right.Columns {
+	var columns []joinColumn
+	for _, c := range right {
 		if isKey[c.Name] {
 			continue
 		}
@@ -78,12 +93,9 @@ func combineSQL(left, right *domain.Dataset, spec domain.TransformSpec) (string,
 			}
 		}
 		taken[strings.ToLower(name)] = true
-		selected = append(selected, "r."+quoteIdent(c.Name)+" AS "+quoteIdent(name))
+		columns = append(columns, joinColumn{input: c.Name, output: name})
 	}
-	return "SELECT " + strings.Join(selected, ", ") + " FROM " +
-		"(SELECT *, row_number() OVER () AS " + li + " FROM " + lsrc + ") l " + join.how + " JOIN " +
-		"(SELECT *, row_number() OVER () AS " + ri + " FROM " + rsrc + ") r ON " + strings.Join(conditions, " AND ") +
-		" ORDER BY l." + li + ", r." + ri + " NULLS FIRST", nil
+	return columns
 }
 
 // JoinKeys returns a join's params.on as a list of column names.

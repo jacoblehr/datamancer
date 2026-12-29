@@ -94,6 +94,11 @@ func OpenIn(path, tempRoot string) (*Store, error) {
 	if err != nil {
 		log.Printf("duckdb: ignoring invalid override: %v", err)
 	}
+	if err := registerTimezoneFunction(db); err != nil {
+		db.Close()
+		os.RemoveAll(tempDir)
+		return nil, fmt.Errorf("duckdb: register timezone function: %w", err)
+	}
 	settings := append(budget.settings(tempDir), "SET preserve_insertion_order = true")
 	for _, setting := range settings {
 		if _, err := db.Exec(setting); err != nil {
@@ -134,8 +139,13 @@ func (s *Store) DB() *sql.DB { return s.db }
 // keeps its column text instead of failing the import. This scans the file
 // once; the import's snapshot scans it again.
 func (s *Store) ImportCSV(ctx context.Context, csvPath, tableName string) error {
+	return s.ImportCSVWithProvenance(ctx, csvPath, tableName, nil)
+}
+
+// ImportCSVWithProvenance records kinds during inference, before casting values.
+func (s *Store) ImportCSVWithProvenance(ctx context.Context, csvPath, tableName string, meta map[string]string) error {
 	raw := fmt.Sprintf("read_csv(%s, header=true, all_varchar=true)", quoteLiteral(csvPath))
-	projection, err := s.typedProjection(ctx, raw)
+	projection, err := s.typedProjection(ctx, raw, meta)
 	if err != nil {
 		if strings.Contains(err.Error(), "Invalid unicode") {
 			return fmt.Errorf("duckdb: import csv: the file is not valid UTF-8; choose its encoding (for example windows-1252) in the import options: %w", err)

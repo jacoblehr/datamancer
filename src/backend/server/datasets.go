@@ -38,21 +38,33 @@ func (s *Server) importDatasetLocked(ctx context.Context, source domain.DatasetS
 		ds := &domain.Dataset{
 			ID: uuid.New().String(), Name: filepath.Base(source.FilePath),
 			Source: source, ProjectID: projectID, CreatedAt: time.Now(),
-			Meta: map[string]string{domain.MetaSourceOrdinal: "true"},
+			Meta: map[string]string{domain.MetaSourceOrdinal: "true", domain.MetaTemporalVersion: domain.TemporalVersion},
 		}
 		view := "import_" + strings.ReplaceAll(ds.ID, "-", "_")
 		var importErr error
 		if parquet {
 			importErr = s.duckDB.OpenParquetView(ctx, source.FilePath, view)
 		} else {
-			importErr = s.duckDB.ImportCSV(ctx, source.FilePath, view)
+			importErr = s.duckDB.ImportCSVWithProvenance(ctx, source.FilePath, view, ds.Meta)
 		}
 		if importErr != nil {
 			return nil, importErr
 		}
 		defer s.duckDB.DropView(context.Background(), view) //nolint:errcheck
-		for column, kind := range s.duckDB.TemporalProvenance(ctx, view) {
-			ds.Meta[domain.MetaTemporal+column] = kind
+		if parquet {
+			columns, err := s.duckDB.DescribeTable(ctx, view)
+			if err != nil {
+				return nil, err
+			}
+			for _, column := range columns {
+				if domain.IsTimestamp(column.DBType) {
+					kind := domain.TimestampNaive
+					if domain.IsZonedTimestamp(column.DBType) {
+						kind = domain.TimestampZoned
+					}
+					ds.Meta[domain.MetaTemporal+column.Name] = kind
+				}
+			}
 		}
 		// Add the immutable source ordinal before capture. It is retained in the
 		// Parquet snapshot for compare lineage but hidden from the public schema.
@@ -93,15 +105,24 @@ func (s *Server) snapshotStream(ctx context.Context, ds *domain.Dataset, source 
 	if err := s.duckDB.StageRows(ctx, staged, source); err != nil {
 		return err
 	}
-	for column, kind := range s.duckDB.TemporalProvenance(ctx, staged) {
-		if ds.Meta == nil {
-			ds.Meta = map[string]string{}
-		}
-		ds.Meta[domain.MetaTemporal+column] = kind
+	if ds.Meta == nil {
+		ds.Meta = map[string]string{}
 	}
-	projection, err := s.duckDB.TypedProjection(ctx, staged)
+	ds.Meta[domain.MetaTemporalVersion] = domain.TemporalVersion
+	projection, err := s.duckDB.TypedProjectionWithProvenance(ctx, staged, ds.Meta)
 	if err != nil {
 		return err
+	}
+	// A database driver can render a zone-less value as UTC, so what the source
+	// stored outranks what the staged text shows.
+	if declared, ok := source.(interface{ TimestampKinds() map[string]string }); ok {
+		for column, kind := range declared.TimestampKinds() {
+			if kind == "" {
+				delete(ds.Meta, domain.MetaTemporal+column)
+			} else {
+				ds.Meta[domain.MetaTemporal+column] = kind
+			}
+		}
 	}
 	typedView := view + "_typed"
 	if err := s.duckDB.CreateViewAs(ctx, typedView, projection); err != nil {
@@ -142,6 +163,17 @@ func (s *Server) publishDatasetSnapshot(ctx context.Context, ds *domain.Dataset,
 		delete(ds.Meta, domain.MetaSourceOrdinal)
 	}
 	ds.Columns = slices.DeleteFunc(ds.Columns, func(c domain.Column) bool { return c.Name == duckdb.SourceOrdinalColumn })
+	// A projected-away or rewritten timestamp must not leave a stale label.
+	timestamps := make(map[string]bool)
+	for _, column := range ds.Columns {
+		if domain.IsTimestamp(column.DBType) {
+			timestamps[column.Name] = true
+		}
+	}
+	maps.DeleteFunc(ds.Meta, func(key, _ string) bool {
+		name, temporal := strings.CutPrefix(key, domain.MetaTemporal)
+		return temporal && !timestamps[name]
+	})
 	if ds.RowCount, err = s.duckDB.RowCount(ctx, view); err != nil {
 		return err
 	}

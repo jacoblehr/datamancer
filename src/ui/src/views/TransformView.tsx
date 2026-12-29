@@ -298,7 +298,7 @@ export function TransformView({ datasetId, step, draft, onUpdateStep, onSpecChan
             </div>
             {filteredCols.length > 1 && (
               <button
-                className="text-2xs text-brand/70 hover:text-brand mt-1"
+                className="text-2xs text-brand hover:underline mt-1"
                 onClick={toggleAllFiltered}
               >
                 {allFilteredSelected ? 'Deselect all' : 'Select all'}
@@ -311,7 +311,7 @@ export function TransformView({ datasetId, step, draft, onUpdateStep, onSpecChan
         {!choosingOp ? (
           <Field label="Operation">
             <div className="flex items-center gap-2">
-              <span className="rounded-md border border-brand/50 bg-brand/15 px-2.5 py-1 text-2xs font-medium text-brand">{formatOpLabel(op)}</span>
+              <span className="rounded-md border border-brand/50 bg-brand/15 px-2.5 py-1 text-2xs font-medium text-brand-hover">{formatOpLabel(op)}</span>
               <button type="button" className="text-2xs text-gray-400 hover:text-gray-200 hover:underline" onClick={() => setChoosingOp(true)}>
                 Change operation…
               </button>
@@ -329,7 +329,7 @@ export function TransformView({ datasetId, step, draft, onUpdateStep, onSpecChan
                   aria-pressed={activeGroup === g.label}
                   className={`text-2xs px-2 py-0.5 rounded-full border transition-colors ${
                     activeGroup === g.label
-                      ? 'bg-brand/20 border-brand/50 text-brand'
+                      ? 'bg-brand/20 border-brand/50 text-brand-hover'
                       : 'border-surface-border/50 text-gray-500 hover:text-gray-300 hover:border-surface-border'
                   }`}
                   onClick={() => {
@@ -452,7 +452,7 @@ export function TransformView({ datasetId, step, draft, onUpdateStep, onSpecChan
             </span>
           )}
           <button
-            className="btn-primary text-xs flex-1 disabled:opacity-40"
+            className="btn-primary text-xs flex-1"
             disabled={!canSave || committing || committed || !onUpdateStep}
             onClick={handleCommit}
             title={usesNamedInput ? 'Save this step; runs use the selected reference input' : `${saveLabel} (Ctrl+Enter)`}
@@ -463,7 +463,7 @@ export function TransformView({ datasetId, step, draft, onUpdateStep, onSpecChan
         </div>
         <p className="text-xs text-gray-400 text-center">
           {joinHint && !canSave ? joinHint : !canPreview && op !== 'join'
-            ? op === 'derived' ? 'Enter an expression and an output column to save.' : 'Choose at least one column to save.'
+            ? op === 'derived' ? 'Enter an expression and an output column to save.' : op === 'rename_columns' ? 'Choose a column to rename.' : 'Choose at least one column to save.'
             : savedOp && !draft && !edited ? 'Change a setting to save the step' : 'The preview updates as you edit; Ctrl+Enter saves'}
         </p>
       </div>

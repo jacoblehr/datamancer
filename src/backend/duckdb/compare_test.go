@@ -424,19 +424,19 @@ func TestEveryPortableCastTypeHasASQLType(t *testing.T) {
 	}
 }
 
-func TestCompareTimezoneAcceptsOnlyUTC(t *testing.T) {
+func TestCompareTimezoneAcceptsOnlyKnownZones(t *testing.T) {
 	spec := func(zone string) map[string]any {
 		return map[string]any{
 			"keys":   []any{map[string]any{"expected": "id", "actual": "id"}},
 			"fields": []any{map[string]any{"expected": "v", "actual": "v", "timezone": zone}},
 		}
 	}
-	for _, zone := range []string{"", "UTC", "utc"} {
+	for _, zone := range []string{"", "UTC", "utc", "Europe/Berlin", "Australia/Sydney", "Etc/UTC"} {
 		if _, err := domain.ParseCompareSpec(spec(zone)); err != nil {
 			t.Errorf("timezone %q refused: %v", zone, err)
 		}
 	}
-	for _, zone := range []string{"Europe/Berlin", "Australia/Sydney", "Etc/UTC", "Z", "+00:00", "Local", "Not/AZone", " UTC"} {
+	for _, zone := range []string{"Z", "+00:00", "Local", "Not/AZone", " UTC"} {
 		if _, err := domain.ParseCompareSpec(spec(zone)); !errors.Is(err, domain.ErrCompareTimezone) || !strings.Contains(err.Error(), "fields[0]") {
 			t.Errorf("timezone %q: %v", zone, err)
 		}

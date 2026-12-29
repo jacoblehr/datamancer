@@ -104,7 +104,7 @@ func (s *Server) runAutomationFile(ctx context.Context, a *domain.Automation, wf
 		return fail(domain.AutomationFailed, err.Error())
 	}
 	ev.Status = domain.AutomationSucceeded
-	ev.Message = fmt.Sprintf("%d rows in → %d rows out", run.Metrics.RowsIn, run.Metrics.RowsOut)
+	ev.Message = fmt.Sprintf("%d rows in → %d %s", run.Metrics.RowsIn, run.Metrics.RowsOut, run.OutputLabel())
 	if len(run.Drift) > 0 {
 		ev.Message += fmt.Sprintf(", %d drift warning(s)", len(run.Drift))
 	}

@@ -20,7 +20,11 @@ import (
 
 // sqlDataset publishes a fresh immutable snapshot, never a dependency on an
 // evictable view. DuckDB owns all intermediate execution and spill memory.
-func (s *Server) sqlDataset(ctx context.Context, input *domain.Dataset, query, cacheID string, meta map[string]string) (_ *domain.Dataset, err error) {
+func (s *Server) sqlDataset(ctx context.Context, input *domain.Dataset, query, cacheID string, meta map[string]string) (*domain.Dataset, error) {
+	return s.sqlDatasetWithTimestamps(ctx, input, query, cacheID, meta, nil, nil)
+}
+
+func (s *Server) sqlDatasetWithTimestamps(ctx context.Context, input *domain.Dataset, query, cacheID string, meta, kinds map[string]string, explicitZoned func(string) bool) (_ *domain.Dataset, err error) {
 	defer func() {
 		if err != nil {
 			err = fmt.Errorf("%w: %w", errDatasetExecution, err)
@@ -37,6 +41,22 @@ func (s *Server) sqlDataset(ctx context.Context, input *domain.Dataset, query, c
 		combinedMeta = make(map[string]string)
 	}
 	maps.Copy(combinedMeta, meta)
+	maps.DeleteFunc(combinedMeta, func(key, _ string) bool { return strings.HasPrefix(key, domain.MetaTemporal) })
+	combinedMeta[domain.MetaTemporalVersion] = domain.TemporalVersion
+	for name, kind := range kinds {
+		combinedMeta[domain.MetaTemporal+name] = kind
+	}
+	if explicitZoned != nil {
+		columns, err := s.duckDB.DescribeTable(ctx, view)
+		if err != nil {
+			return nil, err
+		}
+		for _, column := range columns {
+			if explicitZoned(column.Name) && domain.IsZonedTimestamp(column.DBType) {
+				combinedMeta[domain.MetaTemporal+column.Name] = domain.TimestampZoned
+			}
+		}
+	}
 	// The cache key identifies this result alone; inheriting the input's would
 	// make the input's step resolve to this dataset.
 	delete(combinedMeta, stepCacheMeta)
@@ -45,9 +65,6 @@ func (s *Server) sqlDataset(ctx context.Context, input *domain.Dataset, query, c
 	}
 	if combinedMeta[domain.MetaLineageBrokenBy] != "" {
 		delete(combinedMeta, domain.MetaSourceOrdinal)
-	}
-	if len(combinedMeta) == 0 {
-		combinedMeta = nil
 	}
 	out := &domain.Dataset{ID: id, Name: input.Name, SourceID: input.ID, ProjectID: input.ProjectID, CreatedAt: time.Now(), Meta: combinedMeta}
 	if err := s.publishDatasetSnapshot(ctx, out, view); err != nil {
@@ -93,12 +110,25 @@ func (s *Server) applyDatasetTransform(ctx context.Context, input *domain.Datase
 	if spec.Op == domain.OpCompare {
 		return s.applyCompare(ctx, &source, spec, projectID, producedBy, key, meta)
 	}
-	query, cleanup, err := s.duckDB.TransformRelation(ctx, input, spec, s.datasetResolver(ctx))
+	var right *domain.Dataset
+	query, cleanup, err := s.duckDB.TransformRelation(ctx, input, spec, func(id string) (*domain.Dataset, error) {
+		dataset, err := s.dataset(id)
+		right = dataset
+		return dataset, err
+	})
 	if err != nil {
 		return nil, err
 	}
 	defer cleanup()
-	return s.sqlDataset(ctx, &source, query, key, meta)
+	kinds := duckdb.TransformTimestampKinds(input, right, spec)
+	var explicitZoned func(string) bool
+	switch spec.Op {
+	case domain.OpSQL:
+		explicitZoned = func(string) bool { return true }
+	case domain.OpDerived:
+		explicitZoned = func(name string) bool { return name == spec.OutputColumn }
+	}
+	return s.sqlDatasetWithTimestamps(ctx, &source, query, key, meta, kinds, explicitZoned)
 }
 
 func breaksSourceLineage(op domain.TransformOp) bool {
@@ -214,7 +244,7 @@ func compareSummary(stepID string, findings *domain.Dataset) (*domain.CompareSum
 // same spec over the same input dataset yields the same result. Bump
 // stepCacheVersion whenever transform semantics change.
 const (
-	stepCacheVersion = "5"
+	stepCacheVersion = "6"
 	stepCacheMeta    = "stepCacheKey"
 )
 

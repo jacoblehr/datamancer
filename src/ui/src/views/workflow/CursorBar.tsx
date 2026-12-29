@@ -37,7 +37,7 @@ export function CursorBar({ label, cursor, dataset, result, loading, error, onSh
           <button
             key={kind}
             type="button"
-            className={clsx(cursor.kind === kind ? 'tab-item bg-brand/15 text-brand ring-1 ring-inset ring-brand/40' : 'tab-item-inactive', 'px-2.5 py-0.5')}
+            className={clsx(cursor.kind === kind ? 'tab-item bg-brand/15 text-brand-hover ring-1 ring-inset ring-brand/40' : 'tab-item-inactive', 'px-2.5 py-0.5')}
             onClick={onClick}
             aria-pressed={cursor.kind === kind}
           >
