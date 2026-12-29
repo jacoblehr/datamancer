@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight } from 'lucide-react'
 import type { Run } from '../types'
+import { columnMatch } from '../lib/columnMatch'
 import { InputChanges } from '../views/workflow/InputChanges'
 
 /** Matched columns and drift since the previous successful run. */
@@ -8,17 +9,14 @@ export function RunSummary({ run, defaultOpen = false }: { run: Run; defaultOpen
   const [open, setOpen] = useState(defaultOpen)
   if (run.status !== 'succeeded') return null
   const refs = Object.entries(run.referenceInputs ?? {})
-  const mappings = [run.binding, ...refs.map(([, ref]) => ref.binding)].flatMap((b) => b?.columnMappings ?? [])
-  const matched = mappings.filter((m) => !m.missing).length
+  const match = columnMatch(run)
   const drift = run.drift ?? []
   const compared = Boolean(run.previousRunId)
   const withoutBaseline = refs.filter(([, ref]) => !ref.compared).map(([name]) => name)
   return (
     <div className="px-3 py-2 text-xs">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        {mappings.length > 0 && (
-          <span className="text-gray-400">Matched {matched}/{mappings.length} columns</span>
-        )}
+        {match.label && <span className="text-gray-400">{match.label}</span>}
         {!compared && <span className="text-gray-400">{run.replayedFrom ? 'Replay: not compared with earlier runs' : 'No earlier successful run to compare with'}</span>}
         {compared && withoutBaseline.length === 0 && drift.length === 0 && (
           <span className="inline-flex items-center gap-1 text-success">
