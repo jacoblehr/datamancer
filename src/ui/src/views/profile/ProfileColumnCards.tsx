@@ -2,6 +2,7 @@ import clsx from 'clsx'
 import type { ColumnProfile } from '../../types'
 import { TypeBadge } from '../../components/ColumnType'
 import { blankText } from './blankText'
+import { VisibleWhitespace } from '../../components/VisibleWhitespace'
 
 interface Props {
   columns: ColumnProfile[]
@@ -48,7 +49,7 @@ export function ProfileColumnCards({ columns, remaining, activeColumnName, issue
           </div>
           {col.topValues && col.topValues[0] && (
             <p className="mt-1 text-2xs text-gray-500 truncate">
-              Top: <span className="font-mono text-gray-500">{col.topValues[0].value}</span>
+              Top: <span className="font-mono text-gray-500"><VisibleWhitespace value={col.topValues[0].value} /></span>
               <span className="ml-1 text-gray-500">({(col.topValues[0].pct * 100).toFixed(1)}%)</span>
             </p>
           )}

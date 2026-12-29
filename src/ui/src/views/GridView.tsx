@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import {
@@ -27,6 +27,7 @@ import type { ColumnProfile, TransformSpec } from '../types'
 import { gridToSteps, type StepDraft } from './grid/toSteps'
 import { DATA_COLUMN_WIDTH, ROW_HEADER_WIDTH, columnWidth, lastPageOffset, type GridCellAddress, type GridRow } from './grid/model'
 import { isActiveColumnFilter } from './grid/utils'
+import { VisibleWhitespace } from '../components/VisibleWhitespace'
 import { ColumnHeader, VirtualRow } from './grid/cells'
 import { FilterPopout } from './grid/controls'
 import { GridPager } from './grid/GridPager'
@@ -140,11 +141,12 @@ export function GridView({ emptyText, datasetId, onExport, exportHeading, compac
     const definition = dataset?.columns.find(({ name }) => name === column)
     if (!row || !definition) return
     const value = row.values[column]
-    let text = value == null ? 'null' : value === '' ? 'empty' : typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value)
+    let text = value == null ? 'null' : typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value)
     if (typeof value === 'string' && definition.type === 'json') {
       try { text = JSON.stringify(JSON.parse(value), null, 2) } catch { /* show raw value */ }
     }
-    setCellDetail({ column, text })
+    // Text is shown with its hidden characters marked; JSON keeps its layout.
+    setCellDetail({ column, text: value === '' ? 'empty' : text, markHidden: typeof value === 'string' && value !== '' && definition.type !== 'json' })
   }
 
   const virtualItems = rowVirtualizer.getVirtualItems()
@@ -326,7 +328,9 @@ export function GridView({ emptyText, datasetId, onExport, exportHeading, compac
         )}
 
         <Dialog open={cellDetail !== null} onClose={() => setCellDetail(null)} title={cellDetail?.column ?? 'Cell value'} className="w-full max-w-2xl p-4">
-          <pre role="region" aria-label="Full cell value" tabIndex={0} className="max-h-[60vh] overflow-auto whitespace-pre-wrap break-all rounded border border-surface-border bg-surface p-3 text-xs text-gray-200">{cellDetail?.text}</pre>
+          <pre role="region" aria-label="Full cell value" tabIndex={0} className="max-h-[60vh] overflow-auto whitespace-pre-wrap break-all rounded border border-surface-border bg-surface p-3 text-xs text-gray-200">{cellDetail?.markHidden
+            ? cellDetail.text.split('\n').map((line, i, lines) => <Fragment key={i}><VisibleWhitespace value={i < lines.length - 1 ? `${line}\n` : line} />{i < lines.length - 1 && '\n'}</Fragment>)
+            : cellDetail?.text}</pre>
           <button type="button" className="btn-ghost mt-2" onClick={() => setCellDetail(null)}>Close</button>
         </Dialog>
         {cellMenu && (

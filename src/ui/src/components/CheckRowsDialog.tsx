@@ -49,7 +49,6 @@ function CheckRows({ run, onBack }: { run: Run; onBack: () => void }) {
       heading={`Affected rows: ${rule}`}
       summary={(total) => `${rowCountText(total)} · ${input}`}
       columns={columns}
-      highlight={failure.columns?.length === 1 ? failure.columns[0] : ''}
       sourceKey={run.id}
       load={load}
       unavailableText={ROWS_UNAVAILABLE}

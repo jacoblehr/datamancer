@@ -45,7 +45,13 @@ type SuggestedFix struct {
 }
 
 // Profile describes every row of a dataset.
+// ProfileVersion changes when a profile gains or redefines fields, so a saved
+// profile from an earlier version is recomputed instead of read as zeroes.
+// 1 added blank counts and the blank_values issue.
+const ProfileVersion = 1
+
 type Profile struct {
+	Version        int             `json:"version"`
 	DatasetID      string          `json:"datasetId"`
 	TotalRows      int64           `json:"totalRows"`
 	ColumnProfiles []ColumnProfile `json:"columnProfiles"`

@@ -28,7 +28,7 @@ var identifierName = regexp.MustCompile(`(?i:(^|[_ .-])(id|uuid|guid|key))$|[a-z
 // counts every member of each group of identical rows, which is the duplicate
 // issue's affected-row count and the number the rows view lists.
 func Finish(datasetID string, rows int64, summaries []ColumnSummary, duplicates, duplicateRows int64) *domain.Profile {
-	p := &domain.Profile{DatasetID: datasetID, TotalRows: rows, DuplicateRows: duplicates}
+	p := &domain.Profile{Version: domain.ProfileVersion, DatasetID: datasetID, TotalRows: rows, DuplicateRows: duplicates}
 	p.ColumnProfiles = make([]domain.ColumnProfile, 0, len(summaries))
 	p.Issues = []domain.Issue{}
 	for i := range summaries {
@@ -68,6 +68,15 @@ func duplicateMessage(members, extra int64) string {
 		copies = "copy"
 	}
 	return fmt.Sprintf("%d %s of another row (%d extra %s)", members, rows, extra, copies)
+}
+
+// countMessage words a per-column row count; one and many take the column name.
+func countMessage(count int64, one, many, column string) string {
+	format := many
+	if count == 1 {
+		format = one
+	}
+	return fmt.Sprintf("%d "+format, count, column)
 }
 
 func rate(count, total int64) float64 {
@@ -200,12 +209,12 @@ func columnIssues(datasetID string, s *ColumnSummary, cp domain.ColumnProfile, r
 	}
 	if coverage := rate(s.Emails, s.NonEmpty); coverage > 0 && coverage < 0.95 && s.BadEmails > 0 {
 		add(domain.IssueTypeInvalidEmail, domain.IssueSeverityWarning,
-			fmt.Sprintf("%d rows in %q contain invalid email addresses", s.BadEmails, s.Name), s.BadEmails, s.BadEmailSample,
+			countMessage(s.BadEmails, "row in %q contains an invalid email address", "rows in %q contain invalid email addresses", s.Name), s.BadEmails, s.BadEmailSample,
 			fix("Validate emails (flag invalid)", domain.OpValidateEmail))
 	}
 	if s.Whitespace > 0 {
 		add(domain.IssueTypeLeadingTrailing, domain.IssueSeverityInfo,
-			fmt.Sprintf("%d rows in %q have leading/trailing whitespace", s.Whitespace, s.Name), s.Whitespace, nil,
+			countMessage(s.Whitespace, "row in %q has leading/trailing whitespace", "rows in %q have leading/trailing whitespace", s.Name), s.Whitespace, nil,
 			fix("Trim whitespace", domain.OpTrim))
 	}
 	if cp.InferredType == domain.ColumnTypeString && cp.UniqueRate < 0.05 && s.Variants > 0 {

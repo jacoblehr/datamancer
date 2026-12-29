@@ -22,3 +22,15 @@ func TestBlankObservationThreshold(t *testing.T) {
 		}
 	}
 }
+
+func TestRowCountMessagesAgreeWithOne(t *testing.T) {
+	for count, want := range map[int64]string{
+		1: `1 row in "name" has leading/trailing whitespace`,
+		2: `2 rows in "name" have leading/trailing whitespace`,
+	} {
+		got := Finish("ds", 10, []ColumnSummary{{Name: "name", Whitespace: count}}, 0, 0)
+		if len(got.Issues) != 1 || got.Issues[0].Message != want {
+			t.Errorf("%d: %+v", count, got.Issues)
+		}
+	}
+}
