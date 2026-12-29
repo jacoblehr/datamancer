@@ -1,15 +1,15 @@
-# Datamancer: data migration verification
+# Datamancer: understand, prepare and check recurring exports
 
-> *Verify migrations: transform, compare and reconcile your data.*
+Datamancer is a local-first workbench for the export you receive again and again. Open one file and profile it, inspect
+the affected rows, preview fixes, add checks, publish output that passes, and run the same workflow on the next file.
+It also compares two datasets, for reconciliation and migration verification.
 
-Datamancer is a local-first workbench for verifying data migrations and reconciling datasets. Compare a legacy export
-with its replacement even when column names and formats differ. Map keys and fields, set numeric tolerances, and check
-which records match, differ, are missing, or are unexpected. In the desktop app, Data stays the default view. Open
-**Compare** when you want to investigate a run's findings, source rows, and recorded comparison rules.
+Data is processed where Datamancer runs and doesn't need to be uploaded to a service. Workflow runs don't modify source
+data. A workflow is saved as a YAML recipe that you can also run from a terminal or CI, with exit codes for failed
+checks.
 
-Build a workflow in the desktop app, preview each step, and save it as a YAML recipe. Run the same recipe from a
-terminal or in CI, with exit codes for failed checks, to repeat a migration rehearsal on every new export.
-Datamancer processes data where it runs and doesn't require uploading it to a service. Workflow runs don't modify source data.
+> **This README describes `main`.** The published releases, v0.1.1 and v0.1.0, predate the preparation features below.
+> [Build from source](#build-from-source) to get them. See [what the releases lack](#what-the-releases-lack).
 
 **Download Datamancer** (unsigned prereleases, not stable releases):
 
@@ -22,11 +22,85 @@ or [v0.1.0](https://github.com/jacoblehr/datamancer/releases/tag/v0.1.0). Instal
 verified only in a Debian 13 (trixie) x64 container; upgrading from v0.1.0 has not been verified. For development builds,
 see [CI candidates](docs/RELEASE-CHECKS.md#candidate-artifacts) or [build from source](#build-from-source).
 
-[Try a sample](#try-it) · [Features](#features) · [Automation](#automate-recurring-runs) · [Headless runs](docs/guides/headless.md) · [Build from source](#build-from-source) · [Roadmap](docs/ROADMAP.md)
+### What the releases lack
 
-![Optional Compare tab showing a rejected migration run and its balance, missing-record, and unexpected-record findings](docs/screenshots/compare-finding.png)
+These need a [build from `main`](#build-from-source). Neither v0.1.1 nor v0.1.0 has them:
 
-## Try it
+- **Open file** showing the data and profile without creating a workflow, and the customer export sample.
+- **View affected rows** from a profile observation or a failed check.
+- A preview before a suggested or one-click fix is applied.
+- The **not blank** check, and adding a rule that fails on the current data.
+- **Publish output** for the latest passing run.
+- **Run on a new file…**, and leaving out a missing column that no step uses.
+- Comparing in a named timezone other than UTC (see [unreleased notes](docs/releases/next.md)).
+
+[Prepare an export](#prepare-a-recurring-export) · [Compare](#compare-datasets) · [Features](#features) · [Automation](#automate-recurring-runs) · [Headless runs](docs/guides/headless.md) · [Build from source](#build-from-source) · [Roadmap](docs/ROADMAP.md)
+
+## Prepare a recurring export
+
+These steps need a [build from `main`](#build-from-source). To follow along with synthetic data, choose **Open sample**
+on Home to open a [customer export](examples/sample-customer-export/README.md).
+
+![Datamancer home screen with Open file, Compare two exports, the invoice migration sample link and the sample gallery](docs/screenshots/sample-gallery.png)
+
+1. **Open one file.** Choose **Open file**, or drop a CSV, TSV, XLSX, JSON or Parquet file on Home. Datamancer stores a
+   snapshot in a new project and shows **Data** and **Profile**. No workflow is created yet.
+2. **Profile and inspect.** **Profile** shows missing values, potential issues and distributions. **View affected rows**
+   lists the rows behind a whitespace, high-blank-rate or exact-duplicate observation.
+
+   ![Three customer rows with surrounding spaces in customer_id, listed as affected rows](docs/screenshots/affected-rows.png)
+
+3. **Preview fixes.** **Review fix** shows how many rows the step would change or remove, with a sample, before you apply
+   it. Applying the first fix creates a workflow; **New workflow from this data** creates an empty one. The source file
+   is left as it was.
+
+   ![Fix preview showing that trimming customer_id will change 3 of 12 rows, with before and after values](docs/screenshots/fix-preview.png)
+
+4. **Add checks.** Add a rule for unique keys, filled or nonblank values, or row counts. You can add a rule that fails
+   now. A run that fails it is a rejected candidate and is not published; for row-level rules, **View affected rows**
+   shows why.
+
+   ![Run rejected because three email values are blank, with Publish output off and a link to the affected rows](docs/screenshots/check-failed.png)
+
+5. **Publish.** After a passing run, **Publish output** writes that run's recorded output to CSV, XLSX or Parquet. It is
+   off while the latest run failed, or once the input or steps change. A failed write leaves the previous file in place.
+   The grid's **Export** is separate: it saves a copy of the data you are viewing.
+
+   ![Passing run whose output was published to customers-clean.csv](docs/screenshots/publish.png)
+
+6. **Run on the next file.** Choose **Run on a new file…**, import it, and run. A missing column that no step reads is
+   left out of the output and listed with the run, as are new columns. A missing column that a step needs asks for a
+   mapping. Command-line, scheduled and watched-folder runs still require every column.
+
+   ![Run on a new file listing the unused missing column, the new column and the change to the output](docs/screenshots/new-file.png)
+
+### Other samples and cleanup steps
+
+**Monthly orders** under **Samples** is a guided [workflow](examples/sample-orders/README.md): a 12-step cleanup, a price
+list to join, and next month's export. Run it, switch to **Result**, then use **Runs** to compare it with the next
+month's run. Home also offers [contact cleanup](examples/sample-contacts/README.md),
+[stock reorder](examples/sample-inventory/README.md), [bank reconciliation](examples/sample-reconciliation/README.md)
+and [support triage](examples/sample-support/README.md). The [Step Lab](examples/step-lab/README.md) has a runnable
+lesson for every step. Select a saved step to see what it changes; the preview follows its settings as you edit them.
+
+![Monthly orders workflow with all 12 steps applied and the 30-row result](docs/screenshots/workflow.png)
+
+![Monthly orders profile with a dataset summary, column cards, and the email value distribution](docs/screenshots/profile.png)
+
+![Trim step with customer, email, and region selected and a before-and-after preview of changed rows](docs/screenshots/step-preview.png)
+
+To apply reviewed values from a second dataset by an exact key, add a step and choose **Replace from input** under
+**Cleanup**. The preview counts every row that would change; blank, duplicate or unmatched keys stop the step. Try the
+[Step Lab lesson](examples/step-lab/replace-from-input.recipe.yaml), or see [repeatable fixes](docs/REPEATABLE-FIXES.md).
+
+![Replace from input step matching products to reviewed labels by SKU, with one row changed in the preview](docs/screenshots/replace-from-input.png)
+
+## Compare datasets
+
+Compare a legacy export with its replacement, or two files that should agree, even when column names and formats differ.
+Map keys and fields, set numeric tolerances, and check which records match, differ, are missing or are unexpected.
+
+![Compare tab showing a rejected migration run and its balance, missing-record, and unexpected-record findings](docs/screenshots/compare-finding.png)
 
 ### Compare two customer exports from the CLI
 
@@ -103,58 +177,22 @@ rehearsal; if the mapping or policy changed, absence of an old finding is not pr
 
 ![Comparison setup launched from the Data grid, with order IDs selected as keys and explicit field mappings](docs/screenshots/compare-setup.png)
 
-### Explore a workflow in the desktop app
-
-The invoice and balance migration samples are available in the Linux v0.1.1 prerelease and in source builds, but not in
-v0.1.0. With v0.1.1 or a [source build](#build-from-source), choose **Try the invoice migration sample** for the
-[invoice migration](examples/sample-invoice-migration/README.md) rehearsal, or **Monthly orders** under **Samples** for the guided
-[monthly orders workflow](examples/sample-orders/README.md): a 12-step
-cleanup, a price list to join, and next month's export. Run it, switch to **Result**, then use **Runs** to compare it
-with the next month's run. The home screen also offers a [balance migration](examples/sample-balance-migration/README.md),
-[contact cleanup](examples/sample-contacts/README.md),
-[stock reorder](examples/sample-inventory/README.md), [bank reconciliation](examples/sample-reconciliation/README.md)
-and [support triage](examples/sample-support/README.md). **Open sample** opens a
-[customer export](examples/sample-customer-export/README.md) to explore and profile without creating a workflow. The [Step Lab](examples/step-lab/README.md) has a runnable
-lesson for every step.
-
-![Datamancer home screen with the invoice migration sample and a gallery of sample workflows](docs/screenshots/sample-gallery.png)
-
-![Monthly orders workflow with all 12 steps applied and the 30-row result](docs/screenshots/workflow.png)
-
-#### Profile the input
-
-Open **Profile** to see missing values, potential issues, and distributions. Select a column for more detail.
-
-![Monthly orders profile with a dataset summary, column cards, and the email value distribution](docs/screenshots/profile.png)
-
-#### Preview a cleanup step
-
-Select a step to see exactly what it changes; the preview follows its settings as you edit them. Here, one Trim step
-applies to three columns. **Change operation…** switches a saved step to another operation.
-
-![Trim step with customer, email, and region selected and a before-and-after preview of changed rows](docs/screenshots/step-preview.png)
-
-#### Replace values from a reviewed list
-
-Add a step and choose **Replace from input** under **Cleanup** to apply reviewed values from a second dataset by an
-exact key. The preview counts every row that would change before you save; blank, duplicate, or unmatched keys stop
-the step instead of guessing. Try it with the [Step Lab lesson](examples/step-lab/replace-from-input.recipe.yaml), or
-see [repeatable fixes](docs/REPEATABLE-FIXES.md).
-
-![Replace from input step matching products to reviewed labels by SKU, with one row changed in the preview](docs/screenshots/replace-from-input.png)
+The home screen also has larger [invoice migration](examples/sample-invoice-migration/README.md) and
+[balance migration](examples/sample-balance-migration/README.md) rehearsals. They are not in v0.1.0. For the invoice
+rehearsal, choose **Try the invoice migration sample** in a build from `main`, or **Open sample** in v0.1.1.
 
 ## Features
 
 | Area | Available today |
 |---|---|
 | **Import** | CSV, TSV, XLSX, JSON and Parquet files, and SQLite tables or queries. Each import becomes an immutable Parquet snapshot, with column types read from every row: amounts become exact decimals, and leading zeros and long IDs stay text. |
-| **Explore** | Paged grid with search, filters, sorting and pinning; turn a filter or sort into a step. Right-click a cell (or press Shift+F10) to show or hide its value, or make that a step. **Profile** shows types, null and distinct rates, patterns, issues with suggested fixes, and distribution charts. |
+| **Explore** | Paged grid with search, filters, sorting and pinning; turn a filter or sort into a step. Right-click a cell (or press Shift+F10) to show or hide its value, or make that a step. **Profile** shows types, null and distinct rates, patterns, issues with suggested fixes, and distribution charts. On `main`, open one file without a workflow and view the rows behind whitespace, high-blank-rate and duplicate observations. |
 | **Build workflows** | Ordered steps you can preview, toggle and reorder. **Suggest steps** proposes steps, with columns chosen, from the issues found in the data. **Ctrl+K** runs the workflow, switches views, jumps to a column, or adds a step: type "trim email". |
-| **Rerun safely** | Named inputs with contracts (types, required columns, aliases). A renamed column asks for a mapping instead of failing; in the app, a missing column no step uses is left out and listed (command-line, scheduled and watched-folder runs still require it); drift against earlier runs is reported per column. |
-| **Check and explain** | Checks for duplicate keys, fill rate, row counts and emptied values stop a run before publishing, and a join refuses a reference that repeats a key instead of multiplying rows. **Suggest a fix** explains a failed run from its record and proposes a step. |
+| **Rerun safely** | Named inputs with contracts (types, required columns, aliases). A renamed column asks for a mapping instead of failing; on `main`, a run started in the app leaves out a missing column no step uses and lists it (command-line, scheduled and watched-folder runs still require it); drift against earlier runs is reported per column. |
+| **Check and explain** | Checks for duplicate keys, fill rate, nonblank values (`main`), row counts and emptied values stop a run before publishing, and a join refuses a reference that repeats a key instead of multiplying rows. **Suggest a fix** explains a failed run from its record and proposes a step. |
 | **Compare datasets** | Match two inputs by mapped keys and fields and apply numeric tolerances. The optional **Compare** tab retains findings and source rows even when the gate rejects output. Export full findings as CSV or JSON lines, or share a readiness report without raw values. |
 | **Runs** | Live progress, comparison across runs of the same workflow, replay from captured snapshots, and a self-contained HTML run report. Every run keeps the recipe it ran, and the run bar and Home say when the recipe has changed since; track recipe changes in git. |
-| **Export** | CSV, XLSX, Parquet, or a SQLite table (replace, append or upsert by key). Existing output files are never overwritten by automation. Headless runs can also write an OpenLineage event. |
+| **Export** | CSV, XLSX, Parquet, or a SQLite table (replace, append or upsert by key). On `main`, **Publish output** writes only the latest passing, current run. Existing output files are never overwritten by automation. Headless runs can also write an OpenLineage event. |
 | **Automate** | Watch an inbox folder and run each new, settled file. For schedules, run the workflow's recipe file from cron, Task Scheduler or CI. |
 
 **Steps:** trim, case, find/replace (anywhere in a cell or whole-cell only), fill blanks, map values, replace from a
@@ -184,6 +222,7 @@ Files already in the folder are skipped. A file runs once it has not changed for
 rename into the inbox for a reliable hand-off. Output goes to a fixed directory outside the inbox. Use `{input}` or a
 date placeholder in the filename, not the directory. The inbox never replaces an existing output file.
 **Inbox jobs** lets you retry an attempt or approve a column mapping.
+Command-line, scheduled and watched-folder runs require every column, including ones no step uses.
 
 ![Workflow automation panel with settings for a watched inbox, file matching, and output](docs/screenshots/automation.png)
 
