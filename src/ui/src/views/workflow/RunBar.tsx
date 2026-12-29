@@ -92,7 +92,7 @@ export function RunBar({ run, onOpenDetails, compareStepIds = [], onOpenFindings
         {inputLabel && <span className="min-w-0 truncate text-gray-200" title={inputLabel}>{inputLabel}</span>}
         {succeeded && (
           <>
-            <span className="min-w-0 truncate tabular-nums text-gray-400" title={`${run.metrics.rowsIn.toLocaleString()} rows in → ${formatRunOutput(run)}`}>
+            <span className="flex-none whitespace-nowrap tabular-nums text-gray-400" title={`${run.metrics.rowsIn.toLocaleString()} rows in → ${formatRunOutput(run)}`}>
               {run.metrics.rowsIn.toLocaleString()} rows in → <span className="font-medium text-gray-100">{formatRunOutput(run)}</span>
             </span>
             <span className="flex-none text-gray-500">{formatDuration(run.metrics.duration)}</span>

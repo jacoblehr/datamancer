@@ -83,7 +83,8 @@ test('a saved workflow runs on new files', async ({ page, backend }) => {
   await page.getByText('Clean customers', { exact: true }).first().click()
 
   const run = page.getByRole('button', { name: 'Run', exact: true })
-  const choose = page.getByRole('button', { name: 'Run on a new file…' })
+  // The rail's control; next-file.spec.ts covers the one under the run bar.
+  const choose = page.getByRole('group', { name: 'Next run inputs' }).getByRole('button', { name: 'Run on a new file…' })
   const output = page.getByTestId('publish-output').first()
   await run.click()
   await expect(output).toContainText('Ready to publish')
@@ -103,7 +104,7 @@ test('a saved workflow runs on new files', async ({ page, backend }) => {
     await choose.focus()
     await page.keyboard.press('Enter')
     await page.getByRole('button', { name: 'Import snapshot' }).click()
-    await expect(page.getByText(`${name} is selected. Not run yet.`)).toBeVisible()
+    await expect(page.getByText(`${name} is selected. Not run yet.`).first()).toBeVisible()
     await expect(run).toBeFocused()
   }
 
