@@ -42,6 +42,7 @@ import (
 	"datamancer/src/backend/domain"
 	"datamancer/src/backend/duckdb"
 	"datamancer/src/backend/events"
+	"datamancer/src/backend/exporter"
 	"datamancer/src/backend/pathguard"
 	"datamancer/src/backend/server"
 	"datamancer/src/backend/store"
@@ -385,6 +386,16 @@ func runCommand(args []string) int {
 			return exitUsage
 		}
 	}
+	targetFilePath := ""
+	if target != nil {
+		// The same connection string the export will open.
+		dsn, err := exporter.SQLiteDSN(*target)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "datamancer: target:", err)
+			return exitUsage
+		}
+		targetFilePath = pathguard.SQLiteFile(dsn)
+	}
 	// Expand every destination once, so the paths checked are the paths written.
 	now := time.Now()
 	expand := func(path string) string { return server.ExpandOutputTemplate(path, inputs[""], now) }
@@ -424,7 +435,7 @@ func runCommand(args []string) int {
 	}
 	protected := []destination{{flag: "--recipe", path: *recipePath}, {flag: "--out", path: outPath}, {flag: "--target-file", path: *targetFile}}
 	if target != nil {
-		protected = append(protected, databaseFiles("--target-file database", pathguard.SQLiteFile(target))...)
+		protected = append(protected, databaseFiles("--target-file database", targetFilePath)...)
 	}
 	// Also covers a datamancer.db that links out of the data directory.
 	protected = append(protected, databaseFiles("--data-dir database", filepath.Join(*dataDir, backup.DatabaseName))...)
@@ -432,7 +443,7 @@ func runCommand(args []string) int {
 	if appDir, err := resolveDataDir(); err == nil {
 		written := []string{outPath, reportFile, readinessFile, lineageFile}
 		if target != nil {
-			written = append(written, pathguard.SideFiles(pathguard.SQLiteFile(target))...)
+			written = append(written, pathguard.SideFiles(targetFilePath)...)
 		}
 		for _, path := range written {
 			if path != "" && pathguard.Private(appDir, filepath.Join(appDir, backup.DatabaseName), path) {

@@ -9,8 +9,6 @@ import (
 	"runtime"
 	"slices"
 	"strings"
-
-	"datamancer/src/backend/domain"
 )
 
 // SideFiles lists a SQLite database and the files SQLite keeps beside it,
@@ -32,6 +30,12 @@ func SideFiles(path string) []string {
 // database at dbPath or its side files, whatever name reaches it: a symlink, a
 // hard link or other letter case.
 func Private(dataDir, dbPath, path string) bool {
+	// The path as the system follows it, and as text: writers make their
+	// temporary file in filepath.Dir(path), which cancels "link/..".
+	return reachesPrivate(dataDir, dbPath, path) || reachesPrivate(dataDir, dbPath, filepath.Clean(path))
+}
+
+func reachesPrivate(dataDir, dbPath, path string) bool {
 	chain := LinkChain(path)
 	info, err := os.Stat(path)
 	if err != nil {
@@ -59,12 +63,9 @@ func Private(dataDir, dbPath, path string) bool {
 	return false
 }
 
-// SQLiteFile is the file the exporter's SQLite driver opens for target.
-func SQLiteFile(target *domain.DatasetSource) string {
-	path := target.DSN
-	if path == "" {
-		path = target.FilePath
-	}
+// SQLiteFile is the file the SQLite driver opens for dsn.
+func SQLiteFile(dsn string) string {
+	path := dsn
 	if !strings.HasPrefix(path, "file:") {
 		if i := strings.IndexByte(path, '?'); i >= 1 {
 			path = path[:i]
