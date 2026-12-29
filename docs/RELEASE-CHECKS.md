@@ -10,7 +10,7 @@ labelled prerelease on **all three platforms**, including Linux.
 
 ## Preparing a release
 
-`v0.1.0` is already tagged and published as an unsigned prerelease, so the next candidate is `v0.1.1` or later. Set the
+`v0.1.0` and `v0.1.1` are already tagged and published as unsigned prereleases. For the next release, set the
 new version in `src/ui/package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `Cargo.lock` and
 `src-tauri/tauri.conf.json`, and draft notes under `docs/releases/`, titled
 `# Datamancer <version>: data migration verification`. Don't create the tag until the release commit is

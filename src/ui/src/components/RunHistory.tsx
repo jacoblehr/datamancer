@@ -10,6 +10,7 @@ import { RunComparisonDialog } from '../views/workflow/RunComparisonDialog'
 import { workflowApi } from '../api/workflow'
 import type { Run } from '../types'
 import { errorMessage } from '../lib/errors'
+import { columnMatch } from '../lib/columnMatch'
 import { formatRunOutput, outputIsFindings } from '../lib/runOutput'
 import { RUN_TRACKING_DESCRIPTION_ID } from '../views/workflow/RunTracking'
 import { compareEligible, INITIAL_HISTORY_LIMIT } from '../views/workflow/RunBar'
@@ -53,13 +54,16 @@ interface Props {
   onReplay?: (runId: string) => Promise<void>
 }
 
-function mappingSummary(run: Run): { label: string; details: string } {
+export function mappingSummary(run: Run): { label: string; details: string } {
   const refs = Object.entries(run.referenceInputs ?? {})
   const bindings = [run.binding, ...refs.map(([, ref]) => ref.binding)]
   const mappings = bindings.flatMap((b) => (b?.columnMappings ?? []).map((m) => ({ ...m, input: b?.contractId })))
   const renamed = mappings.filter((m) => !m.missing && m.actualName && m.actualName !== m.expectedName)
   const details = mappings.map((m) => `${m.input}: ${m.actualName || '(unmapped)'} → ${m.expectedName}`).join('\n')
   if (mappings.length === 0) return { label: '', details }
+  const match = columnMatch(run)
+  // A lacking column is never "matched exactly", whatever else happened.
+  if (match.missing.length > 0) return { label: match.label, details }
   if (bindings.some((b) => b && b.status !== 'ready')) return { label: 'mapping needed review', details }
   return { label: renamed.length === 0 ? 'columns matched exactly' : `${renamed.length} column${renamed.length === 1 ? '' : 's'} renamed`, details }
 }
