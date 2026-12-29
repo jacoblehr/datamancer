@@ -86,7 +86,7 @@ test('Compare preserves findings during long waits and recovers without another 
   await expect(status).toContainText('Run status unknown')
   await expect(summary.getByRole('button', { name: 'Check status' })).toBeVisible()
   await expect(summary.getByRole('button', { name: 'Cancel run' })).toBeVisible()
-  await expect(page.getByRole('contentinfo')).toHaveCount(0)
+  await expect(page.getByRole('contentinfo')).toHaveText('Run on a new file…')
   const state = await page.evaluate(() => (window as unknown as { runStatusTest: { posts: number } }).runStatusTest.posts)
   expect(state).toBe(1)
   for (const theme of ['dark', 'light']) {

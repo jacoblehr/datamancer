@@ -168,9 +168,9 @@ test('README preparation flow', async ({ page, backend }) => {
   await shot('publish.png')
 
   await page.evaluate((path) => { (window as unknown as { __openPath: string }).__openPath = path }, next)
-  await page.getByRole('button', { name: 'Run on a new file…' }).click()
+  await page.getByTestId('next-file').click()
   await page.getByRole('button', { name: 'Import snapshot' }).click()
-  await expect(page.getByText('customers-may.csv is selected. Not run yet.')).toBeVisible()
+  await expect(page.getByText('customers-may.csv is selected. Not run yet.').first()).toBeVisible()
   await page.getByRole('button', { name: 'Run', exact: true }).click()
   await expect(page.getByText('Not in this file (not used): signup_date')).toBeVisible()
   await expect(output).toContainText('Ready to publish')

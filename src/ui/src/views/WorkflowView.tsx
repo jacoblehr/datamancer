@@ -48,9 +48,10 @@ import { ResultButton } from './workflow/ResultButton'
 import { UnsavedChangesNotice } from './workflow/UnsavedChangesNotice'
 import { RunBar, ranEarlierRecipe } from './workflow/RunBar'
 import { PublishOutput } from './workflow/PublishOutput'
+import { NextFileButton, nextFileNote } from './workflow/NextFile'
 import { publishStatusText } from './workflow/publishText'
 import { usePublishOutput } from './workflow/usePublishOutput'
-import { RunTracking, trackingUnknown } from './workflow/RunTracking'
+import { RUN_TRACKING_DESCRIPTION_ID, RunTracking, trackingUnknown } from './workflow/RunTracking'
 import { isUnconfirmed } from './workflow/workflowRunSession'
 import { ScanDraft } from './workflow/ScanDraft'
 import { coveredKeys } from './workflow/scanDraftSteps'
@@ -114,6 +115,8 @@ export function WorkflowView({ workflowId }: Props) {
   // The last file chosen for the primary input, and why one could not be opened.
   const [newFile, setNewFile] = useState<{ datasetId: string; name: string } | null>(null)
   const [openFailure, setOpenFailure] = useState<{ message: string; details: string } | null>(null)
+  const pickingInput = useRef(false)
+  const [hadFinished, setHadFinished] = useState(false)
   const [inputImport, setInputImport] = useState<{ path: string; referenceId?: string } | null>(null)
   const { addProjectDataset, projectDatasets, activeProject } = useProjectStore()
   const { updateTabTitle, openTab, setDirty } = useTabStore()
@@ -363,6 +366,12 @@ export function WorkflowView({ workflowId }: Props) {
     live: trackingUnknown(trackingKind) ? 'unknown' : runLocked ? 'running' : null,
     onPublished: toast.success,
   })
+  // The next file is offered once there is a finished run or a publication, and
+  // stays offered (off) while a later run is active.
+  const finished = Boolean(lastRun || blockedRun || publish.state?.lastPublished
+    || (trackingKind === 'terminal' && run && run.status !== 'cancelled')
+    || ['ready', 'published', 'stale', 'rejected', 'failed', 'unavailable'].includes(publish.state?.state ?? ''))
+  if (finished && !hadFinished) setHadFinished(true)
 
   if (!workflow) {
     return (
@@ -456,6 +465,9 @@ export function WorkflowView({ workflowId }: Props) {
   }
 
   async function importInputFile(referenceId?: string) {
+    // A second activation must not open a second picker.
+    if (pickingInput.current) return
+    pickingInput.current = true
     // The native picker can leave focus on the page body.
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
     let path: string | null = null
@@ -482,6 +494,9 @@ export function WorkflowView({ workflowId }: Props) {
     } catch (err) {
       if (referenceId || !path) toast.error(errorMessage(err))
       else setOpenFailure({ message: openFailureText(path), details: errorDetails(err) })
+      if (document.activeElement === document.body) opener?.focus()
+    } finally {
+      pickingInput.current = false
     }
   }
 
@@ -839,6 +854,15 @@ export function WorkflowView({ workflowId }: Props) {
     )
   }
 
+  const nextFileShown = finished || hadFinished
+  const publishRowShown = Boolean(run) && trackingKind === 'terminal' && !onCompare
+  const nextFile = nextFileShown && <NextFileButton busy={busy} describedBy={trackingStatus ? RUN_TRACKING_DESCRIPTION_ID : undefined}
+    onChoose={() => void importInputFile()} />
+  const selectedNewFile = newFile && newFile.datasetId === primaryId && !Object.values(run?.inputFiles ?? {}).includes(newFile.datasetId)
+    ? newFile.name : null
+  // The row repeats what the rail says, because the rail can be hidden.
+  const rowNote = nextFileShown ? nextFileNote(selectedNewFile, openFailure) : null
+
   const left = (
     <div className="flex h-full flex-col">
       {checklist.visible && <SampleChecklist done={checklist.done} onDismiss={() => checklist.setDismissed(true)} />}
@@ -861,7 +885,8 @@ export function WorkflowView({ workflowId }: Props) {
               <p className="mt-1.5 text-xs text-gray-200 [overflow-wrap:anywhere]">{newFile.name} is selected. Not run yet.</p>
             )}
           </div>
-          {openFailure && <ImportFailure {...openFailure} />}
+          {/* One alert: the row under the run bar carries it when it is shown. */}
+          {openFailure && !nextFileShown && <ImportFailure {...openFailure} />}
         </>}
       />
       {pendingNav && (
@@ -979,7 +1004,7 @@ export function WorkflowView({ workflowId }: Props) {
       rightPanelKey="workflow-inspector-width"
       bottomAuto
       // Compare has the same tracking actions in its summary, not in a second live region.
-      bottom={((!onCompare && (trackingStatus || (run && trackingKind === 'terminal'))) || (runError && !run && !runLocked)) ? <>
+      bottom={((!onCompare && (trackingStatus || (run && trackingKind === 'terminal'))) || (runError && !run && !runLocked) || nextFileShown) ? <>
         {!onCompare && trackingStatus && <div className="border-t border-surface-border bg-surface-raised/80 px-4 py-2">{trackingStatus}</div>}
         {runError && !run && !runLocked && (
           <div className="flex min-h-10 items-center gap-2 border-t border-danger/30 bg-danger/10 px-4 text-xs text-danger" role="alert">
@@ -989,10 +1014,14 @@ export function WorkflowView({ workflowId }: Props) {
         )}
         {run && trackingKind === 'terminal' && !onCompare && <RunBar run={run} inputLabel={runInputLabel(run, findDataset)} // A rename alters the recipe text but not what a run produces.
           recipeChanged={!(publish.state?.runId === run.id && (publish.state.state === 'ready' || publish.state.state === 'published')) && ranEarlierRecipe(run, wf.recipeSha256)} compareStepIds={compareStepIds} onOpenFindings={(stepId) => openFindings(run, stepId)} onOpenDetails={() => setInspector('runs')} />}
-        {run && trackingKind === 'terminal' && !onCompare && <div className="border-t border-surface-border bg-surface-raised/80 px-4 py-1"><PublishOutput publish={publish} /></div>}
+        {(publishRowShown || nextFileShown) && <div className="border-t border-surface-border bg-surface-raised/80 px-4 py-1">
+          {publishRowShown
+            ? <PublishOutput publish={publish} action={nextFile} note={rowNote} />
+            : <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">{nextFile}{rowNote}</div>}
+        </div>}
       </> : null}
     />
-    <p role="status" className="sr-only">{publish.state && publishStatusText(publish)}{publish.failure && ` ${publish.failure.message}`}</p>
+    <p role="status" className="sr-only">{publish.state && publishStatusText(publish)}{publish.failure && ` ${publish.failure.message}`}{stepRail.hidden && selectedNewFile && ` ${selectedNewFile} is selected. Not run yet.`}</p>
     </>
   )
 }
