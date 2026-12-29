@@ -4,6 +4,7 @@ import { profilerApi, type AffectedRowsKind, type AffectedRowsPage } from '../ap
 import { CellText } from '../components/VisibleWhitespace'
 import type { Column, Issue } from '../types'
 import { errorMessage } from '../lib/errors'
+import { ApiError } from '../api'
 import { affectedRowsKindOf } from './affectedRows'
 
 /** Rows per page, the same bound the grid uses, so one request stays small. */
@@ -20,6 +21,10 @@ interface Props {
   columns: Column[]
   issue: Issue
   onBack: () => void
+  /** Names the snapshot under the heading; the dataset name when absent. */
+  sourceLabel?: string
+  /** Replaces the retryable error when the snapshot itself is gone. */
+  goneText?: string
 }
 
 /**
@@ -27,7 +32,8 @@ interface Props {
  * immutable snapshot the profile was computed from. Read-only: nothing is
  * exported or changed here.
  */
-export function AffectedRowsView({ datasetId, datasetName, columns, issue, onBack }: Props) {
+export function AffectedRowsView({ datasetId, datasetName, columns, issue, onBack, sourceLabel, goneText }: Props) {
+  const [gone, setGone] = useState(false)
   const kind: AffectedRowsKind | null = affectedRowsKindOf(issue)
   // Whitespace and null-rate rows are about one column; duplicate rows compare whole rows.
   const column = kind === 'duplicate_rows' ? '' : (issue.column ?? '')
@@ -36,10 +42,14 @@ export function AffectedRowsView({ datasetId, datasetName, columns, issue, onBac
   }
   return <RowsView
     heading={`Affected rows: ${issue.message}`}
-    summary={(total) => `${rowCountText(total)} in ${datasetName}`}
+    summary={(total) => sourceLabel ? `${rowCountText(total)} · ${sourceLabel}` : `${rowCountText(total)} in ${datasetName}`}
     columns={columns}
     sourceKey={JSON.stringify([datasetId, kind, column])}
-    load={(offset, limit) => profilerApi.affectedRows(datasetId, kind, column, offset, limit)}
+    load={(offset, limit) => profilerApi.affectedRows(datasetId, kind, column, offset, limit).catch((err: unknown) => {
+      if (err instanceof ApiError && err.status === 404) setGone(true)
+      throw err
+    })}
+    unavailableText={gone ? goneText : undefined}
     backLabel="Back to profile"
     onBack={onBack}
   />
