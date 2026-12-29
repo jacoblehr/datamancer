@@ -86,6 +86,7 @@ func (s *Store) QueryGridPage(ctx context.Context, path string, columns []domain
 		return nil, err
 	}
 	if len(page.RowIndexes) == 0 {
+		page.RowIndexes = []int64{} // a file with no rows still sends a list
 		return page, nil
 	}
 	if page.Rows, err = s.fetchGridRows(ctx, plan, page.RowIndexes, maxValueBytes); err != nil {

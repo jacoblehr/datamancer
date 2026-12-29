@@ -68,6 +68,10 @@ func (s *Server) handleValidateImportFile(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusUnprocessableEntity, "Choose a regular file, not a folder or special file.")
 		return
 	}
+	if info.Size() == 0 {
+		writeError(w, http.StatusUnprocessableEntity, "This file has no rows.")
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

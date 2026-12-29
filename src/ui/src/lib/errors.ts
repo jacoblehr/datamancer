@@ -41,3 +41,11 @@ export function plainError(raw: string): string {
 function sentence(text: string): string {
   return text ? text[0].toUpperCase() + text.slice(1) : text
 }
+
+/** A file failed to open and the project made for it could not be discarded. */
+export class ProjectKeptError extends Error {
+  constructor(readonly projectName: string, cause: unknown) {
+    super(errorDetails(cause))
+    this.name = 'ProjectKeptError'
+  }
+}

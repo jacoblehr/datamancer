@@ -24,7 +24,7 @@ test('grid navigation uses literal column names and keeps a pin visible across a
 
   await page.goto('/')
   await page.getByText('Grid checks', { exact: true }).click()
-  await page.getByText('wide-grid.csv', { exact: true }).click()
+  await page.getByRole('button', { name: /^wide-grid\.csv \d+ rows/ }).click()
   const grid = page.getByRole('region', { name: /^Data table\./ })
   await expect(grid.getByLabel('Cell __rowIndex: original')).toBeVisible()
   await grid.press('ArrowRight')
@@ -57,7 +57,6 @@ test('the pager distinguishes pending and failed requests from rows already on s
   page.on('pageerror', (error) => pageErrors.push(error))
   await importGridDataset(backend, ['label', ...Array.from({ length: 120 }, (_, i) => `record-${i + 1}`)].join('\n'))
   await page.goto('/')
-  await page.getByText('Grid checks', { exact: true }).click()
 
   let releaseFirst!: () => void
   let releaseNext!: () => void
@@ -89,7 +88,8 @@ test('the pager distinguishes pending and failed requests from rows already on s
   const grid = page.getByRole('region', { name: /^Data table\./ })
   const loading = page.getByRole('status').filter({ hasText: 'Loading rows…' })
   try {
-    await page.getByText('wide-grid.csv', { exact: true }).click()
+    // A project with data and no workflow opens straight onto the data.
+    await page.getByText('Grid checks', { exact: true }).click()
     await expect(loading).toBeVisible()
     await expect(page.getByRole('table')).toHaveCount(0)
     releaseFirst()
@@ -152,7 +152,7 @@ test('changing a query on page two requests page one once and still debounces se
     }
   })
 
-  await page.getByText('wide-grid.csv', { exact: true }).click()
+  await page.getByRole('button', { name: /^wide-grid\.csv \d+ rows/ }).click()
   const nextPage = page.getByRole('button', { name: 'Next page' })
   await nextPage.click()
   await expect(page.getByText('Rows 101-120 of 120', { exact: true })).toBeVisible()
@@ -186,7 +186,7 @@ test('a cell menu filters the grid to, or away from, its value', async ({ page, 
   await importGridDataset(backend, ['region,amount', 'north,1', 'south,2', 'north,3', ',4'].join('\n'))
   await page.goto('/')
   await page.getByText('Grid checks', { exact: true }).click()
-  await page.getByText('wide-grid.csv', { exact: true }).click()
+  await page.getByRole('button', { name: /^wide-grid\.csv \d+ rows/ }).click()
   const grid = page.getByRole('region', { name: /^Data table\./ })
   await grid.getByLabel('Cell region: south').click({ button: 'right' })
   const menu = page.getByRole('menu', { name: 'Actions for region = south' })

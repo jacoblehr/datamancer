@@ -19,8 +19,9 @@ export const projectApi = {
     return api('PUT', `/projects/${id}`, patch)
   },
 
-  delete(id: string): Promise<void> {
-    return api('DELETE', `/projects/${id}`)
+  /** discard also removes the empty folders of a project whose first import failed. */
+  delete(id: string, discard = false): Promise<void> {
+    return api('DELETE', `/projects/${id}${discard ? '?discard=true' : ''}`)
   },
 
   listWorkflows(projectId: string): Promise<Workflow[]> {

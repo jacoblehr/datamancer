@@ -69,7 +69,7 @@ npm run dev     # run with hot reload
 npm run build   # or bundle the app for this OS
 ```
 
-In the app, choose **Open sample** on Home to load the invoice migration, run it, then open **Compare**.
+In the app, choose **Try the invoice migration sample** on Home, run it, then open **Compare**.
 
 ## Common setup issues
 

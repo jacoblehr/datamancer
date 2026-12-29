@@ -62,6 +62,17 @@ func defaultProjectRoot(name string) (string, error) {
 	}
 }
 
+// removeEmptyProjectFolders removes a discarded project's folders. os.Remove
+// refuses a directory with anything in it, so no file is ever deleted.
+func removeEmptyProjectFolders(p *domain.Project) {
+	if p.Directory == "" {
+		return
+	}
+	for _, dir := range []string{p.DatasetsDir(), filepath.Join(p.Directory, "workflows"), p.Directory} {
+		_ = os.Remove(dir)
+	}
+}
+
 // prepareProjectRoot creates root/workflows and root/datasets.
 func prepareProjectRoot(p *domain.Project) error {
 	if !filepath.IsAbs(p.Directory) {

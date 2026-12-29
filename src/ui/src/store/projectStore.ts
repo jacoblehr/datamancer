@@ -18,7 +18,7 @@ interface ProjectState {
   /** Install a built-in sample pack as a new project. */
   installSample: (id: string) => Promise<SampleProject>
   updateProject: (id: string, patch: Partial<Pick<Project, 'name'>>) => Promise<void>
-  deleteProject: (id: string) => Promise<void>
+  deleteProject: (id: string, discard?: boolean) => Promise<void>
 
   loadProjectWorkflows: (projectId: string, signal?: AbortSignal) => Promise<Workflow[] | undefined>
   createWorkflowInProject: (projectId: string, name: string) => Promise<Workflow>
@@ -78,8 +78,8 @@ export const useProjectStore = create<ProjectState>((set) => ({
     }))
   },
 
-  deleteProject: async (id) => {
-    await projectApi.delete(id)
+  deleteProject: async (id, discard) => {
+    await projectApi.delete(id, discard)
     set((s) => ({
       projects: s.projects.filter((p) => p.id !== id),
       activeProject: s.activeProject?.id === id ? null : s.activeProject,

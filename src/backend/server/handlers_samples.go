@@ -50,7 +50,8 @@ func (s *Server) installSample(r *http.Request, pack samples.Pack) (*SampleProje
 	if _, err := s.createProject(project); err != nil {
 		return &SampleProject{Project: project}, err
 	}
-	result := &SampleProject{Project: project, Dir: project.DatasetsDir()}
+	// A pack without recipes has no workflows; clients get [] rather than null.
+	result := &SampleProject{Project: project, Dir: project.DatasetsDir(), Workflows: []*domain.Workflow{}}
 	if err := pack.Extract(result.Dir); err != nil {
 		return result, err
 	}

@@ -29,6 +29,7 @@ export interface Dataset {
   columns: Column[]
   rowCount: number
   createdAt: string
+  projectId?: string
   sourceId?: string
   /** Where the dataset was imported from (file path or database query). */
   source?: DatasetSource

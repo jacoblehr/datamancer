@@ -48,7 +48,7 @@ async function checkRecommendedSample(page: Page, width: number) {
   const tile = page.getByRole('button', { name: 'Open sample', exact: true })
   const marker = tile.getByText('Start here', { exact: true })
   await expect(samples.first()).toHaveAccessibleName('Open sample')
-  await expect(tile).toHaveAccessibleDescription('Start here Verify an invoice migration')
+  await expect(tile).toHaveAccessibleDescription('Start here Explore a customer export')
   await expect(tile).toHaveText(/^Open sample\s*Start here/, { useInnerText: true })
   for (const theme of ['dark', 'light']) {
     await page.evaluate((name) => { document.documentElement.dataset.theme = name }, theme)
@@ -70,7 +70,7 @@ async function checkRecommendedSample(page: Page, width: number) {
     await page.mouse.move(0, 0)
     if (screenshots) await page.screenshot({ path: `${screenshots}/home-sample-${theme}-${width}.png` })
     // Tab order around the tile, and a brand ring while the keyboard is on it.
-    const before = page.getByRole('button', { name: 'New project', exact: true })
+    const before = page.getByRole('button', { name: 'Try the invoice migration sample', exact: true })
     await before.focus()
     await page.keyboard.press('Tab')
     await expect(tile).toBeFocused()
@@ -247,28 +247,32 @@ test('native drops anywhere on Home open one import, and unsupported drops creat
   await mkdir(directory)
   for (const [path, message] of [
     [legacyXls, 'Choose a CSV, TSV, XLSX, JSON or Parquet file.'],
-    [directory, 'Choose a regular file, not a folder or special file.'],
-    [join(backend.dataDir, 'missing.csv'), 'Could not access the selected file.'],
+    [directory, 'Couldn’t open not-a-file.csv. Nothing was saved. Choose a regular file, not a folder or special file.'],
+    [join(backend.dataDir, 'missing.csv'), 'Couldn’t open missing.csv. Nothing was saved. Could not access the selected file.'],
   ]) {
     await simulateDrag(page, 'enter', [path], 10, 10)
     await expect(page.getByText('Drop to open file')).toBeVisible()
     await simulateDrag(page, 'drop', [path], 10, 10)
-    await expect(page.getByRole('alert')).toHaveText(message)
+    await expect(page.getByRole('alert')).toContainText(message)
     expect(await projectNames()).toEqual([])
     expect(await readdir(projectRoot)).toEqual([])
   }
-  expect(await writes.jsonValue()).toEqual(Array<string>(3).fill('/import/validate-file'))
+  // The unsupported type is refused before the backend is asked.
+  expect(await writes.jsonValue()).toEqual(Array<string>(2).fill('/import/validate-file'))
 
   const secondPath = fileURLToPath(new URL('./fixtures/replacement-customers.csv', import.meta.url))
-  await simulateDrag(page, 'enter', [csvPath, secondPath], 790, 780)
+  await simulateDrag(page, 'drop', [csvPath, secondPath], 10, 10)
+  await expect(page.getByRole('alert')).toHaveText('Drop one file at a time.')
+  expect(await projectNames()).toEqual([])
+  await simulateDrag(page, 'enter', [csvPath], 790, 780)
   await expect(page.getByText('Drop to open file')).toBeVisible()
-  await page.evaluate(({ csvPath, secondPath }) => {
+  await page.evaluate(({ csvPath }) => {
     const shim = window as unknown as { __emitTauriEvent: (event: string, payload: unknown) => void }
-    const payload = { paths: [csvPath, secondPath], position: { x: 790, y: 780 } }
+    const payload = { paths: [csvPath], position: { x: 790, y: 780 } }
     shim.__emitTauriEvent('tauri://drag-drop', payload)
     shim.__emitTauriEvent('tauri://drag-drop', payload)
-  }, { csvPath, secondPath })
-  await expect(page.getByRole('button', { name: 'All projects' })).toBeVisible()
+  }, { csvPath })
+  await expect(page.getByRole('heading', { name: 'legacy-customers.csv' })).toBeFocused()
   expect((await writes.jsonValue()).filter((path) => path === '/projects' || path === '/import')).toEqual(['/projects', '/import'])
   expect(await projectNames()).toEqual(['legacy-customers'])
   expect(await readdir(projectRoot)).toEqual(['legacy-customers'])
@@ -329,6 +333,6 @@ test('Home serializes Compare, file drops and other launch actions', async ({ pa
   } finally {
     releaseImport()
   }
-  await expect(page.getByRole('button', { name: 'All projects' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Back to Home' })).toBeVisible()
   expect(imports).toBe(1)
 })

@@ -1,0 +1,13 @@
+customer_id,name,email,plan,signup_date
+00123,Ada Example,ada@example.test,basic,2025-01-04
+123,Grace Example,grace@example.test,pro,2025-01-09
+" 00124 ",Alan Example,alan@example.test,basic,2025-01-15
+00125 ,Edsger Example,,pro,2025-02-01
+,Barbara Example,barbara@example.test,basic,2025-02-03
+00126,Donald Example,donald@example.test,pro,2025-02-11
+00126,Donald Example,donald@example.test,pro,2025-02-11
+ 00127,Margaret Example,,basic,2025-03-02
+00128,Linus Example,linus@example.test,basic,2025-03-08
+,Katherine Example,,pro,2025-03-19
+00129,Hedy Example,hedy@example.test,pro,2025-04-01
+00130,Claude Example,claude@example.test,basic,2025-04-12

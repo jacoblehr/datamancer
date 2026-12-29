@@ -214,5 +214,8 @@ func (s *Server) getDatasetPage(ctx context.Context, id string, offset, limit in
 	if err := checkPageBytes(rows); err != nil {
 		return nil, 0, err
 	}
+	if rows == nil {
+		rows = []domain.Row{} // a file with no rows still sends a list
+	}
 	return rows, meta.RowCount, nil
 }
