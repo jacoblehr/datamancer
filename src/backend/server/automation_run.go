@@ -155,7 +155,7 @@ func (s *Server) publishInboxOutput(ctx context.Context, a *domain.Automation, o
 	if err := validateInboxOutput(a.Folder, out); err != nil {
 		return err
 	}
-	if err := s.exportSnapshot(ctx, run.OutputDatasetID, domain.DatasetSource{Type: domain.DatasetSourceFile, FilePath: out}, true); err != nil {
+	if err := s.exportSnapshot(ctx, run.OutputDatasetID, domain.DatasetSource{Type: domain.DatasetSourceFile, FilePath: out}, true, nil); err != nil {
 		return fmt.Errorf("output: %w", err)
 	}
 	return nil

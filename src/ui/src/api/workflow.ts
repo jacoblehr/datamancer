@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import { api, toApiError } from './index'
-import type { Automation, AutomationSettings, ColumnContract, ColumnMapping, ReplacementDraft, DatasetSource, FindingRow, FindingsResponse, InboxApproval, InputBinding, MaterializeResult, Run, SourceRowsResponse, StepCursor, Workflow, WorkflowStep, Column, Row } from '../types'
+import type { Automation, AutomationSettings, ColumnContract, ColumnMapping, ReplacementDraft, DatasetSource, FindingRow, FindingsResponse, InboxApproval, InputBinding, MaterializeResult, Run, SourceRowsResponse, StepCursor, Workflow, WorkflowStep, Column, Row, PublishState } from '../types'
 
 function normalizeFindingRow(row: FindingRow): FindingRow {
   const normalized = { ...row }
@@ -154,6 +154,15 @@ export const workflowApi = {
   /** Write a compare step's findings to outputPath as canonical CSV (.csv) or JSON lines (.json). */
   exportFindings(runId: string, stepId: string, outputPath: string): Promise<{ outputPath: string }> {
     return api('POST', `/runs/${encodeURIComponent(runId)}/compare/${encodeURIComponent(stepId)}/export`, { outputPath })
+  },
+
+  publishState(workflowId: string, inputs: Record<string, string>): Promise<PublishState> {
+    return api('POST', `/workflows/${encodeURIComponent(workflowId)}/publish-state`, { inputs }, 30_000)
+  },
+
+  /** Write the latest passing run's recorded output. The backend refuses any other run. */
+  publish(workflowId: string, request: { runId: string; outputPath: string; replace: boolean; inputs: Record<string, string> }): Promise<PublishState & { failure?: { message: string; detail: string } }> {
+    return api('POST', `/workflows/${encodeURIComponent(workflowId)}/publish`, request, 120_000)
   },
 
   /** Export a dataset to the given output path. */

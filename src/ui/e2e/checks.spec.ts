@@ -136,7 +136,7 @@ test('rules are added while failing, and their rows are read with focus kept', a
   await expect(page.getByRole('heading', { name: 'customers.csv' })).toBeFocused()
   // With the retained rows gone, the view says so and the card keeps focus.
   await page.getByRole('tab', { name: 'Customer rules' }).click()
-  if (!await page.getByText('Rejected candidate. Not published.').first().isVisible()) {
+  if (!await page.getByRole('button', { name: 'View affected rows' }).first().isVisible()) {
     await page.getByRole('button', { name: /^Runs/ }).click()
   }
   for (const file of readdirSync(join(backend.dataDir, 'datasets'))) rmSync(join(backend.dataDir, 'datasets', file), { recursive: true })

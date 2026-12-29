@@ -78,6 +78,8 @@ func (s *Server) registerRoutes() {
 
 	// Export
 	handle("POST /export", s.handleExport)
+	handle("POST /workflows/{id}/publish-state", s.handlePublishState)
+	handle("POST /workflows/{id}/publish", s.handlePublish)
 
 	// Runs
 	handle("POST /workflows/{id}/run", s.handleRun)

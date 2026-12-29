@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { RunSummary } from '../../components/RunSummary'
 import { EmptiedBadge, emptiedColumns } from './EmptiedBadge'
 import { RunHistory } from '../../components/RunHistory'
@@ -19,15 +19,23 @@ interface Props {
   onOpenFindings?: (run: Run, stepId: string) => void
   runLocked?: boolean
   onReplay?: (runId: string) => Promise<void>
+  /** The latest run's verdict for publishing, with its button. */
+  publishOutput?: ReactNode
 }
 
 /** Latest run in detail (drift, what each step did, log), then the run history. */
-export function RunsPanel({ workflowId, run, trackedRun, logs, onOpenDataset, onExportDataset, compareStepIds, onOpenFindings, runLocked, onReplay }: Props) {
+export function RunsPanel({ workflowId, run, trackedRun, logs, onOpenDataset, onExportDataset, compareStepIds, onOpenFindings, runLocked, onReplay, publishOutput }: Props) {
   const logsEnd = useRef<HTMLDivElement>(null)
   const blocked = Boolean(blockingCompareStep(run))
   useEffect(() => { logsEnd.current?.scrollIntoView({ block: 'nearest' }) }, [logs.length])
   return (
     <div className="space-y-4 p-3">
+      {publishOutput && (
+        <section aria-labelledby="publish-heading" className="space-y-2 rounded-lg border border-surface-border p-2.5">
+          <h3 id="publish-heading" className="section-label">Output</h3>
+          {publishOutput}
+        </section>
+      )}
       {run && (
         <section aria-labelledby="latest-run" className="space-y-2">
           <h3 id="latest-run" className="section-label">Latest run</h3>

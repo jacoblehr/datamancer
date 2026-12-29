@@ -18,6 +18,8 @@ type Workflow struct {
 	// each input (primary under SelectedPrimaryInput, references by input ID).
 	// It is UI state, not part of the recipe, and does not change Version.
 	SelectedInputs map[string]string `json:"selectedInputs,omitempty"`
+	// LastPublished is runtime state, not part of the recipe.
+	LastPublished *Publication `json:"lastPublished,omitempty"`
 	// RecipePath is the workflow's recipe file, <project root>/workflows/*.recipe.yaml.
 	// The file holds the definition (name, inputs, steps); this record keeps
 	// runtime state and a copy of what was last written. Empty for workflows

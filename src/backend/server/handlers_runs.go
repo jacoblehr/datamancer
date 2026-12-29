@@ -152,6 +152,8 @@ func (s *Server) runWorkflow(ctx context.Context, run *domain.Run, wf *domain.Wo
 	if err := captureRunProvenance(run, wf); err != nil {
 		return err
 	}
+	// Read before the files are, so a change during the run is noticed.
+	stamps := inputStamps(run.InputFiles)
 	plan, err := workflow.Compile(wf)
 	if err != nil {
 		return err
@@ -161,6 +163,7 @@ func (s *Server) runWorkflow(ctx context.Context, run *domain.Run, wf *domain.Wo
 	if captureErr := captureRunProvenance(run, wf); captureErr != nil {
 		return captureErr
 	}
+	run.Provenance.InputStamps = stamps
 	if err != nil {
 		return err
 	}

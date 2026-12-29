@@ -13,10 +13,12 @@ import (
 )
 
 func (s *Server) exportDataset(ctx context.Context, id string, target domain.DatasetSource) error {
-	return s.exportSnapshot(ctx, id, target, false)
+	return s.exportSnapshot(ctx, id, target, false, nil)
 }
 
-func (s *Server) exportSnapshot(ctx context.Context, id string, target domain.DatasetSource, noReplace bool) error {
+// exportSnapshot writes a dataset to target. For files, a non-nil commit runs
+// after the output is fully rendered and can still refuse to move it into place.
+func (s *Server) exportSnapshot(ctx context.Context, id string, target domain.DatasetSource, noReplace bool, commit func() error) error {
 	// Keep the snapshot alive while the exporter streams from it.
 	s.snapshotWork.RLock()
 	defer s.snapshotWork.RUnlock()
@@ -79,6 +81,11 @@ func (s *Server) exportSnapshot(ctx context.Context, id string, target domain.Da
 	}
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if commit != nil {
+		if err := commit(); err != nil {
+			return err
+		}
 	}
 	return publishExport(tmp, target.FilePath, noReplace)
 }
