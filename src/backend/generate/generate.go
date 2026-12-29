@@ -135,7 +135,7 @@ func FromInspect(result *domain.InspectResult) (*Draft, error) {
 			add(orderParse, "parse_date", issue.Column, issue.Message+"; set format (e.g. %d/%m/%Y or %m/%d/%Y), then enable", nil, true)
 		case domain.IssueTypeDuplicateRows:
 			add(orderDedup, "dedup_rows", "", issue.Message, nil, false)
-		case domain.IssueTypeHighNullRate, domain.IssueTypeMixedTypes, domain.IssueTypeSuspiciousOutlier:
+		case domain.IssueTypeBlankValues, domain.IssueTypeMixedTypes, domain.IssueTypeSuspiciousOutlier:
 			draft.Review = append(draft.Review, Item{Column: issue.Column, Reason: issue.Message + "; no step generated, decide how to handle it"})
 		}
 	}

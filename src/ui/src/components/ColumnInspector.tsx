@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import clsx from 'clsx'
 import { VisibleWhitespace } from './VisibleWhitespace'
+import { blankText } from '../views/profile/blankText'
 import { FixPreviewDialog } from './FixPreview'
 import { AlertTriangle, BarChart3, Info, X, XCircle } from 'lucide-react'
 import {
@@ -65,23 +66,24 @@ export function ColumnInspector({ profile, issues, onClose, datasetId, applyLabe
       </div>
 
       <div className="px-4 py-3 space-y-5">
-        {/* Null rate bar */}
+        {/* Blank rate bar */}
         <div>
           <div className="flex justify-between text-2xs mb-1">
-            <span className="section-label">Null rate</span>
-            <span className={clsx('font-mono', profile.nullRate > 0.2 ? 'text-warning' : 'text-gray-400')}>
-              {(profile.nullRate * 100).toFixed(1)}%
+            <span className="section-label">Blank rate</span>
+            <span className={clsx('font-mono', profile.blankRate > 0.2 ? 'text-warning' : 'text-gray-400')}>
+              {(profile.blankRate * 100).toFixed(1)}%
             </span>
           </div>
           <div className="h-1.5 bg-surface-border rounded-full overflow-hidden">
             <div
               className={clsx(
                 'h-full rounded-full transition-all duration-500',
-                profile.nullRate > 0.5 ? 'bg-danger' : profile.nullRate > 0.2 ? 'bg-warning' : 'bg-success'
+                profile.blankRate > 0.5 ? 'bg-danger' : profile.blankRate > 0.2 ? 'bg-warning' : 'bg-success'
               )}
-              style={{ width: `${(profile.nullRate * 100).toFixed(1)}%` }}
+              style={{ width: `${(profile.blankRate * 100).toFixed(1)}%` }}
             />
           </div>
+          <p className="mt-1 text-2xs text-gray-400">{blankText(profile)}</p>
         </div>
 
         {/* Stats grid */}

@@ -77,11 +77,13 @@ type ColumnSummary struct {
 	LenMean                   float64 //
 	DateBins                  []domain.DistributionBin
 	BadEmails, Whitespace     int64
-	BadEmailSample            []string
-	Variants                  int64 // raw values in case-variant groups
-	VariantSample             []string
-	Outliers                  int64 // numbers more than 3 standard deviations from the mean
-	OutlierSample             []string
+	// Blanks counts non-null values that match BlankPattern.
+	Blanks         int64
+	BadEmailSample []string
+	Variants       int64 // raw values in case-variant groups
+	VariantSample  []string
+	Outliers       int64 // numbers more than 3 standard deviations from the mean
+	OutlierSample  []string
 }
 
 // DateBinLayout chooses daily, monthly or yearly bins from the span in days.

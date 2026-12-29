@@ -10,6 +10,7 @@ type InspectColumn struct {
 	// and exports see); Type is the profile's reading of the values' text.
 	StoredType  string             `json:"storedType,omitempty"`
 	NullRate    float64            `json:"nullRate"`
+	BlankCount  int64              `json:"blankCount"`
 	UniqueRate  float64            `json:"uniqueRate"`
 	Patterns    []DetectedPattern  `json:"patterns,omitempty"`
 	Mean        *float64           `json:"mean,omitempty"`

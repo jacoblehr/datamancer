@@ -5,7 +5,7 @@ import { formatTsvCell } from './utils'
 
 export function useGridSelection(datasetId: string, offset: number, pageRows: GridRow[], dataColumnNames: string[]) {
   const toast = useToast()
-  const [cellDetail, setCellDetail] = useState<{ column: string; text: string } | null>(null)
+  const [cellDetail, setCellDetail] = useState<{ column: string; text: string; markHidden: boolean } | null>(null)
   const [copiedCell, setCopiedCell] = useState<GridCellAddress | null>(null)
   const [selectedCell, setSelectedCell] = useState<GridCellAddress | null>(null)
   const [selectedRows, setSelectedRows] = useState<Set<number>>(() => new Set())

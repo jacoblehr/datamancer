@@ -49,7 +49,7 @@ export function ProfileCharts({ columns: filteredCols }: { columns: ColumnProfil
   const dateCols = filteredCols.filter((c) => c.inferredType === 'date')
   const booleanCols = filteredCols.filter((c) => c.inferredType === 'boolean' && c.distribution && c.distribution.length > 0)
   const stringCols = filteredCols.filter((c) => c.inferredType === 'string' && c.stringLengthStats)
-  const hasAnyNull = filteredCols.some((c) => c.nullRate > 0)
+  const hasAnyNull = filteredCols.some((c) => c.blankCount > 0)
 
   if (!filteredCols.some((c) => c.distribution && c.distribution.length > 0)) {
     return <p className="py-2 text-xs text-gray-400">No distribution data for these columns.</p>
@@ -161,7 +161,7 @@ export function ProfileCharts({ columns: filteredCols }: { columns: ColumnProfil
       {hasAnyNull && (
         <CollapsibleSection
           id="missingness"
-          label="Missingness"
+          label="Blank values"
           icon={<AlertTriangle size={13} className="text-warning" aria-hidden />}
           collapsed={isCollapsed('missingness')}
           onToggle={() => toggleSection('missingness')}
@@ -187,7 +187,7 @@ export function ProfileCharts({ columns: filteredCols }: { columns: ColumnProfil
       {filteredCols.length >= 3 && (
         <CollapsibleSection
           id="cardinality"
-          label="Cardinality vs Missingness"
+          label="Cardinality vs blank values"
           icon={<BarChart3 size={13} className="text-gray-400" aria-hidden />}
           collapsed={isCollapsed('cardinality')}
           onToggle={() => toggleSection('cardinality')}

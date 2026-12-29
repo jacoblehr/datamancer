@@ -19,7 +19,7 @@ describe('grid utils', () => {
     expect(valueKey(NULL_KEY)).not.toBe(NULL_KEY)
     expect(keyValue(valueKey(NULL_KEY))).toBe(NULL_KEY)
     expect(keyValue(valueKey('\u0001x'))).toBe('\u0001x')
-    expect(valueLabel(NULL_KEY)).toBe('(Blanks)')
+    expect(valueLabel(NULL_KEY)).toBe('(Empty or null)')
     expect(valueLabel(valueKey(NULL_KEY))).toBe(NULL_KEY)
   })
 
