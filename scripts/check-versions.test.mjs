@@ -73,8 +73,8 @@ test('fails when a version-bearing file has no version', (t) => {
 
 test('fails when the version is not semver', (t) => {
   const root = scratch(t)
-  edit(root, 'src-tauri/tauri.conf.json', (text) => text.replace('"version": "0.1.1"', '"version": "v0.1.1"'))
+  edit(root, 'src-tauri/tauri.conf.json', (text) => text.replace(/"version": "[^"]+"/, '"version": "v1.2.3"'))
   const problems = checkVersions(root)
   assert.equal(problems.length, 1)
-  assert.match(problems[0], /invalid version "v0\.1\.1"/)
+  assert.match(problems[0], /invalid version "v1\.2\.3"/)
 })
