@@ -21,9 +21,9 @@ cd datamancer
 
 These are **unsigned prereleases**, so your operating system may warn or refuse to open them. Check your download
 against `SHA256SUMS` on the matching release page: [v0.1.2](https://github.com/jacoblehr/datamancer/releases/tag/v0.1.2)
-or [v0.1.0](https://github.com/jacoblehr/datamancer/releases/tag/v0.1.0). Before publication, a locally built
-v0.1.2 package was installed, and upgraded from v0.1.1, only in a Debian 13 (trixie) x64 container; upgrading from v0.1.0
-has not been verified.
+or [v0.1.0](https://github.com/jacoblehr/datamancer/releases/tag/v0.1.0). Installation of the v0.1.2 package, and an
+upgrade from v0.1.1, were verified only in a Debian 13 (trixie) x64 container; upgrading from v0.1.0 has not been
+verified.
 
 In v0.1.0, the comparison below is **Migration rehearsal** under **More samples** on Home.
 

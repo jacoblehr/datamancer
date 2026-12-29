@@ -15,9 +15,9 @@ checks.
 - [Windows x64 `.exe` — v0.1.0 only](https://github.com/jacoblehr/datamancer/releases/download/v0.1.0/Datamancer_0.1.0_x64-setup.exe)
 
 Verify your download against `SHA256SUMS` on the matching release page: [v0.1.2](https://github.com/jacoblehr/datamancer/releases/tag/v0.1.2)
-or [v0.1.0](https://github.com/jacoblehr/datamancer/releases/tag/v0.1.0). Before publication, a locally built
-v0.1.2 package was installed, and upgraded from v0.1.1, only in a Debian 13 (trixie) x64 container; upgrading from v0.1.0
-has not been verified. For development builds, see [CI candidates](docs/RELEASE-CHECKS.md#candidate-artifacts) or
+or [v0.1.0](https://github.com/jacoblehr/datamancer/releases/tag/v0.1.0). Installation of the v0.1.2 package, and an
+upgrade from v0.1.1, were verified only in a Debian 13 (trixie) x64 container; upgrading from v0.1.0 has not been
+verified. For development builds, see [CI candidates](docs/RELEASE-CHECKS.md#candidate-artifacts) or
 [build from source](#build-from-source).
 
 The macOS and Windows downloads are still v0.1.0. They do not have the [preparation steps](#prepare-a-recurring-export)
