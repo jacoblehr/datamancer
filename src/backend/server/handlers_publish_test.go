@@ -311,3 +311,29 @@ func TestPublishRefusesAnOutdatedClientSelection(t *testing.T) {
 		t.Fatalf("refused publish changed the file: %.80q", got)
 	}
 }
+
+// The guard on the snapshot folder and the write must mean the same file, even
+// when the path goes through a symlink and then "..".
+func TestPublishChecksAndWritesTheSamePath(t *testing.T) {
+	f := newPublishFixture(t)
+	run := f.run(f.wf.ID, map[string]string{"main": f.dataset.ID})
+	snapshot := f.s.store.DatasetSnapshotPath(f.dataset.ID)
+	before := f.read(snapshot)
+
+	// Lexically link/../datasets is under outer; followed, it is the private folder.
+	outer := filepath.Join(f.dir, "outer")
+	if err := os.MkdirAll(filepath.Join(outer, "datasets"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(outer, "link")
+	if err := os.Symlink(filepath.Dir(snapshot), link); err != nil {
+		t.Skip("symlinks are not available:", err)
+	}
+	sep := string(os.PathSeparator)
+	path := link + sep + ".." + sep + "datasets" + sep + filepath.Base(snapshot)
+
+	f.publish(f.wf.ID, run.ID, path, true)
+	if f.read(snapshot) != before {
+		t.Fatal("publish overwrote a private snapshot")
+	}
+}
