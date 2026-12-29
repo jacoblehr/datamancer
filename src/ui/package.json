@@ -13,7 +13,7 @@
     "lint": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json && oxlint -c .oxlintrc.json --deny-warnings src e2e"
   },
   "dependencies": {
-    "@tanstack/react-virtual": "^3.13.24",
+    "@tanstack/react-virtual": "^3.15.4",
     "@tauri-apps/api": "^2.1.0",
     "@tauri-apps/plugin-dialog": "^2.7.0",
     "clsx": "^2.1.0",
