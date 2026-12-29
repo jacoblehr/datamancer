@@ -358,7 +358,7 @@ Phases 17–18 are delivered foundations, not next-up feature candidates. Phase 
 - [x] Add a synthetic bank statement and ledger sample to the desktop gallery and `examples/`. Use shared transaction IDs and integer minor units; show statement-side matches, missing ledger entries, and amount mismatches with known results.
 - [x] Show a second period with a compatible header rename and a bad input that stops before publication. Document how to run both paths from the desktop and CLI.
 
-**Verified:** [Walkthrough](../examples/sample-reconciliation/README.md) and [CLI / desktop API evidence](../.planning/phases/17-reconciliation-walkthrough/17-VERIFICATION.md); native walkthrough not run.
+**Verified:** [Walkthrough](../examples/sample-reconciliation/README.md) and [CLI / desktop API evidence](planning/milestones/v0.2-phases/17-reconciliation-walkthrough/17-VERIFICATION.md); native walkthrough not run.
 
 **Depends on:** Existing sample gallery, reference input contracts, joins and checks. No new operation or dependency on Phase 18.
 
@@ -369,7 +369,7 @@ Phases 17–18 are delivered foundations, not next-up feature candidates. Phase 
 - [x] Add one saved `apply_corrections` step that reads an explicitly bound corrections snapshot and replaces one text column by exact text key. Preview the change count and block missing, blank or ambiguous correction keys before materializing a result.
 - [x] Quick-add configured steps independently from the workflow editor; verify the same recipe in the CLI and in a replay. Do not add inline edits or write back to a source.
 
-**Verified:** [User guide](KEYED-CORRECTIONS.md) and [CLI, desktop API and UI tests/build](../.planning/phases/18-repeatable-keyed-corrections/18-VERIFICATION.md); native walkthrough not run.
+**Verified:** [User guide](KEYED-CORRECTIONS.md) and [CLI, desktop API and UI tests/build](planning/milestones/v0.2-phases/18-repeatable-keyed-corrections/18-VERIFICATION.md); native walkthrough not run.
 
 **Depends on:** Named inputs and the shared runner, Phase 12 provenance and replay, and Phase 13 review patterns. Phase 17 may provide a fixture but is not a prerequisite.
 
@@ -377,7 +377,7 @@ Phases 17–18 are delivered foundations, not next-up feature candidates. Phase 
 
 ## Phase 19 — JSON Lines import
 
-**Gate: no-go.** No representative fixture from a named producer and concrete recipe; [see decision and staged-type evidence](../.planning/phases/19-json-lines-import/19-01-SUMMARY.md). JSON Lines was not implemented.
+**Gate: no-go.** No representative fixture from a named producer and concrete recipe; [see decision and staged-type evidence](planning/milestones/v0.2-phases/19-json-lines-import/19-01-SUMMARY.md). JSON Lines was not implemented.
 
 - [ ] Validate one concrete producer/workflow and pin fixture expectations for `.jsonl`/`.ndjson`: object per line, deterministic columns, explicit null and type behavior, and useful line errors.
 - [ ] If validated, add the format to the shared file import path and desktop picker, then verify that desktop and CLI see the same snapshot data. Defer export, compressed streams and network connectors.
