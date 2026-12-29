@@ -262,6 +262,21 @@ export interface ReplacementDraft {
   }
 }
 
+export interface Publication {
+  runId: string
+  path: string
+  time: string
+}
+
+/** Whether the workflow's latest run may be published, as the backend judges it. */
+export interface PublishState {
+  state: 'never_run' | 'running' | 'rejected' | 'failed' | 'cancelled' | 'stale' | 'unavailable' | 'unknown' | 'ready' | 'published'
+  reason?: string
+  runId?: string
+  runStartedAt?: string
+  lastPublished?: Publication
+}
+
 export interface Workflow {
   id: string
   projectId?: string

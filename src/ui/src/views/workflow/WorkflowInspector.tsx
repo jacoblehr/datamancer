@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { ContractEditor } from '../../components/ContractEditor'
 import { useToast } from '../../components/ToastProvider'
@@ -10,7 +10,7 @@ import { RecipePanel } from './RecipePanel'
 import { INSPECTORS } from './WorkflowToolbar'
 import type { Inspector } from './workbenchModes'
 
-export function WorkflowInspector({ inspector, workflow: wf, primary, referenceIds, references, run, trackedRun, logs, acceptWorkflow,
+export function WorkflowInspector({ inspector, workflow: wf, primary, referenceIds, references, run, trackedRun, logs, acceptWorkflow, publishOutput,
   onOpenDataset, onExportDataset, onAutomatedRun, onCopied, onClose, compareStepIds, onOpenFindings, runLocked, onReplay }: {
   inspector: Inspector
   workflow: Workflow
@@ -21,6 +21,7 @@ export function WorkflowInspector({ inspector, workflow: wf, primary, referenceI
   trackedRun: Run | null
   logs: string[]
   acceptWorkflow: (workflow: Workflow) => void
+  publishOutput: ReactNode
   onOpenDataset: (id: string, title: string) => void
   onExportDataset: (id: string) => void
   onAutomatedRun: () => void
@@ -70,6 +71,7 @@ export function WorkflowInspector({ inspector, workflow: wf, primary, referenceI
   } else if (inspector === 'runs') {
     content = (
       <RunsPanel
+        publishOutput={publishOutput}
         workflowId={wf.id}
         run={run}
         trackedRun={trackedRun}

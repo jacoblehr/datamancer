@@ -30,6 +30,15 @@ func (s *Store) SelectWorkflowInputs(ctx context.Context, id string, inputs map[
 	})
 }
 
+// RecordPublication remembers the last published file without editing the recipe.
+func (s *Store) RecordPublication(ctx context.Context, id string, publication domain.Publication) error {
+	_, err := s.mutateWorkflow(ctx, id, false, func(wf *domain.Workflow) (bool, error) {
+		wf.LastPublished = &publication
+		return true, nil
+	})
+	return err
+}
+
 // RememberPrimaryInput updates only the primary selection, leaving reference
 // selections and the recipe intact. A workflow deleted during a run stays deleted.
 func (s *Store) RememberPrimaryInput(id, datasetID string) error {

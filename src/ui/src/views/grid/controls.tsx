@@ -42,7 +42,7 @@ export function ExportButton({ onExport, heading }: {
     >
       <button
         className="btn-ghost gap-1.5 px-2 py-0.5 text-xs"
-        title="Export the data shown"
+        title="Save a copy of the data shown. This is not publishing."
         aria-label="Export"
         aria-haspopup="menu"
         aria-expanded={open}

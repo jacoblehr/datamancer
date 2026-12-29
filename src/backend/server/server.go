@@ -46,6 +46,8 @@ type Server struct {
 	automationLocks   automationLocks
 	inboxJobTimeLimit time.Duration
 	workflowLifecycle workflowLifecycle
+	// publishing admits one Publish output at a time.
+	publishing sync.Mutex
 }
 
 // New creates a Server wired to the given store and event hub.

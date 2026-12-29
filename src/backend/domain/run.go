@@ -51,6 +51,16 @@ type RunProvenance struct {
 	// Snapshots maps the input contract name to the raw captured dataset ID;
 	// resolved bindings stay on Run.Binding and Run.ReferenceInputs.
 	Snapshots map[string]string `json:"snapshots,omitempty"`
+	// InputStamps records, for inputs given as file paths, each file's
+	// modification time and size when the run read it.
+	InputStamps map[string]string `json:"inputStamps,omitempty"`
+}
+
+// Publication is the last file a user published from a workflow's run.
+type Publication struct {
+	RunID string    `json:"runId"`
+	Path  string    `json:"path"`
+	Time  time.Time `json:"time"`
 }
 
 // RunCheckFailure describes a rejected check. No failing row values are stored.

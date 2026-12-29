@@ -45,6 +45,9 @@ import { CentreMessage } from './workflow/CentreMessage'
 import { ResultButton } from './workflow/ResultButton'
 import { UnsavedChangesNotice } from './workflow/UnsavedChangesNotice'
 import { RunBar, ranEarlierRecipe } from './workflow/RunBar'
+import { PublishOutput } from './workflow/PublishOutput'
+import { publishStatusText } from './workflow/publishText'
+import { usePublishOutput } from './workflow/usePublishOutput'
 import { RunTracking, trackingUnknown } from './workflow/RunTracking'
 import { isUnconfirmed } from './workflow/workflowRunSession'
 import { ScanDraft } from './workflow/ScanDraft'
@@ -62,6 +65,7 @@ import { useToast } from '../components/ToastProvider'
 import { usePaletteStore, type PaletteCommand } from '../store/paletteStore'
 import { workflowCommands } from './workflow/paletteCommands'
 import { describeConfig } from './workflow/stepText'
+import { SELECTED_PRIMARY_INPUT } from '../types'
 import type { Run, StepCursor, StepMetrics, TransformSpec, WorkflowStep } from '../types'
 import { ErrorText } from '../components/ErrorText'
 
@@ -340,6 +344,14 @@ export function WorkflowView({ workflowId }: Props) {
   const focusedColumn = useDatasetStore((s) => s.focusedColumn)
   const inspectedColumn = useDatasetStore((s) => s.inspectedColumn)
   const inspectColumn = useDatasetStore((s) => s.inspectColumn)
+
+  const publish = usePublishOutput({
+    workflowId, workflowName: workflow?.name ?? '',
+    inputs: inputs.restored ? { ...referenceMap, ...(primaryId ? { [SELECTED_PRIMARY_INPUT]: primaryId } : {}) } : null,
+    changeKey: [workflow?.version, workflow?.recipeSha256, run?.id, run?.status, lastRun?.id, trackingKind].join('|'),
+    live: trackingUnknown(trackingKind) ? 'unknown' : runLocked ? 'running' : null,
+    onPublished: toast.success,
+  })
 
   if (!workflow) {
     return (
@@ -918,7 +930,8 @@ export function WorkflowView({ workflowId }: Props) {
         onOpenDataset={(id, title) => openTab({ id, type: 'dataset', resourceId: id, title })}
         onExportDataset={(id) => void exportDataset(id, `${stripDataExtension(wf.name)}-output`)}
         onAutomatedRun={onAutomatedRun} onCopied={() => mark('headless')} onClose={() => setInspector(null)}
-        compareStepIds={compareStepIds} onOpenFindings={(selectedRun, stepId) => openFindings(selectedRun, stepId, true)} runLocked={busy} onReplay={replayRun} /></div>}
+        compareStepIds={compareStepIds} onOpenFindings={(selectedRun, stepId) => openFindings(selectedRun, stepId, true)} runLocked={busy} onReplay={replayRun}
+        publishOutput={<PublishOutput publish={publish} />} /></div>}
       rightPanelKey="workflow-inspector-width"
       bottomAuto
       // Compare has the same tracking actions in its summary, not in a second live region.
@@ -930,9 +943,12 @@ export function WorkflowView({ workflowId }: Props) {
             <button type="button" className="icon-btn ml-auto h-6 w-6" onClick={dismissRunError} aria-label="Dismiss"><X size={12} aria-hidden /></button>
           </div>
         )}
-        {run && trackingKind === 'terminal' && !onCompare && <RunBar run={run} recipeChanged={ranEarlierRecipe(run, wf.recipeSha256)} compareStepIds={compareStepIds} onOpenFindings={(stepId) => openFindings(run, stepId)} onOpenDetails={() => setInspector('runs')} />}
+        {run && trackingKind === 'terminal' && !onCompare && <RunBar run={run} // A rename alters the recipe text but not what a run produces.
+          recipeChanged={!(publish.state?.runId === run.id && (publish.state.state === 'ready' || publish.state.state === 'published')) && ranEarlierRecipe(run, wf.recipeSha256)} compareStepIds={compareStepIds} onOpenFindings={(stepId) => openFindings(run, stepId)} onOpenDetails={() => setInspector('runs')} />}
+        {run && trackingKind === 'terminal' && !onCompare && <div className="border-t border-surface-border bg-surface-raised/80 px-4 py-1"><PublishOutput publish={publish} /></div>}
       </> : null}
     />
+    <p role="status" className="sr-only">{publish.state && publishStatusText(publish)}{publish.failure && ` ${publish.failure.message}`}</p>
     </>
   )
 }
