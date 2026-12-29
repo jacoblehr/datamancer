@@ -285,3 +285,29 @@ func TestPublishFailureAndCancelLeaveTheFileUnchanged(t *testing.T) {
 		t.Fatalf("cancelled publish left %v, %q", entries, f.read(out))
 	}
 }
+
+// A client still holding the earlier selection must not publish the run made
+// from it once another one is saved.
+func TestPublishRefusesAnOutdatedClientSelection(t *testing.T) {
+	f := newPublishFixture(t)
+	old := map[string]string{domain.SelectedPrimaryInput: f.dataset.ID}
+	lifecycleRequest(t, f.s, http.MethodPut, "/workflows/"+f.wf.ID+"/inputs", map[string]any{"inputs": old}, nil)
+	run := f.run(f.wf.ID, map[string]string{"main": f.dataset.ID})
+	replacement := f.importFile(f.input)
+	lifecycleRequest(t, f.s, http.MethodPut, "/workflows/"+f.wf.ID+"/inputs",
+		map[string]any{"inputs": map[string]string{domain.SelectedPrimaryInput: replacement.ID}}, nil)
+
+	if got := f.state(f.wf.ID, old); got.State != publishStale || got.Reason != staleInput {
+		t.Fatalf("state for the old selection = %+v", got)
+	}
+	path := filepath.Join(f.dir, "old-client.csv")
+	f.write(path, "last good\n")
+	code, body := call(t, f.s, http.MethodPost, "/workflows/"+f.wf.ID+"/publish",
+		publishRequest{RunID: run.ID, OutputPath: path, Replace: true, Inputs: old})
+	if code != http.StatusConflict {
+		t.Fatalf("publish: status %d, want 409: %s", code, body)
+	}
+	if got := f.read(path); got != "last good\n" {
+		t.Fatalf("refused publish changed the file: %.80q", got)
+	}
+}

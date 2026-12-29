@@ -78,7 +78,8 @@ func inputStamps(inputs map[string]string) map[string]string {
 }
 
 // publishStateOf judges the workflow's latest run. selected holds the inputs
-// the app would use next, overriding the remembered selection.
+// the client shows. It can only add a reason to be out of date: the saved
+// selection is judged too and is never overridden.
 func (s *Server) publishStateOf(ctx context.Context, wf *domain.Workflow, selected map[string]string) (publishState, error) {
 	out := publishState{State: publishNeverRun, LastPublished: wf.LastPublished}
 	runs, err := s.store.ListRunPage(ctx, wf.ID, store.RunPage{Limit: 1})
@@ -135,14 +136,9 @@ func (s *Server) succeededPublishState(wf *domain.Workflow, run *domain.Run, sel
 	return publishReady, "", nil
 }
 
-// changedInput compares the run's inputs with those the next run would use:
-// the primary first, then references.
+// changedInput compares the run's inputs with the saved selection and with the
+// client's: the primary first, then references.
 func (s *Server) changedInput(wf *domain.Workflow, run *domain.Run, selected map[string]string) (string, error) {
-	next := maps.Clone(wf.SelectedInputs)
-	if next == nil {
-		next = map[string]string{}
-	}
-	maps.Copy(next, selected)
 	keys := slices.Sorted(maps.Keys(run.InputFiles))
 	slices.SortStableFunc(keys, func(a, b string) int {
 		_, aRef := run.ReferenceInputs[a]
@@ -160,8 +156,10 @@ func (s *Server) changedInput(wf *domain.Workflow, run *domain.Run, selected map
 		if _, ok := run.ReferenceInputs[key]; ok {
 			role, reason = key, staleReference
 		}
-		chosen := next[role]
-		if chosen != "" && chosen != used {
+		for _, chosen := range []string{wf.SelectedInputs[role], selected[role]} {
+			if chosen == "" || chosen == used {
+				continue
+			}
 			// A deleted selection is ignored, as the app ignores it.
 			_, err := s.store.GetDataset(chosen)
 			if err == nil {
