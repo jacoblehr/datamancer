@@ -62,6 +62,10 @@ type RunCheckFailure struct {
 	Check      string               `json:"check"`
 	Columns    []string             `json:"columns,omitempty"`
 	Triggers   []CompareGateTrigger `json:"triggers,omitempty"`
+	// Rows counts the snapshot rows that fail the check (0 for row_count).
+	Rows int64 `json:"rows,omitempty"`
+	// LaterChecks counts the assert steps after the failed one, which did not run.
+	LaterChecks int `json:"laterChecks,omitempty"`
 }
 
 // CompareGateTrigger identifies one authoritative compare category that caused

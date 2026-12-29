@@ -122,7 +122,7 @@ steps:
 	}
 	var sample struct{ Positions []int64 }
 	lifecycleRequest(t, s, http.MethodGet, "/runs/"+result.Run.ID+"/check-sample", nil, &sample)
-	if len(sample.Positions) != 1 || sample.Positions[0] != 2 {
+	if len(sample.Positions) != 2 || sample.Positions[0] != 1 || sample.Positions[1] != 2 {
 		t.Fatalf("unexpected sample: %+v", sample)
 	}
 }

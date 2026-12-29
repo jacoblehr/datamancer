@@ -368,6 +368,17 @@ export interface DiffResult {
   /** Sampled input rows a dedup, filter or slice leaves out. */
   removed?: RowSet
   summary: DiffSummary
+  /** Set for an assert step: the rule's result over the whole input. */
+  check?: CheckPreview
+}
+
+/** A data-quality rule's result before it is saved. Rows count the failing rows. */
+export interface CheckPreview {
+  passes: boolean
+  summary?: string
+  check: string
+  columns?: string[]
+  rows: number
 }
 
 // ─── Profiler / Issues ───────────────────────────────────────────────────────
@@ -532,7 +543,7 @@ export interface Run {
   binding?: InputBinding
   provenance?: { recipeSha256: string; engine: string; snapshots?: Record<string, string> }
   replayedFrom?: string
-  checkFailure?: { stepId: string; stepName: string; check: string; summary: string; snapshotId: string }
+  checkFailure?: { stepId: string; stepName: string; check: string; summary: string; snapshotId: string; columns?: string[]; rows?: number; laterChecks?: number }
   /** The snapshot a successful run published. */
   outputDatasetId?: string
   metrics: RunMetrics

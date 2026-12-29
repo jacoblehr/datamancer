@@ -15,6 +15,7 @@ import { CompareOptions } from './transform/CompareOptions'
 import { columnTypeMeta } from '../components/ColumnType'
 import { TransformPreview } from './transform/TransformPreview'
 import { useTransformPreview } from './transform/useTransformPreview'
+import { checkPreviewText } from './transform/checkPreview'
 import { canPreviewForm, isRowOp, needsJoinChoice, stepConfigFromSpec, makeSpec, paramsFor, picksColumns, readForm, type Aggregation } from './transform/spec'
 
 interface Props {
@@ -108,7 +109,7 @@ export function TransformView({ datasetId, step, draft, onUpdateStep, onSpecChan
     : canPreview && Boolean(preview)
   // Nothing to save until the saved step is changed.
   const canSave = ready && (draft || edited || !savedOp)
-  const saveLabel = draft ? 'Confirm step' : 'Save step'
+  const saveLabel = draft ? (op === 'assert' ? 'Add rule' : 'Confirm step') : 'Save step'
 
   function editForm(update: (current: typeof form) => Partial<typeof form>) {
     setForm((current) => ({ ...current, ...update(current) }))
@@ -448,6 +449,7 @@ export function TransformView({ datasetId, step, draft, onUpdateStep, onSpecChan
           ) : (
             <span role="status" className="flex flex-1 items-center justify-center gap-1.5 text-xs text-gray-400">
               {previewLoading ? <><Loader2 size={14} className="animate-spin" aria-hidden /> Previewing…</>
+                : preview?.check ? checkPreviewText(preview.check).text
                 : preview ? <><Eye size={14} aria-hidden /> Preview up to date</> : null}
             </span>
           )}

@@ -137,6 +137,7 @@ export function describeConfig(config: Config | undefined): string {
     case 'cast': return `Convert ${cols || '…'} to ${str(params.type) || '…'}${into}`
     case 'assert': {
       if (params.check === 'unique') return `Check ${names(list(params.columns)) || '…'} ${list(params.columns).length > 1 ? 'are' : 'is'} unique`
+      if (params.check === 'nonblank') return `Check ${str(params.column) || '…'} has no blank values`
       if (params.check === 'not_null') return `Check ${str(params.column) || '…'} is ${str(params.minPercent) || '100'}% filled in`
       if (params.check === 'row_count') {
         const min = str(params.min), max = str(params.max)

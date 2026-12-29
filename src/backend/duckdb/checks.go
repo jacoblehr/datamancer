@@ -14,6 +14,10 @@ import (
 
 const checkFailedPrefix = "check failed: "
 
+// blankPattern matches text made only of whitespace, control characters and
+// invisible format characters (zero-width space, word joiner, byte order mark).
+const blankPattern = `[\s\p{Z}\p{Cc}\x{200B}\x{2060}\x{FEFF}]*`
+
 // CheckError reports a data-quality check violation rather than a failure to run the check.
 type CheckError struct {
 	Summary string
@@ -36,16 +40,11 @@ func snapshotCheckError(err error) *CheckError {
 // "check failed: …" when the check is violated (DuckDB's error()). The check
 // is one uncorrelated subquery, evaluated once per execution.
 //
-// Checks (params.check):
-//   - unique: params.columns have no duplicate combinations (nulls count as values)
-//   - not_null: params.column is filled in at least params.minPercent % of rows (default 100)
-//   - row_count: the row count is within params.min and/or params.max
-//
 // assertCheck is a validated assert step.
 type assertCheck struct {
-	check      string   // unique, not_null or row_count
+	check      string   // unique, not_null, nonblank or row_count
 	columns    []string // unique: the key columns
-	column     string   // not_null: the column
+	column     string   // not_null and nonblank: the column
 	minPercent float64  // not_null: the required fill percentage
 	min, max   *int64   // row_count: the bounds; at least one is set
 }
@@ -67,6 +66,10 @@ func parseAssert(spec domain.TransformSpec) (assertCheck, error) {
 		if a.minPercent, err = percentParam(spec.Params["minPercent"], 100); err != nil {
 			return a, err
 		}
+	case "nonblank":
+		if a.column, _ = spec.Params["column"].(string); a.column == "" {
+			return a, fmt.Errorf("check nonblank: choose a column")
+		}
 	case "row_count":
 		for _, bound := range []struct {
 			name string
@@ -84,9 +87,15 @@ func parseAssert(spec domain.TransformSpec) (assertCheck, error) {
 			return a, fmt.Errorf("check row_count: set min, max or both")
 		}
 	default:
-		return a, fmt.Errorf("check: choose unique, not_null or row_count (got %q)", a.check)
+		return a, fmt.Errorf("check: choose unique, not_null, nonblank or row_count (got %q)", a.check)
 	}
 	return a, nil
+}
+
+// blankSQL is true when a column value is null, empty or whitespace-only.
+func blankSQL(column string) string {
+	ref := quoteIdent(column)
+	return fmt.Sprintf("(%s IS NULL OR regexp_full_match(CAST(%s AS VARCHAR), '%s'))", ref, ref, blankPattern)
 }
 
 // assertSQL passes the data through unchanged, but executing it raises
@@ -96,6 +105,7 @@ func parseAssert(spec domain.TransformSpec) (assertCheck, error) {
 // Checks (params.check):
 //   - unique: params.columns have no duplicate combinations (nulls count as values)
 //   - not_null: params.column is filled in at least params.minPercent % of rows (default 100)
+//   - nonblank: params.column has no null, empty or whitespace-only value
 //   - row_count: the row count is within params.min and/or params.max
 func assertSQL(source string, byName map[string]domain.Column, spec domain.TransformSpec) (string, error) {
 	a, err := parseAssert(spec)
@@ -127,6 +137,13 @@ func assertSQL(source string, byName map[string]domain.Column, spec domain.Trans
 		violation = fmt.Sprintf("%s < %s", filled, percent)
 		message = fmt.Sprintf("'%s%s is ' || round(%s, 1) || '%% filled in, below the required %s%%'",
 			checkFailedPrefix, escapeLiteral(a.column), filled, percent)
+	case "nonblank":
+		if _, ok := byName[a.column]; !ok {
+			return "", fmt.Errorf("check nonblank: column %q not found", a.column)
+		}
+		blanks := fmt.Sprintf("(SELECT count(*) FROM %s WHERE %s)", source, blankSQL(a.column))
+		violation = blanks + " > 0"
+		message = fmt.Sprintf("'%s' || %s || ' blank value(s) of %s (empty, spaces or null)'", checkFailedPrefix, blanks, escapeLiteral(a.column))
 	case "row_count":
 		count := "(SELECT count(*) FROM " + source + ")"
 		var bounds, expect []string
@@ -144,43 +161,112 @@ func assertSQL(source string, byName map[string]domain.Column, spec domain.Trans
 	return fmt.Sprintf("SELECT * FROM %s WHERE CASE WHEN %s THEN error(%s) ELSE true END", source, violation, message), nil
 }
 
-// CheckFailureRows returns only one-based row positions, never cell values.
-// Null-fill failures identify the missing rows; uniqueness identifies each
-// repeated key beyond its first occurrence. Row-count checks have no sample.
-func (s *Store) CheckFailureRows(ctx context.Context, path string, check domain.RunCheckFailure) ([]int64, error) {
+// CheckFailureOf names the rows an assert step's check reads: the key columns
+// of unique, or the one column of not_null and nonblank.
+func CheckFailureOf(spec domain.TransformSpec) domain.RunCheckFailure {
+	check, _ := spec.Params["check"].(string)
+	out := domain.RunCheckFailure{Check: check}
+	switch check {
+	case "unique":
+		out.Columns = stringList(spec.Params["columns"])
+	case "not_null", "nonblank":
+		if col, _ := spec.Params["column"].(string); col != "" {
+			out.Columns = []string{col}
+		}
+	}
+	return out
+}
+
+// flaggedQuery yields one row per snapshot row with pos (one-based) and invalid
+// (the row fails the check). It is false for checks that have no rows.
+// unique flags every member of a duplicate group, twins included.
+func flaggedQuery(check domain.RunCheckFailure) (string, bool) {
 	columns := make([]string, len(check.Columns))
 	for i, name := range check.Columns {
 		columns[i] = quoteIdent(name)
 	}
-	var sql string
 	switch {
-	case check.Check == "not_null" && len(columns) == 1:
-		sql = "SELECT pos FROM (SELECT row_number() OVER () AS pos, " + columns[0] + " IS NULL AS invalid FROM read_parquet(?)) WHERE invalid ORDER BY pos LIMIT 10"
-	case check.Check == "unique" && len(columns) > 0:
-		keys := make([]string, len(columns))
-		for i := range columns {
-			keys[i] = fmt.Sprintf("key_%d", i)
-			columns[i] += " AS " + keys[i]
+	case (check.Check == "not_null" || check.Check == "nonblank") && len(columns) == 1:
+		invalid := columns[0] + " IS NULL"
+		if check.Check == "nonblank" {
+			invalid = blankSQL(check.Columns[0])
 		}
-		sql = "WITH numbered AS (SELECT row_number() OVER () AS pos," + strings.Join(columns, ",") + " FROM read_parquet(?)) " +
-			"SELECT pos FROM (SELECT pos,row_number() OVER (PARTITION BY " + strings.Join(keys, ",") + " ORDER BY pos) AS occurrence FROM numbered) WHERE occurrence > 1 ORDER BY pos LIMIT 10"
-	default:
-		return []int64{}, nil
+		return "SELECT row_number() OVER () AS pos, " + invalid + " AS invalid FROM read_parquet(?)", true
+	case check.Check == "unique" && len(columns) > 0:
+		return "SELECT pos, count(*) OVER (PARTITION BY " + strings.Join(columns, ", ") + ") > 1 AS invalid " +
+			"FROM (SELECT row_number() OVER () AS pos, " + strings.Join(columns, ", ") + " FROM read_parquet(?))", true
 	}
-	rows, err := s.db.QueryContext(ctx, sql, path)
+	return "", false
+}
+
+// CheckFailureCount returns how many snapshot rows fail the check. Row-count
+// checks and checks without columns have no rows to count and return 0.
+func (s *Store) CheckFailureCount(ctx context.Context, path string, check domain.RunCheckFailure) (int64, error) {
+	flagged, ok := flaggedQuery(check)
+	if !ok {
+		return 0, nil
+	}
+	var total int64
+	err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM ("+flagged+") f WHERE f.invalid", path).Scan(&total)
+	return total, err
+}
+
+// CheckFailureRows returns one page of one-based row positions that fail the
+// check, in snapshot order, plus the total number of failing rows. It never
+// returns cell values.
+func (s *Store) CheckFailureRows(ctx context.Context, path string, check domain.RunCheckFailure, offset, limit int64) ([]int64, int64, error) {
+	total, err := s.CheckFailureCount(ctx, path, check)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
+	}
+	list := []int64{}
+	if total == 0 || limit <= 0 {
+		return list, total, nil
+	}
+	flagged, _ := flaggedQuery(check)
+	rows, err := s.db.QueryContext(ctx, "SELECT f.pos FROM ("+flagged+") f WHERE f.invalid ORDER BY f.pos LIMIT ? OFFSET ?", path, limit, offset)
+	if err != nil {
+		return nil, 0, err
 	}
 	defer rows.Close()
-	list := []int64{}
 	for rows.Next() {
 		var row int64
 		if err := rows.Scan(&row); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		list = append(list, row)
 	}
-	return list, rows.Err()
+	return list, total, rows.Err()
+}
+
+// CheckPreview is a rule's result on the whole input, shown before it is saved.
+type CheckPreview struct {
+	Passes  bool     `json:"passes"`
+	Summary string   `json:"summary,omitempty"`
+	Check   string   `json:"check"`
+	Columns []string `json:"columns,omitempty"`
+	// Rows counts the failing rows; row-count rules have no row list.
+	Rows int64 `json:"rows"`
+}
+
+// previewCheck runs an assert's check over the whole input. A violated rule
+// returns its result rather than an error, so the rule can still be saved.
+func (s *Store) previewCheck(ctx context.Context, input *domain.Dataset, spec domain.TransformSpec, query string) (*CheckPreview, error) {
+	var passing int64
+	err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM ("+query+")").Scan(&passing)
+	if err == nil {
+		return &CheckPreview{Passes: true, Check: CheckFailureOf(spec).Check}, nil
+	}
+	failure := snapshotCheckError(err)
+	if failure == nil {
+		return nil, fmt.Errorf("check: %w", err)
+	}
+	check := CheckFailureOf(spec)
+	out := &CheckPreview{Summary: failure.Summary, Check: check.Check, Columns: check.Columns}
+	if out.Rows, err = s.CheckFailureCount(ctx, input.SnapshotPath, check); err != nil {
+		return nil, fmt.Errorf("check: count failing rows: %w", err)
+	}
+	return out, nil
 }
 
 func escapeLiteral(s string) string { return strings.ReplaceAll(s, "'", "''") }

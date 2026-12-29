@@ -179,12 +179,19 @@ func (s *Server) runWorkflow(ctx context.Context, run *domain.Run, wf *domain.Wo
 	if err != nil {
 		return err
 	}
-	for _, planned := range plan {
+	for i, planned := range plan {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		next, err := s.runStep(ctx, run, planned, current, references)
 		if err != nil {
+			if run.CheckFailure != nil && run.CheckFailure.StepID == planned.Step.ID {
+				for _, later := range plan[i+1:] {
+					if later.Spec.Op == domain.OpAssert {
+						run.CheckFailure.LaterChecks++
+					}
+				}
+			}
 			return err
 		}
 		run.StepDatasetIDs = append(run.StepDatasetIDs, next.ID)
@@ -271,6 +278,11 @@ func (s *Server) runStep(ctx context.Context, run *domain.Run, planned workflow.
 	var failure *duckdb.CheckError
 	if ctx.Err() == nil && (spec.Op == domain.OpAssert || spec.Op == domain.OpJoin) && errors.As(err, &failure) {
 		run.CheckFailure = checkFailure(planned.Step, current.ID, spec, failure.Summary)
+		if spec.Op == domain.OpAssert {
+			if rows, err := s.duckDB.CheckFailureCount(ctx, current.SnapshotPath, duckdb.CheckFailureOf(spec)); err == nil {
+				run.CheckFailure.Rows = rows
+			}
+		}
 		err = failure
 	}
 	return nil, fmt.Errorf("step %q: %w", label, err)

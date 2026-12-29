@@ -228,7 +228,7 @@ export function canPreviewForm({ op, columns, params, enumPairs, outputColumn, a
     case 'cast': return columns.length > 0 && Boolean(params.type)
     case 'assert':
       if (params.check === 'unique') return Boolean(params.columns)
-      if (params.check === 'not_null') return Boolean(params.column)
+      if (params.check === 'not_null' || params.check === 'nonblank') return Boolean(params.column)
       if (params.check === 'row_count') return Boolean(params.min || params.max)
       return false
     default:

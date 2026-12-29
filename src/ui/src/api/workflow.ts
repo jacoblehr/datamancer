@@ -185,8 +185,9 @@ export const workflowApi = {
     return api('POST', '/workflows/import', { filePath, ...(projectId ? { projectId } : {}) })
   },
 
-  checkSample(runId: string): Promise<{ positions: number[]; datasetId: string }> {
-    return api('GET', `/runs/${runId}/check-sample`)
+  checkSample(runId: string, page?: { offset: number; limit: number }): Promise<{ positions: number[]; total: number; datasetId: string }> {
+    const query = page ? `?offset=${page.offset}&limit=${page.limit}` : ''
+    return api('GET', `/runs/${runId}/check-sample${query}`)
   },
 
   replayRun(runId: string, timeoutMs?: number): Promise<Run> {
