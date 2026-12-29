@@ -11,7 +11,7 @@ import (
 // a renamed column with a blank must not be reported as emptied.
 func TestNewColumnBlanksAreNotReportedAsEmptied(t *testing.T) {
 	dir := t.TempDir()
-	s, _ := lifecycleServer(t, filepath.Join(dir, "datamancer.db"))
+	s, _ := lifecycleServer(t, privateDB(t, dir, "datamancer.db"))
 	write := func(name, body string) string {
 		path := filepath.Join(dir, name)
 		if err := os.WriteFile(path, []byte(body), 0600); err != nil {
@@ -45,7 +45,7 @@ steps:
 // was already blank does not.
 func TestNewDerivedColumnReportsLostValues(t *testing.T) {
 	dir := t.TempDir()
-	s, _ := lifecycleServer(t, filepath.Join(dir, "datamancer.db"))
+	s, _ := lifecycleServer(t, privateDB(t, dir, "datamancer.db"))
 	input := filepath.Join(dir, "in.csv")
 	if err := os.WriteFile(input, []byte("id,Amount,qty\n1,12.5,2\n2,abc,2\n3,xyz,2\n4,,2\n5,7,\n"), 0600); err != nil {
 		t.Fatal(err)

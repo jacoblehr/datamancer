@@ -9,7 +9,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/big"
+	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -87,17 +89,50 @@ func openSQLTarget(target domain.DatasetSource) (*sql.DB, error) {
 	case domain.DatasetSourceParquet:
 		return duckdb.OpenDB("")
 	case domain.DatasetSourceSQLite:
-		dsn := target.DSN
-		if dsn == "" {
-			dsn = target.FilePath
-		}
-		if dsn == "" {
-			return nil, fmt.Errorf("exporter/sqlite: filePath or dsn is required")
+		dsn, err := SQLiteDSN(target)
+		if err != nil {
+			return nil, err
 		}
 		return sql.Open("sqlite", dsn)
 	default:
 		return nil, fmt.Errorf("exporter: unsupported SQL target %q", target.Type)
 	}
+}
+
+// SQLiteDSN is the connection string a SQLite export opens: dsn, or else
+// filePath. A caller that guards the destination must judge this string, the one
+// the driver is given.
+//
+// filePath is only ever a file name. The driver would read options or a URI out
+// of it, so those are refused there. In a dsn, the driver runs each _pragma as
+// SQL, several statements included, so one could ATTACH another database.
+func SQLiteDSN(target domain.DatasetSource) (string, error) {
+	if target.DSN == "" {
+		switch {
+		case target.FilePath == "":
+			return "", fmt.Errorf("exporter/sqlite: filePath or dsn is required")
+		case strings.ContainsRune(target.FilePath, '?') || strings.HasPrefix(target.FilePath, "file:"):
+			return "", fmt.Errorf("exporter/sqlite: filePath is a file name and cannot contain “?” or start with “file:”; use dsn for options")
+		}
+		return target.FilePath, nil
+	}
+	dsn := target.DSN
+	if i := strings.IndexByte(dsn, '?'); i >= 0 {
+		options, err := url.ParseQuery(dsn[i+1:])
+		if err != nil {
+			return "", fmt.Errorf("exporter/sqlite: dsn options cannot be read")
+		}
+		if slices.ContainsFunc(options["_pragma"], func(pragma string) bool { return strings.Contains(pragma, ";") }) {
+			return "", fmt.Errorf("exporter/sqlite: a dsn _pragma must be a single statement, without “;”")
+		}
+	}
+	if strings.HasPrefix(dsn, "file:") {
+		// SQLite ends the name at %00 and keeps an invalid escape as written.
+		if decoded, err := url.PathUnescape(dsn); err != nil || strings.ContainsRune(decoded, 0) {
+			return "", fmt.Errorf("exporter/sqlite: dsn has an invalid percent escape")
+		}
+	}
+	return dsn, nil
 }
 
 // rowSource is the part of *sql.Rows the exporter reads.

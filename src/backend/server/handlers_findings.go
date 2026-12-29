@@ -283,6 +283,14 @@ func (s *Server) handleExportFindings(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "outputPath is required")
 		return
 	}
+	if hasDotDot(req.OutputPath) {
+		writeError(w, http.StatusBadRequest, dotDotRefused)
+		return
+	}
+	if err := s.checkDestination(req.OutputPath); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	findings, err := s.findingsDataset(r)
 	if err != nil {
 		s.writeErr(w, err)

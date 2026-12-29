@@ -72,7 +72,7 @@ func TestInboxOutputRejectsOtherNamesForTheInbox(t *testing.T) {
 // output, and ignores files that were there before it was turned on.
 func TestWatchedFolderRunsNewFiles(t *testing.T) {
 	dir := t.TempDir()
-	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
+	s, _ := lifecycleServer(t, privateDB(t, dir, "metadata.db"))
 	inbox := filepath.Join(dir, "inbox")
 	if err := os.Mkdir(inbox, 0o700); err != nil {
 		t.Fatal(err)
@@ -225,7 +225,7 @@ steps:
 
 func TestInboxRecoveryAndNoClobber(t *testing.T) {
 	dir := t.TempDir()
-	db := filepath.Join(dir, "metadata.db")
+	db := privateDB(t, dir, "metadata.db")
 	s, _ := lifecycleServer(t, db)
 	var wf domain.Workflow
 	lifecycleRequest(t, s, http.MethodPost, "/workflows", map[string]any{"name": "Recovery"}, &wf)

@@ -14,7 +14,7 @@ import (
 // not Go's formatting of the decoded value ("map[k:1]").
 func TestExportWritesJSONColumnsAsJSONText(t *testing.T) {
 	dir := t.TempDir()
-	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
+	s, _ := lifecycleServer(t, privateDB(t, dir, "metadata.db"))
 	input := filepath.Join(dir, "events.csv")
 	if err := os.WriteFile(input, []byte("id,payload\n1,\"{\"\"k\"\": [1, 2]}\"\n2,\"[1, \"\"a\"\"]\"\n"), 0o600); err != nil {
 		t.Fatal(err)

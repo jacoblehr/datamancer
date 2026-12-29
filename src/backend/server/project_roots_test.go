@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -249,11 +250,18 @@ func workflowRecipe(t *testing.T, s *Server, id string) string {
 func TestDefaultProjectFolderNames(t *testing.T) {
 	base := t.TempDir()
 	t.Setenv("DATAMANCER_PROJECTS_DIR", base)
+	// A device name is only reserved on Windows.
+	deviceName := "NUL"
+	if runtime.GOOS == "windows" {
+		deviceName = "Project"
+	}
 	for name, want := range map[string]string{
 		"Sample: monthly orders": "Sample monthly orders",
 		"a/b\\c":                 "a b c",
 		"  ":                     "Project",
 		"..":                     "Project",
+		".":                      "Project",
+		"NUL":                    deviceName,
 	} {
 		if got, err := defaultProjectRoot(name); err != nil || got != filepath.Join(base, want) {
 			t.Errorf("%q: %q %v, want %q", name, got, err, want)

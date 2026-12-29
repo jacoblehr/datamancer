@@ -74,7 +74,7 @@ func largeCSV(t *testing.T, s *Server, dir string) domain.Dataset {
 
 func TestLargeCleanupAndExportsNeverRequireGoMaterialization(t *testing.T) {
 	dir := t.TempDir()
-	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
+	s, _ := lifecycleServer(t, privateDB(t, dir, "metadata.db"))
 	ds := largeCSV(t, s, dir)
 	if _, _, err := s.getDatasetPage(t.Context(), ds.ID, 0, 0); !errors.Is(err, errResultTooLarge) {
 		t.Fatal("unbounded Go loads must be refused")
@@ -212,7 +212,7 @@ func TestLargeTransformsWithoutNativeSQLStayDiskBacked(t *testing.T) {
 
 func TestCancelledExportPreservesExistingFileAndCleansTemps(t *testing.T) {
 	dir := t.TempDir()
-	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
+	s, _ := lifecycleServer(t, privateDB(t, dir, "metadata.db"))
 	ds := importLifecycleCSV(t, s, dir)
 	path := filepath.Join(dir, "output.csv")
 	if err := os.WriteFile(path, []byte("keep previous output"), 0600); err != nil {
