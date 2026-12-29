@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -108,6 +109,9 @@ func automationDue(a *domain.Automation, now time.Time) bool {
 func (s *Server) recordAutomation(a *domain.Automation, wf *domain.Workflow, ev domain.AutomationEvent) {
 	if ev.Status != domain.AutomationSucceeded && ev.Status != "skipped" {
 		log.Printf("automation %s: %s %s: %s", a.WorkflowID, ev.Status, ev.File, ev.Message)
+	}
+	if ev.Status == domain.AutomationSucceeded && len(ev.LeftOut) > 0 {
+		log.Printf("automation %s: succeeded %s: left out: %s", a.WorkflowID, ev.File, strings.Join(ev.LeftOut, ", "))
 	}
 	a.History = append([]domain.AutomationEvent{ev}, a.History...)
 	if len(a.History) > domain.AutomationHistoryLimit {

@@ -607,6 +607,8 @@ export interface AutomationEvent {
   status: 'succeeded' | 'failed' | 'needs_review' | 'drift' | 'check_failed' | 'skipped' | 'queued' | 'running' | 'interrupted'
   message?: string
   output?: string
+  /** Unused columns the file lacked; the run went on without them. */
+  leftOut?: string[]
 }
 
 export interface AutomationJob {

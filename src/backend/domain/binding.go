@@ -61,3 +61,18 @@ const (
 	DriftKindColumnAdded        DriftKind = "column_added"
 	DriftKindColumnRemoved      DriftKind = "column_removed"
 )
+
+// LeftOut names the columns this run went on without: missing from the input
+// and read by no enabled step.
+func (b *InputBinding) LeftOut() []string {
+	if b == nil {
+		return nil
+	}
+	var names []string
+	for _, mapping := range b.ColumnMappings {
+		if mapping.Unused && mapping.Missing {
+			names = append(names, mapping.ExpectedName)
+		}
+	}
+	return names
+}

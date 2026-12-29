@@ -230,14 +230,14 @@ func (s *Server) reviewInboxRun(ctx context.Context, wf *domain.Workflow, approv
 		}
 	}
 	if !approval.SaveAliases {
-		review, _, err := resolveInboxReview(wf, prior, approval, datasets)
+		review, _, err := s.resolveInboxReview(wf, prior, approval, datasets)
 		return review, err
 	}
 	var review *reviewedInboxRun
 	updated, err := s.store.EditWorkflow(ctx, wf.ID, func(latest *domain.Workflow) (bool, error) {
 		var changed bool
 		var err error
-		review, changed, err = resolveInboxReview(latest, prior, approval, datasets)
+		review, changed, err = s.resolveInboxReview(latest, prior, approval, datasets)
 		return changed, err
 	})
 	if err != nil {
@@ -247,7 +247,7 @@ func (s *Server) reviewInboxRun(ctx context.Context, wf *domain.Workflow, approv
 	return review, nil
 }
 
-func resolveInboxReview(wf *domain.Workflow, prior *domain.Run, approval inboxApproval, datasets map[string]*domain.Dataset) (*reviewedInboxRun, bool, error) {
+func (s *Server) resolveInboxReview(wf *domain.Workflow, prior *domain.Run, approval inboxApproval, datasets map[string]*domain.Dataset) (*reviewedInboxRun, bool, error) {
 	primary, keys, err := runInputKeys(prior, wf)
 	if err != nil {
 		return nil, false, err
@@ -276,7 +276,12 @@ func resolveInboxReview(wf *domain.Workflow, prior *domain.Run, approval inboxAp
 			return nil, false, fmt.Errorf("input contract %q changed", key)
 		}
 		contract := &wf.InputContracts[idx]
-		resolved := binding.Review(*contract, ds, mappings)
+		// The run judges a missing column the same way (prepareRunInputs).
+		var uses binding.Uses
+		if key == primary {
+			uses = s.primaryColumnUses(wf, nil)
+		}
+		resolved := binding.ReviewUses(*contract, ds, mappings, uses)
 		if resolved.Status != domain.BindingStatusReady {
 			return nil, false, fmt.Errorf("input %q: %v", key, resolved.Problems)
 		}

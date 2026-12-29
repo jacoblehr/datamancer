@@ -115,7 +115,7 @@ func runInputKeys(run *domain.Run, wf *domain.Workflow) (string, []string, error
 
 // prepareRunInputs binds the primary and every reference, revalidating any
 // explicitly reviewed mappings against the captured dataset and contract.
-func (s *Server) prepareRunInputs(ctx context.Context, run *domain.Run, wf *domain.Workflow, approvals map[string]domain.InputBinding, snapshotsOnly, skipUnused bool) (*domain.Dataset, map[string]*domain.Dataset, error) {
+func (s *Server) prepareRunInputs(ctx context.Context, run *domain.Run, wf *domain.Workflow, approvals map[string]domain.InputBinding, snapshotsOnly bool) (*domain.Dataset, map[string]*domain.Dataset, error) {
 	primaryKey, references, err := runInputKeys(run, wf)
 	if err != nil {
 		return nil, nil, err
@@ -125,10 +125,9 @@ func (s *Server) prepareRunInputs(ctx context.Context, run *domain.Run, wf *doma
 			return nil, nil, fmt.Errorf("binding approval for unknown reference input %q", key)
 		}
 	}
-	var uses binding.Uses
-	if skipUnused {
-		uses = s.primaryColumnUses(wf, nil)
-	}
+	// Every route, attended or not, goes on without a missing column that no
+	// enabled step reads; the run's binding lists it.
+	uses := s.primaryColumnUses(wf, nil)
 	primary, err := s.prepareInput(ctx, run, wf, primaryKey, false, run.Binding, snapshotsOnly, uses)
 	if err != nil {
 		return nil, nil, fmt.Errorf("input %q: %w", primaryKey, err)
@@ -148,14 +147,12 @@ func (s *Server) prepareRunInputs(ctx context.Context, run *domain.Run, wf *doma
 		run.ReferenceInputs[key].DatasetID = ds.ID
 		bound[key] = ds
 	}
-	if uses != nil {
-		columns := make(map[string][]string, len(bound))
-		for key, ds := range bound {
-			columns[key] = columnNames(ds)
-		}
-		if err := checkOmittedColumns(run.Binding, s.primaryColumnUses(wf, columns)); err != nil {
-			return nil, nil, fmt.Errorf("input %q: %w", primaryKey, err)
-		}
+	columns := make(map[string][]string, len(bound))
+	for key, ds := range bound {
+		columns[key] = columnNames(ds)
+	}
+	if err := checkOmittedColumns(run.Binding, s.primaryColumnUses(wf, columns)); err != nil {
+		return nil, nil, fmt.Errorf("input %q: %w", primaryKey, err)
 	}
 	return primary, bound, nil
 }

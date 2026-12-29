@@ -82,9 +82,11 @@ func (s *Server) runAutomationFile(ctx context.Context, a *domain.Automation, wf
 		}
 		return err
 	}).Wait()
+	// Set for held-back runs too: drift counts a left-out column.
+	ev.LeftOut = run.Binding.LeftOut()
 	switch {
 	case IsBindingNotReady(err):
-		return fail(domain.AutomationNeedsReview, "The input columns need a mapping decision. Review the inbox job to continue.")
+		return fail(domain.AutomationNeedsReview, inboxReviewMessage(run))
 	case IsCheckFailed(err):
 		return fail("check_failed", err.Error())
 	case errors.Is(err, ErrInputDrift):
@@ -159,4 +161,32 @@ func (s *Server) publishInboxOutput(ctx context.Context, a *domain.Automation, o
 		return fmt.Errorf("output: %w", err)
 	}
 	return nil
+}
+
+// inboxReviewMessage says in plain words why a watched file waits for review.
+// The run keeps the full technical text.
+func inboxReviewMessage(run *domain.Run) string {
+	bindings := []*domain.InputBinding{run.Binding}
+	for _, key := range slices.Sorted(maps.Keys(run.ReferenceInputs)) {
+		bindings = append(bindings, &run.ReferenceInputs[key].Binding)
+	}
+	for _, binding := range bindings {
+		if binding == nil || binding.Status != domain.BindingStatusBlocked {
+			continue
+		}
+		var missing []string
+		for _, mapping := range binding.ColumnMappings {
+			prefix := fmt.Sprintf("required column %q is not mapped", mapping.ExpectedName)
+			if mapping.Missing && slices.ContainsFunc(binding.Problems, func(p string) bool { return strings.HasPrefix(p, prefix) }) {
+				missing = append(missing, mapping.ExpectedName)
+			}
+		}
+		if len(missing) == 1 {
+			return fmt.Sprintf("“%s” is not in this file. Review the inbox job to continue.", missing[0])
+		}
+		if len(missing) > 1 {
+			return fmt.Sprintf("%d columns are not in this file. Review the inbox job to continue.", len(missing))
+		}
+	}
+	return "The input columns need a mapping decision. Review the inbox job to continue."
 }

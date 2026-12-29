@@ -79,15 +79,6 @@ func TestRunOnNewFileScopesRequiredColumns(t *testing.T) {
 		t.Fatalf("renamed used column must not run: %+v", run)
 	}
 
-	// Unattended runs keep requiring every column.
-	stored, err := s.store.GetWorkflow(wf.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	unattended := &domain.Run{ID: "unattended", WorkflowID: wf.ID, InputFiles: map[string]string{"main": next.ID}}
-	if _, _, err := s.prepareRunInputs(t.Context(), unattended, stored, nil, true, false); err == nil {
-		t.Fatal("unattended run accepted a missing column")
-	}
 }
 
 // A reference file can carry a column its contract never saw. Leaving out the
@@ -112,7 +103,7 @@ func TestRunOnNewFileChecksTheReferenceFile(t *testing.T) {
 			t.Fatal(err)
 		}
 		run := &domain.Run{ID: "run", WorkflowID: wf.ID, InputFiles: map[string]string{"main": primary, "tiers": reference}}
-		_, _, err = s.prepareRunInputs(t.Context(), run, stored, nil, true, true)
+		_, _, err = s.prepareRunInputs(t.Context(), run, stored, nil, true)
 		return run, err
 	}
 	if _, err := prepare(first.ID, tiers.ID); err != nil {
@@ -190,7 +181,7 @@ func TestRunOnNewFilePreflightReadsSelectedReferences(t *testing.T) {
 		if mappings != nil {
 			approvals = map[string]domain.InputBinding{"tiers": {DatasetID: reference, ContractID: "tiers", ColumnMappings: mappings}}
 		}
-		_, _, err = s.prepareRunInputs(t.Context(), r, stored, approvals, true, true)
+		_, _, err = s.prepareRunInputs(t.Context(), r, stored, approvals, true)
 		return err
 	}
 	// Capture the contracts from the first pair of files.

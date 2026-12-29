@@ -186,6 +186,7 @@ export function AutomationPanel({ workflow, onRan }: Props) {
   return (
     <div className="space-y-4 p-3 text-xs">
       <p className="text-gray-300">Run this workflow on new files that arrive in a folder, with the same column matching and drift checks as a manual run.</p>
+      <p className="text-gray-400">A missing column stops a run only if a step or rule uses it. Other missing columns are listed with the run.</p>
       <details className="text-gray-400">
         <summary className="cursor-pointer select-none hover:text-gray-200">Keep watching when the app is closed</summary>
         <p className="mt-1">Close the app and start the <code className="font-mono">datamancer-backend automate</code> worker with the same data directory.</p>

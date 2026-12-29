@@ -11,6 +11,11 @@ export function errorMessage(err: unknown): string {
   return plainError(errorDetails(err))
 }
 
+/** The first sentence about used columns a file lacks. */
+export function missingColumnsSentence(names: string[]): string {
+  return names.length === 1 ? `“${names[0]}” is not in this file.` : `${names.length} columns are not in this file.`
+}
+
 // Known backend messages, as plain sentences. The backend reports failures as
 // text rather than codes, so these match its wording.
 const PLAIN: [RegExp, (match: RegExpMatchArray) => string][] = [
@@ -29,6 +34,10 @@ const PACKAGE_PREFIX = /^(?:(?:transform|duckdb|snapshot|workflow|catalog|recipe
 /** Rewrites a backend message for people; unknown messages lose only internal prefixes. */
 export function plainError(raw: string): string {
   const text = raw.trim()
+  if (text.includes('schema binding blocked:')) {
+    const missing = [...text.matchAll(/required column "((?:[^"\\]|\\.)*)" is not mapped/g)].map((m) => m[1]!)
+    if (missing.length) return `${missingColumnsSentence(missing)} ${missing.length === 1 ? 'Choose the matching column' : 'Choose matches'}, or choose another input.`
+  }
   for (const [pattern, say] of PLAIN) {
     const match = text.match(pattern)
     if (match) return say(match)

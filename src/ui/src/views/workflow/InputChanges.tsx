@@ -20,7 +20,7 @@ function ColumnNames({ label, names }: { label: string; names: string[] }) {
   )
 }
 
-export function hasInputChanges(run: Run): boolean {
+function hasInputChanges(run: Run): boolean {
   const binding = run.binding
   return Boolean(binding?.newColumns?.length || binding?.columnMappings?.some((m) => m.unused && m.missing) || run.droppedColumns?.length)
 }

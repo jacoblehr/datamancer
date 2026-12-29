@@ -54,7 +54,7 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 		Binding:    req.Binding,
 		StartedAt:  time.Now(),
 	}
-	accepted, err := s.queueWorkflowRun(r.Context(), run, wf, runOptions{referenceBindings: req.ReferenceBindings, skipUnused: true})
+	accepted, err := s.queueWorkflowRun(r.Context(), run, wf, runOptions{referenceBindings: req.ReferenceBindings})
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -75,9 +75,6 @@ type runOptions struct {
 	failOnDrift       bool
 	snapshotsOnly     bool
 	referenceBindings map[string]domain.InputBinding
-	// skipUnused lets a run started in the app go on without a missing column
-	// no step reads. Unattended runs keep requiring every column.
-	skipUnused bool
 }
 
 // queueWorkflowRun registers before saving the first run record and stays
@@ -162,7 +159,7 @@ func (s *Server) runWorkflow(ctx context.Context, run *domain.Run, wf *domain.Wo
 		return err
 	}
 	run.Phase = domain.RunPhaseValidate
-	current, references, err := s.prepareRunInputs(ctx, run, wf, options.referenceBindings, options.snapshotsOnly || run.ReplayedFrom != "", options.skipUnused)
+	current, references, err := s.prepareRunInputs(ctx, run, wf, options.referenceBindings, options.snapshotsOnly || run.ReplayedFrom != "")
 	if captureErr := captureRunProvenance(run, wf); captureErr != nil {
 		return captureErr
 	}

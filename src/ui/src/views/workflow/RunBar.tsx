@@ -4,7 +4,6 @@ import { ignoreRepeatedEnter } from '../../lib/inputModality'
 import { blockingCompareStep, blockingFindingCount, hasCompareEvidence, verificationVerdict } from '../../lib/verification'
 import type { Run } from '../../types'
 import { EmptiedBadge, emptiedCount } from './EmptiedBadge'
-import { InputChanges, hasInputChanges } from './InputChanges'
 import { ErrorText } from '../../components/ErrorText'
 
 export function formatDuration(ns: number): string {
@@ -67,50 +66,70 @@ export function RunBar({ run, onOpenDetails, compareStepIds = [], onOpenFindings
   const blockedStep = blockingCompareStep(run)
   const blockedSummary = blockedStep ? run.compareSummaries?.[blockedStep] : undefined
   const blockers = blockedSummary ? blockingFindingCount(blockedSummary) : 0
+  const succeeded = run.status === 'succeeded'
+  const failed = (run.status === 'failed' || run.status === 'cancelled') && !blockedStep
+  const leftOut = succeeded ? (run.binding?.columnMappings ?? []).filter((m) => m.unused && m.missing).length : 0
+  const added = succeeded ? run.binding?.newColumns?.length ?? 0 : 0
+  // The full column lists are in Details; here they are counted.
+  const changes = succeeded ? [
+    drift > 0 && `${drift} input change${drift === 1 ? '' : 's'}`,
+    leftOut > 0 && `${leftOut} left out`,
+    added > 0 && `${added} new column${added === 1 ? '' : 's'}`,
+  ].filter(Boolean).join(' · ') : ''
+  const verdicts = compareStepIds.filter((id) => id !== blockedStep && hasCompareEvidence(run, id))
+  const first = succeeded && !run.previousRunId && !run.replayedFrom
+  const unchanged = succeeded && Boolean(run.previousRunId) && !changes
+  const second = failed || blockedStep || changes || emptied > 0 || verdicts.length > 0 || recipeChanged || first || unchanged
+  // At most two lines: text is clipped to fit, state words and buttons are not.
   return (
-    <div className="flex min-h-10 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-surface-border bg-surface-raised/80 px-4 py-1 text-xs" role="status">
-      <RunStatusBadge status={run.status} blocked={Boolean(blockedStep)} />
-      {inputLabel && <span className="min-w-0 text-gray-200 [overflow-wrap:anywhere]">{inputLabel}</span>}
-      {recipeChanged && <RecipeChangedNote run={run} />}
-      {blockedStep && (
-        <span className="inline-flex items-center gap-2 whitespace-nowrap text-gray-300">
-          {blockers.toLocaleString()} finding{blockers === 1 ? '' : 's'} held back the output
-          {onOpenFindings && <button type="button" data-next-action="findings" onKeyDown={ignoreRepeatedEnter} className="text-brand hover:underline" onClick={() => onOpenFindings(blockedStep)}>Open findings</button>}
-        </span>
-      )}
-      {run.status === 'succeeded' && (
-        <>
-          <span className="tabular-nums text-gray-400 whitespace-nowrap">
-            {run.metrics.rowsIn.toLocaleString()} rows in → <span className="font-medium text-gray-100">{formatRunOutput(run)}</span>
-          </span>
-          <span className="text-gray-500 whitespace-nowrap">{formatDuration(run.metrics.duration)}</span>
-          {!run.previousRunId && !run.replayedFrom && <span className="text-gray-400 whitespace-nowrap">No earlier successful run; this input is now the baseline</span>}
-          {run.previousRunId && drift === 0 && (
-            <span className="inline-flex items-center gap-1 text-success whitespace-nowrap"><CheckCircle2 size={12} aria-hidden /> No input changes</span>
+    <div className="flex min-h-10 min-w-0 flex-col justify-center gap-1 border-t border-surface-border bg-surface-raised/80 px-4 py-1 text-xs" role="status">
+      <div className="flex min-w-0 items-center gap-x-3">
+        <span className="flex-none"><RunStatusBadge status={run.status} blocked={Boolean(blockedStep)} /></span>
+        {inputLabel && <span className="min-w-0 truncate text-gray-200" title={inputLabel}>{inputLabel}</span>}
+        {succeeded && (
+          <>
+            <span className="min-w-0 truncate tabular-nums text-gray-400" title={`${run.metrics.rowsIn.toLocaleString()} rows in → ${formatRunOutput(run)}`}>
+              {run.metrics.rowsIn.toLocaleString()} rows in → <span className="font-medium text-gray-100">{formatRunOutput(run)}</span>
+            </span>
+            <span className="flex-none text-gray-500">{formatDuration(run.metrics.duration)}</span>
+          </>
+        )}
+        <button type="button" className="btn-ghost ml-auto px-2 py-0.5 text-xs flex-none" onClick={onOpenDetails}>
+          Details
+        </button>
+      </div>
+      {second && (
+        <div className="flex min-w-0 items-center gap-x-3">
+          {blockedStep && (
+            <span className="inline-flex flex-none items-center gap-2 whitespace-nowrap text-gray-300">
+              {blockers.toLocaleString()} finding{blockers === 1 ? '' : 's'} held back the output
+              {onOpenFindings && <button type="button" data-next-action="findings" onKeyDown={ignoreRepeatedEnter} className="text-brand hover:underline" onClick={() => onOpenFindings(blockedStep)}>Open findings</button>}
+            </span>
           )}
-          {drift > 0 && (
-            <button type="button" className="inline-flex items-center gap-1 text-warning hover:underline whitespace-nowrap" onClick={onOpenDetails}>
-              <AlertTriangle size={12} aria-hidden /> {drift} input change{drift === 1 ? '' : 's'}
+          {verdicts.map((id) => (
+            <span key={id} className="inline-flex flex-none items-center gap-2 whitespace-nowrap">
+              {verificationVerdict(run, id)}
+              {onOpenFindings && <button type="button" data-next-action="findings" onKeyDown={ignoreRepeatedEnter} className="text-brand hover:underline" onClick={() => onOpenFindings(id)}>Open findings</button>}
+            </span>
+          ))}
+          {failed && (
+            run.error ? <ErrorText raw={run.error} truncate className="text-danger" /> : <span className="text-danger">{`Run ${run.status}`}</span>
+          )}
+          {changes && (
+            <button type="button" className="inline-flex flex-none items-center gap-1 text-warning hover:underline whitespace-nowrap" onClick={onOpenDetails}>
+              <AlertTriangle size={12} aria-hidden /> {changes}
             </button>
           )}
-          {emptied > 0 && (
-            <EmptiedBadge count={emptied} title="Show which steps emptied values" onClick={onOpenDetails} />
+          {unchanged && (
+            <span className="inline-flex flex-none items-center gap-1 text-success whitespace-nowrap"><CheckCircle2 size={12} aria-hidden /> No input changes</span>
           )}
-        </>
+          {emptied > 0 && (
+            <span className="flex-none"><EmptiedBadge count={emptied} title="Show which steps emptied values" onClick={onOpenDetails} /></span>
+          )}
+          {recipeChanged && <RecipeChangedNote run={run} />}
+          {first && <span className="min-w-0 truncate text-gray-400" title="No earlier successful run; this input is now the baseline">No earlier successful run; this input is now the baseline</span>}
+        </div>
       )}
-      {compareStepIds.filter((id) => id !== blockedStep && hasCompareEvidence(run, id)).map((id) => (
-        <span key={id} className="inline-flex items-center gap-2 whitespace-nowrap">
-          {verificationVerdict(run, id)}
-          {onOpenFindings && <button type="button" data-next-action="findings" onKeyDown={ignoreRepeatedEnter} className="text-brand hover:underline" onClick={() => onOpenFindings(id)}>Open findings</button>}
-        </span>
-      ))}
-      {(run.status === 'failed' || run.status === 'cancelled') && !blockedStep && (
-        run.error ? <ErrorText raw={run.error} truncate className="text-danger" /> : <span className="text-danger">{`Run ${run.status}`}</span>
-      )}
-      <button type="button" className="btn-ghost ml-auto px-2 py-0.5 text-xs flex-none" onClick={onOpenDetails}>
-        Details
-      </button>
-      {run.status === 'succeeded' && hasInputChanges(run) && <div className="w-full min-w-0"><InputChanges run={run} /></div>}
     </div>
   )
 }

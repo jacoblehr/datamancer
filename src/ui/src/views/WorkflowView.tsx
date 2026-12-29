@@ -989,7 +989,7 @@ export function WorkflowView({ workflowId }: Props) {
         )}
         {run && trackingKind === 'terminal' && !onCompare && <RunBar run={run} inputLabel={runInputLabel(run, findDataset)} // A rename alters the recipe text but not what a run produces.
           recipeChanged={!(publish.state?.runId === run.id && (publish.state.state === 'ready' || publish.state.state === 'published')) && ranEarlierRecipe(run, wf.recipeSha256)} compareStepIds={compareStepIds} onOpenFindings={(stepId) => openFindings(run, stepId)} onOpenDetails={() => setInspector('runs')} />}
-        {run && trackingKind === 'terminal' && !onCompare && <div className="border-t border-surface-border bg-surface-raised/80 px-4 py-1"><PublishOutput publish={publish} /></div>}
+        {run && trackingKind === 'terminal' && !onCompare && <div className="border-t border-surface-border bg-surface-raised/80 px-4 py-1"><PublishOutput publish={publish} compact /></div>}
       </> : null}
     />
     <p role="status" className="sr-only">{publish.state && publishStatusText(publish)}{publish.failure && ` ${publish.failure.message}`}</p>

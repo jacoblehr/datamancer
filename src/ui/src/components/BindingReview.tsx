@@ -1,6 +1,34 @@
 import { useEffect, useRef } from 'react'
 import { RUN_TRACKING_DESCRIPTION_ID } from '../views/workflow/RunTracking'
 import type { ColumnMapping, InputBinding } from '../types'
+import { missingColumnsSentence } from '../lib/errors'
+import { ErrorText } from './ErrorText'
+
+const UNMAPPED_SHOWN_MAX = 20
+
+/**
+ * The backend's problems in plain words: missing columns become one short
+ * message, anything else is kept as it is.
+ */
+function plainProblems(binding: InputBinding, availableColumns: string[]): string[] {
+  const problems = binding.problems ?? []
+  const notMapped = (mapping: ColumnMapping) => `required column ${JSON.stringify(mapping.expectedName)} is not mapped`
+  const missing = binding.columnMappings.filter((m) => m.missing && problems.some((p) => p.startsWith(notMapped(m))))
+  if (missing.length === 0) return problems
+  const others = problems.filter((p) => !missing.some((m) => p.startsWith(notMapped(m))))
+  const taken = new Set(binding.columnMappings.map((m) => m.actualName))
+  const free = availableColumns.filter((name) => !taken.has(name))
+  const more = free.length - UNMAPPED_SHOWN_MAX
+  const one = missing.length === 1
+  return [
+    `${missingColumnsSentence(missing.map((m) => m.expectedName))} ${one ? 'Choose the matching column' : 'Choose matches'}, or choose another input.`,
+    ...(free.length ? [
+      `Columns not used yet: ${free.slice(0, UNMAPPED_SHOWN_MAX).join(', ')}${more > 0 ? `, and ${more} more` : ''}.`,
+      `To remember a different name, add it under Contract → ${one ? missing[0]!.expectedName : 'the column'} → Aliases.`,
+    ] : []),
+    ...others,
+  ]
+}
 
 interface Props {
   binding: InputBinding
@@ -32,6 +60,8 @@ export function BindingReview({ binding, inputLabel, datasetName, availableColum
   const unused = binding.columnMappings.filter((mapping) => mapping.unused)
   const matched = binding.columnMappings.filter((mapping) => !mapping.unused && !needsAttention(mapping))
   const title = blocked ? 'Columns need attention' : 'Check the column mapping'
+  const problems = plainProblems(binding, availableColumns)
+  const raw = (binding.problems ?? []).join('\n')
   // The run stopped here, so reading starts here. The heading, not a button:
   // a held Enter from Run must not confirm the mapping.
   const headingRef = useRef<HTMLHeadingElement>(null)
@@ -44,14 +74,15 @@ export function BindingReview({ binding, inputLabel, datasetName, availableColum
         {datasetName && <p className="mt-0.5 break-all text-sm text-gray-200">Input: {datasetName}</p>}
         <p className="mt-0.5 text-xs text-gray-400">
           {blocked
-            ? 'This run did not start. Map an equivalent column if the file has one, or choose another input.'
+            ? 'This run did not start.'
             : "Some of the new file's columns were matched by a guess. Confirm them, or pick the right column."}
         </p>
       </div>
 
-      {binding.problems && binding.problems.length > 0 && (
-        <div role="alert" className="space-y-1 rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-xs text-danger">
-          {binding.problems.map((problem, index) => <p key={index}>{problem}</p>)}
+      {problems.length > 0 && (
+        <div role="alert" className="space-y-1 rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-xs text-danger [overflow-wrap:anywhere]">
+          {problems.slice(0, -1).map((problem, index) => <p key={index}>{problem}</p>)}
+          <p>{problems.join('\n') === raw ? problems.at(-1) : <ErrorText raw={raw} message={problems.at(-1)} />}</p>
         </div>
       )}
 
