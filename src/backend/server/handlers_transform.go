@@ -83,9 +83,13 @@ func (s *Server) handleBind(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
-	b := binding.Match(*contract, ds)
+	var uses binding.Uses
+	if !reference {
+		uses = s.primaryColumnUses(wf, nil)
+	}
+	b := binding.MatchUses(*contract, ds, uses)
 	if req.ColumnMappings != nil {
-		b = binding.Review(*contract, ds, *req.ColumnMappings)
+		b = binding.ReviewUses(*contract, ds, *req.ColumnMappings, uses)
 	}
 	writeJSON(w, http.StatusOK, b)
 }

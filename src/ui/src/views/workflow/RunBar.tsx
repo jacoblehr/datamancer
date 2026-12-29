@@ -4,6 +4,7 @@ import { ignoreRepeatedEnter } from '../../lib/inputModality'
 import { blockingCompareStep, blockingFindingCount, hasCompareEvidence, verificationVerdict } from '../../lib/verification'
 import type { Run } from '../../types'
 import { EmptiedBadge, emptiedCount } from './EmptiedBadge'
+import { InputChanges, hasInputChanges } from './InputChanges'
 import { ErrorText } from '../../components/ErrorText'
 
 export function formatDuration(ns: number): string {
@@ -55,10 +56,12 @@ interface Props {
   onOpenFindings?: (stepId: string) => void
   /** The workflow has been edited since this run, so its outcome may not hold. */
   recipeChanged?: boolean
+  /** The input file this run read, and when. */
+  inputLabel?: string | null
 }
 
 /** One-line status of the latest run, below the data view. */
-export function RunBar({ run, onOpenDetails, compareStepIds = [], onOpenFindings, recipeChanged = false }: Props) {
+export function RunBar({ run, onOpenDetails, compareStepIds = [], onOpenFindings, recipeChanged = false, inputLabel }: Props) {
   const drift = run.drift?.length ?? 0
   const emptied = emptiedValues(run)
   const blockedStep = blockingCompareStep(run)
@@ -67,6 +70,7 @@ export function RunBar({ run, onOpenDetails, compareStepIds = [], onOpenFindings
   return (
     <div className="flex min-h-10 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-surface-border bg-surface-raised/80 px-4 py-1 text-xs" role="status">
       <RunStatusBadge status={run.status} blocked={Boolean(blockedStep)} />
+      {inputLabel && <span className="min-w-0 text-gray-200 [overflow-wrap:anywhere]">{inputLabel}</span>}
       {recipeChanged && <RecipeChangedNote run={run} />}
       {blockedStep && (
         <span className="inline-flex items-center gap-2 whitespace-nowrap text-gray-300">
@@ -106,6 +110,7 @@ export function RunBar({ run, onOpenDetails, compareStepIds = [], onOpenFindings
       <button type="button" className="btn-ghost ml-auto px-2 py-0.5 text-xs flex-none" onClick={onOpenDetails}>
         Details
       </button>
+      {run.status === 'succeeded' && hasInputChanges(run) && <div className="w-full min-w-0"><InputChanges run={run} /></div>}
     </div>
   )
 }

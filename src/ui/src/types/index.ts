@@ -502,6 +502,10 @@ export interface ColumnMapping {
   reason: string
   typeMismatch: boolean
   missing: boolean
+  /** A missing column no enabled step reads; the run goes on without it. */
+  unused?: boolean
+  /** The steps that need a missing column. */
+  usedBy?: string[]
 }
 
 export interface DriftWarning {
@@ -521,6 +525,8 @@ export interface InputBinding {
   confidence: number
   status: BindingStatus
   driftWarnings?: DriftWarning[]
+  /** Input columns the workflow did not expect. */
+  newColumns?: string[]
 }
 
 // ─── Run ─────────────────────────────────────────────────────────────────────
@@ -573,6 +579,8 @@ export interface Run {
   referenceInputs?: Record<string, RunReferenceInput>
   /** Changes since the previous successful run of this workflow. */
   drift?: DriftWarning[]
+  /** Columns the previous output had and this one lacks, because the input no longer has them. */
+  droppedColumns?: string[]
   compareSummaries?: Record<string, CompareSummary>
   /** What each executed step did: rows in/out and values that became empty. */
   stepMetrics?: StepMetrics[]

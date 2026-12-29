@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight } from 'lucide-react'
 import type { Run } from '../types'
+import { InputChanges } from '../views/workflow/InputChanges'
 
 /** Matched columns and drift since the previous successful run. */
 export function RunSummary({ run, defaultOpen = false }: { run: Run; defaultOpen?: boolean }) {
@@ -41,6 +42,7 @@ export function RunSummary({ run, defaultOpen = false }: { run: Run; defaultOpen
           </button>
         )}
       </div>
+      <InputChanges run={run} />
       {open && drift.length > 0 && (
         <ul className="mt-2 space-y-1">
           {drift.map((w, i) => (

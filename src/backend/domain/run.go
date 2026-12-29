@@ -24,6 +24,9 @@ type Run struct {
 	ReferenceInputs map[string]*RunReferenceInput `json:"referenceInputs,omitempty"`
 	// Drift compares the input statistics with the previous successful run's.
 	Drift []DriftWarning `json:"drift,omitempty"`
+	// DroppedColumns were in the previous run's output and are not in this one
+	// because the input no longer has them.
+	DroppedColumns []string `json:"droppedColumns,omitempty"`
 	// PreviousRunID is the run Drift was compared against.
 	PreviousRunID string `json:"previousRunId,omitempty"`
 	// StepDatasetIDs are the run's intermediate results (one per step); kept

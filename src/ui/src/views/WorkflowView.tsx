@@ -29,7 +29,9 @@ import { useRunStream } from '../hooks/useRunStream'
 import { describeCursor, useStepCursor } from '../hooks/useStepCursor'
 import { workflowApi, type DraftRecipe } from '../api/workflow'
 import { ApiError } from '../api'
-import { errorMessage } from '../lib/errors'
+import { errorDetails, errorMessage } from '../lib/errors'
+import { ImportFailure } from '../components/ImportFailure'
+import { inputFileName, runInputLabel } from './workflow/newFile'
 import { stripDataExtension } from '../lib/format'
 import { previewedReference, referenceInputIds } from './workflow/runInputs'
 import { needsJoinChoice } from './transform/spec'
@@ -66,7 +68,7 @@ import { usePaletteStore, type PaletteCommand } from '../store/paletteStore'
 import { workflowCommands } from './workflow/paletteCommands'
 import { describeConfig } from './workflow/stepText'
 import { SELECTED_PRIMARY_INPUT } from '../types'
-import type { Run, StepCursor, StepMetrics, TransformSpec, WorkflowStep } from '../types'
+import type { Dataset, Run, StepCursor, StepMetrics, TransformSpec, WorkflowStep } from '../types'
 import { ErrorText } from '../components/ErrorText'
 
 type StepDraft = {
@@ -109,6 +111,9 @@ export function WorkflowView({ workflowId }: Props) {
     ({ loadDataset, importFile, importSource, datasets }) => ({ loadDataset, importFile, importSource, datasets }),
   ))
   const inputControlsRef = useRef<HTMLFieldSetElement>(null)
+  // The last file chosen for the primary input, and why one could not be opened.
+  const [newFile, setNewFile] = useState<{ datasetId: string; name: string } | null>(null)
+  const [openFailure, setOpenFailure] = useState<{ message: string; details: string } | null>(null)
   const [inputImport, setInputImport] = useState<{ path: string; referenceId?: string } | null>(null)
   const { addProjectDataset, projectDatasets, activeProject } = useProjectStore()
   const { updateTabTitle, openTab, setDirty } = useTabStore()
@@ -241,6 +246,12 @@ export function WorkflowView({ workflowId }: Props) {
       ?? document.querySelector<HTMLElement>('[data-next-action="run"]:enabled')
     next?.focus()
   }, [loaded, busy, run, activeBinding, primaryId, trackingKind])
+  useEffect(() => {
+    if (!newFile || inputImport || newFile.datasetId !== primaryId) return
+    // After the frame: a closing dialog first returns focus to its opener.
+    const frame = requestAnimationFrame(() => focusRun())
+    return () => cancelAnimationFrame(frame)
+  }, [newFile, inputImport, primaryId])
   const onCompare = mode === 'compare' && investigationContextValid && Boolean(activeStep && primaryId) && !currentDraft
   useEffect(() => {
     const request = inlineCompareFocus.current
@@ -434,24 +445,43 @@ export function WorkflowView({ workflowId }: Props) {
     guard(() => setMode(next))
   }
 
+  function selectNewFile(dataset: Dataset) {
+    addProjectDataset(dataset)
+    inputs.setPrimary(dataset.id)
+    setNewFile({ datasetId: dataset.id, name: inputFileName(dataset) })
+  }
+
+  function openFailureText(path: string) {
+    return `Couldn’t open ${path.split(/[\\/]/).pop() ?? path}. The selected input is unchanged.`
+  }
+
   async function importInputFile(referenceId?: string) {
+    // The native picker can leave focus on the page body.
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    let path: string | null = null
     try {
       const selected = await openDialog({
         multiple: false,
         filters: [{ name: 'Data files', extensions: ['csv', 'tsv', 'xlsx', 'json', 'parquet'] }],
       })
-      if (typeof selected !== 'string') return
+      if (typeof selected !== 'string') {
+        if (document.activeElement === document.body) opener?.focus()
+        return
+      }
+      if (!referenceId) setOpenFailure(null)
+      path = selected
       if (supportsImportPreview(selected)) {
         setInputImport({ path: selected, referenceId })
         return
       }
       const dataset = await importFile(selected, wf.projectId)
+      if (!referenceId) return selectNewFile(dataset)
       addProjectDataset(dataset)
-      if (referenceId) inputs.setReference(referenceId, dataset.id)
-      else inputs.setPrimary(dataset.id)
+      inputs.setReference(referenceId, dataset.id)
       toast.success(`Imported "${dataset.name}"`)
     } catch (err) {
-      toast.error(errorMessage(err))
+      if (referenceId || !path) toast.error(errorMessage(err))
+      else setOpenFailure({ message: openFailureText(path), details: errorDetails(err) })
     }
   }
 
@@ -490,6 +520,10 @@ export function WorkflowView({ workflowId }: Props) {
       await workflowApi.runReport(runId, output, true)
       toast.success('Saved shareable readiness report')
     } catch (err) { toast.error(errorMessage(err)) }
+  }
+
+  function focusRun() {
+    document.querySelector<HTMLElement>('[data-next-action="run"]')?.focus()
   }
 
   function focusInputControl(referenceId?: string) {
@@ -675,6 +709,7 @@ export function WorkflowView({ workflowId }: Props) {
             cancelReview()
             setMode('grid')
             toast.info('Column review cancelled; the run did not start.')
+            requestAnimationFrame(focusRun)
           }}
         />
       )
@@ -820,6 +855,14 @@ export function WorkflowView({ workflowId }: Props) {
         onSelectPrimary={(id) => inputs.setPrimary(id || null)}
         onSelectReference={inputs.setReference}
         onImport={(ref) => void importInputFile(ref)}
+        notice={<>
+          <div role="status">
+            {newFile && newFile.datasetId === primaryId && !Object.values(run?.inputFiles ?? {}).includes(newFile.datasetId) && (
+              <p className="mt-1.5 text-xs text-gray-200 [overflow-wrap:anywhere]">{newFile.name} is selected. Not run yet.</p>
+            )}
+          </div>
+          {openFailure && <ImportFailure {...openFailure} />}
+        </>}
       />
       {pendingNav && (
         <UnsavedChangesNotice
@@ -898,11 +941,12 @@ export function WorkflowView({ workflowId }: Props) {
     {inputImport && (
       <FileImportOptions key={inputImport.path} path={inputImport.path}
         initial={datasets[(inputImport.referenceId ? inputs.references[inputImport.referenceId] : primaryId) ?? '']?.source?.import}
+        failureText={inputImport.referenceId ? undefined : openFailureText(inputImport.path)}
         onClose={() => setInputImport(null)} onImport={async (source) => {
           const dataset = await importSource(source, wf.projectId)
+          if (!inputImport.referenceId) return selectNewFile(dataset)
           addProjectDataset(dataset)
-          if (inputImport.referenceId) inputs.setReference(inputImport.referenceId, dataset.id)
-          else inputs.setPrimary(dataset.id)
+          inputs.setReference(inputImport.referenceId, dataset.id)
           toast.success(`Imported "${dataset.name}"`)
         }} />
     )}
@@ -943,7 +987,7 @@ export function WorkflowView({ workflowId }: Props) {
             <button type="button" className="icon-btn ml-auto h-6 w-6" onClick={dismissRunError} aria-label="Dismiss"><X size={12} aria-hidden /></button>
           </div>
         )}
-        {run && trackingKind === 'terminal' && !onCompare && <RunBar run={run} // A rename alters the recipe text but not what a run produces.
+        {run && trackingKind === 'terminal' && !onCompare && <RunBar run={run} inputLabel={runInputLabel(run, findDataset)} // A rename alters the recipe text but not what a run produces.
           recipeChanged={!(publish.state?.runId === run.id && (publish.state.state === 'ready' || publish.state.state === 'published')) && ranEarlierRecipe(run, wf.recipeSha256)} compareStepIds={compareStepIds} onOpenFindings={(stepId) => openFindings(run, stepId)} onOpenDetails={() => setInspector('runs')} />}
         {run && trackingKind === 'terminal' && !onCompare && <div className="border-t border-surface-border bg-surface-raised/80 px-4 py-1"><PublishOutput publish={publish} /></div>}
       </> : null}

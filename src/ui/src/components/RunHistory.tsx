@@ -5,6 +5,7 @@ import { CheckFailureDetails } from './CheckFailureDetails'
 import { FixSuggestions } from './FixSuggestions'
 import { useToast } from './ToastProvider'
 import { useRunHistory } from './useRunHistory'
+import { InputChanges } from '../views/workflow/InputChanges'
 import { RunComparisonDialog } from '../views/workflow/RunComparisonDialog'
 import { workflowApi } from '../api/workflow'
 import type { Run } from '../types'
@@ -136,7 +137,7 @@ export function RunHistory({ workflowId, refreshKey, trackedRun, onOpenDataset, 
     )}
     {loading && <p role="status" className="text-xs text-info">Loading run history…</p>}
     {runs.length === 0 && !error && !loading && (
-      <p className="text-xs text-gray-400">No successful compare run yet. Run the workflow successfully to open findings.</p>
+      <p className="text-xs text-gray-400">No runs yet. Run the workflow to see results.</p>
     )}
     {runs.length > 0 && !loading && compareStepIds.length > 0 && !runs.some((run) => compareEligible(run, compareStepIds)) && (
       <p className="text-xs text-gray-400">No successful compare run yet. Run the workflow successfully to open findings.</p>
@@ -167,6 +168,7 @@ export function RunHistory({ workflowId, refreshKey, trackedRun, onOpenDataset, 
                 {mapping.label && <span className="text-gray-400" title={mapping.details}> · {mapping.label}</span>}
               </p>
             )}
+            <InputChanges run={run} />
             {run.replayedFrom && <p className="mt-1 text-gray-400">Replay of <code>{run.replayedFrom}</code></p>}
             {!run.provenance && run.status !== 'running' && <p className="mt-1 text-gray-400">Run provenance is unavailable.</p>}
             {blocked && <p className="mt-1 text-gray-400">The comparison found blockers; output was held back.</p>}

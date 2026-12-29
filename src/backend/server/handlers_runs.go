@@ -54,7 +54,7 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 		Binding:    req.Binding,
 		StartedAt:  time.Now(),
 	}
-	accepted, err := s.queueWorkflowRun(r.Context(), run, wf, runOptions{referenceBindings: req.ReferenceBindings})
+	accepted, err := s.queueWorkflowRun(r.Context(), run, wf, runOptions{referenceBindings: req.ReferenceBindings, skipUnused: true})
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -75,6 +75,9 @@ type runOptions struct {
 	failOnDrift       bool
 	snapshotsOnly     bool
 	referenceBindings map[string]domain.InputBinding
+	// skipUnused lets a run started in the app go on without a missing column
+	// no step reads. Unattended runs keep requiring every column.
+	skipUnused bool
 }
 
 // queueWorkflowRun registers before saving the first run record and stays
@@ -159,7 +162,7 @@ func (s *Server) runWorkflow(ctx context.Context, run *domain.Run, wf *domain.Wo
 		return err
 	}
 	run.Phase = domain.RunPhaseValidate
-	current, references, err := s.prepareRunInputs(ctx, run, wf, options.referenceBindings, options.snapshotsOnly || run.ReplayedFrom != "")
+	current, references, err := s.prepareRunInputs(ctx, run, wf, options.referenceBindings, options.snapshotsOnly || run.ReplayedFrom != "", options.skipUnused)
 	if captureErr := captureRunProvenance(run, wf); captureErr != nil {
 		return captureErr
 	}
@@ -217,6 +220,7 @@ func (s *Server) runWorkflow(ctx context.Context, run *domain.Run, wf *domain.Wo
 	if err := emptiedLimitError(wf, run.StepMetrics); err != nil {
 		return err
 	}
+	s.recordDroppedColumns(ctx, run, current)
 	finish := time.Now()
 	run.Status = domain.RunStatusSucceeded
 	run.Phase = domain.RunPhasePublish
@@ -228,6 +232,32 @@ func (s *Server) runWorkflow(ctx context.Context, run *domain.Run, wf *domain.Wo
 	}
 	run.OutputDatasetID = current.ID
 	return s.store.SaveRun(run)
+}
+
+// recordDroppedColumns notes columns the previous run's output had that this
+// output lacks because the input no longer has them. A previous output that
+// has been cleaned up leaves nothing to compare.
+func (s *Server) recordDroppedColumns(ctx context.Context, run *domain.Run, output *domain.Dataset) {
+	if run.Binding == nil || run.PreviousRunID == "" {
+		return
+	}
+	previous, err := s.store.GetRunContext(ctx, run.PreviousRunID)
+	if err != nil {
+		return
+	}
+	before, err := s.dataset(previous.OutputDatasetID)
+	if err != nil {
+		return
+	}
+	has := func(ds *domain.Dataset, name string) bool {
+		return slices.ContainsFunc(ds.Columns, func(c domain.Column) bool { return c.Name == name })
+	}
+	for _, mapping := range run.Binding.ColumnMappings {
+		// An earlier run without the column already reported it.
+		if mapping.Unused && has(before, mapping.ExpectedName) && !has(output, mapping.ExpectedName) {
+			run.DroppedColumns = append(run.DroppedColumns, mapping.ExpectedName)
+		}
+	}
 }
 
 // recordCompare records a compare step's summary on run and fails the run

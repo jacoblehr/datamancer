@@ -115,7 +115,7 @@ func runInputKeys(run *domain.Run, wf *domain.Workflow) (string, []string, error
 
 // prepareRunInputs binds the primary and every reference, revalidating any
 // explicitly reviewed mappings against the captured dataset and contract.
-func (s *Server) prepareRunInputs(ctx context.Context, run *domain.Run, wf *domain.Workflow, approvals map[string]domain.InputBinding, snapshotsOnly bool) (*domain.Dataset, map[string]*domain.Dataset, error) {
+func (s *Server) prepareRunInputs(ctx context.Context, run *domain.Run, wf *domain.Workflow, approvals map[string]domain.InputBinding, snapshotsOnly, skipUnused bool) (*domain.Dataset, map[string]*domain.Dataset, error) {
 	primaryKey, references, err := runInputKeys(run, wf)
 	if err != nil {
 		return nil, nil, err
@@ -125,7 +125,11 @@ func (s *Server) prepareRunInputs(ctx context.Context, run *domain.Run, wf *doma
 			return nil, nil, fmt.Errorf("binding approval for unknown reference input %q", key)
 		}
 	}
-	primary, err := s.prepareInput(ctx, run, wf, primaryKey, false, run.Binding, snapshotsOnly)
+	var uses binding.Uses
+	if skipUnused {
+		uses = s.primaryColumnUses(wf, nil)
+	}
+	primary, err := s.prepareInput(ctx, run, wf, primaryKey, false, run.Binding, snapshotsOnly, uses)
 	if err != nil {
 		return nil, nil, fmt.Errorf("input %q: %w", primaryKey, err)
 	}
@@ -136,17 +140,23 @@ func (s *Server) prepareRunInputs(ctx context.Context, run *domain.Run, wf *doma
 		if reviewed, ok := approvals[key]; ok {
 			approval = &reviewed
 		}
-		ds, err := s.prepareInput(ctx, run, wf, key, true, approval, snapshotsOnly)
+		// A reference feeds joins and comparisons whole: all of it is needed.
+		ds, err := s.prepareInput(ctx, run, wf, key, true, approval, snapshotsOnly, nil)
 		if err != nil {
 			return nil, nil, fmt.Errorf("input %q: %w", key, err)
 		}
 		run.ReferenceInputs[key].DatasetID = ds.ID
 		bound[key] = ds
 	}
+	if uses != nil {
+		if err := checkOmittedColumns(run.Binding, s.primaryColumnUses(wf, bound)); err != nil {
+			return nil, nil, fmt.Errorf("input %q: %w", primaryKey, err)
+		}
+	}
 	return primary, bound, nil
 }
 
-func (s *Server) prepareInput(ctx context.Context, run *domain.Run, wf *domain.Workflow, key string, reference bool, approval *domain.InputBinding, snapshotsOnly bool) (*domain.Dataset, error) {
+func (s *Server) prepareInput(ctx context.Context, run *domain.Run, wf *domain.Workflow, key string, reference bool, approval *domain.InputBinding, snapshotsOnly bool, uses binding.Uses) (*domain.Dataset, error) {
 	var raw *domain.Dataset
 	var err error
 	if snapshotsOnly {
@@ -164,11 +174,11 @@ func (s *Server) prepareInput(ctx context.Context, run *domain.Run, wf *domain.W
 	var resolved domain.InputBinding
 	switch {
 	case approval == nil:
-		resolved = binding.Match(*contract, raw)
+		resolved = binding.MatchUses(*contract, raw, uses)
 	case approval.DatasetID != raw.ID || approval.ContractID != contract.ID:
 		return nil, fmt.Errorf("binding approval belongs to a different dataset or input contract; review the selected input again")
 	default:
-		resolved = binding.Review(*contract, raw, approval.ColumnMappings)
+		resolved = binding.ReviewUses(*contract, raw, approval.ColumnMappings, uses)
 	}
 	if reference {
 		run.ReferenceInputs[key] = &domain.RunReferenceInput{Binding: resolved}
@@ -221,6 +231,57 @@ func bindingQuery(raw *domain.Dataset, contract domain.InputContract, resolved d
 		return duckdb.BindingSQLWithOrdinal(raw.SnapshotPath, raw.Columns, contract, resolved)
 	}
 	return duckdb.BindingSQL(raw.SnapshotPath, raw.Columns, contract, resolved)
+}
+
+// primaryColumnUses reads reference columns from the run's bound inputs when
+// given, else from a step's fixed dataset or the reference's saved contract.
+func (s *Server) primaryColumnUses(wf *domain.Workflow, bound map[string]*domain.Dataset) workflow.ColumnUses {
+	return workflow.PrimaryColumnUses(wf, func(spec domain.TransformSpec) ([]string, bool) {
+		var columns []string
+		input, _ := spec.Params["input"].(string)
+		if input != "" && bound[input] == nil {
+			i := contractIndex(wf, input)
+			if i < 0 || len(wf.InputContracts[i].Schema) == 0 {
+				return nil, false
+			}
+			for _, column := range wf.InputContracts[i].Schema {
+				columns = append(columns, column.Name)
+			}
+			return columns, true
+		}
+		ds := bound[input]
+		if input == "" {
+			id, _ := spec.Params["dataset"].(string)
+			var err error
+			if ds, err = s.dataset(id); err != nil {
+				return nil, false
+			}
+		}
+		for _, column := range ds.Columns {
+			columns = append(columns, column.Name)
+		}
+		return columns, true
+	})
+}
+
+// checkOmittedColumns rechecks the columns left out against the reference
+// files themselves, which may have more columns than their contracts.
+func checkOmittedColumns(resolved *domain.InputBinding, uses workflow.ColumnUses) error {
+	for i := range resolved.ColumnMappings {
+		mapping := &resolved.ColumnMappings[i]
+		if !mapping.Unused {
+			continue
+		}
+		if steps := uses.Steps(mapping.ExpectedName); len(steps) > 0 {
+			mapping.Unused, mapping.UsedBy = false, steps
+			resolved.Status = domain.BindingStatusBlocked
+			resolved.Problems = append(resolved.Problems, fmt.Sprintf("required column %q is not mapped", mapping.ExpectedName))
+		}
+	}
+	if resolved.Status != domain.BindingStatusReady {
+		return fmt.Errorf("%w: schema binding blocked: %s", ErrBindingNotReady, strings.Join(resolved.Problems, "; "))
+	}
+	return nil
 }
 
 // resolveInputs supplies the run's bound dataset for a named reference

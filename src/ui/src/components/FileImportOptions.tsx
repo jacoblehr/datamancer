@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { api } from '../api'
 import type { DatasetSource, ImportOptions } from '../types'
 import { Dialog } from './Dialog'
-import { errorMessage } from '../lib/errors'
+import { errorDetails, errorMessage } from '../lib/errors'
+import { ImportFailure } from './ImportFailure'
 
 export function supportsImportPreview(path: string) {
   return /\.(csv|tsv|xlsx)$/i.test(path)
@@ -14,11 +15,13 @@ interface Preview {
   sheets?: string[]
 }
 
-export function FileImportOptions({ path, initial, onClose, onImport }: {
+export function FileImportOptions({ path, initial, onClose, onImport, failureText }: {
   path: string
   initial?: ImportOptions
   onClose: () => void
   onImport: (source: DatasetSource) => Promise<void>
+  /** Said instead of the raw error when the import fails, with the error to copy. */
+  failureText?: string
 }) {
   const spreadsheet = /\.xlsx$/i.test(path)
   const [settings, setSettings] = useState<ImportOptions>(() => spreadsheet ? { sheet: initial?.sheet ?? '' } : {
@@ -28,6 +31,7 @@ export function FileImportOptions({ path, initial, onClose, onImport }: {
   const [preview, setPreview] = useState<Preview | null>(null)
   const [sheets, setSheets] = useState<string[]>([])
   const [error, setError] = useState('')
+  const [failed, setFailed] = useState('')
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -46,6 +50,7 @@ export function FileImportOptions({ path, initial, onClose, onImport }: {
 
   function change(patch: ImportOptions) {
     setPreview(null)
+    setFailed('')
     setSettings({ ...settings, ...patch })
   }
 
@@ -55,7 +60,8 @@ export function FileImportOptions({ path, initial, onClose, onImport }: {
       await onImport({ type: 'file', filePath: path, import: settings })
       onClose()
     } catch (err) {
-      setError(errorMessage(err))
+      if (failureText) setFailed(errorDetails(err))
+      else setError(errorMessage(err))
       setBusy(false)
     }
   }
@@ -79,6 +85,7 @@ export function FileImportOptions({ path, initial, onClose, onImport }: {
         </>}
       </div>
       {error && <p role="alert" className="text-xs text-danger">{error}</p>}
+      {failed && failureText && <ImportFailure message={failureText} details={failed} />}
       {!preview && !error && <p role="status" className="text-xs text-gray-400">Reading preview…</p>}
       {preview && (
         <div className="max-h-64 overflow-auto text-xs">

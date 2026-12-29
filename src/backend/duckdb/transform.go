@@ -40,6 +40,9 @@ func bindingSQL(path string, columns []domain.Column, contract domain.InputContr
 	renames := map[string]string{}
 	var missing []string
 	for _, mapping := range resolved.ColumnMappings {
+		if mapping.Unused {
+			continue // no step reads it, so the output goes without it
+		}
 		if mapping.Missing {
 			missing = append(missing, mapping.ExpectedName)
 		} else {

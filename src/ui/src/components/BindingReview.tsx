@@ -17,6 +17,7 @@ interface Props {
 
 /** A mapping that needs a person: missing, the wrong type, or matched by a guess. */
 export function needsAttention(mapping: ColumnMapping): boolean {
+  if (mapping.unused && mapping.missing) return false
   return Boolean(mapping.missing || mapping.typeMismatch || mapping.confidence < 0.9)
 }
 
@@ -28,7 +29,8 @@ export function needsAttention(mapping: ColumnMapping): boolean {
 export function BindingReview({ binding, inputLabel, datasetName, availableColumns = [], busy = false, runLocked = false, onUpdateMapping, onConfirm, onCancel, onChooseInput }: Props) {
   const blocked = binding.status === 'blocked'
   const attention = binding.columnMappings.filter(needsAttention)
-  const matched = binding.columnMappings.filter((mapping) => !needsAttention(mapping))
+  const unused = binding.columnMappings.filter((mapping) => mapping.unused)
+  const matched = binding.columnMappings.filter((mapping) => !mapping.unused && !needsAttention(mapping))
   const title = blocked ? 'Columns need attention' : 'Check the column mapping'
   // The run stopped here, so reading starts here. The heading, not a button:
   // a held Enter from Run must not confirm the mapping.
@@ -68,6 +70,15 @@ export function BindingReview({ binding, inputLabel, datasetName, availableColum
             {matched.length} column{matched.length === 1 ? '' : 's'} matched{attention.length === 0 ? '' : ' exactly'}
           </summary>
           <div className="mt-2"><MappingTable mappings={matched} availableColumns={availableColumns} disabled={busy} onUpdate={onUpdateMapping} /></div>
+        </details>
+      )}
+
+      {unused.length > 0 && (
+        <details className="text-xs text-gray-400">
+          <summary className="cursor-pointer [overflow-wrap:anywhere]">
+            Not used by this workflow: {unused.map((mapping) => mapping.expectedName).join(', ')}
+          </summary>
+          <div className="mt-2"><MappingTable mappings={unused} availableColumns={availableColumns} disabled={busy} onUpdate={onUpdateMapping} /></div>
         </details>
       )}
 
@@ -124,7 +135,10 @@ function MappingRow({ mapping, availableColumns, disabled, onUpdate }: {
 }) {
   return (
     <tr className="border-b border-surface-border/40">
-      <td className="py-2 pr-4 font-mono text-xs text-gray-200">{mapping.expectedName}</td>
+      <td className="py-2 pr-4 font-mono text-xs text-gray-200 [overflow-wrap:anywhere]">
+        {mapping.expectedName}
+        {mapping.missing && !!mapping.usedBy?.length && <span className="block font-sans text-gray-400">used by {mapping.usedBy.join(', ')}</span>}
+      </td>
       <td className="py-2 pr-4">
         <select
           className="field-input-mono"
@@ -145,6 +159,7 @@ function MappingRow({ mapping, availableColumns, disabled, onUpdate }: {
 }
 
 function MappingStatus({ mapping }: { mapping: ColumnMapping }) {
+  if (mapping.unused && mapping.missing) return <span className="text-gray-400">Not in this file</span>
   if (mapping.missing) return <span className="badge-error">Not in this file</span>
   if (mapping.typeMismatch) return <span className="badge-warning">Different type</span>
   if (mapping.confidence < 0.9) return <span className="badge-warning">Guessed ({Math.round(mapping.confidence * 100)}% sure)</span>

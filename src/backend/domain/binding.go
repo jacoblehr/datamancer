@@ -10,6 +10,8 @@ type InputBinding struct {
 	Status         BindingStatus   `json:"status"`
 	// DriftWarnings lists detected schema drift vs the last successful binding.
 	DriftWarnings []DriftWarning `json:"driftWarnings,omitempty"`
+	// NewColumns are the input's columns the workflow did not expect.
+	NewColumns []string `json:"newColumns,omitempty"`
 }
 
 // BindingStatus describes how much human review is required.
@@ -30,6 +32,11 @@ type ColumnMapping struct {
 	TypeMismatch bool    `json:"typeMismatch"`
 	// Missing is true when the expected column has no match in the input.
 	Missing bool `json:"missing"`
+	// Unused marks a missing column no enabled step reads: the run goes on
+	// without it.
+	Unused bool `json:"unused,omitempty"`
+	// UsedBy names the steps that need a missing column.
+	UsedBy []string `json:"usedBy,omitempty"`
 }
 
 // DriftWarning highlights a statistical change in a column between runs.
