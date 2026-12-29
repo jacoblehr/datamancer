@@ -11,11 +11,15 @@ import (
 )
 
 // PreviewResult is a transform preview: the first rows of the input and of the
-// real result, and a summary computed over the whole dataset.
+// real result, and a summary computed over the whole dataset. Removed samples
+// the input rows a dedup, filter or slice leaves out; it is absent otherwise.
 type PreviewResult struct {
 	Before  *domain.RowSet     `json:"before"`
 	After   *domain.RowSet     `json:"after"`
+	Removed *domain.RowSet     `json:"removed,omitempty"`
 	Summary domain.DiffSummary `json:"summary"`
+	// Check is set for an assert step: the rule's result over the whole input.
+	Check *CheckPreview `json:"check,omitempty"`
 }
 
 // rowAligned reports whether output row i is input row i transformed: true
@@ -40,6 +44,9 @@ func (s *Store) Preview(ctx context.Context, input *domain.Dataset, spec domain.
 		return nil, err
 	}
 	defer cleanup()
+	if spec.Op == domain.OpAssert {
+		return s.previewAssert(ctx, input, spec, limit, maxBytes)
+	}
 	view := "preview_" + strings.ReplaceAll(uuid.New().String(), "-", "_")
 	if err := s.CreateViewAs(ctx, view, query); err != nil {
 		return nil, fmt.Errorf("transform: %w", err)
@@ -85,7 +92,11 @@ func (s *Store) Preview(ctx context.Context, input *domain.Dataset, spec domain.
 			return nil, err
 		}
 	}
-	return &PreviewResult{Before: before, After: after, Summary: summary}, nil
+	var removed *domain.RowSet
+	if summary.RemovedRows > 0 {
+		removed = s.optionalRemovedSample(ctx, input, spec, limit, maxBytes)
+	}
+	return &PreviewResult{Before: before, After: after, Removed: removed, Summary: summary}, nil
 }
 
 // droppedByJoin counts the input rows a join leaves out: for an inner join,

@@ -27,7 +27,7 @@ test('suggest a fix: duplicate statement IDs fail the check, dedup is proposed',
   await input.selectOption({ label: (await input.locator('option', { hasText: 'statement-duplicate.csv' }).textContent()) ?? '' })
   await page.getByRole('button', { name: 'Run', exact: true }).click()
   await page.getByRole('button', { name: 'Runs' }).click()
-  await expect(page.getByText(/^Check failed:/).first()).toBeVisible()
+  await expect(page.getByText(/ rows? fails?$/).first()).toBeVisible()
   await page.screenshot({ path: 'test-results/fix-2-failed.png' })
 
   // Explain it, from what the run recorded.
@@ -37,9 +37,13 @@ test('suggest a fix: duplicate statement IDs fail the check, dedup is proposed',
   await expect(fixes.getByText('Remove duplicates before the check')).toBeVisible()
   await page.screenshot({ path: 'test-results/fix-3-suggestions.png' })
 
-  // Adding the step is the user's choice; it lands before the failed check.
+  // Adding the step is the user's choice: it is previewed on the failed step's input, then applied from the preview.
   await fixes.getByRole('button', { name: 'Add this step before the failed step' }).click()
-  await expect(page.getByText(/^Added "Remove duplicates by transaction_id"/)).toBeVisible()
+  const preview = page.getByRole('dialog', { name: 'Remove duplicates before the check' })
+  await expect(preview.getByText(/rows will be removed\./)).toBeVisible({ timeout: 30_000 })
+  await expect(preview.getByText('No changes have been applied.')).toBeVisible()
+  await preview.getByRole('button', { name: 'Apply step' }).click()
+  await expect(page.getByText(/^Saved to /)).toBeVisible()
   await expect(page.getByText('7 steps').first()).toBeVisible()
   await page.getByRole('button', { name: 'Run', exact: true }).click()
   await expect(page.getByText('Succeeded').first()).toBeVisible({ timeout: 30_000 })

@@ -25,9 +25,13 @@ func (s *Server) writeInputErr(w http.ResponseWriter, err error) {
 
 func (s *Server) writeErrOr(w http.ResponseWriter, err error, fallback int) {
 	var problem workflowProblem
+	var check *duckdb.CheckError
 	switch {
 	case errors.As(err, &problem):
 		writeError(w, problem.status, problem.message)
+	case errors.As(err, &check):
+		// The data does not pass a rule: that is the caller's to fix.
+		writeError(w, http.StatusUnprocessableEntity, check.Error())
 	case errors.Is(err, errSnapshotBusy):
 		writeError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, errResultTooLarge), errors.Is(err, duckdb.ErrPageTooLarge):

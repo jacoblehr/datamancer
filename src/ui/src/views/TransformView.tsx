@@ -15,6 +15,7 @@ import { CompareOptions } from './transform/CompareOptions'
 import { columnTypeMeta } from '../components/ColumnType'
 import { TransformPreview } from './transform/TransformPreview'
 import { useTransformPreview } from './transform/useTransformPreview'
+import { checkPreviewText } from './transform/checkPreview'
 import { canPreviewForm, isRowOp, needsJoinChoice, stepConfigFromSpec, makeSpec, paramsFor, picksColumns, readForm, type Aggregation } from './transform/spec'
 
 interface Props {
@@ -22,6 +23,8 @@ interface Props {
   datasetId: string
   step: WorkflowStep
   draft?: boolean
+  /** Closes a draft without saving it. */
+  onCancel?: () => void
   onUpdateStep?: (patch: Partial<WorkflowStep>) => Promise<void>
   onSpecChange?: (spec: TransformSpec) => void
   renderReplaceFromInput?: () => ReactNode
@@ -55,7 +58,7 @@ function groupForOp(op: TransformOp): string {
  * params form (including map_enum table and parse_json key path),
  * live preview with warnings and per-column diff stats, commit.
  */
-export function TransformView({ datasetId, step, draft, onUpdateStep, onSpecChange, onDirtyChange, renderReplaceFromInput }: Props) {
+export function TransformView({ datasetId, step, draft, onCancel, onUpdateStep, onSpecChange, onDirtyChange, renderReplaceFromInput }: Props) {
   const { datasets } = useDatasetStore()
   const [form, setForm] = useState(() => readForm(step.config))
   const { op, columns, params, enumPairs, outputColumn, aggregations } = form
@@ -108,7 +111,7 @@ export function TransformView({ datasetId, step, draft, onUpdateStep, onSpecChan
     : canPreview && Boolean(preview)
   // Nothing to save until the saved step is changed.
   const canSave = ready && (draft || edited || !savedOp)
-  const saveLabel = draft ? 'Confirm step' : 'Save step'
+  const saveLabel = draft ? (op === 'assert' ? 'Add rule' : 'Confirm step') : 'Save step'
 
   function editForm(update: (current: typeof form) => Partial<typeof form>) {
     setForm((current) => ({ ...current, ...update(current) }))
@@ -448,6 +451,7 @@ export function TransformView({ datasetId, step, draft, onUpdateStep, onSpecChan
           ) : (
             <span role="status" className="flex flex-1 items-center justify-center gap-1.5 text-xs text-gray-400">
               {previewLoading ? <><Loader2 size={14} className="animate-spin" aria-hidden /> Previewing…</>
+                : preview?.check ? checkPreviewText(preview.check).text
                 : preview ? <><Eye size={14} aria-hidden /> Preview up to date</> : null}
             </span>
           )}
@@ -460,10 +464,11 @@ export function TransformView({ datasetId, step, draft, onUpdateStep, onSpecChan
             {committing ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <CheckCircle2 size={14} aria-hidden />}
             {committing ? 'Saving…' : committed ? 'Saved' : saveLabel}
           </button>
+          {onCancel && <button type="button" className="btn-ghost border border-surface-border text-xs" onClick={onCancel} disabled={committing}>Cancel</button>}
         </div>
         <p className="text-xs text-gray-400 text-center">
           {joinHint && !canSave ? joinHint : !canPreview && op !== 'join'
-            ? op === 'derived' ? 'Enter an expression and an output column to save.' : op === 'rename_columns' ? 'Choose a column to rename.' : 'Choose at least one column to save.'
+            ? op === 'derived' ? 'Enter an expression and an output column to save.' : op === 'rename_columns' ? 'Choose a column to rename.' : op === 'assert' ? 'Choose what the rule checks.' : 'Choose at least one column to save.'
             : savedOp && !draft && !edited ? 'Change a setting to save the step' : 'The preview updates as you edit; Ctrl+Enter saves'}
         </p>
       </div>

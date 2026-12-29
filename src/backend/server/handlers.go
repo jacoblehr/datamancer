@@ -27,6 +27,7 @@ func (s *Server) registerRoutes() {
 	handle("GET /datasets/{id}", s.handleGetDataset)
 	handle("GET /datasets/{id}/rows", s.handleGetRows)
 	handle("POST /datasets/{id}/query", s.handleQueryRows)
+	handle("POST /datasets/{id}/affected-rows", s.handleAffectedRows)
 	handle("DELETE /datasets/{id}", s.handleDeleteDataset)
 
 	// Profile

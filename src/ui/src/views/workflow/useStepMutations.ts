@@ -4,6 +4,7 @@ import { errorMessage } from '../../lib/errors'
 import { useTabStore } from '../../store/tabStore'
 import { useWorkflowStore } from '../../store/workflowStore'
 import type { StepCursor, TransformSpec, WorkflowStep } from '../../types'
+import { focusStepWhenShown } from '../../components/focusStep'
 
 export function insertionIndex(steps: WorkflowStep[], cursor: StepCursor) {
   if (cursor.kind === 'input') return 0
@@ -73,7 +74,10 @@ export function useStepMutations({ workflowId, steps, cursor, activeStepId, onSe
     toast.success(`Added ${drafts.length} step${drafts.length === 1 ? '' : 's'}`)
   }
 
-  /** From ProfileView "Apply fix": add a pre-configured step and open it. */
+  /**
+   * From a fix's Apply after its preview: add a pre-configured step where the
+   * cursor shows its input (the same position the preview read), and open it.
+   */
   async function handleApplyFix(spec: TransformSpec) {
     const created = await createStep({
       name: `Fix: ${spec.op}${spec.column ? ` (${spec.column})` : ''}`,
@@ -83,8 +87,10 @@ export function useStepMutations({ workflowId, steps, cursor, activeStepId, onSe
         ...(spec.params ? { params: spec.params } : {}),
         ...(spec.outputColumn ? { outputColumn: spec.outputColumn } : {}),
       },
-    })
+    }, insertionIndex(steps, cursor))
+    toast.success(`Saved to ${useWorkflowStore.getState().byId[workflowId]?.name ?? 'the workflow'}`)
     onSelect(created, true)
+    focusStepWhenShown(created.id)
   }
 
   return { mutate, removeStepWithUndo, createStep, insertStepsAtCursor, handleApplyFix }

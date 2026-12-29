@@ -2,11 +2,13 @@ package server
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
 
 	"datamancer/src/backend/domain"
+	"datamancer/src/backend/store"
 )
 
 // ── Projects ──────────────────────────────────────────────────────────────────
@@ -87,10 +89,43 @@ func (s *Server) handleUpdateProject(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDeleteProject(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if r.URL.Query().Get("discard") == "true" {
+		s.discardProject(w, id)
+		return
+	}
 	if err := s.deleteWhenQuiet(r.Context(), deletionScope{id: id, project: true}, func() error { return s.store.DeleteProject(id) }); err != nil {
 		s.writeErr(w, err)
 		return
 	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// discardProject undoes a project whose first import failed: it also removes
+// the folders created for it, so "nothing was saved" stays true. A project that
+// holds anything is refused.
+func (s *Server) discardProject(w http.ResponseWriter, id string) {
+	// Imports and runs hold the shared lock, so none can be writing into the
+	// project while it is checked and removed.
+	if !s.snapshotWork.TryLock() {
+		s.writeErr(w, errSnapshotBusy)
+		return
+	}
+	defer s.snapshotWork.Unlock()
+	p, err := s.store.GetProject(id)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	err = s.store.DiscardProject(id)
+	if errors.Is(err, store.ErrProjectNotEmpty) {
+		writeError(w, http.StatusConflict, fmt.Sprintf("project %q has datasets or workflows and was not discarded. Nothing was deleted", p.Name))
+		return
+	}
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	removeEmptyProjectFolders(p)
 	w.WriteHeader(http.StatusNoContent)
 }
 

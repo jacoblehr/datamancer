@@ -21,18 +21,22 @@ interface DialogProps {
   className?: string
   /** Align to the top of the screen (palettes), or dock as a right-side drawer, instead of the centre. */
   placement?: 'center' | 'top' | 'right'
+  /** Checked when the dialog closes; returning false leaves focus where the close action put it (e.g. on a newly added step). Defaults to returning focus to the opener. */
+  restoreFocus?: () => boolean
 }
 
 /**
  * Modal dialog: role="dialog" with aria-modal, traps Tab focus inside, closes
  * on Escape or a backdrop click, and returns focus to the opener on close.
  */
-export function Dialog({ open, onClose, title, hideTitle, titleClassName, description, children, className = 'w-full max-w-md p-4', placement = 'center' }: DialogProps) {
+export function Dialog({ open, onClose, title, hideTitle, titleClassName, description, children, className = 'w-full max-w-md p-4', placement = 'center', restoreFocus }: DialogProps) {
   const panelRef = useRef<HTMLDivElement>(null)
   const titleId = useId()
   const descriptionId = useId()
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
+  const restoreFocusRef = useRef(restoreFocus)
+  restoreFocusRef.current = restoreFocus
 
   useEffect(() => {
     if (!open) return
@@ -64,7 +68,7 @@ export function Dialog({ open, onClose, title, hideTitle, titleClassName, descri
     return () => {
       window.clearTimeout(timer)
       document.removeEventListener('keydown', onKey, true)
-      opener?.focus?.()
+      if (restoreFocusRef.current?.() ?? true) opener?.focus?.()
     }
   }, [open])
 

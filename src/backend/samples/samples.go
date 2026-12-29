@@ -12,7 +12,7 @@ import (
 	"strings"
 )
 
-//go:embed orders contacts inventory reconciliation support compare/* invoices balances
+//go:embed orders contacts inventory reconciliation support compare/* invoices balances customers
 var files embed.FS
 
 // Pack describes a sample project: its data files, its workflow recipes and
@@ -141,9 +141,19 @@ var Compare = Pack{
 	}},
 }
 
+// Customers is a single recurring export to explore and profile. It has no
+// recipe: opening it creates no workflow.
+var Customers = Pack{
+	ID:          "customers",
+	ProjectName: "Sample: customer export",
+	Summary:     "Explore a customer export",
+	Dir:         "customers",
+	ExampleDir:  "sample-customer-export",
+}
+
 // All lists the packs in gallery order: migration samples first. The desktop
-// app presents "invoices" as the primary sample.
-var All = []Pack{Invoices, Balances, Compare, Orders, Contacts, Inventory, Reconciliation, Support}
+// app leads with "customers" and offers "invoices" as a link.
+var All = []Pack{Invoices, Balances, Compare, Orders, Contacts, Inventory, Reconciliation, Support, Customers}
 
 // Lookup returns a pack by ID.
 func Lookup(id string) (Pack, bool) {

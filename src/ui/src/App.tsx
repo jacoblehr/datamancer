@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { open as openDialog } from '@tauri-apps/plugin-dialog'
 import { HomeView } from './views/HomeView'
 import type { CompareDraft } from './views/CompareSetup'
@@ -11,9 +11,8 @@ import { useBackendEvents } from './hooks/useBackendEvents'
 import { AutomationNotifier } from './components/AutomationNotifier'
 import { ToastProvider } from './components/ToastProvider'
 import { BackendStatusBanner } from './components/BackendStatusBanner'
-import { workflowApi } from './api/workflow'
 import { importApi } from './api/import'
-import { SELECTED_PRIMARY_INPUT } from './types'
+import { ProjectKeptError } from './lib/errors'
 import { primarySample } from './lib/samples'
 
 type Screen = 'home' | 'workspace'
@@ -23,6 +22,8 @@ export default function App() {
   const [screen, setScreen] = useState<Screen>('home')
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null)
   const [initialTab, setInitialTab] = useState<Tab | null>(null)
+  /** The Home control that last left Home, so Back can return focus to it. */
+  const homeFocusRef = useRef<string | null>(null)
   const { createProject, deleteProject, addProjectDataset, installSample } = useProjectStore()
   const importFile = useDatasetStore((s) => s.importFile)
 
@@ -44,7 +45,11 @@ export default function App() {
     openProject(project.id)
   }
 
-  /** A dropped file becomes a project with a workflow that already uses the file as its input. */
+  /**
+   * Opening one file stores its snapshot in a new project named after it and
+   * shows the dataset. No workflow exists until the user asks for one; the
+   * project's row under Recent projects is how the data stays reachable.
+   */
   async function handleImportFileToNewProject(filePath: string) {
     await importApi.validateFile(filePath)
     const baseName = filePath.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, '') || 'Imported data'
@@ -52,17 +57,15 @@ export default function App() {
     try {
       const dataset = await importFile(filePath, project.id)
       addProjectDataset(dataset)
-      const workflow = await workflowApi.create({
-        name: `Clean ${dataset.name}`,
-        projectId: project.id,
-        steps: [],
-        inputContracts: [],
-      })
-      await workflowApi.selectInputs(workflow.id, { [SELECTED_PRIMARY_INPUT]: dataset.id })
-      setInitialTab({ id: workflow.id, type: 'workflow', resourceId: workflow.id, title: workflow.name })
+      setInitialTab({ id: dataset.id, type: 'dataset', resourceId: dataset.id, title: dataset.name })
       openProject(project.id)
     } catch (error) {
-      try { await deleteProject(project.id) } catch { /* keep the original import error */ }
+      try {
+        await deleteProject(project.id, true)
+      } catch {
+        // Refused or unreachable: the project stays, so say so with the original error.
+        throw new ProjectKeptError(project.name, error)
+      }
       throw error
     }
   }
@@ -87,11 +90,14 @@ export default function App() {
     }
   }
 
-  /** Install a sample pack and open its workflow. */
+  /** Install a sample pack and open its workflow, or its data when it has none. */
   async function handleOpenSample(id = primarySample) {
     const sample = await installSample(id)
     const workflow = sample.workflows[0]
-    setInitialTab(workflow ? { id: workflow.id, type: 'workflow', resourceId: workflow.id, title: workflow.name } : null)
+    const dataset = sample.datasets[0]
+    setInitialTab(workflow
+      ? { id: workflow.id, type: 'workflow', resourceId: workflow.id, title: workflow.name }
+      : dataset ? { id: dataset.id, type: 'dataset', resourceId: dataset.id, title: dataset.name } : null)
     openProject(sample.project.id)
   }
 
@@ -108,6 +114,7 @@ export default function App() {
       <div data-view-root className="h-full flex flex-col overflow-hidden">
         {screen === 'home' && (
           <HomeView
+            focusKeyRef={homeFocusRef}
             onOpenProject={openProject}
             onNewProject={handleNewProject}
             onPrepareComparison={prepareComparison}

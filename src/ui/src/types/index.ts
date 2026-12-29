@@ -29,6 +29,7 @@ export interface Dataset {
   columns: Column[]
   rowCount: number
   createdAt: string
+  projectId?: string
   sourceId?: string
   /** Where the dataset was imported from (file path or database query). */
   source?: DatasetSource
@@ -247,6 +248,8 @@ export interface MaterializeResult {
   bound: boolean
   /** Full-snapshot count when this cursor ends on a replace_from_input step. */
   replacementRowsChanged?: number
+  /** The first rule the data shown does not pass. */
+  failedCheck?: { stepId: string; stepName: string }
 }
 
 export interface ReplacementDraft {
@@ -364,7 +367,20 @@ export interface DiffSummary {
 export interface DiffResult {
   before: RowSet
   after: RowSet
+  /** Sampled input rows a dedup, filter or slice leaves out. */
+  removed?: RowSet
   summary: DiffSummary
+  /** Set for an assert step: the rule's result over the whole input. */
+  check?: CheckPreview
+}
+
+/** A data-quality rule's result before it is saved. Rows count the failing rows. */
+export interface CheckPreview {
+  passes: boolean
+  summary?: string
+  check: string
+  columns?: string[]
+  rows: number
 }
 
 // ─── Profiler / Issues ───────────────────────────────────────────────────────
@@ -529,7 +545,7 @@ export interface Run {
   binding?: InputBinding
   provenance?: { recipeSha256: string; engine: string; snapshots?: Record<string, string> }
   replayedFrom?: string
-  checkFailure?: { stepId: string; stepName: string; check: string; summary: string; snapshotId: string }
+  checkFailure?: { stepId: string; stepName: string; check: string; summary: string; snapshotId: string; columns?: string[]; rows?: number; laterChecks?: number }
   /** The snapshot a successful run published. */
   outputDatasetId?: string
   metrics: RunMetrics

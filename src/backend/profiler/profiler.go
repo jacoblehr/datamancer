@@ -5,7 +5,6 @@ package profiler
 
 import (
 	"fmt"
-	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -13,8 +12,11 @@ import (
 	"datamancer/src/backend/domain"
 )
 
-// Finish builds a profile from exact column summaries.
-func Finish(datasetID string, rows int64, summaries []ColumnSummary, duplicates int64) *domain.Profile {
+// Finish builds a profile from exact column summaries. duplicates counts extra
+// copies (rows minus distinct rows), which DuplicateRows reports. duplicateRows
+// counts every member of each group of identical rows, which is the duplicate
+// issue's affected-row count and the number the rows view lists.
+func Finish(datasetID string, rows int64, summaries []ColumnSummary, duplicates, duplicateRows int64) *domain.Profile {
 	p := &domain.Profile{DatasetID: datasetID, TotalRows: rows, DuplicateRows: duplicates}
 	p.ColumnProfiles = make([]domain.ColumnProfile, 0, len(summaries))
 	p.Issues = []domain.Issue{}
@@ -31,7 +33,7 @@ func Finish(datasetID string, rows int64, summaries []ColumnSummary, duplicates 
 		p.Issues = append(p.Issues, domain.Issue{
 			ID: issueID(datasetID, "", domain.IssueTypeDuplicateRows), DatasetID: datasetID,
 			Type: domain.IssueTypeDuplicateRows, Severity: domain.IssueSeverityWarning,
-			Message: fmt.Sprintf("%d duplicate rows detected", duplicates), AffectedRows: duplicates,
+			Message: duplicateMessage(duplicateRows, duplicates), AffectedRows: duplicateRows,
 			SuggestedFix: &domain.SuggestedFix{Label: "Remove exact duplicate rows", Op: domain.OpDedupRows},
 		})
 	}
@@ -40,6 +42,21 @@ func Finish(datasetID string, rows int64, summaries []ColumnSummary, duplicates 
 
 func issueID(datasetID, column string, t domain.IssueType) string {
 	return datasetID + ":" + column + ":" + string(t)
+}
+
+// duplicateMessage words the duplicate-rows issue: members are the rows in
+// identical groups (its affected-row count), extra the copies beyond one per
+// group. Singular forms apply to a count of one.
+func duplicateMessage(members, extra int64) string {
+	rows := "rows are exact duplicates"
+	if members == 1 {
+		rows = "row is an exact duplicate"
+	}
+	copies := "copies"
+	if extra == 1 {
+		copies = "copy"
+	}
+	return fmt.Sprintf("%d %s of another row (%d extra %s)", members, rows, extra, copies)
 }
 
 func rate(count, total int64) float64 {
@@ -164,7 +181,7 @@ func columnIssues(datasetID string, s *ColumnSummary, cp domain.ColumnProfile, r
 			severity = domain.IssueSeverityError
 		}
 		add(domain.IssueTypeHighNullRate, severity,
-			fmt.Sprintf("%.0f%% of values in %q are null", cp.NullRate*100, s.Name), int64(math.Round(cp.NullRate*float64(rows))), nil, nil)
+			fmt.Sprintf("%.0f%% of values in %q are null", cp.NullRate*100, s.Name), s.Nulls, nil, nil)
 	}
 	if coverage := rate(s.Emails, s.NonEmpty); coverage > 0 && coverage < 0.95 && s.BadEmails > 0 {
 		add(domain.IssueTypeInvalidEmail, domain.IssueSeverityWarning,

@@ -33,17 +33,9 @@ func (s *Store) ProfileSnapshot(ctx context.Context, datasetID, path string, col
 	}
 	defer s.DropView(context.Background(), view) //nolint:errcheck
 
-	var rows, duplicates int64
-	distinct := "SELECT DISTINCT * EXCLUDE (__i) FROM " + view
-	if len(columns) == 0 {
-		distinct = "SELECT 1 FROM " + view + " LIMIT 1"
-	}
-	if err := s.db.QueryRowContext(ctx, "SELECT (SELECT count(*) FROM "+view+"), (SELECT count(*) FROM ("+distinct+"))").Scan(&rows, &duplicates); err != nil {
-		return nil, fmt.Errorf("duckdb: profile row counts: %w", err)
-	}
-	duplicates = rows - duplicates
-	if rows == 0 {
-		duplicates = 0
+	rows, duplicates, members, err := s.duplicateCounts(ctx, view, len(columns))
+	if err != nil {
+		return nil, err
 	}
 	summaries := make([]profiler.ColumnSummary, len(columns))
 	for i, column := range columns {
@@ -53,7 +45,25 @@ func (s *Store) ProfileSnapshot(ctx context.Context, datasetID, path string, col
 		}
 		summaries[i] = summary
 	}
-	return profiler.Finish(datasetID, rows, summaries, duplicates), nil
+	return profiler.Finish(datasetID, rows, summaries, duplicates, members), nil
+}
+
+// duplicateCounts reports the view's rows, the rows that repeat an earlier one
+// (extra copies) and every row that shares its values with at least one other
+// row. It groups on rowDigestSQL, as the rows view does: a window, or grouping
+// on every column, holds whole rows and runs out of memory on large snapshots.
+func (s *Store) duplicateCounts(ctx context.Context, view string, columns int) (rows, extra, members int64, err error) {
+	keys := make([]string, columns)
+	for i := range keys {
+		keys[i] = "c" + strconv.Itoa(i)
+	}
+	query := "SELECT coalesce(sum(n), 0)::BIGINT, count(*), coalesce(sum(n) FILTER (WHERE n > 1), 0)::BIGINT " +
+		"FROM (SELECT count(*) AS n FROM " + view + " GROUP BY " + rowDigestSQL(keys) + ")"
+	var distinct int64
+	if err := s.db.QueryRowContext(ctx, query).Scan(&rows, &distinct, &members); err != nil {
+		return 0, 0, 0, fmt.Errorf("duckdb: profile duplicate rows: %w", err)
+	}
+	return rows, rows - distinct, members, nil
 }
 
 // goTextSQL is transform.Text of the column's values (NULL for nil): DuckDB's

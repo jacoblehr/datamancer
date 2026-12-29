@@ -136,16 +136,21 @@ export function WorkspaceView({ projectId, initialTab, onBack, onOpenSample }: P
     const { signal } = load
     const restoredTabs = new Set(useTabStore.getState().tabs.map((tab) => tab.id))
     void loadProject(projectId, signal)
-    void loadProjectDatasets(projectId, signal)
-    void loadProjectWorkflows(projectId, signal).then((workflows) => {
+    const datasetsLoaded = loadProjectDatasets(projectId, signal)
+    void loadProjectWorkflows(projectId, signal).then(async (workflows) => {
       // A failed load is not an empty project. Only prune tabs that existed
       // when this load started, not workflows opened or created meanwhile.
       if (signal.aborted || !workflows) return
       const workflowIds = new Set(workflows.map((workflow) => workflow.id))
       pruneTabs((tab) => tab.type !== 'workflow' || !restoredTabs.has(tab.id) || workflowIds.has(tab.resourceId))
+      // A project with data and no workflow opens on its data, not an empty overview.
+      await datasetsLoaded
+      if (signal.aborted || workflows.length || useTabStore.getState().tabs.length) return
+      const dataset = useProjectStore.getState().projectDatasets.find((d) => d.projectId === projectId)
+      if (dataset) openTab({ id: dataset.id, type: 'dataset', resourceId: dataset.id, title: dataset.name })
     })
     return () => load.abort()
-  }, [projectId, loadProject, loadProjectDatasets, loadProjectWorkflows, pruneTabs])
+  }, [projectId, loadProject, loadProjectDatasets, loadProjectWorkflows, pruneTabs, openTab])
 
   /** Close a tab, asking first when it has unsaved step edits. */
   const requestCloseTab = useCallback((id: string) => {
@@ -162,6 +167,11 @@ export function WorkspaceView({ projectId, initialTab, onBack, onOpenSample }: P
   useEffect(() => {
     function handleKey(e: KeyboardEvent) {
       const ctrl = e.ctrlKey || e.metaKey
+      // A modal dialog owns the keyboard: no palette, tab switch or close behind it.
+      if (document.querySelector('[aria-modal="true"]')) {
+        if (ctrl && ['k', 'p', 'w'].includes(e.key.toLowerCase())) e.preventDefault()
+        return
+      }
       // Ignore if focus is inside a form field.
       const tag = (e.target as Element)?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
@@ -262,9 +272,10 @@ export function WorkspaceView({ projectId, initialTab, onBack, onOpenSample }: P
       {/* ── Header: project, tabs, actions (one row) ───────────────────── */}
       {/* Above the workbench's own header, so its menus (Import, tab overflow) are never drawn underneath it. */}
       <header className="relative z-40 flex-none flex h-10 items-stretch border-b border-surface-border bg-surface-raised">
-        <div className="flex flex-none items-center gap-1 pl-2 pr-2" style={{ width: sidebarCollapsed ? 'auto' : sidebarWidth, maxWidth: sidebarCollapsed ? 280 : undefined }}>
-          <button className="icon-btn flex-none" onClick={onBack} title="All projects" aria-label="All projects">
+        <div className="flex flex-none items-center gap-1 pl-2 pr-2" style={{ minWidth: sidebarCollapsed ? undefined : sidebarWidth, maxWidth: sidebarCollapsed ? 280 : Math.max(sidebarWidth, 340) }}>
+          <button className="btn-ghost flex-none whitespace-nowrap px-1.5 py-1 text-xs" onClick={onBack}>
             <ArrowLeft size={14} aria-hidden />
+            Back to Home
           </button>
           <button
             className="icon-btn flex-none"

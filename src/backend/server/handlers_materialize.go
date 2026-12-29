@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 
 	"datamancer/src/backend/binding"
 	"datamancer/src/backend/domain"
+	"datamancer/src/backend/duckdb"
 	"datamancer/src/backend/workflow"
 )
 
@@ -34,6 +36,14 @@ type MaterializeResult struct {
 	Bound                  bool                   `json:"bound"`
 	ReplacementRowsChanged *int64                 `json:"replacementRowsChanged,omitempty"`
 	CompareSummary         *domain.CompareSummary `json:"compareSummary,omitempty"`
+	// FailedCheck names the first rule the data shown does not pass.
+	FailedCheck *FailedCheck `json:"failedCheck,omitempty"`
+}
+
+// FailedCheck is an assert step that fails on the data at its position.
+type FailedCheck struct {
+	StepID   string `json:"stepId"`
+	StepName string `json:"stepName"`
 }
 
 // handleMaterialize returns the dataset a workflow produces from an input at
@@ -133,6 +143,16 @@ func (s *Server) materialize(ctx context.Context, wf *domain.Workflow, datasetID
 			return nil, fmt.Errorf("step %q: %w", planned.Step.Name, err)
 		}
 		next, err := s.applyDatasetTransform(ctx, current, spec, wf.ProjectID, producedByPreview)
+		var check *duckdb.CheckError
+		// A rule leaves data unchanged, so a preview can show what passes
+		// through a failing one and say so. Runs still stop there.
+		if spec.Op == domain.OpAssert && errors.As(err, &check) {
+			if result.FailedCheck == nil {
+				result.FailedCheck = &FailedCheck{StepID: planned.Step.ID, StepName: planned.Step.Name}
+			}
+			result.Applied++
+			continue
+		}
 		if err != nil {
 			return nil, fmt.Errorf("step %q: %w", planned.Step.Name, err)
 		}

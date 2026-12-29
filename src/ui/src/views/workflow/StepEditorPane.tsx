@@ -61,6 +61,7 @@ export function StepEditorPane({
     datasetId={stepInput.datasetId}
     step={step}
     draft={draft}
+    onCancel={draft ? onCancel : undefined}
     onUpdateStep={onUpdateStep}
     onSpecChange={onSpecChange}
     onDirtyChange={onDirtyChange}

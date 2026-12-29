@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import { api, toApiError } from './index'
-import type { Automation, AutomationSettings, ColumnContract, ColumnMapping, ReplacementDraft, DatasetSource, FindingRow, FindingsResponse, InboxApproval, InputBinding, MaterializeResult, Run, SourceRowsResponse, StepCursor, Workflow, WorkflowStep } from '../types'
+import type { Automation, AutomationSettings, ColumnContract, ColumnMapping, ReplacementDraft, DatasetSource, FindingRow, FindingsResponse, InboxApproval, InputBinding, MaterializeResult, Run, SourceRowsResponse, StepCursor, Workflow, WorkflowStep, Column, Row } from '../types'
 
 function normalizeFindingRow(row: FindingRow): FindingRow {
   const normalized = { ...row }
@@ -185,8 +185,9 @@ export const workflowApi = {
     return api('POST', '/workflows/import', { filePath, ...(projectId ? { projectId } : {}) })
   },
 
-  checkSample(runId: string): Promise<{ positions: number[]; datasetId: string }> {
-    return api('GET', `/runs/${runId}/check-sample`)
+  /** One page of the rows a failed check rejected, with their values for display. */
+  checkSample(runId: string, page: { offset: number; limit: number }): Promise<{ positions: number[]; total: number; rows: Row[]; columns: Column[] }> {
+    return api('GET', `/runs/${runId}/check-sample?rows=true&offset=${page.offset}&limit=${page.limit}`)
   },
 
   replayRun(runId: string, timeoutMs?: number): Promise<Run> {
