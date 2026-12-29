@@ -53,6 +53,8 @@ func (s *Server) handleBind(w http.ResponseWriter, r *http.Request) {
 		DatasetID      string                  `json:"datasetId"`
 		InputID        string                  `json:"inputId,omitempty"`
 		ColumnMappings *[]domain.ColumnMapping `json:"columnMappings,omitempty"`
+		// References are the reference inputs selected alongside a primary one.
+		References map[string]referenceSelection `json:"references,omitempty"`
 	}
 	if err := readBody(w, r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid body")
@@ -85,7 +87,12 @@ func (s *Server) handleBind(w http.ResponseWriter, r *http.Request) {
 	}
 	var uses binding.Uses
 	if !reference {
-		uses = s.primaryColumnUses(wf, nil)
+		columns, err := s.selectedReferenceColumns(r.Context(), wf, req.References)
+		if err != nil {
+			writeError(w, http.StatusUnprocessableEntity, err.Error())
+			return
+		}
+		uses = s.primaryColumnUses(wf, columns)
 	}
 	b := binding.MatchUses(*contract, ds, uses)
 	if req.ColumnMappings != nil {

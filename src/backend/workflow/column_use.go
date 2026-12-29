@@ -69,10 +69,6 @@ func PrimaryColumnUses(wf *domain.Workflow, referenceColumns func(domain.Transfo
 func stepReads(spec domain.TransformSpec, referenceColumns func(domain.TransformSpec) ([]string, bool)) (names []string, known bool) {
 	names = append(slices.Clone(spec.Columns), spec.Column, spec.OutputColumn)
 	params := spec.Params
-	text := func(key string) string {
-		value, _ := params[key].(string)
-		return value
-	}
 	// reference covers steps that match columns by name: a column the reference
 	// also has changes the result when the input lacks it.
 	reference := func() bool {
@@ -88,40 +84,10 @@ func stepReads(spec domain.TransformSpec, referenceColumns func(domain.Transform
 		domain.OpValidateEmail, domain.OpValidateURL, domain.OpValidateRegex,
 		domain.OpCast, domain.OpSliceRows:
 		return names, true
-	case domain.OpSortRows:
-		return append(names, text("column")), true
-	case domain.OpDerived, domain.OpFilterRows:
-		expression := text("expression")
-		if strings.TrimSpace(expression) == "" {
-			return names, true
-		}
-		read, err := duckdb.CheckSQLExpression(expression)
-		return append(names, read...), err == nil
-	case domain.OpDedupRows:
-		keys, ok := nameList(params["columns"])
-		return append(names, keys...), ok && len(keys) > 0 // no keys compares whole rows
-	case domain.OpSelectColumns:
-		listed, ok := nameList(params["columns"])
-		return append(names, listed...), ok
-	case domain.OpRenameColumns:
-		mapping, ok := params["mapping"].(map[string]any)
-		for old := range mapping {
-			names = append(names, old)
-		}
-		return names, ok
-	case domain.OpAssert:
-		columns, ok := nameList(params["columns"])
-		return append(append(names, columns...), text("column")), ok
-	case domain.OpAggregate:
-		groups, ok := nameList(params["groupBy"])
-		names = append(append(names, groups...), text("pivotBy"))
-		items, _ := params["aggregations"].([]any)
-		for _, item := range items {
-			fields, _ := item.(map[string]any)
-			column, _ := fields["column"].(string)
-			names = append(names, column)
-		}
-		return names, ok && len(items) > 0
+	case domain.OpSortRows, domain.OpDerived, domain.OpFilterRows, domain.OpDedupRows,
+		domain.OpSelectColumns, domain.OpRenameColumns, domain.OpAssert, domain.OpAggregate:
+		read, known := duckdb.ParamColumns(spec)
+		return append(names, read...), known
 	case domain.OpReplaceFromInput:
 		replacement, err := domain.ParseReplacementSpec(spec)
 		return append(names, replacement.Key, replacement.Target), err == nil
@@ -158,26 +124,4 @@ func stepReads(spec domain.TransformSpec, referenceColumns func(domain.Transform
 		return names, ok
 	}
 	return names, false // custom SQL and anything new
-}
-
-// nameList reads an optional string or list of strings; false means the value
-// is some other shape.
-func nameList(value any) ([]string, bool) {
-	switch v := value.(type) {
-	case nil:
-		return nil, true
-	case string:
-		return []string{v}, true
-	case []any:
-		names := make([]string, 0, len(v))
-		for _, item := range v {
-			name, ok := item.(string)
-			if !ok {
-				return nil, false
-			}
-			names = append(names, name)
-		}
-		return names, true
-	}
-	return nil, false
 }

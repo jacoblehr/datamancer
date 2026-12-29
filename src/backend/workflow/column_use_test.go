@@ -72,3 +72,46 @@ func TestPrimaryColumnUses(t *testing.T) {
 		}
 	}
 }
+
+// The analysis must read params as the engine does: where the engine would
+// read more than the params seem to name, every column is used.
+func TestPrimaryColumnUsesMatchesEngineParsing(t *testing.T) {
+	for name, tc := range map[string]struct {
+		op     string
+		params map[string]any
+		used   bool
+	}{
+		// The engine takes dedup keys from a list only; else it compares rows.
+		"dedup single name":     {"dedup_rows", map[string]any{"columns": "id"}, true},
+		"dedup empty list":      {"dedup_rows", map[string]any{"columns": []any{}}, true},
+		"dedup empty names":     {"dedup_rows", map[string]any{"columns": []any{""}}, true},
+		"dedup non-text names":  {"dedup_rows", map[string]any{"columns": []any{7}}, true},
+		"dedup mixed list":      {"dedup_rows", map[string]any{"columns": []any{"id", 7}}, false},
+		"select single name":    {"select_columns", map[string]any{"columns": "id"}, false},
+		"select nothing":        {"select_columns", map[string]any{}, true},
+		"select wrong shape":    {"select_columns", map[string]any{"columns": 7}, true},
+		"unique single name":    {"assert", map[string]any{"check": "unique", "columns": "notes"}, true},
+		"unique nothing":        {"assert", map[string]any{"check": "unique"}, true},
+		"row count":             {"assert", map[string]any{"check": "row_count", "min": 1}, false},
+		"group single name":     {"aggregate", map[string]any{"groupBy": "notes", "aggregations": []any{map[string]any{"fn": "count"}}}, true},
+		"aggregate nothing":     {"aggregate", map[string]any{"groupBy": []any{"id"}}, true},
+		"rename nothing":        {"rename_columns", map[string]any{"mapping": "notes"}, true},
+		"sort list":             {"sort_rows", map[string]any{"column": []any{"notes"}}, false}, // the engine does not sort
+		"filter mode":           {"filter_rows", map[string]any{"expression": "id = '1'", "mode": "drop"}, true},
+		"filter non-text":       {"filter_rows", map[string]any{"expression": 7}, false}, // the engine keeps every row
+		"join single key":       {"join", map[string]any{"input": "r", "on": "notes"}, true},
+		"compare ignore casing": {"compare", map[string]any{"input": "r", "keys": []any{map[string]any{"expected": "id", "actual": "id"}}, "ignore": []any{"Notes"}}, true},
+	} {
+		wf := &domain.Workflow{Steps: []domain.WorkflowStep{{Name: "Step", Type: domain.StepTypeTransform, Enabled: true,
+			Config: domain.StepConfig{"op": tc.op, "params": tc.params}}}}
+		reference := func(domain.TransformSpec) ([]string, bool) {
+			if tc.op == "compare" {
+				return []string{"id", "notes"}, true
+			}
+			return []string{"id"}, true
+		}
+		if got := PrimaryColumnUses(wf, reference).Steps("notes"); tc.used != (len(got) > 0) {
+			t.Errorf("%s: used by %v, want used=%v", name, got, tc.used)
+		}
+	}
+}

@@ -28,6 +28,9 @@ function normalizeFindingsResponse(response: FindingsResponse): FindingsResponse
 
 export type DraftRecipe = { version: number; fingerprint?: string }
 
+/** The reference inputs chosen with a primary one, and any reviewed mappings for them. */
+export type ReferenceSelections = Record<string, { datasetId: string; columnMappings?: ColumnMapping[] }>
+
 export const workflowApi = {
   list(): Promise<Workflow[]> {
     return api('GET', '/workflows')
@@ -112,8 +115,8 @@ export const workflowApi = {
   },
 
   /** Compute schema binding for a workflow + incoming dataset. */
-  bind(workflowId: string, datasetId: string, columnMappings?: ColumnMapping[], inputId?: string): Promise<InputBinding> {
-    return api('POST', '/bind', { workflowId, datasetId, ...(columnMappings ? { columnMappings } : {}), ...(inputId ? { inputId } : {}) })
+  bind(workflowId: string, datasetId: string, columnMappings?: ColumnMapping[], inputId?: string, references?: ReferenceSelections): Promise<InputBinding> {
+    return api('POST', '/bind', { workflowId, datasetId, ...(columnMappings ? { columnMappings } : {}), ...(inputId ? { inputId } : {}), ...(references && Object.keys(references).length ? { references } : {}) })
   },
 
   /** Kick off an async run. Returns immediately with a pending Run. */

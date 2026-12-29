@@ -128,3 +128,96 @@ func TestRunOnNewFileChecksTheReferenceFile(t *testing.T) {
 		t.Fatalf("reference with the omitted name: %v %+v", err, run.Binding)
 	}
 }
+
+// A dedup whose "columns" is a single name compares whole rows, so leaving a
+// column out would drop rows that differ only there.
+func TestRunOnNewFileKeepsColumnsWholeRowDedupReads(t *testing.T) {
+	dir := t.TempDir()
+	s, closeServer := lifecycleServer(t, dir+"/metadata.db")
+	defer closeServer()
+	wf := &domain.Workflow{ID: "dedup", Name: "Dedup", ProjectID: "project-1", Steps: []domain.WorkflowStep{
+		{ID: "dedup", Name: "Remove duplicates", Type: domain.StepTypeTransform, Enabled: true,
+			Config: domain.StepConfig{"op": "dedup_rows", "params": map[string]any{"columns": "id"}}},
+	}}
+	if err := s.store.SaveWorkflow(wf); err != nil {
+		t.Fatal(err)
+	}
+	first := replayImport(t, s, dir, "first.csv", "id,notes\n1,a\n1,b\n")
+	run := replayRun(t, s, wf.ID, "main", first.ID, nil)
+	if run.Status != domain.RunStatusSucceeded || run.Metrics.RowsOut != 2 {
+		t.Fatalf("first run: %+v", run)
+	}
+	next := replayImport(t, s, dir, "next.csv", "id\n1\n1\n")
+	if got := replayBind(t, s, wf.ID, next.ID, nil); got.Status != domain.BindingStatusBlocked {
+		t.Fatalf("preflight: %+v", got)
+	}
+	if run := replayRun(t, s, wf.ID, "main", next.ID, nil); run.Status != domain.RunStatusFailed || run.OutputDatasetID != "" {
+		t.Fatalf("run: %+v", run)
+	}
+}
+
+// The check before a run judges the references selected for it, as bound, and
+// agrees with the run whichever way the saved contract differs from them.
+func TestRunOnNewFilePreflightReadsSelectedReferences(t *testing.T) {
+	dir := t.TempDir()
+	s, closeServer := lifecycleServer(t, dir+"/metadata.db")
+	defer closeServer()
+	wf := &domain.Workflow{ID: "join", Name: "Join", ProjectID: "project-1", Steps: []domain.WorkflowStep{
+		{ID: "join", Name: "Add tier", Type: domain.StepTypeTransform, Enabled: true,
+			Config: domain.StepConfig{"op": "join", "params": map[string]any{"input": "tiers", "on": []any{"id"}, "how": "left"}}},
+	}}
+	if err := s.store.SaveWorkflow(wf); err != nil {
+		t.Fatal(err)
+	}
+	first := replayImport(t, s, dir, "first.csv", "id,notes\n1,a\n")
+	next := replayImport(t, s, dir, "next.csv", "id\n1\n")
+	tiers := replayImport(t, s, dir, "tiers.csv", "id,tier\n1,gold\n")
+	wider := replayImport(t, s, dir, "wider.csv", "id,tier,notes\n1,gold,ref\n")
+	renamed := replayImport(t, s, dir, "renamed.csv", "id,notes\n1,gold\n")
+	preflight := func(primary string, reference map[string]any) domain.InputBinding {
+		var b domain.InputBinding
+		lifecycleRequest(t, s, http.MethodPost, "/bind", map[string]any{"workflowId": wf.ID, "datasetId": primary,
+			"references": map[string]any{"tiers": reference}}, &b)
+		return b
+	}
+	run := func(primary, reference string, mappings []domain.ColumnMapping) error {
+		stored, err := s.store.GetWorkflow(wf.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := &domain.Run{ID: "run", WorkflowID: wf.ID, InputFiles: map[string]string{"main": primary, "tiers": reference}}
+		var approvals map[string]domain.InputBinding
+		if mappings != nil {
+			approvals = map[string]domain.InputBinding{"tiers": {DatasetID: reference, ContractID: "tiers", ColumnMappings: mappings}}
+		}
+		_, _, err = s.prepareRunInputs(t.Context(), r, stored, approvals, true, true)
+		return err
+	}
+	// Capture the contracts from the first pair of files.
+	replayBind(t, s, wf.ID, first.ID, nil)
+	if err := run(first.ID, tiers.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	// The reviewed mapping renames the reference's "notes" to "tier".
+	mappings := []domain.ColumnMapping{{ExpectedName: "id", ActualName: "id"}, {ExpectedName: "tier", ActualName: "notes"}}
+	for name, tc := range map[string]struct {
+		reference string
+		mappings  []domain.ColumnMapping
+		ready     bool
+	}{
+		"matching reference":                 {tiers.ID, nil, true},
+		"reference with the omitted name":    {wider.ID, nil, false},
+		"name removed by a reviewed mapping": {renamed.ID, mappings, true},
+	} {
+		selection := map[string]any{"datasetId": tc.reference}
+		if tc.mappings != nil {
+			selection["columnMappings"] = tc.mappings
+		}
+		if got := preflight(next.ID, selection); (got.Status == domain.BindingStatusReady) != tc.ready {
+			t.Errorf("%s: preflight %+v", name, got)
+		}
+		if err := run(next.ID, tc.reference, tc.mappings); (err == nil) != tc.ready {
+			t.Errorf("%s: run %v", name, err)
+		}
+	}
+}

@@ -149,7 +149,11 @@ func (s *Server) prepareRunInputs(ctx context.Context, run *domain.Run, wf *doma
 		bound[key] = ds
 	}
 	if uses != nil {
-		if err := checkOmittedColumns(run.Binding, s.primaryColumnUses(wf, bound)); err != nil {
+		columns := make(map[string][]string, len(bound))
+		for key, ds := range bound {
+			columns[key] = columnNames(ds)
+		}
+		if err := checkOmittedColumns(run.Binding, s.primaryColumnUses(wf, columns)); err != nil {
 			return nil, nil, fmt.Errorf("input %q: %w", primaryKey, err)
 		}
 	}
@@ -233,35 +237,97 @@ func bindingQuery(raw *domain.Dataset, contract domain.InputContract, resolved d
 	return duckdb.BindingSQL(raw.SnapshotPath, raw.Columns, contract, resolved)
 }
 
-// primaryColumnUses reads reference columns from the run's bound inputs when
-// given, else from a step's fixed dataset or the reference's saved contract.
-func (s *Server) primaryColumnUses(wf *domain.Workflow, bound map[string]*domain.Dataset) workflow.ColumnUses {
+// primaryColumnUses reads reference columns from bound, the columns of the
+// run's selected references as their contracts bind them, when given; else
+// from a step's fixed dataset or the reference's saved contract.
+func (s *Server) primaryColumnUses(wf *domain.Workflow, bound map[string][]string) workflow.ColumnUses {
 	return workflow.PrimaryColumnUses(wf, func(spec domain.TransformSpec) ([]string, bool) {
-		var columns []string
 		input, _ := spec.Params["input"].(string)
-		if input != "" && bound[input] == nil {
-			i := contractIndex(wf, input)
-			if i < 0 || len(wf.InputContracts[i].Schema) == 0 {
-				return nil, false
-			}
-			for _, column := range wf.InputContracts[i].Schema {
-				columns = append(columns, column.Name)
-			}
-			return columns, true
-		}
-		ds := bound[input]
 		if input == "" {
 			id, _ := spec.Params["dataset"].(string)
-			var err error
-			if ds, err = s.dataset(id); err != nil {
+			ds, err := s.dataset(id)
+			if err != nil {
 				return nil, false
 			}
+			return columnNames(ds), true
 		}
-		for _, column := range ds.Columns {
+		if columns, selected := bound[input]; selected {
+			return columns, true
+		}
+		i := contractIndex(wf, input)
+		if i < 0 || len(wf.InputContracts[i].Schema) == 0 {
+			return nil, false
+		}
+		var columns []string
+		for _, column := range wf.InputContracts[i].Schema {
 			columns = append(columns, column.Name)
 		}
 		return columns, true
 	})
+}
+
+func columnNames(ds *domain.Dataset) []string {
+	names := make([]string, len(ds.Columns))
+	for i, column := range ds.Columns {
+		names[i] = column.Name
+	}
+	return names
+}
+
+// referenceSelection is a reference input chosen for the next run, with any
+// column mappings already reviewed for it.
+type referenceSelection struct {
+	DatasetID      string                  `json:"datasetId"`
+	ColumnMappings *[]domain.ColumnMapping `json:"columnMappings,omitempty"`
+}
+
+// selectedReferenceColumns names the columns each selected reference will have
+// once a run binds it, so the check before a run judges what the run will.
+func (s *Server) selectedReferenceColumns(ctx context.Context, wf *domain.Workflow, selected map[string]referenceSelection) (map[string][]string, error) {
+	columns := make(map[string][]string, len(selected))
+	refs := workflow.ReferencedInputs(wf)
+	for _, key := range slices.Sorted(maps.Keys(selected)) {
+		if !refs[key] {
+			return nil, fmt.Errorf("unknown reference input %q", key)
+		}
+		raw, err := s.dataset(selected[key].DatasetID)
+		if err != nil {
+			return nil, fmt.Errorf("reference input %q: %w", key, err)
+		}
+		contract, err := s.ensureInputContract(ctx, wf, raw, key, true)
+		if err != nil {
+			return nil, fmt.Errorf("reference input %q: %w", key, err)
+		}
+		resolved := binding.Match(*contract, raw)
+		if mappings := selected[key].ColumnMappings; mappings != nil {
+			resolved = binding.Review(*contract, raw, *mappings)
+		}
+		columns[key] = boundColumnNames(raw, resolved)
+	}
+	return columns, nil
+}
+
+// boundColumnNames mirrors duckdb.BindingSQL: the input's columns under their
+// contract names, then the missing ones it fills with empty values.
+func boundColumnNames(raw *domain.Dataset, resolved domain.InputBinding) []string {
+	renames := map[string]string{}
+	var missing []string
+	for _, mapping := range resolved.ColumnMappings {
+		switch {
+		case mapping.Unused:
+		case mapping.Missing:
+			missing = append(missing, mapping.ExpectedName)
+		default:
+			renames[mapping.ActualName] = mapping.ExpectedName
+		}
+	}
+	names := columnNames(raw)
+	for i, name := range names {
+		if target, ok := renames[name]; ok {
+			names[i] = target
+		}
+	}
+	return append(names, missing...)
 }
 
 // checkOmittedColumns rechecks the columns left out against the reference

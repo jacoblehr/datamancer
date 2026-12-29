@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { workflowApi } from '../../api/workflow'
 import type { InputBinding, WorkflowStep } from '../../types'
-import { checkRunInputs, previewedReference, referenceInputIds, remapBinding } from './runInputs'
+import { checkRunInputs, confirmRunInput, previewedReference, referenceInputIds, remapBinding } from './runInputs'
 
 const primary: InputBinding = { datasetId: 'primary', contractId: 'orders', status: 'ready', confidence: 1, columnMappings: [] }
 const prices: InputBinding = { ...primary, datasetId: 'lookup', contractId: 'prices', status: 'needs_review' }
@@ -28,8 +28,18 @@ describe('workflow input selection', () => {
   it('preflights the named selected snapshot separately from the primary', async () => {
     const bind = vi.spyOn(workflowApi, 'bind').mockResolvedValueOnce(primary).mockResolvedValueOnce(prices)
     expect(await checkRunInputs('workflow', 'primary', [['prices', 'lookup']])).toEqual([primary, prices])
-    expect(bind).toHaveBeenNthCalledWith(1, 'workflow', 'primary')
+    expect(bind).toHaveBeenNthCalledWith(1, 'workflow', 'primary', undefined, undefined, { prices: { datasetId: 'lookup' } })
     expect(bind).toHaveBeenNthCalledWith(2, 'workflow', 'lookup', undefined, 'prices')
+  })
+
+  it('checks the primary again against a reviewed reference, keeping reviewed primary mappings', async () => {
+    const mapping = { expectedName: 'sku', actualName: 'code', confidence: 1, missing: false, typeMismatch: false, reason: 'manual' }
+    const reviewedPrimary = { ...primary, columnMappings: [mapping] }
+    const reviewedPrices: InputBinding = { ...prices, status: 'ready' }
+    const rechecked: InputBinding = { ...reviewedPrimary, status: 'blocked' }
+    const bind = vi.spyOn(workflowApi, 'bind').mockResolvedValueOnce(reviewedPrices).mockResolvedValueOnce(rechecked)
+    expect(await confirmRunInput('workflow', [reviewedPrimary, prices], 1)).toEqual([rechecked, reviewedPrices])
+    expect(bind).toHaveBeenNthCalledWith(2, 'workflow', 'primary', [mapping], 'orders', { prices: { datasetId: 'lookup', columnMappings: [] } })
   })
 
   it('does not capture any contracts before all required inputs are selected', async () => {
