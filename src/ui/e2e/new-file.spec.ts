@@ -153,6 +153,10 @@ test('a saved workflow runs on new files', async ({ page, backend }) => {
   await page.getByRole('button', { name: /^Runs/ }).click()
   await expect(page.getByRole('heading', { name: 'History' })).toBeVisible()
   await expect(page.getByRole('listitem').filter({ hasText: 'Not in this file (not used): notes' }).first()).toBeVisible()
+  // The history row agrees with the summary and never calls a lacking file an exact match.
+  const lacking = page.getByRole('listitem').filter({ hasText: 'Not in this file (not used): notes' }).filter({ hasText: 'rows in' }).first()
+  await expect(lacking).toContainText('Matched 1/2 columns · not in this file: notes')
+  await expect(lacking).not.toContainText('columns matched exactly')
   await shots(page, '5-history')
   // Reopened, the workflow keeps its steps, its selection and what each run listed.
   await page.reload()
