@@ -1,8 +1,14 @@
 # Datamancer: understand, prepare and check recurring exports
 
-Datamancer is a local-first workbench for the export you receive again and again. Open one file and profile it, inspect
-the affected rows, preview fixes, add checks, publish output that passes, and run the same workflow on the next file.
-It also compares two datasets, for reconciliation and migration verification.
+Profile an export, see what needs attention, and preview fixes before applying them. Save the cleanup and checks to run
+again on the next file.
+
+Datamancer is a local-first workbench for the export you receive again and again:
+
+**Open one file → profile it → preview fixes → add checks → publish → run on the next file**
+([walk through it](#prepare-a-recurring-export))
+
+Migrating or reconciling? That is a separate job: [compare two datasets](#compare-datasets).
 
 Data is processed where Datamancer runs and doesn't need to be uploaded to a service. Workflow runs don't modify source
 data. A workflow is saved as a YAML recipe that you can also run from a terminal or CI, with exit codes for failed
@@ -11,17 +17,18 @@ checks.
 **Download Datamancer** (unsigned prereleases, not stable releases):
 
 - [Linux x64 `.deb` — v0.1.2](https://github.com/jacoblehr/datamancer/releases/download/v0.1.2/Datamancer_0.1.2_amd64.deb)
-- [macOS ARM64 `.dmg` — v0.1.0 only](https://github.com/jacoblehr/datamancer/releases/download/v0.1.0/Datamancer_0.1.0_aarch64.dmg)
-- [Windows x64 `.exe` — v0.1.0 only](https://github.com/jacoblehr/datamancer/releases/download/v0.1.0/Datamancer_0.1.0_x64-setup.exe)
+- [macOS `.dmg` (Apple silicon only, macOS 15 or later) — v0.1.2, untested](https://github.com/jacoblehr/datamancer/releases/download/v0.1.2/Datamancer_0.1.2_aarch64.dmg)
+- [Windows x64 `.exe` — v0.1.2, untested](https://github.com/jacoblehr/datamancer/releases/download/v0.1.2/Datamancer_0.1.2_x64-setup.exe)
 
-Verify your download against `SHA256SUMS` on the matching release page: [v0.1.2](https://github.com/jacoblehr/datamancer/releases/tag/v0.1.2)
-or [v0.1.0](https://github.com/jacoblehr/datamancer/releases/tag/v0.1.0). Installation of the v0.1.2 package, and an
-upgrade from v0.1.1, were verified only in a Debian 13 (trixie) x64 container; upgrading from v0.1.0 has not been
-verified. For development builds, see [CI candidates](docs/RELEASE-CHECKS.md#candidate-artifacts) or
+Verify your download against `SHA256SUMS` on the [v0.1.2 release page](https://github.com/jacoblehr/datamancer/releases/tag/v0.1.2),
+which also has the steps for the macOS Gatekeeper and Windows SmartScreen warnings. On Linux, installation and an
+upgrade from v0.1.1 were verified only in a Debian 13 (trixie) x64 container. The macOS and Windows installers are
+**untested and unsigned**: nobody has installed or tested them by hand, and the macOS one needs an Apple silicon Mac with
+macOS 15 or later. CI only checked that each installs, runs the CLI and opens a window.
+Upgrading from v0.1.0 has not been verified on any platform. For development builds, see [CI candidates](docs/RELEASE-CHECKS.md#candidate-artifacts) or
 [build from source](#build-from-source).
 
-The macOS and Windows downloads are still v0.1.0. They do not have the [preparation steps](#prepare-a-recurring-export)
-below or named-timezone comparison. Upgrading on Linux? Read the
+Upgrading? Read the
 [v0.1.2 notes](docs/releases/v0.1.2.md) first.
 
 [Prepare an export](#prepare-a-recurring-export) · [Compare](#compare-datasets) · [Features](#features) · [Automation](#automate-recurring-runs) · [Headless runs](docs/guides/headless.md) · [Build from source](#build-from-source) · [Roadmap](docs/ROADMAP.md)
@@ -36,7 +43,8 @@ on Home to open a [customer export](examples/sample-customer-export/README.md).
 1. **Open one file.** Choose **Open file**, or drop a CSV, TSV, XLSX, JSON or Parquet file on Home. Datamancer stores a
    snapshot in a new project and shows **Data** and **Profile**. No workflow is created yet.
 2. **Profile and inspect.** **Profile** shows missing values, potential issues and distributions. **View affected rows**
-   lists the rows behind a whitespace, high-blank-rate or exact-duplicate observation.
+   lists the rows behind a whitespace, high-blank-rate or exact-duplicate observation; it is available here, on the opened
+   file, not on a saved workflow's Profile.
 
    ![Three customer rows with surrounding spaces in customer_id, listed as affected rows](docs/screenshots/affected-rows.png)
 
@@ -58,10 +66,10 @@ on Home to open a [customer export](examples/sample-customer-export/README.md).
 
    ![Passing run whose output was published to customers-clean.csv](docs/screenshots/publish.png)
 
-6. **Run on the next file.** Choose **Run on a new file…**, import it, and run. A missing column that no step reads is
-   left out of the output and listed with the run, as are new columns. A missing column that a step needs asks for a
-   mapping. Command-line, scheduled and watched-folder runs follow the same rule, so their output can lose a column:
-   see [missing columns](docs/guides/headless.md#missing-columns).
+6. **Run on the next file.** Choose **Run on a new file…** (the upload button under **Next run uses**), import it, and
+   run. A missing column that no step reads is left out of the output and listed with the run, as are new columns. A
+   missing column that a step needs asks for a mapping. Command-line, scheduled and watched-folder runs follow the same
+   rule, so their output can lose a column: see [missing columns](docs/guides/headless.md#missing-columns).
 
    ![Run on a new file listing the unused missing column, the new column and the change to the output](docs/screenshots/new-file.png)
 
