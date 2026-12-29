@@ -46,11 +46,14 @@ func defaultProjectRoot(name string) (string, error) {
 		}
 		return r
 	}, name)), " ")
-	if clean == "" || clean == "." || clean == ".." {
-		clean = "Project"
+	// One folder under base: IsLocal refuses "", ".." and, on Windows,
+	// device names such as NUL or CON.
+	folder := "Project"
+	if clean != "." && filepath.IsLocal(clean) {
+		folder = clean
 	}
 	for i := 1; ; i++ {
-		dir := filepath.Join(base, clean)
+		dir := filepath.Join(base, folder)
 		if i > 1 {
 			dir = fmt.Sprintf("%s %d", dir, i)
 		}

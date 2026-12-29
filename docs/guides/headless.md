@@ -15,7 +15,8 @@ It keeps its own data directory (`~/.datamancer-cli`, or `--data-dir`) so contra
 If the recipe omits `inputs:` or leaves the primary input's columns unspecified, the first run captures its schema. Use a representative first file: later runs with the same recipe name, input key and data directory reuse that contract. Renaming a required column can then exit `2` rather than failing inside a step. Explicit recipe columns override the captured schema.
 
 For a SQLite destination, use `--target-file target.json` instead of `--out`. For example,
-`{"type":"sqlite","filePath":"clean.db","table":"customers"}` creates or replaces the `customers` table. Add
+`{"type":"sqlite","filePath":"clean.db","table":"customers"}` creates or replaces the `customers` table. `filePath` is
+only a file name; SQLite options go in `dsn` instead, where each `_pragma` must be a single statement. Add
 `"mode":"append"` to add the rows to an existing table, or `"mode":"upsert","keys":["customer_id"]` to insert new
 keys and update existing ones. Both write in one transaction, create the table if it is missing, and refuse a table
 that lacks an exported column. An upsert keeps a unique index on the keys and is refused when the output repeats a

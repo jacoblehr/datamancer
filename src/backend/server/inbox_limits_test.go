@@ -18,7 +18,7 @@ func TestInboxExecutionLimitIsPerJob(t *testing.T) {
 	for _, mode := range []string{"scheduled", "manual"} {
 		t.Run(mode, func(t *testing.T) {
 			dir := t.TempDir()
-			s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
+			s, _ := lifecycleServer(t, privateDB(t, dir, "metadata.db"))
 			s.inboxJobTimeLimit = 2 * time.Second
 			wfID := setupWatch(t, s, time.Now().Add(-time.Minute))
 			a, err := s.store.GetAutomation(wfID)

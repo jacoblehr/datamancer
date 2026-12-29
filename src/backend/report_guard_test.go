@@ -36,7 +36,7 @@ func TestRunCommandRefusesReportsOnTheTargetOrInTheDataDirectory(t *testing.T) {
 	}
 	targetJSON("target.json", domain.DatasetSource{FilePath: "clean.db"})
 	targetJSON("dsn.json", domain.DatasetSource{DSN: "file:clean%2Edb?mode=rwc"})
-	targetJSON("query.json", domain.DatasetSource{FilePath: "clean.db?_pragma=busy_timeout(1)"})
+	targetJSON("query.json", domain.DatasetSource{DSN: "clean.db?_pragma=busy_timeout(1)"})
 	targetJSON("linked.json", domain.DatasetSource{FilePath: "db-link"})
 	write("clean.db", "")
 	for link, target := range map[string]string{

@@ -1,7 +1,7 @@
-# Getting started with Datamancer: data migration verification
+# Getting started with Datamancer
 
-Datamancer is a local-first desktop workbench and command-line runner for verifying data migrations and reconciling
-datasets. No hosted Datamancer service or AI provider is required.
+Datamancer is a local-first desktop workbench and command-line runner to understand, prepare and check recurring exports
+with repeatable workflows. It also compares datasets for reconciliation and migration verification. No hosted Datamancer service or AI provider is required.
 
 ## Get Datamancer
 
@@ -12,7 +12,9 @@ git clone https://github.com/jacoblehr/datamancer.git
 cd datamancer
 ```
 
-**Or download the desktop app:**
+**Or download the desktop app.** The releases predate the preparation features (open one file, view affected rows,
+preview fixes, publish passing output, run on a new file). For those, run from source; see
+[what the releases lack](../../README.md#what-the-releases-lack).
 
 - [Linux x64 `.deb` — v0.1.1](https://github.com/jacoblehr/datamancer/releases/download/v0.1.1/Datamancer_0.1.1_amd64.deb)
 - [macOS ARM64 `.dmg` — v0.1.0 only](https://github.com/jacoblehr/datamancer/releases/download/v0.1.0/Datamancer_0.1.0_aarch64.dmg)
@@ -26,6 +28,9 @@ verified only in a Debian 13 (trixie) x64 container; upgrading from v0.1.0 has n
 In v0.1.0, the comparison below is **Migration rehearsal** under **More samples** on Home.
 
 ## First run: compare two exports
+
+To prepare a single export in the desktop app instead, see
+[prepare a recurring export](../../README.md#prepare-a-recurring-export).
 
 You need Go (the version in `go.mod`) and a C/C++ compiler with CGO, which DuckDB requires. Node.js, Rust and the
 desktop app are not needed. In a Bash shell at the repository root:

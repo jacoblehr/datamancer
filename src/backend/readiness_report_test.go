@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -58,8 +59,9 @@ steps:
 			if !strings.Contains(string(html), tc.shown) {
 				t.Errorf("tolerance %q missing:\n%s", tc.shown, html)
 			}
+			searchable := withoutReadinessIDs(t, string(html))
 			for _, secret := range []string{"4242", "9797", "9696", "SECRET", "secret", dir, ".csv", ".yaml"} {
-				if strings.Contains(string(html), secret) {
+				if strings.Contains(searchable, secret) {
 					t.Errorf("readiness report leaks %q:\n%s", secret, html)
 				}
 			}
@@ -72,6 +74,28 @@ steps:
 			}
 		})
 	}
+}
+
+// readinessIDs are the report's only random or hashed text, each in its one
+// place and exact shape.
+var readinessIDs = []*regexp.Regexp{
+	regexp.MustCompile(`Run <code>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}</code>`),
+	regexp.MustCompile(`Recipe fingerprint: <code>[0-9a-f]{64}</code>`),
+	regexp.MustCompile(`Input fingerprint: <code>[0-9a-f]{64}</code>`),
+}
+
+// withoutReadinessIDs removes those fields so that a search for numeric input
+// values cannot match their digits by chance (a run ID "2b979702-..." once
+// matched "9797"). Anything else in their place fails here.
+func withoutReadinessIDs(t *testing.T, html string) string {
+	t.Helper()
+	for _, id := range readinessIDs {
+		if found := len(id.FindAllString(html, -1)); found != 1 {
+			t.Fatalf("readiness report has %d matches of %s:\n%s", found, id, html)
+		}
+		html = id.ReplaceAllString(html, "")
+	}
+	return html
 }
 
 func TestRunCommandRefusesAReadinessReportThatIsNotHTML(t *testing.T) {

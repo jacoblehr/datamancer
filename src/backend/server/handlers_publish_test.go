@@ -28,7 +28,11 @@ type publishFixture struct {
 func newPublishFixture(t *testing.T) *publishFixture {
 	t.Helper()
 	f := &publishFixture{t: t, dir: t.TempDir()}
-	f.s, _ = lifecycleServer(t, filepath.Join(f.dir, "metadata.db"))
+	// The data folder is private, so exports go beside it, not into it.
+	if err := os.Mkdir(filepath.Join(f.dir, "data"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	f.s, _ = lifecycleServer(t, filepath.Join(f.dir, "data", "metadata.db"))
 	var csv strings.Builder
 	csv.WriteString("id,name\n")
 	for i := range 150 {
@@ -157,7 +161,7 @@ func TestPublishWritesTheRecordedOutputAndRemembersIt(t *testing.T) {
 		t.Fatalf("confirmed overwrite: status %d", code)
 	}
 
-	reopened, _ := lifecycleServer(t, filepath.Join(f.dir, "metadata.db"))
+	reopened, _ := lifecycleServer(t, filepath.Join(f.dir, "data", "metadata.db"))
 	f.s = reopened
 	state := f.state(f.wf.ID, nil)
 	if state.State != publishPublished || state.LastPublished == nil || state.LastPublished.Path != out {

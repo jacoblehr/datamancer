@@ -92,7 +92,7 @@ func TestRunHeadlessNamesImportAndUnnamedStepFailures(t *testing.T) {
 // nothing is written and the run is recorded as failed.
 func TestRunHeadlessEnforcesEmptiedLimit(t *testing.T) {
 	dir := t.TempDir()
-	s, _ := lifecycleServer(t, filepath.Join(dir, "datamancer.db"))
+	s, _ := lifecycleServer(t, privateDB(t, dir, "datamancer.db"))
 	input := filepath.Join(dir, "in.csv")
 	if err := os.WriteFile(input, []byte("name,email\nAda,a@x.io\nBob,not-an-email\nCy,also bad\n"), 0600); err != nil {
 		t.Fatal(err)

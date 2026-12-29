@@ -82,7 +82,7 @@ func replayRun(t *testing.T, s *Server, workflowID, key, datasetID string, appro
 
 func TestRecurringFileReplayWithReviewedHeadersAndRestart(t *testing.T) {
 	dir := t.TempDir()
-	dbPath := filepath.Join(dir, "metadata.db")
+	dbPath := privateDB(t, dir, "metadata.db")
 	s, closeServer := lifecycleServer(t, dbPath)
 	wf := replayWorkflow(t, s)
 	original := replayFixture(t, s, dir, "month-1.csv")
