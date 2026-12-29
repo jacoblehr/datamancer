@@ -9,6 +9,7 @@ import { RunComparisonDialog } from '../views/workflow/RunComparisonDialog'
 import { workflowApi } from '../api/workflow'
 import type { Run } from '../types'
 import { errorMessage } from '../lib/errors'
+import { formatRunOutput, outputIsFindings } from '../lib/runOutput'
 import { RUN_TRACKING_DESCRIPTION_ID } from '../views/workflow/RunTracking'
 import { compareEligible, INITIAL_HISTORY_LIMIT } from '../views/workflow/RunBar'
 import { blockingCompareStep } from '../lib/verification'
@@ -62,16 +63,21 @@ function mappingSummary(run: Run): { label: string; details: string } {
   return { label: renamed.length === 0 ? 'columns matched exactly' : `${renamed.length} column${renamed.length === 1 ? '' : 's'} renamed`, details }
 }
 
-function RowCountTrend({ runs }: { runs: Run[] }) {
-  const counts = runs.filter((run) => run.status === 'succeeded').slice(0, 12).reverse().map((run) => run.metrics.rowsOut)
-  if (counts.length < 2) return null
+function OutputCountTrend({ runs }: { runs: Run[] }) {
+  const recent = runs.filter((run) => run.status === 'succeeded').slice(0, 12)
+  if (recent.length < 2) return null
+  const findings = outputIsFindings(recent[0])
+  // A recipe edit can change what the count measures; don't plot mixed units.
+  if (recent.some((run) => outputIsFindings(run) !== findings)) return null
+  const label = findings ? 'Findings written' : 'Output rows'
+  const counts = recent.reverse().map((run) => run.metrics.rowsOut)
   const min = Math.min(...counts)
   const max = Math.max(...counts)
   const points = counts.map((count, i) => `${2 + i * 92 / (counts.length - 1)},${max === min ? 12 : 22 - 20 * (count - min) / (max - min)}`).join(' ')
   return (
     <div className="mb-3 flex items-center justify-between gap-2 text-xs text-gray-400" title={counts.map((count) => count.toLocaleString()).join(' → ')}>
-      <span>Output rows · last {counts.length} successful runs</span>
-      <svg role="img" aria-label={`Output rows, oldest to newest: ${counts.join(', ')}`} viewBox="0 0 96 24" className="h-6 w-24 flex-none text-brand">
+      <span>{label} · last {counts.length} successful runs</span>
+      <svg role="img" aria-label={`${label}, oldest to newest: ${counts.join(', ')}`} viewBox="0 0 96 24" className="h-6 w-24 flex-none text-brand">
         <polyline points={points} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
       </svg>
     </div>
@@ -138,7 +144,7 @@ export function RunHistory({ workflowId, refreshKey, trackedRun, onOpenDataset, 
     {stale && (
       <p role="status" className="mb-2 text-xs text-warning">Can't refresh run status; the list may be out of date.</p>
     )}
-    <RowCountTrend runs={runs} />
+    <OutputCountTrend runs={runs} />
     <ol className="space-y-2">
       {runs.map((run) => {
         const previous = previousById.get(run.id)
@@ -157,7 +163,7 @@ export function RunHistory({ workflowId, refreshKey, trackedRun, onOpenDataset, 
             </div>
             {run.status === 'succeeded' && (
               <p className="mt-1 tabular-nums text-gray-300">
-                {run.metrics.rowsIn.toLocaleString()} rows in → {run.metrics.rowsOut.toLocaleString()} out
+                {run.metrics.rowsIn.toLocaleString()} rows in → {formatRunOutput(run)}
                 {mapping.label && <span className="text-gray-400" title={mapping.details}> · {mapping.label}</span>}
               </p>
             )}

@@ -168,8 +168,11 @@
   :root[data-theme='light'] .events-banner-warning { color: rgb(146 64 14); }
   :root[data-theme='light'] .compare-warning { color: rgb(146 64 14); }
   .badge-warning { @apply badge bg-warning/20 text-warning; }
-  .badge-error { @apply badge bg-danger/20 text-danger; }
+  /* Status text needs more contrast on its own tint than on a plain surface. */
+  .badge-error { @apply badge bg-danger/20 text-red-300; }
   .badge-success { @apply badge bg-success/20 text-success; }
+  :root[data-theme='light'] .badge-error { @apply text-red-800; }
+  :root[data-theme='light'] .badge-success { @apply text-green-800; }
 
   /* Type scale: page title (text-lg), section title (text-sm semibold),
      body (text-xs), meta (text-2xs). Labels come in two styles only:

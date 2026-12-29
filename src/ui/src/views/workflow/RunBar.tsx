@@ -1,4 +1,5 @@
 import { AlertTriangle, CheckCircle2, Loader2, ShieldAlert, XCircle } from 'lucide-react'
+import { formatRunOutput } from '../../lib/runOutput'
 import { ignoreRepeatedEnter } from '../../lib/inputModality'
 import { blockingCompareStep, blockingFindingCount, hasCompareEvidence, verificationVerdict } from '../../lib/verification'
 import type { Run } from '../../types'
@@ -76,7 +77,7 @@ export function RunBar({ run, onOpenDetails, compareStepIds = [], onOpenFindings
       {run.status === 'succeeded' && (
         <>
           <span className="tabular-nums text-gray-400 whitespace-nowrap">
-            {run.metrics.rowsIn.toLocaleString()} rows in → <span className="font-medium text-gray-100">{run.metrics.rowsOut.toLocaleString()} out</span>
+            {run.metrics.rowsIn.toLocaleString()} rows in → <span className="font-medium text-gray-100">{formatRunOutput(run)}</span>
           </span>
           <span className="text-gray-500 whitespace-nowrap">{formatDuration(run.metrics.duration)}</span>
           {!run.previousRunId && !run.replayedFrom && <span className="text-gray-400 whitespace-nowrap">No earlier successful run; this input is now the baseline</span>}

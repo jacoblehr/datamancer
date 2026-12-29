@@ -101,7 +101,7 @@ export function ColumnOptions({ op, params, updateParam, allCols, enumPairs, upd
               </button>
             </div>
           ))}
-          <button className="flex items-center gap-1 text-xs text-brand/80 hover:text-brand" onClick={addEnumPair}>
+          <button className="flex items-center gap-1 text-xs text-brand hover:text-brand-hover" onClick={addEnumPair}>
             <Plus size={11} aria-hidden /> Add rename
           </button>
         </div>
