@@ -312,9 +312,9 @@ func TestPublishRefusesAnOutdatedClientSelection(t *testing.T) {
 	}
 }
 
-// The guard on the snapshot folder and the write must mean the same file, even
-// when the path goes through a symlink and then "..".
-func TestPublishChecksAndWritesTheSamePath(t *testing.T) {
+// The guard on the snapshot folder and the write must mean the same file, so a
+// path with ".." is refused and nothing is rewritten on the user's behalf.
+func TestPublishRefusesDotDotInTheDestination(t *testing.T) {
 	f := newPublishFixture(t)
 	run := f.run(f.wf.ID, map[string]string{"main": f.dataset.ID})
 	snapshot := f.s.store.DatasetSnapshotPath(f.dataset.ID)
@@ -325,6 +325,8 @@ func TestPublishChecksAndWritesTheSamePath(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(outer, "datasets"), 0o700); err != nil {
 		t.Fatal(err)
 	}
+	lexical := filepath.Join(outer, "datasets", filepath.Base(snapshot))
+	f.write(lexical, "last good\n")
 	link := filepath.Join(outer, "link")
 	if err := os.Symlink(filepath.Dir(snapshot), link); err != nil {
 		t.Skip("symlinks are not available:", err)
@@ -332,8 +334,22 @@ func TestPublishChecksAndWritesTheSamePath(t *testing.T) {
 	sep := string(os.PathSeparator)
 	path := link + sep + ".." + sep + "datasets" + sep + filepath.Base(snapshot)
 
-	f.publish(f.wf.ID, run.ID, path, true)
-	if f.read(snapshot) != before {
-		t.Fatal("publish overwrote a private snapshot")
+	code, body := call(t, f.s, http.MethodPost, "/workflows/"+f.wf.ID+"/publish",
+		publishRequest{RunID: run.ID, OutputPath: path, Replace: true})
+	if code != http.StatusBadRequest || !strings.Contains(string(body), "cannot contain") {
+		t.Fatalf("publish = %d %s", code, body)
+	}
+	if f.read(snapshot) != before || f.read(lexical) != "last good\n" {
+		t.Fatal("a refused publish changed a file")
+	}
+
+	// Two dots inside a name are not a path component, and the path is kept as given.
+	normal := filepath.Join(outer, "report..v2.csv")
+	code, response := f.publish(f.wf.ID, run.ID, normal, false)
+	if code != http.StatusOK || response.Failure != nil || response.LastPublished.Path != normal {
+		t.Fatalf("normal path = %d %+v", code, response)
+	}
+	if !strings.Contains(f.read(normal), "149,name 149\n") {
+		t.Fatal("normal path was not written")
 	}
 }

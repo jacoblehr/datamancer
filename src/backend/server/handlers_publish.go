@@ -249,12 +249,14 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
-	// One spelling for the checks, the write and the record. The snapshot guard
-	// resolves ".." in the text, while a rename would follow a symlink first.
-	req.OutputPath = filepath.Clean(req.OutputPath)
 	switch ext := strings.ToLower(filepath.Ext(req.OutputPath)); {
 	case !filepath.IsAbs(req.OutputPath):
 		writeError(w, http.StatusBadRequest, "outputPath must be an absolute file path")
+		return
+	// The snapshot guard reads ".." in the text, while the write follows a
+	// symlink first. Refuse rather than rewrite what the user confirmed.
+	case slices.Contains(strings.Split(filepath.ToSlash(req.OutputPath), "/"), ".."):
+		writeError(w, http.StatusBadRequest, "The destination path cannot contain “..”. Choose the folder directly.")
 		return
 	case ext != ".csv" && ext != ".xlsx" && ext != ".parquet":
 		writeError(w, http.StatusBadRequest, "publish to a .csv, .xlsx or .parquet file")
