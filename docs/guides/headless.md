@@ -227,7 +227,7 @@ A field needs `timezone` when either side is a date and time, including the resu
 
 **With any other zone, times without a zone are read as local times in that zone**, and times that had an offset stay the instant they were. To do this safely, each compared column must record which kind it is:
 
-- Imports of CSV, Excel, JSON, Parquet and SQLite record it for every timestamp column. A CSV, Excel or JSON column that mixes times with and without offsets, or writes an offset without seconds (`10:00+02:00` or `10:00Z`), stays text and is refused. A SQLite date/time column that mixes them imports as before but is unknown.
+- Imports of CSV, Excel, JSON, Parquet and SQLite record it for every timestamp column. A CSV, Excel or JSON column that mixes times with and without offsets, or writes an offset without seconds (`10:00+02:00` or `10:00Z`), stays text and is refused. A SQLite date/time column that mixes them imports as before but is unknown, as is any declared date/time column read by a custom import query.
 - Built-in steps keep the record for values they do not rewrite. A rewritten column, a computed column, a pivot column, and a union of different kinds are unknown.
 - Custom SQL and computed columns are unknown unless they yield `TIMESTAMP WITH TIME ZONE`, for example `strptime(text, '%Y-%m-%d %H:%M%z')`. An expression that is only a column name keeps that column's record. There is no way to declare a computed zone-less time as local.
 - Datasets imported by an earlier version are unknown. Reimport the source; stored data is never rewritten or guessed.

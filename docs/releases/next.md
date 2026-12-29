@@ -8,6 +8,7 @@ A compare field's `timezone` now accepts IANA zone names such as `Europe/Berlin`
 - With another zone, findings show each value with its zone, for example `2025-01-15 10:00:00 Europe/Paris = 2025-01-15 09:00:00 UTC`.
 - With another zone, times without a zone are read as local times in it. Times the clocks skipped or showed twice fail the compare.
 - **Reimport your data before using another zone.** Datasets imported by earlier versions do not record whether their times had a zone, and are refused. Nothing stored is rewritten.
+- Declared date/time columns of a SQLite import that uses a custom query are unknown; import the table to compare them in another zone.
 - Custom SQL and computed columns are unknown unless they yield `TIMESTAMP WITH TIME ZONE`.
 
 See [comparing in the headless guide](../guides/headless.md).

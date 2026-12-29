@@ -172,3 +172,15 @@ func TestCompareRefusesUnclassifiedInZone(t *testing.T) {
 		t.Errorf("matching keys: %v", err)
 	}
 }
+
+// Goal: the check that converts every local time handles any column name.
+func TestCompareZoneQuotedColumnName(t *testing.T) {
+	s := openTestStore(t)
+	const name = `a"t'; --`
+	rows := `SELECT 1 AS id, TIMESTAMP '2025-03-30 02:30' AS "a""t'; --"`
+	ds := zonedDataset(t, s, "quoted", rows, map[string]string{name: domain.TimestampNaive})
+	spec := zoneSpec(map[string]any{"expected": name, "actual": name, "timezone": "Europe/Paris"})
+	if _, err := s.compareRelationOf(t, ds, ds, spec); err == nil || !strings.Contains(err.Error(), "nonexistent local time") {
+		t.Fatalf("err = %v", err)
+	}
+}

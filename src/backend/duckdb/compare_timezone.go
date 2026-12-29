@@ -19,7 +19,7 @@ import (
 const localToUTCName = "dm_local_to_utc"
 
 // reimportGuidance ends every refusal of a column whose meaning was not recorded.
-const reimportGuidance = "reimport the source file or database table (values are never guessed or rewritten), or compare with timezone: UTC"
+const reimportGuidance = "reimport the source file or database table (a custom import query does not record this; values are never guessed or rewritten), or compare with timezone: UTC"
 
 type localToUTCFunc struct{ timestamp, text duckdbdriver.TypeInfo }
 
@@ -162,14 +162,35 @@ func (s *Store) zonedValue(side compareSide, field domain.CompareField) (*zonedS
 	convert := func(value string) string {
 		return localToUTCName + "(CAST(" + value + " AS TIMESTAMP), " + quoteLiteral(field.Timezone) + ", " + quoteLiteral(field.Expected) + ")"
 	}
-	query := "SELECT count(" + convert(fieldExpression(side.name, side.expression)) + ") FROM " + SnapshotSource(side.dataset.SnapshotPath)
-	var converted int64
-	if err := s.DB().QueryRow(query).Scan(&converted); err != nil {
+	if err := s.checkLocalTimes(side, field); err != nil {
 		return nil, fmt.Errorf("compare: read %s field %q in %s: %w", side.role, field.Expected, field.Timezone, err)
 	}
 	return &zonedSide{utc: convert, shown: func(value string) string {
 		return "CAST(" + value + " AS VARCHAR) || " + quoteLiteral(" "+field.Timezone+" = ") + " || CAST(" + convert(value) + " AS VARCHAR) || ' UTC'"
 	}}, nil
+}
+
+// checkLocalTimes converts every value of a zone-less side. Such a side is
+// always a column, possibly named by an expression: a computed zone-less value
+// is refused before this. The column name is the snapshot's own and everything
+// else is bound.
+func (s *Store) checkLocalTimes(side compareSide, field domain.CompareField) error {
+	requested := side.name
+	if side.expression != "" {
+		requested = timestampReference(side.dataset.Columns, side.expression)
+	}
+	ctx := context.Background()
+	columns, err := s.snapshotColumns(ctx, side.dataset.SnapshotPath)
+	if err != nil {
+		return err
+	}
+	column, err := columnAsStored(columns, requested)
+	if err != nil {
+		return err
+	}
+	var converted int64
+	return s.DB().QueryRowContext(ctx, "SELECT count("+localToUTCName+"(CAST("+quoteIdent(column)+" AS TIMESTAMP), ?, ?)) FROM read_parquet(?)",
+		field.Timezone, field.Expected, side.dataset.SnapshotPath).Scan(&converted)
 }
 
 // nonUTCZone returns a field timezone that needs conversion, or "".

@@ -133,12 +133,24 @@ func TestImportRecordsTimestampKinds(t *testing.T) {
 		('2025-01-02 10:00:00', '2025-01-02 10:00:00Z', '2025-01-02 10:00:00Z', '2025-01-02 10:00:00 +0000 UTC', '2025-01-02')`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := db.Exec(`CREATE TABLE "odd ""name""" AS SELECT * FROM e WHERE 0;
+		CREATE TABLE typed (at TIMESTAMP, z DATETIME, mixed TIMESTAMP, gostring DATETIME, day DATE);
+		DROP TABLE "odd ""name"""; ALTER TABLE typed RENAME TO "odd ""name""";
+		INSERT INTO "odd ""name""" SELECT * FROM e`); err != nil {
+		t.Fatal(err)
+	}
 	for name, source := range map[string]domain.DatasetSource{
-		"sqlite table": {Type: domain.DatasetSourceSQLite, FilePath: database, Table: "e"},
-		"sqlite query": {Type: domain.DatasetSourceSQLite, FilePath: database, Query: "SELECT * FROM e ORDER BY at; -- done"},
+		"sqlite table":  {Type: domain.DatasetSourceSQLite, FilePath: database, Table: "e"},
+		"sqlite query":  {Type: domain.DatasetSourceSQLite, FilePath: database, Query: "SELECT * FROM e ORDER BY at; -- done"},
+		"sqlite quoted": {Type: domain.DatasetSourceSQLite, FilePath: database, Table: `main.ODD "name"`},
 	} {
 		ds := temporalImport(t, s, source)
-		expectKinds(t, name, ds, map[string]string{"at": naive, "z": zoned, "mixed": unknown, "gostring": zoned, "day": naive})
+		want := map[string]string{"at": naive, "z": zoned, "mixed": unknown, "gostring": zoned, "day": naive}
+		if source.Query != "" {
+			// A custom query is not rerun, so what it stored is not known.
+			want = map[string]string{"at": unknown, "z": unknown, "mixed": unknown, "gostring": unknown, "day": unknown}
+		}
+		expectKinds(t, name, ds, want)
 		// The values are what 0.1.1 imported: every column a UTC timestamp.
 		var row string
 		if err := s.duckDB.DB().QueryRow("SELECT concat_ws('|', at, z, mixed, gostring, day) FROM " + duckdb.SnapshotSource(ds.SnapshotPath) + " ORDER BY at LIMIT 1").Scan(&row); err != nil {

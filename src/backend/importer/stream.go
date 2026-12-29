@@ -19,6 +19,7 @@ import (
 	"github.com/xuri/excelize/v2"
 
 	"datamancer/src/backend/domain"
+	"datamancer/src/backend/sqlident"
 )
 
 // RowStream yields a source's rows one at a time so imports never hold a
@@ -471,7 +472,7 @@ func openSQL(ctx context.Context, source domain.DatasetSource) (*RowStream, erro
 		db.Close()
 		return nil, err
 	}
-	rows, temporal, stored, err := sqliteTemporalText(ctx, db, rows, query)
+	rows, temporal, stored, err := sqliteTemporalText(ctx, db, rows, source.Table)
 	if err != nil {
 		db.Close()
 		return nil, fmt.Errorf("importer/%s: read original timestamp values: %w", source.Type, err)
@@ -526,48 +527,72 @@ func openSQL(ctx context.Context, source domain.DatasetSource) (*RowStream, erro
 	return stream, nil
 }
 
-// trailingSemicolon matches a statement's end and any comments after it, which
-// cannot follow the statement inside a subquery.
-var trailingSemicolon = regexp.MustCompile(`;(\s|--[^\n]*|/\*([^*]|\*+[^*/])*\*+/)*$`)
-
-// sqliteTemporalText reruns a query with declared date/time columns so that
-// each row also carries their stored text: the driver reads them as time.Time,
+// sqliteTemporalText reruns a table import so that each row also carries the
+// stored text of its date/time columns: the driver reads them as time.Time,
 // where an absent offset is indistinguishable from Z. SQLite's unary + leaves
 // the stored value intact but removes its declared type. The values themselves
 // are read as before. temporal lists the date/time columns and stored the ones
-// whose text follows the row. If the query cannot be wrapped, stored is empty
-// and the temporal columns stay unclassified.
-func sqliteTemporalText(ctx context.Context, db *sql.DB, rows *sql.Rows, query string) (_ *sql.Rows, temporal, stored []int, err error) {
+// whose text follows the row. A custom query is never run a second time or
+// rewritten, so its date/time columns have no stored text and stay unclassified.
+func sqliteTemporalText(ctx context.Context, db *sql.DB, rows *sql.Rows, table string) (_ *sql.Rows, temporal, stored []int, err error) {
 	types, err := rows.ColumnTypes()
 	if err != nil {
 		rows.Close()
 		return nil, nil, nil, err
 	}
-	names := make([]string, len(types))
-	var texts []string
 	for i, column := range types {
-		names[i] = fmt.Sprintf("c%d", i)
 		switch strings.ToUpper(column.DatabaseTypeName()) {
 		// The declared types modernc.org/sqlite reads as time.Time.
 		case "DATE", "DATETIME", "TIMESTAMP":
 			temporal = append(temporal, i)
-			texts = append(texts, "+"+names[i])
 		}
 	}
-	if len(temporal) == 0 {
-		return rows, nil, nil, nil
+	if len(temporal) == 0 || table == "" {
+		return rows, temporal, nil, nil
+	}
+	catalogTable, err := sqliteCatalogTable(ctx, db, table)
+	if errors.Is(err, sql.ErrNoRows) {
+		return rows, temporal, nil, nil
+	}
+	if err != nil {
+		rows.Close()
+		return nil, nil, nil, err
+	}
+	names, err := rows.Columns()
+	if err != nil {
+		rows.Close()
+		return nil, nil, nil, err
 	}
 	if err := rows.Close(); err != nil {
 		return nil, nil, nil, err
 	}
-	columns := strings.Join(names, ",")
-	wrapped := "WITH datamancer_timestamp_source(" + columns + ") AS (\n" + trailingSemicolon.ReplaceAllString(query, "") +
-		"\n) SELECT " + columns + "," + strings.Join(texts, ",") + " FROM datamancer_timestamp_source"
-	if rows, err = db.QueryContext(ctx, wrapped); err == nil {
-		return rows, temporal, temporal, nil
+	// Columns are qualified so that SQLite cannot read a name as a string.
+	selected := make([]string, 0, len(names)+len(temporal))
+	for _, name := range names {
+		selected = append(selected, "source."+sqlident.Quote(name))
 	}
-	rows, err = db.QueryContext(ctx, query)
-	return rows, temporal, nil, err
+	for _, i := range temporal {
+		selected = append(selected, "+source."+sqlident.Quote(names[i]))
+	}
+	rows, err = db.QueryContext(ctx, "SELECT "+strings.Join(selected, ", ")+" FROM main."+sqlident.Quote(catalogTable)+" AS source")
+	return rows, temporal, temporal, err
+}
+
+// sqliteCatalogTable returns the database's own spelling of a requested table
+// or view, so that SQL is only built from names read from the database.
+func sqliteCatalogTable(ctx context.Context, db *sql.DB, requested string) (string, error) {
+	var parts []string
+	for _, part := range strings.Split(requested, ".") {
+		if part = strings.TrimSpace(part); part != "" {
+			parts = append(parts, part)
+		}
+	}
+	if len(parts) == 0 || len(parts) > 2 || (len(parts) == 2 && !strings.EqualFold(parts[0], "main")) {
+		return "", sql.ErrNoRows
+	}
+	var name string
+	err := db.QueryRowContext(ctx, "SELECT name FROM main.sqlite_master WHERE type IN ('table', 'view') AND name = ? COLLATE NOCASE", parts[len(parts)-1]).Scan(&name)
+	return name, err
 }
 
 const mixedTimestamps = "mixed"
