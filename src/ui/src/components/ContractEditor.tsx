@@ -71,7 +71,7 @@ export function ContractEditor({ contract, label, onSave }: Props) {
         Expected columns for the <span className="text-gray-200">{label ?? (contract.name || contract.id)}</span> input.
         Use aliases for alternate column names Datamancer should match automatically.
       </p>
-      <p id={requiredNoteId} className="text-gray-400">Required: Has no effect on whether a missing unused column stops a run.</p>
+      <p id={requiredNoteId} className="text-gray-400">Required: untick to let a run continue without a column your steps use; it is filled with empty values. An unticked column that no step uses also stays in the output, empty.</p>
       <ul className="space-y-2">
         {rows.map((row, i) => (
           <li key={i} className="space-y-1.5 rounded-lg border border-surface-border bg-surface/50 p-2">
