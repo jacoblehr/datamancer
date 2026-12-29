@@ -48,7 +48,36 @@ const (
 	// MetaTemporal prefixes a column name to record how the importer read its
 	// date/time values (for example "naive" for zone-less timestamps).
 	MetaTemporal = "temporal:"
+	// MetaTemporalVersion distinguishes trustworthy labels from earlier guesses.
+	MetaTemporalVersion = "temporalVersion"
+	TemporalVersion     = "1"
+	TimestampNaive      = "naive"
+	TimestampZoned      = "timezone-aware"
 )
+
+// TimestampKind is empty when the source semantics cannot be established.
+func (d *Dataset) TimestampKind(name string) string {
+	if d.Meta[MetaTemporalVersion] != TemporalVersion {
+		return ""
+	}
+	switch kind := d.Meta[MetaTemporal+name]; kind {
+	case TimestampNaive, TimestampZoned:
+		return kind
+	}
+	return ""
+}
+
+func IsTimestamp(dbType string) bool {
+	switch dbType {
+	case "TIMESTAMP", "TIMESTAMP_S", "TIMESTAMP_MS", "TIMESTAMP_NS", "TIMESTAMP WITH TIME ZONE", "TIMESTAMPTZ":
+		return true
+	}
+	return false
+}
+
+func IsZonedTimestamp(dbType string) bool {
+	return dbType == "TIMESTAMP WITH TIME ZONE" || dbType == "TIMESTAMPTZ"
+}
 
 // HasSourceOrdinal reports whether the snapshot carries source row ordinals.
 func (d *Dataset) HasSourceOrdinal() bool { return d.Meta[MetaSourceOrdinal] == "true" }

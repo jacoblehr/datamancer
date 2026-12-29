@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"datamancer/src/backend/domain"
+	"datamancer/src/backend/duckdb"
 
 	"github.com/google/uuid"
 )
@@ -161,5 +162,7 @@ func (s *Server) applyReplacement(ctx context.Context, input *domain.Dataset, sp
 		meta = map[string]string{}
 	}
 	meta[replacementChangesMeta] = strconv.FormatInt(changed, 10)
-	return s.sqlDataset(ctx, input, query, cacheID, meta)
+	// Replacement only accepts text, so all timestamp columns pass through.
+	kinds := duckdb.TransformTimestampKinds(input, reference, spec)
+	return s.sqlDatasetWithTimestamps(ctx, input, query, cacheID, meta, kinds, nil)
 }

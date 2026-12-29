@@ -8,6 +8,9 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"sync"
+	"time"
+	_ "time/tzdata" // Zone names resolve on machines without a zone database.
 )
 
 // Compare finding categories; CompareCategories lists them in gate order.
@@ -118,15 +121,36 @@ func ParseCompareSpec(params map[string]any) (CompareSpec, error) {
 	return spec, compareTimezones(spec.Fields)
 }
 
-// ErrCompareTimezone marks a field timezone other than UTC.
-var ErrCompareTimezone = errors.New(`only timezone "UTC" is supported; times without a zone are compared as UTC`)
+// ErrCompareTimezone marks a field timezone that names no zone.
+var ErrCompareTimezone = errors.New(`unknown timezone; use "UTC" or an IANA name such as "Europe/Paris"`)
 
-// compareTimezones refuses every zone but UTC: the engine compares times
-// without a zone as UTC, so accepting another zone would silently ignore it.
+var compareZones sync.Map // zone name to *time.Location
+
+// LoadCompareZone resolves an IANA zone name. "Local" is refused: a compare
+// must give the same result on every machine.
+func LoadCompareZone(name string) (*time.Location, error) {
+	if cached, ok := compareZones.Load(name); ok {
+		return cached.(*time.Location), nil
+	}
+	if name == "" || name == "Local" {
+		return nil, ErrCompareTimezone
+	}
+	location, err := time.LoadLocation(name)
+	if err != nil {
+		return nil, ErrCompareTimezone
+	}
+	compareZones.Store(name, location)
+	return location, nil
+}
+
+// compareTimezones refuses unknown zones rather than silently ignoring them.
 func compareTimezones(fields []CompareField) error {
 	for i, f := range fields {
-		if f.Timezone != "" && !strings.EqualFold(f.Timezone, "UTC") {
-			return fmt.Errorf("compare: params.fields[%d].timezone %q: %w", i, f.Timezone, ErrCompareTimezone)
+		if f.Timezone == "" || strings.EqualFold(f.Timezone, "UTC") {
+			continue
+		}
+		if _, err := LoadCompareZone(f.Timezone); err != nil {
+			return fmt.Errorf("compare: params.fields[%d].timezone %q: %w", i, f.Timezone, err)
 		}
 	}
 	return nil

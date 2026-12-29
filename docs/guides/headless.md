@@ -221,7 +221,18 @@ fields:
 
 A key mapping accepts `expected`, `actual`, `normalization` and `cast`; a field mapping accepts `expected`, `actual`, `absolute`, `relative`, `expected_expression`, `actual_expression` and `timezone`. `left` and `right` are older spellings of `expected` and `actual`. Any other key is an error, so a misspelt setting cannot silently leave a comparison exact.
 
-**Times without a zone are treated as UTC.** A time with an offset (`10:00+02:00`) is converted to UTC, so it equals `08:00` written without one. A field needs `timezone: UTC` when either side is a date and time, including the result of an expression. `UTC` is the only accepted value: other zones, such as `Europe/Berlin`, are refused and not converted. If a file holds local times, state each time's offset in the data or in the expression that reads it.
+A field needs `timezone` when either side is a date and time, including the result of an expression. It takes `UTC` or an IANA zone name such as `Europe/Berlin`; offsets (`+02:00`), `Local` and misspelt names are refused.
+
+**With `timezone: UTC`, times without a zone are read as UTC.** A time with an offset (`10:00+02:00`) is converted to UTC on import, so it equals `08:00` written without one.
+
+**With any other zone, times without a zone are read as local times in that zone**, and times that had an offset stay the instant they were. To do this safely, each compared column must record which kind it is:
+
+- Imports of CSV, Excel, JSON, Parquet and SQLite record it for every timestamp column. A CSV, Excel or JSON column that mixes times with and without offsets, or writes an offset without seconds (`10:00+02:00` or `10:00Z`), stays text and is refused. A SQLite date/time column that mixes them imports as before but is unknown, as is any declared date/time column read by a custom import query.
+- Built-in steps keep the record for values they do not rewrite. A rewritten column, a computed column, a pivot column, and a union of different kinds are unknown.
+- Custom SQL and computed columns are unknown unless they yield `TIMESTAMP WITH TIME ZONE`, for example `strptime(text, '%Y-%m-%d %H:%M%z')`. An expression that is only a column name keeps that column's record. There is no way to declare a computed zone-less time as local.
+- Datasets imported by an earlier version are unknown. Reimport the source; stored data is never rewritten or guessed.
+
+The compare fails, naming the field, when a column is unknown or not a timestamp, or when any row holds a local time the clocks skipped (spring forward) or showed twice (autumn). Keys are matched as stored and are never converted, so a timestamp key must record the same kind on both sides. Findings show the zone: a time without one as `2025-01-15 10:00:00 Europe/Berlin = 2025-01-15 09:00:00 UTC`, one with an offset as its UTC value. No DuckDB extension is needed.
 
 Desktop and headless runs use the same comparison engine. By default, findings other than matches and tolerated
 numeric differences reject the run. A compare step can set `params.fail_on` to the categories that should reject it;

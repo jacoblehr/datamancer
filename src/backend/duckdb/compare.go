@@ -158,6 +158,11 @@ func (s *Store) CompareRelation(expected, actual *domain.Dataset, spec domain.Co
 			return "", fmt.Errorf("compare: actual key column %q not found", k.Actual)
 		}
 	}
+	if err := s.checkZonedKeys(expected, actual, keys, fields); err != nil {
+		return "", err
+	}
+	// Outside UTC, each side of a field is compared by its UTC reading.
+	zonedSides := make([][2]*zonedSide, len(fields))
 	numeric, exact := make([]bool, len(fields)), make([]bool, len(fields))
 	floatE, floatA := make([]bool, len(fields)), make([]bool, len(fields))
 	for i, f := range fields {
@@ -184,6 +189,18 @@ func (s *Store) CompareRelation(expected, actual *domain.Dataset, spec domain.Co
 		}
 		if _, ok := actualCols[f.Actual]; !ok && f.ActualExpression == "" {
 			return "", fmt.Errorf("compare: actual field column %q not found", f.Actual)
+		}
+		if nonUTCZone(f.Timezone) != "" {
+			var err error
+			sides := [2]compareSide{
+				{dataset: expected, name: f.Expected, expression: f.ExpectedExpression, column: expectedCols[f.Expected], role: "expected"},
+				{dataset: actual, name: f.Actual, expression: f.ActualExpression, column: actualCols[f.Actual], role: "actual"},
+			}
+			for side := range sides {
+				if zonedSides[i][side], err = s.zonedValue(sides[side], f); err != nil {
+					return "", err
+				}
+			}
 		}
 		if f.ExpectedExpression == "" && f.ActualExpression == "" {
 			continue
@@ -284,6 +301,10 @@ func (s *Store) CompareRelation(expected, actual *domain.Dataset, spec domain.Co
 	for i, f := range fields {
 		ev, av := "j."+quoteIdent("ef_"+strconv.Itoa(i)), "j."+quoteIdent("af_"+strconv.Itoa(i))
 		shownE, shownA := ev, av
+		if zone := zonedSides[i]; zone[0] != nil {
+			shownE, shownA = zone[0].shown(ev), zone[1].shown(av)
+			ev, av = zone[0].utc(ev), zone[1].utc(av)
+		}
 		if exact[i] {
 			// Compare as exact decimals: left to DuckDB, a DOUBLE on either side
 			// would round the other and hide the difference.
@@ -405,7 +426,7 @@ func sideHasTime(ds *domain.Dataset, column domain.Column, name, expression, dbT
 }
 
 func missingTimezone(field domain.CompareField) error {
-	return fmt.Errorf("compare: field %q contains a date and time; set timezone: UTC on the field (times without a zone are compared as UTC)", field.Expected)
+	return fmt.Errorf("compare: field %q contains a date and time; set timezone: UTC on the field (times without a zone are compared as UTC), or the IANA zone they were recorded in", field.Expected)
 }
 
 func compatibleCompareTypes(expected, actual domain.Column) bool {
