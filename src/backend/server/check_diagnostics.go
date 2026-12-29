@@ -50,14 +50,15 @@ func (s *Server) handleCheckSample(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Pages default to 10 rows (the original size) and never exceed 100.
-	offset, limit := int64(0), int64(10)
+	offset, limit := int64(0), 10
 	if v, err := strconv.ParseInt(r.URL.Query().Get("offset"), 10, 64); err == nil && v > 0 {
 		offset = v
 	}
-	if v, err := strconv.ParseInt(r.URL.Query().Get("limit"), 10, 64); err == nil && v > 0 {
+	// Parsed as int, the type the page budget takes, so nothing is narrowed.
+	if v, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && v > 0 {
 		limit = min(v, 100)
 	}
-	positions, total, err := s.duckDB.CheckFailureRows(r.Context(), ds.SnapshotPath, *run.CheckFailure, offset, limit)
+	positions, total, err := s.duckDB.CheckFailureRows(r.Context(), ds.SnapshotPath, *run.CheckFailure, offset, int64(limit))
 	if err != nil {
 		writeError(w, http.StatusUnprocessableEntity, "cannot read the retained check snapshot")
 		return
@@ -65,7 +66,7 @@ func (s *Server) handleCheckSample(w http.ResponseWriter, r *http.Request) {
 	body := map[string]any{"positions": positions, "total": total, "offset": offset, "limit": limit, "datasetId": ds.ID}
 	// Cell values are sent only when asked for, to show them on screen.
 	if r.URL.Query().Get("rows") == "true" {
-		if err := checkPageShape(ds, int(limit)); err != nil {
+		if err := checkPageShape(ds, limit); err != nil {
 			s.writeErr(w, err)
 			return
 		}

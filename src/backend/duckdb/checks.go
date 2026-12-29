@@ -112,38 +112,45 @@ func assertSQL(source string, byName map[string]domain.Column, spec domain.Trans
 	if err != nil {
 		return "", err
 	}
+	// SQL is built from column.Name, the dataset's own spelling, and never from
+	// the names in the request.
 	var violation, message string
 	switch a.check {
 	case "unique":
 		quoted := make([]string, len(a.columns))
+		names := make([]string, len(a.columns))
 		for i, name := range a.columns {
-			if _, ok := byName[name]; !ok {
+			column, ok := byName[name]
+			if !ok {
 				return "", fmt.Errorf("check unique: column %q not found", name)
 			}
-			quoted[i] = quoteIdent(name)
+			names[i] = column.Name
+			quoted[i] = quoteIdent(column.Name)
 		}
 		// A boxed key treats NULL as a value even for a one-column key.
 		tuple := "row(" + strings.Join(quoted, ", ") + ")"
 		// Rows beyond the first of each key: the number of duplicates.
 		violation = fmt.Sprintf("(SELECT count(*) - count(DISTINCT %s) FROM %s)", tuple, source)
-		message = fmt.Sprintf("'%s' || %s || ' duplicate value(s) of %s'", checkFailedPrefix, violation, escapeLiteral(strings.Join(a.columns, ", "))) + " || ' (expected 0)'"
+		message = fmt.Sprintf("'%s' || %s || ' duplicate value(s) of %s'", checkFailedPrefix, violation, escapeLiteral(strings.Join(names, ", "))) + " || ' (expected 0)'"
 		violation += " > 0"
 	case "not_null":
-		if _, ok := byName[a.column]; !ok {
+		column, ok := byName[a.column]
+		if !ok {
 			return "", fmt.Errorf("check not_null: column %q not found", a.column)
 		}
 		percent := strconv.FormatFloat(a.minPercent, 'f', -1, 64)
-		filled := fmt.Sprintf("(SELECT CASE WHEN count(*) = 0 THEN 100 ELSE 100.0 * count(%s) / count(*) END FROM %s)", quoteIdent(a.column), source)
+		filled := fmt.Sprintf("(SELECT CASE WHEN count(*) = 0 THEN 100 ELSE 100.0 * count(%s) / count(*) END FROM %s)", quoteIdent(column.Name), source)
 		violation = fmt.Sprintf("%s < %s", filled, percent)
 		message = fmt.Sprintf("'%s%s is ' || round(%s, 1) || '%% filled in, below the required %s%%'",
-			checkFailedPrefix, escapeLiteral(a.column), filled, percent)
+			checkFailedPrefix, escapeLiteral(column.Name), filled, percent)
 	case "nonblank":
-		if _, ok := byName[a.column]; !ok {
+		column, ok := byName[a.column]
+		if !ok {
 			return "", fmt.Errorf("check nonblank: column %q not found", a.column)
 		}
-		blanks := fmt.Sprintf("(SELECT count(*) FROM %s WHERE %s)", source, blankSQL(a.column))
+		blanks := fmt.Sprintf("(SELECT count(*) FROM %s WHERE %s)", source, blankSQL(column.Name))
 		violation = blanks + " > 0"
-		message = fmt.Sprintf("'%s' || %s || ' blank value(s) of %s (empty, spaces or null)'", checkFailedPrefix, blanks, escapeLiteral(a.column))
+		message = fmt.Sprintf("'%s' || %s || ' blank value(s) of %s (empty, spaces or null)'", checkFailedPrefix, blanks, escapeLiteral(column.Name))
 	case "row_count":
 		count := "(SELECT count(*) FROM " + source + ")"
 		var bounds, expect []string
@@ -200,15 +207,37 @@ func flaggedQuery(check domain.RunCheckFailure) (string, bool) {
 	return "", false
 }
 
+// flaggedSnapshotQuery is flaggedQuery for the snapshot at path. The check's
+// column names come from a request or a stored run, so each must name a column
+// of the snapshot, and the SQL is built from the snapshot's spelling of it.
+func (s *Store) flaggedSnapshotQuery(ctx context.Context, path string, check domain.RunCheckFailure) (string, bool, error) {
+	if _, ok := flaggedQuery(check); !ok {
+		return "", false, nil
+	}
+	stored, err := s.snapshotColumns(ctx, path)
+	if err != nil {
+		return "", false, err
+	}
+	columns := make([]string, len(check.Columns))
+	for i, name := range check.Columns {
+		if columns[i], err = columnAsStored(stored, name); err != nil {
+			return "", false, fmt.Errorf("check %s: %w", check.Check, err)
+		}
+	}
+	// A new value, so that none of the given names can reach the query.
+	flagged, ok := flaggedQuery(domain.RunCheckFailure{Check: check.Check, Columns: columns})
+	return flagged, ok, nil
+}
+
 // CheckFailureCount returns how many snapshot rows fail the check. Row-count
 // checks and checks without columns have no rows to count and return 0.
 func (s *Store) CheckFailureCount(ctx context.Context, path string, check domain.RunCheckFailure) (int64, error) {
-	flagged, ok := flaggedQuery(check)
-	if !ok {
-		return 0, nil
+	flagged, ok, err := s.flaggedSnapshotQuery(ctx, path, check)
+	if err != nil || !ok {
+		return 0, err
 	}
 	var total int64
-	err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM ("+flagged+") f WHERE f.invalid", path).Scan(&total)
+	err = s.db.QueryRowContext(ctx, "SELECT count(*) FROM ("+flagged+") f WHERE f.invalid", path).Scan(&total)
 	return total, err
 }
 
@@ -225,7 +254,10 @@ func (s *Store) CheckFailureRows(ctx context.Context, path string, check domain.
 	if total == 0 || limit <= 0 {
 		return list, total, nil
 	}
-	flagged, _ := flaggedQuery(check)
+	flagged, _, err := s.flaggedSnapshotQuery(ctx, path, check)
+	if err != nil {
+		return nil, 0, err
+	}
 	rows, err := s.db.QueryContext(ctx, "SELECT f.pos FROM ("+flagged+") f WHERE f.invalid ORDER BY f.ord, f.pos LIMIT ? OFFSET ?", path, limit, offset)
 	if err != nil {
 		return nil, 0, err
@@ -272,9 +304,18 @@ type CheckPreview struct {
 
 // previewCheck runs an assert's check over the whole input. A violated rule
 // returns its result rather than an error, so the rule can still be saved.
-func (s *Store) previewCheck(ctx context.Context, input *domain.Dataset, spec domain.TransformSpec, query string) (*CheckPreview, error) {
+func (s *Store) previewCheck(ctx context.Context, input *domain.Dataset, spec domain.TransformSpec) (*CheckPreview, error) {
+	// Built here from assertSQL alone, so no other step's SQL can reach this query.
+	byName := make(map[string]domain.Column, len(input.Columns))
+	for _, column := range filterPublicColumns(input.Columns) {
+		byName[column.Name] = column
+	}
+	query, err := assertSQL(SnapshotSource(input.SnapshotPath), byName, spec)
+	if err != nil {
+		return nil, err
+	}
 	var passing int64
-	err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM ("+query+")").Scan(&passing)
+	err = s.db.QueryRowContext(ctx, "SELECT count(*) FROM ("+query+")").Scan(&passing)
 	if err == nil {
 		return &CheckPreview{Passes: true, Check: CheckFailureOf(spec).Check}, nil
 	}

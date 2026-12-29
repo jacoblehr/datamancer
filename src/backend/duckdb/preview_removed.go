@@ -124,8 +124,19 @@ func (s *Store) duplicatePositions(ctx context.Context, numbered, position strin
 			keys = append(keys, column.Name)
 		}
 	}
+	// The configured names come from the request: each must name a column of
+	// the input, and the SQL is built from the input's spelling of it.
+	stored := make([]string, len(columns))
+	for i, column := range columns {
+		stored[i] = column.Name
+	}
+	texts := make([]string, len(keys))
 	for i, name := range keys {
-		keys[i] = "CAST(" + quoteIdent(name) + " AS VARCHAR)"
+		column, err := columnAsStored(stored, name)
+		if err != nil {
+			return nil, fmt.Errorf("dedup: %w", err)
+		}
+		texts[i] = "CAST(" + quoteIdent(column) + " AS VARCHAR)"
 	}
 	kept := "min"
 	if spec.Params["keep"] == "last" {
@@ -133,7 +144,7 @@ func (s *Store) duplicatePositions(ctx context.Context, numbered, position strin
 	}
 
 	table := "removed_" + strings.ReplaceAll(uuid.New().String(), "-", "_")
-	create := "CREATE TEMP TABLE " + table + " AS SELECT " + position + " AS pos, " + rowDigestSQL(keys) + " AS digest FROM " + numbered
+	create := "CREATE TEMP TABLE " + table + " AS SELECT " + position + " AS pos, " + rowDigestSQL(texts) + " AS digest FROM " + numbered
 	if err := s.execFewThreads(ctx, create); err != nil {
 		return nil, err
 	}

@@ -48,6 +48,18 @@ steps:
 		Rows      []map[string]any
 	}
 	lifecycleRequest(t, s, http.MethodGet, "/runs/"+result.Run.ID+"/check-sample?rows=true&limit=100", nil, &sample)
+	// The page size is bounded whatever the query says: past 32 bits it is
+	// capped, and a negative or non-numeric one takes the default.
+	for _, c := range []struct {
+		limit string
+		want  int
+	}{{"4294967297", 100}, {"-1", 10}, {"many", 10}, {"99999999999999999999", 10}} {
+		var page struct{ Limit int }
+		lifecycleRequest(t, s, http.MethodGet, "/runs/"+result.Run.ID+"/check-sample?limit="+c.limit, nil, &page)
+		if page.Limit != c.want {
+			t.Errorf("limit=%s: got %d, want %d", c.limit, page.Limit, c.want)
+		}
+	}
 	want := []string{"one", "four", "two", "five"}
 	if len(sample.Rows) != len(want) {
 		t.Fatalf("sample = %+v", sample)
