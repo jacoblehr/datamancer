@@ -253,10 +253,8 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 	case !filepath.IsAbs(req.OutputPath):
 		writeError(w, http.StatusBadRequest, "outputPath must be an absolute file path")
 		return
-	// The snapshot guard reads ".." in the text, while the write follows a
-	// symlink first. Refuse rather than rewrite what the user confirmed.
-	case slices.Contains(strings.Split(filepath.ToSlash(req.OutputPath), "/"), ".."):
-		writeError(w, http.StatusBadRequest, "The destination path cannot contain “..”. Choose the folder directly.")
+	case hasDotDot(req.OutputPath):
+		writeError(w, http.StatusBadRequest, dotDotRefused)
 		return
 	case ext != ".csv" && ext != ".xlsx" && ext != ".parquet":
 		writeError(w, http.StatusBadRequest, "publish to a .csv, .xlsx or .parquet file")

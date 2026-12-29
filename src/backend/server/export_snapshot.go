@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"datamancer/src/backend/domain"
@@ -121,6 +122,15 @@ func (s *Server) exportFindings(ctx context.Context, findings *domain.Dataset, d
 		return err
 	}
 	return publishExport(tmp, destination, false)
+}
+
+const dotDotRefused = "The destination path cannot contain “..”. Choose the folder directly."
+
+// hasDotDot reports a ".." path component. The snapshot guard reads ".." in
+// the text, while the write follows a symlink first, so the two can mean
+// different folders. Refuse rather than rewrite what the user confirmed.
+func hasDotDot(path string) bool {
+	return slices.Contains(strings.Split(filepath.ToSlash(path), "/"), "..")
 }
 
 // checkOutsideSnapshots refuses export destinations inside the private
