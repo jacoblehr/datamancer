@@ -15,14 +15,15 @@ cd datamancer
 **Or download the desktop app.**
 
 - [Linux x64 `.deb` — v0.1.2](https://github.com/jacoblehr/datamancer/releases/download/v0.1.2/Datamancer_0.1.2_amd64.deb)
-- [macOS 15+ ARM64 `.dmg` — v0.1.2](https://github.com/jacoblehr/datamancer/releases/download/v0.1.2/Datamancer_0.1.2_aarch64.dmg)
-- [Windows x64 `.exe` — v0.1.2](https://github.com/jacoblehr/datamancer/releases/download/v0.1.2/Datamancer_0.1.2_x64-setup.exe)
+- [macOS `.dmg` (Apple silicon only, macOS 15 or later) — v0.1.2, untested](https://github.com/jacoblehr/datamancer/releases/download/v0.1.2/Datamancer_0.1.2_aarch64.dmg)
+- [Windows x64 `.exe` — v0.1.2, untested](https://github.com/jacoblehr/datamancer/releases/download/v0.1.2/Datamancer_0.1.2_x64-setup.exe)
 
 These are **unsigned prereleases**, so your operating system may warn or refuse to open them. Check your download
 against `SHA256SUMS` on the [v0.1.2 release page](https://github.com/jacoblehr/datamancer/releases/tag/v0.1.2), which
 also has the steps for the macOS Gatekeeper and Windows SmartScreen warnings. On Linux, installation and an upgrade
-from v0.1.1 were verified only in a Debian 13 (trixie) x64 container. The macOS and Windows installers have **not been
-installed or tested by hand**; CI only checked that each installs, runs the CLI and opens a window. Upgrading from
+from v0.1.1 were verified only in a Debian 13 (trixie) x64 container. The macOS and Windows installers are **untested and
+unsigned**: nobody has installed or tested them by hand, and the macOS one needs an Apple silicon Mac with macOS 15 or
+later. CI only checked that each installs, runs the CLI and opens a window. Upgrading from
 v0.1.0 has not been verified on any platform.
 
 In v0.1.0, the comparison below is **Migration rehearsal** under **More samples** on Home.
