@@ -8,37 +8,27 @@ Data is processed where Datamancer runs and doesn't need to be uploaded to a ser
 data. A workflow is saved as a YAML recipe that you can also run from a terminal or CI, with exit codes for failed
 checks.
 
-> **This README describes `main`.** The published releases, v0.1.1 and v0.1.0, predate the preparation features below.
-> [Build from source](#build-from-source) to get them. See [what the releases lack](#what-the-releases-lack).
-
 **Download Datamancer** (unsigned prereleases, not stable releases):
 
-- [Linux x64 `.deb` — v0.1.1](https://github.com/jacoblehr/datamancer/releases/download/v0.1.1/Datamancer_0.1.1_amd64.deb)
+- [Linux x64 `.deb` — v0.1.2](https://github.com/jacoblehr/datamancer/releases/download/v0.1.2/Datamancer_0.1.2_amd64.deb)
 - [macOS ARM64 `.dmg` — v0.1.0 only](https://github.com/jacoblehr/datamancer/releases/download/v0.1.0/Datamancer_0.1.0_aarch64.dmg)
 - [Windows x64 `.exe` — v0.1.0 only](https://github.com/jacoblehr/datamancer/releases/download/v0.1.0/Datamancer_0.1.0_x64-setup.exe)
 
-Verify your download against `SHA256SUMS` on the matching release page: [v0.1.1](https://github.com/jacoblehr/datamancer/releases/tag/v0.1.1)
-or [v0.1.0](https://github.com/jacoblehr/datamancer/releases/tag/v0.1.0). Installation of the v0.1.1 package was manually
-verified only in a Debian 13 (trixie) x64 container; upgrading from v0.1.0 has not been verified. For development builds,
-see [CI candidates](docs/RELEASE-CHECKS.md#candidate-artifacts) or [build from source](#build-from-source).
+Verify your download against `SHA256SUMS` on the matching release page: [v0.1.2](https://github.com/jacoblehr/datamancer/releases/tag/v0.1.2)
+or [v0.1.0](https://github.com/jacoblehr/datamancer/releases/tag/v0.1.0). Before publication, a locally built
+v0.1.2 package was installed, and upgraded from v0.1.1, only in a Debian 13 (trixie) x64 container; upgrading from v0.1.0
+has not been verified. For development builds, see [CI candidates](docs/RELEASE-CHECKS.md#candidate-artifacts) or
+[build from source](#build-from-source).
 
-### What the releases lack
-
-These need a [build from `main`](#build-from-source). Neither v0.1.1 nor v0.1.0 has them:
-
-- **Open file** showing the data and profile without creating a workflow, and the customer export sample.
-- **View affected rows** from a profile observation or a failed check.
-- A preview before a suggested or one-click fix is applied.
-- The **not blank** check, and adding a rule that fails on the current data.
-- **Publish output** for the latest passing run.
-- **Run on a new file…**, and leaving out a missing column that no step uses.
-- Comparing in a named timezone other than UTC (see [unreleased notes](docs/releases/next.md)).
+The macOS and Windows downloads are still v0.1.0. They do not have the [preparation steps](#prepare-a-recurring-export)
+below or named-timezone comparison. Upgrading on Linux? Read the
+[v0.1.2 notes](docs/releases/v0.1.2.md) first.
 
 [Prepare an export](#prepare-a-recurring-export) · [Compare](#compare-datasets) · [Features](#features) · [Automation](#automate-recurring-runs) · [Headless runs](docs/guides/headless.md) · [Build from source](#build-from-source) · [Roadmap](docs/ROADMAP.md)
 
 ## Prepare a recurring export
 
-These steps need a [build from `main`](#build-from-source). To follow along with synthetic data, choose **Open sample**
+To follow along with synthetic data, choose **Open sample**
 on Home to open a [customer export](examples/sample-customer-export/README.md).
 
 ![Datamancer home screen with Open file, Compare two exports, the invoice migration sample link and the sample gallery](docs/screenshots/sample-gallery.png)
@@ -135,7 +125,7 @@ values too. To share results, use `--readiness-report`, which has no cell values
 
 ### Compare from an installed package
 
-No clone or compiler needed. This downloads the three sample files from the `v0.1.0` tag and runs the packaged CLI. It
+No clone or compiler needed. This downloads the three sample files from the `v0.1.2` tag and runs the packaged CLI. It
 is for a POSIX shell (Linux, macOS); on macOS, set `datamancer` to the path in
 [the table below](#automate-recurring-runs).
 
@@ -143,7 +133,7 @@ is for a POSIX shell (Linux, macOS); on macOS, set `datamancer` to the path in
 datamancer=datamancer-backend
 workdir=$(mktemp -d)
 cd "$workdir"
-base=https://raw.githubusercontent.com/jacoblehr/datamancer/v0.1.0/examples/sample-compare
+base=https://raw.githubusercontent.com/jacoblehr/datamancer/v0.1.2/examples/sample-compare
 for f in customers.recipe.yaml legacy-customers.csv replacement-customers.csv; do
   curl -fsSLO "$base/$f"
 done
@@ -179,20 +169,20 @@ rehearsal; if the mapping or policy changed, absence of an old finding is not pr
 
 The home screen also has larger [invoice migration](examples/sample-invoice-migration/README.md) and
 [balance migration](examples/sample-balance-migration/README.md) rehearsals. They are not in v0.1.0. For the invoice
-rehearsal, choose **Try the invoice migration sample** in a build from `main`, or **Open sample** in v0.1.1.
+rehearsal, choose **Try the invoice migration sample**.
 
 ## Features
 
 | Area | Available today |
 |---|---|
 | **Import** | CSV, TSV, XLSX, JSON and Parquet files, and SQLite tables or queries. Each import becomes an immutable Parquet snapshot, with column types read from every row: amounts become exact decimals, and leading zeros and long IDs stay text. |
-| **Explore** | Paged grid with search, filters, sorting and pinning; turn a filter or sort into a step. Right-click a cell (or press Shift+F10) to show or hide its value, or make that a step. **Profile** shows types, null and distinct rates, patterns, issues with suggested fixes, and distribution charts. On `main`, open one file without a workflow and view the rows behind whitespace, high-blank-rate and duplicate observations. |
+| **Explore** | Paged grid with search, filters, sorting and pinning; turn a filter or sort into a step. Right-click a cell (or press Shift+F10) to show or hide its value, or make that a step. **Profile** shows types, null and distinct rates, patterns, issues with suggested fixes, and distribution charts. Open one file without a workflow and view the rows behind whitespace, high-blank-rate and duplicate observations. |
 | **Build workflows** | Ordered steps you can preview, toggle and reorder. **Suggest steps** proposes steps, with columns chosen, from the issues found in the data. **Ctrl+K** runs the workflow, switches views, jumps to a column, or adds a step: type "trim email". |
-| **Rerun safely** | Named inputs with contracts (types, required columns, aliases). A renamed column asks for a mapping instead of failing; on `main`, a run started in the app leaves out a missing column no step uses and lists it (command-line, scheduled and watched-folder runs still require it); drift against earlier runs is reported per column. |
-| **Check and explain** | Checks for duplicate keys, fill rate, nonblank values (`main`), row counts and emptied values stop a run before publishing, and a join refuses a reference that repeats a key instead of multiplying rows. **Suggest a fix** explains a failed run from its record and proposes a step. |
+| **Rerun safely** | Named inputs with contracts (types, required columns, aliases). A renamed column asks for a mapping instead of failing; a run started in the app leaves out a missing column no step uses and lists it (command-line, scheduled and watched-folder runs still require it); drift against earlier runs is reported per column. |
+| **Check and explain** | Checks for duplicate keys, fill rate, nonblank values, row counts and emptied values stop a run before publishing, and a join refuses a reference that repeats a key instead of multiplying rows. **Suggest a fix** explains a failed run from its record and proposes a step. |
 | **Compare datasets** | Match two inputs by mapped keys and fields and apply numeric tolerances. The optional **Compare** tab retains findings and source rows even when the gate rejects output. Export full findings as CSV or JSON lines, or share a readiness report without raw values. |
 | **Runs** | Live progress, comparison across runs of the same workflow, replay from captured snapshots, and a self-contained HTML run report. Every run keeps the recipe it ran, and the run bar and Home say when the recipe has changed since; track recipe changes in git. |
-| **Export** | CSV, XLSX, Parquet, or a SQLite table (replace, append or upsert by key). On `main`, **Publish output** writes only the latest passing, current run. Existing output files are never overwritten by automation. Headless runs can also write an OpenLineage event. |
+| **Export** | CSV, XLSX, Parquet, or a SQLite table (replace, append or upsert by key). **Publish output** writes only the latest passing, current run. Existing output files are never overwritten by automation. Headless runs can also write an OpenLineage event. |
 | **Automate** | Watch an inbox folder and run each new, settled file. For schedules, run the workflow's recipe file from cron, Task Scheduler or CI. |
 
 **Steps:** trim, case, find/replace (anywhere in a cell or whole-cell only), fill blanks, map values, replace from a
