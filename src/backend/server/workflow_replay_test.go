@@ -23,6 +23,9 @@ func replayWorkflow(t *testing.T, s *Server) *domain.Workflow {
 			Config: domain.StepConfig{"column": "email", "op": "lowercase"}},
 		{ID: "display", Position: 2, Name: "Display name", Type: domain.StepTypeTransform, Enabled: true,
 			Config: domain.StepConfig{"column": "customerName", "op": "uppercase", "outputColumn": "displayName"}},
+		// A step reads amount, so a file that renames it needs a decision.
+		{ID: "amount", Position: 3, Name: "Amount present", Type: domain.StepTypeTransform, Enabled: true,
+			Config: domain.StepConfig{"op": "assert", "params": map[string]any{"check": "not_null", "column": "amount"}}},
 	}}
 	if err := s.store.SaveWorkflow(wf); err != nil {
 		t.Fatal(err)

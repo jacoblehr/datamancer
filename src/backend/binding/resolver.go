@@ -10,6 +10,11 @@ import (
 // Review treats only mapping names as user decisions. Client-supplied confidence,
 // readiness, missing and type-mismatch flags are never trusted.
 func Review(contract domain.InputContract, actual *domain.Dataset, mappings []domain.ColumnMapping) domain.InputBinding {
+	return ReviewUses(contract, actual, mappings, nil)
+}
+
+// ReviewUses is Review with MatchUses' rule for missing columns.
+func ReviewUses(contract domain.InputContract, actual *domain.Dataset, mappings []domain.ColumnMapping, uses Uses) domain.InputBinding {
 	b := domain.InputBinding{ContractID: contract.ID, DatasetID: actual.ID}
 	expected := make(map[string]bool, len(contract.Schema))
 	for _, column := range contract.Schema {
@@ -32,10 +37,16 @@ func Review(contract domain.InputContract, actual *domain.Dataset, mappings []do
 			ExpectedName: column.Name, ActualName: name, Missing: name == "", Confidence: 1, Reason: "manual",
 		})
 	}
-	return evaluate(contract, actual, b)
+	return evaluate(contract, actual, b, uses)
 }
 
-func evaluate(contract domain.InputContract, actual *domain.Dataset, b domain.InputBinding) domain.InputBinding {
+// Uses names the steps that read a column of this input.
+type Uses interface{ Steps(column string) []string }
+
+// evaluate treats every required column as needed when uses is nil. Otherwise
+// a required column that no step reads, and no emptied-values limit guards,
+// may be missing.
+func evaluate(contract domain.InputContract, actual *domain.Dataset, b domain.InputBinding, uses Uses) domain.InputBinding {
 	b.Status = domain.BindingStatusReady
 	columns := indexColumns(actual.Columns)
 	if len(columns) != len(actual.Columns) {
@@ -54,7 +65,18 @@ func evaluate(contract domain.InputContract, actual *domain.Dataset, b domain.In
 		if m.ActualName == "" {
 			m.Missing = true
 			if column.Required {
-				unmapped = append(unmapped, column.Name)
+				if uses != nil {
+					m.UsedBy = uses.Steps(column.Name)
+					if column.MaxEmptied != nil {
+						m.UsedBy = append(m.UsedBy, "Emptied-values limit")
+					}
+					m.Unused = len(m.UsedBy) == 0
+				}
+				if !m.Unused {
+					unmapped = append(unmapped, column.Name)
+				} else if m.Reason == "ambiguous_match" {
+					b.Status = domain.BindingStatusNeedsReview
+				}
 			} else if m.Reason == "ambiguous_match" {
 				b.Status = domain.BindingStatusNeedsReview
 			}
@@ -106,6 +128,13 @@ func evaluate(contract domain.InputContract, actual *domain.Dataset, b domain.In
 		}
 		if m.ActualName == "" && outputNames[m.ExpectedName] {
 			b.Problems = append(b.Problems, fmt.Sprintf("unmapped column %q conflicts with an existing column", m.ExpectedName))
+		}
+	}
+	if uses != nil {
+		for _, column := range actual.Columns {
+			if _, mapped := used[column.Name]; !mapped && !expected[column.Name] {
+				b.NewColumns = append(b.NewColumns, column.Name)
+			}
 		}
 	}
 	b.Confidence = 1

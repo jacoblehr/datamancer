@@ -7,7 +7,7 @@ import { workflowApi } from '../../api/workflow'
 import { errorDetails } from '../../lib/errors'
 import { blockingCompareStep } from '../../lib/verification'
 import type { InputBinding, Run } from '../../types'
-import { checkRunInputs, remapBinding } from './runInputs'
+import { checkRunInputs, confirmRunInput, remapBinding } from './runInputs'
 import { runControlsLocked, workflowRunSession } from './workflowRunSession'
 import { EventTypes, onBackendEvent } from '../../hooks/useBackendEvents'
 
@@ -184,9 +184,9 @@ export function useWorkflowRun({ workflowId, primaryId, referenceMap, referenceP
   async function handleBindingConfirm() {
     if (!pendingBindings || !activeBinding) return
     await withBindingCheck(async () => {
-      const reviewed = await workflowApi.bind(workflowId, activeBinding.datasetId, activeBinding.columnMappings, activeBinding.contractId)
+      const reviewed = await confirmRunInput(workflowId, pendingBindings, reviewIndex)
       if (!ownsInputContext()) return
-      await reviewOrRun(pendingBindings.map((b, i) => i === reviewIndex ? reviewed : b))
+      await reviewOrRun(reviewed)
     })
   }
 

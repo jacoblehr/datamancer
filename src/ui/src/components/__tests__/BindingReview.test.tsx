@@ -30,6 +30,17 @@ describe('BindingReview', () => {
     expect(html.indexOf('qty')).toBeLessThan(html.indexOf('<details'))
   })
 
+  it('names what uses a missing column and keeps unused ones out of the decisions', () => {
+    const scoped: InputBinding = { ...binding, columnMappings: [
+      { ...binding.columnMappings[0]!, usedBy: ['Trim whitespace', 'Unique rule'] },
+      { ...binding.columnMappings[0]!, expectedName: 'notes', unused: true },
+    ] }
+    const html = renderToStaticMarkup(<BindingReview binding={scoped} availableColumns={['Customer']} onConfirm={vi.fn()} onUpdateMapping={vi.fn()} />)
+    expect(html).toContain('used by Trim whitespace, Unique rule')
+    expect(html).toContain('Not used by this workflow: notes')
+    expect(html.indexOf('Source for notes')).toBeGreaterThan(html.indexOf('<details'))
+  })
+
   it('allows changed mappings to be validated and freezes controls during validation', () => {
     const props = { binding: { ...binding, status: 'needs_review' as const }, availableColumns: ['Customer'], onConfirm: vi.fn(), onUpdateMapping: vi.fn() }
     const reviewing = renderToStaticMarkup(<BindingReview {...props} />)

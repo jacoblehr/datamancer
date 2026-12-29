@@ -14,6 +14,12 @@ import (
 // Match proposes mappings. Exact names and declared aliases may run without
 // review; every fuzzy or ambiguous match requires a human decision.
 func Match(contract domain.InputContract, actual *domain.Dataset) domain.InputBinding {
+	return MatchUses(contract, actual, nil)
+}
+
+// MatchUses is Match for a run that may go on without a missing column that
+// uses reports no step reads. Guessed matches still need review.
+func MatchUses(contract domain.InputContract, actual *domain.Dataset, uses Uses) domain.InputBinding {
 	b := domain.InputBinding{ContractID: contract.ID, DatasetID: actual.ID}
 	names := make([]string, len(actual.Columns))
 	for i, column := range actual.Columns {
@@ -22,7 +28,7 @@ func Match(contract domain.InputContract, actual *domain.Dataset) domain.InputBi
 	for _, expected := range contract.Schema {
 		b.ColumnMappings = append(b.ColumnMappings, matchColumn(expected, names))
 	}
-	return evaluate(contract, actual, b)
+	return evaluate(contract, actual, b, uses)
 }
 
 func matchColumn(expected domain.ColumnContract, names []string) domain.ColumnMapping {

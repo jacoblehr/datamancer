@@ -1,5 +1,5 @@
-import { workflowApi } from '../../api/workflow'
-import type { InputBinding, WorkflowStep } from '../../types'
+import { workflowApi, type ReferenceSelections } from '../../api/workflow'
+import type { ColumnMapping, InputBinding, WorkflowStep } from '../../types'
 
 /** Enabled named-reference steps request inputs; a fixed dataset doesn't. */
 export function referenceInputIds(steps: WorkflowStep[]): string[] {
@@ -24,12 +24,37 @@ export function previewedReference(config: WorkflowStep['config'] | undefined): 
 
 export async function checkRunInputs(workflowId: string, primary: string, references: ReadonlyArray<readonly [string, string]>): Promise<InputBinding[]> {
   if (references.some(([, datasetId]) => !datasetId)) throw new Error('Select a dataset for each reference input before running.')
-  const bindings = [await workflowApi.bind(workflowId, primary)]
+  // The primary check sees the selected references: a column they also have
+  // cannot be left out of the input.
+  const selected = Object.fromEntries(references.map(([inputId, datasetId]) => [inputId, { datasetId }]))
+  const bindings = [await workflowApi.bind(workflowId, primary, undefined, undefined, selected)]
   // Capture new contracts in sequence so each check reads the previous capture.
   for (const [inputId, datasetId] of references) {
     bindings.push(await workflowApi.bind(workflowId, datasetId, undefined, inputId))
   }
   return bindings
+}
+
+/**
+ * Validate the mappings picked for one input. The primary is checked against
+ * the references as reviewed, so it is checked again after a reference is.
+ */
+export async function confirmRunInput(workflowId: string, bindings: InputBinding[], index: number): Promise<InputBinding[]> {
+  const selections = (all: InputBinding[]): ReferenceSelections =>
+    Object.fromEntries(all.slice(1).map((b) => [b.contractId, { datasetId: b.datasetId, columnMappings: b.columnMappings }]))
+  const current = bindings[index]!
+  const checkPrimary = (all: InputBinding[], mappings?: ColumnMapping[]) =>
+    workflowApi.bind(workflowId, all[0]!.datasetId, mappings, all[0]!.contractId, selections(all))
+  const reviewed = index === 0
+    ? await checkPrimary(bindings, current.columnMappings)
+    : await workflowApi.bind(workflowId, current.datasetId, current.columnMappings, current.contractId)
+  const next = bindings.map((b, i) => i === index ? reviewed : b)
+  if (index > 0 && reviewed.status === 'ready') {
+    // Keep the primary's reviewed mappings; an unreviewed one is matched afresh.
+    const manual = next[0]!.columnMappings.some((m) => m.reason === 'manual')
+    next[0] = await checkPrimary(next, manual ? next[0]!.columnMappings : undefined)
+  }
+  return next
 }
 
 /**

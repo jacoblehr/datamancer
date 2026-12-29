@@ -111,14 +111,7 @@ func (s *Store) execFewThreads(ctx context.Context, statement string) error {
 // snapshot is read once into a temporary table of position and key digest, so
 // grouping never holds the rows themselves.
 func (s *Store) duplicatePositions(ctx context.Context, numbered, position string, columns []domain.Column, spec domain.TransformSpec, limit int) ([]string, error) {
-	var keys []string
-	if configured, ok := spec.Params["columns"].([]any); ok {
-		for _, value := range configured {
-			if name, ok := value.(string); ok && name != "" {
-				keys = append(keys, name)
-			}
-		}
-	}
+	keys := DedupKeys(spec)
 	if len(keys) == 0 {
 		for _, column := range columns {
 			keys = append(keys, column.Name)

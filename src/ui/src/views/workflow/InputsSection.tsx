@@ -1,6 +1,6 @@
 import { Database, FileInput, Upload } from 'lucide-react'
 import clsx from 'clsx'
-import type { Ref } from 'react'
+import type { ReactNode, Ref } from 'react'
 import type { Dataset } from '../../types'
 
 export function inputControlName(referenceId?: string) {
@@ -22,6 +22,8 @@ interface Props {
   onSelectReference: (inputId: string, datasetId: string) => void
   /** Import a file for the primary input (no id) or a reference input. */
   onImport: (referenceId?: string) => void
+  /** What happened to the last file chosen for the primary input. */
+  notice?: ReactNode
 }
 
 export function DatasetSelect({ value, datasets, loaded, label, name, onChange }: {
@@ -48,7 +50,7 @@ export function DatasetSelect({ value, datasets, loaded, label, name, onChange }
 /** The workflow's inputs: the primary file the steps run on, and any reference files joined in. */
 export function InputsSection({
   controlsRef, primaryId, references, referenceIds, projectDatasets, loadedDatasets, disabled, selected,
-  onShowInput, onSelectPrimary, onSelectReference, onImport,
+  onShowInput, onSelectPrimary, onSelectReference, onImport, notice,
 }: Props) {
   const primary = primaryId ? loadedDatasets[primaryId] ?? projectDatasets.find((d) => d.id === primaryId) : undefined
   return (
@@ -73,10 +75,11 @@ export function InputsSection({
         </button>
         <div className="mt-1.5 flex items-center gap-1">
           <DatasetSelect value={primaryId ?? ''} datasets={projectDatasets} loaded={loadedDatasets} label="Primary input" name={inputControlName()} onChange={onSelectPrimary} />
-          <button type="button" className="icon-btn flex-none" title="Import a new file as the input" aria-label="Import a new file as the input" onClick={() => onImport()}>
+          <button type="button" className="icon-btn flex-none" title="Run on a new file…" aria-label="Run on a new file…" onClick={() => onImport()}>
             <Upload size={13} aria-hidden />
           </button>
         </div>
+        {notice}
         {referenceIds.map((inputId) => (
           <div key={inputId} className="mt-2">
             <span className="field-label flex items-center gap-1 text-gray-400">

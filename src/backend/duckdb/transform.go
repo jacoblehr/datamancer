@@ -40,6 +40,9 @@ func bindingSQL(path string, columns []domain.Column, contract domain.InputContr
 	renames := map[string]string{}
 	var missing []string
 	for _, mapping := range resolved.ColumnMappings {
+		if mapping.Unused {
+			continue // no step reads it, so the output goes without it
+		}
 		if mapping.Missing {
 			missing = append(missing, mapping.ExpectedName)
 		} else {
@@ -117,14 +120,7 @@ func transformSQL(path string, columns []domain.Column, spec domain.TransformSpe
 		return assertSQL(source, byName, spec)
 	}
 	if spec.Op == domain.OpDedupRows {
-		keys := []string{}
-		if configured, ok := spec.Params["columns"].([]any); ok {
-			for _, value := range configured {
-				if name, ok := value.(string); ok && name != "" {
-					keys = append(keys, name)
-				}
-			}
-		}
+		keys := DedupKeys(spec)
 		if len(keys) == 0 {
 			for _, column := range columns {
 				if column.Name != SourceOrdinalColumn {
