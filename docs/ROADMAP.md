@@ -8,7 +8,8 @@ The promise: take two differently structured datasets, establish how they relate
 and produce a verification report you can run again. All of this happens without uploading data or writing a bespoke
 application.
 
-Earlier phases, audits and their evidence are kept in [archive/ROADMAP-2026.md](archive/ROADMAP-2026.md).
+Earlier phases and audits are recorded in the [2026 roadmap](archive/ROADMAP-2026.md) and the
+[historical planning archive](archive/planning/README.md).
 
 ## Now: dataset comparison (milestone v0.3)
 
