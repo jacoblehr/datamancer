@@ -20,8 +20,9 @@ test('compare investigation: a changed mapping does not prove resolution', async
   await expect(page.getByRole('button', { name: 'Open findings' })).toHaveCount(2)
   await page.getByRole('button', { name: 'Open findings' }).nth(1).click()
   await expect(verdictHeading(page)).toBeFocused()
-  // Compare says the result itself: no run bar or step link repeats it.
-  await expect(page.getByRole('contentinfo')).toHaveCount(0)
+  // Compare says the result itself: no run bar or step link repeats it. The
+  // bottom holds only the next-file control.
+  await expect(page.getByRole('contentinfo')).toHaveText('Run on a new file…')
   await expect(page.getByRole('button', { name: 'Open findings' })).toHaveCount(0)
   await expect(page.getByText('Passed declared checks')).toHaveCount(1)
 
@@ -226,7 +227,7 @@ test('an existing data view can start a separate comparison with a dataset in th
   await page.getByRole('button', { name: 'Run comparison', exact: true }).click()
   await expect(verdictHeading(page)).toBeFocused()
   await expect(verdictHeading(page)).toHaveText('Verified with blockers')
-  await expect(page.getByRole('contentinfo')).toHaveCount(0)
+  await expect(page.getByRole('contentinfo')).toHaveText('Run on a new file…')
 })
 
 // Exercise the real backend check before comparison on both the first run and a retry.
@@ -276,7 +277,7 @@ test('a run that fails after comparing explains itself inside the summary at eve
   for (const width of [800, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 })
     await expect(page.getByText('Could not verify')).toHaveCount(1)
-    await expect(page.getByRole('contentinfo')).toHaveCount(0)
+    await expect(page.getByRole('contentinfo')).toHaveText('Run on a new file…')
     for (const item of said) await expect(item).toBeInViewport({ ratio: 1 })
     // Nothing in the block is wider than its box or reaches past the block.
     await expect.poll(() => summary.evaluate((block) => {
@@ -442,7 +443,7 @@ for (const width of [800, 1024, 1440]) {
     await page.keyboard.press('Enter')
     await expect(history).toHaveCount(floating ? 0 : 1)
     await expect(verdictHeading(page)).toBeFocused()
-    await expect(runBar).toHaveCount(0)
+    await expect(runBar).toHaveText('Run on a new file…')
     await expectUncovered(table, 'run bar')
   })
 }
