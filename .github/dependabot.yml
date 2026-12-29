@@ -10,6 +10,11 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Stryker, run from the root, cannot use TypeScript 7 or later. This one
+    # entry also reads src/ui, so bump its TypeScript 7 releases by hand.
+    ignore:
+      - dependency-name: typescript
+        versions: [">=7.0.0"]
 
   - package-ecosystem: cargo
     directory: /
