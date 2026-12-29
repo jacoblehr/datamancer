@@ -1,4 +1,5 @@
-import { resolve } from 'node:path'
+import { writeFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
 import { expect, installReplaceFromInputFixture, test } from './fixtures'
 
 // Regenerates the README screenshots in docs/screenshots:
@@ -93,4 +94,85 @@ test('README replace from input', async ({ page, backend }) => {
   await expect(page.getByText('1 row would change across the full snapshot.')).toBeVisible()
   await expect(page.getByText('Short bolt')).toBeVisible()
   await page.screenshot({ path: docs('replace-from-input.png'), animations: 'disabled' })
+})
+
+test('README preparation flow', async ({ page, backend }) => {
+  // Native file dialogs are stood in for by paths set on the page.
+  await page.addInitScript(() => {
+    const w = window as unknown as {
+      __openPath?: string
+      __savePath?: string
+      __TAURI_INTERNALS__: { invoke: (cmd: string, args?: unknown) => Promise<unknown> }
+    }
+    const invoke = w.__TAURI_INTERNALS__.invoke
+    w.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
+      if (cmd === 'plugin:dialog|open') return w.__openPath ?? null
+      if (cmd === 'plugin:dialog|save') return w.__savePath ?? null
+      return invoke(cmd, args)
+    }
+  })
+  const next = join(backend.dataDir, 'customers-may.csv')
+  await writeFile(next, 'customer_id,name,email,plan,region\n 00131 ,Barbara Liskov,liskov@example.test,pro,north\n00132,John Example,john@example.test,basic,south\n')
+  // Toasts would cover the run panel, so they are dismissed first.
+  const shot = async (name: string) => {
+    const toasts = page.getByRole('button', { name: 'Dismiss notification' })
+    await expect(async () => {
+      if (await toasts.count()) await toasts.first().click({ timeout: 1_000 })
+      await expect(toasts).toHaveCount(0, { timeout: 100 })
+    }).toPass()
+    await page.screenshot({ path: docs(name), animations: 'disabled' })
+  }
+
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Open sample', exact: true }).click()
+  await page.getByRole('tab', { name: 'Profile', exact: true }).click()
+  await page.getByRole('button', { name: /^View affected rows: .* in "customer_id"/ }).click()
+  await expect(page.getByRole('heading', { name: /^Affected rows:/ })).toBeFocused()
+  await expect(page.getByRole('cell', { name: /00124/ })).toBeVisible()
+  await shot('affected-rows.png')
+  await page.getByRole('button', { name: 'Back to profile' }).click()
+
+  await page.getByRole('button', { name: /^Review fix: .*[Tt]rim/ }).first().click()
+  const preview = page.getByRole('dialog')
+  await expect(preview.getByText(/rows will change\./)).toBeVisible()
+  await expect(preview.getByRole('table')).toBeVisible()
+  await shot('fix-preview.png')
+  await preview.getByRole('button', { name: 'Apply and create workflow' }).click()
+  await expect(page.getByText(/^Saved to /)).toBeVisible()
+
+  await page.getByRole('button', { name: 'Add step', exact: true }).first().click()
+  const draft = page.getByRole('region', { name: 'New step draft' })
+  await draft.getByRole('button', { name: 'Checks', exact: true }).click()
+  await draft.locator('select').first().selectOption('nonblank')
+  await draft.locator('select').nth(1).selectOption('email')
+  await expect(draft.getByText(/This rule fails on 3 rows now/)).toBeVisible()
+  await draft.getByRole('button', { name: 'Add rule' }).click()
+  await expect(page.locator('[data-step-row]')).toHaveCount(2)
+  await page.getByRole('button', { name: 'Run', exact: true }).click()
+  await page.getByRole('button', { name: 'Details', exact: true }).click()
+  await expect(page.getByText('Rejected candidate. Not published.').first()).toBeVisible()
+  await expect(page.getByRole('button', { name: 'View affected rows' }).first()).toBeVisible()
+  await shot('check-failed.png')
+
+  // Without the failing rule the run passes and can be published.
+  await page.locator('[data-step-row]').nth(1).click()
+  await page.getByRole('button', { name: 'Remove step' }).click()
+  await page.getByRole('button', { name: 'Remove', exact: true }).click()
+  await expect(page.locator('[data-step-row]')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Run', exact: true }).click()
+  const output = page.getByTestId('publish-output').first()
+  await expect(output).toContainText('Ready to publish')
+  await page.evaluate((path) => { (window as unknown as { __savePath: string }).__savePath = path }, join(backend.dataDir, 'customers-clean.csv'))
+  await output.getByRole('button', { name: 'Publish output' }).click()
+  await expect(output).toContainText('to customers-clean.csv')
+  await shot('publish.png')
+
+  await page.evaluate((path) => { (window as unknown as { __openPath: string }).__openPath = path }, next)
+  await page.getByRole('button', { name: 'Run on a new file…' }).click()
+  await page.getByRole('button', { name: 'Import snapshot' }).click()
+  await expect(page.getByText('customers-may.csv is selected. Not run yet.')).toBeVisible()
+  await page.getByRole('button', { name: 'Run', exact: true }).click()
+  await expect(page.getByText('Not in this file (not used): signup_date')).toBeVisible()
+  await expect(output).toContainText('Ready to publish')
+  await shot('new-file.png')
 })

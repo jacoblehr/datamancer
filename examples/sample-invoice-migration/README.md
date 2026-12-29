@@ -21,7 +21,8 @@ Expected findings:
 - `AU01` 1106 and `NZ01` 1021: missing from the new system.
 - `AU01` 9001: unexpected in the new system.
 
-In the app, choose **Open sample** on Home, run the workflow and open **Compare**.
+In the app, choose **Try the invoice migration sample** on Home (**Open sample** in v0.1.1), run the workflow and open
+**Compare**.
 
 ## CLI
 

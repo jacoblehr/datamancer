@@ -41,31 +41,38 @@ These need a [build from `main`](#build-from-source). Neither v0.1.1 nor v0.1.0 
 These steps need a [build from `main`](#build-from-source). To follow along with synthetic data, choose **Open sample**
 on Home to open a [customer export](examples/sample-customer-export/README.md).
 
+![Datamancer home screen with Open file, Compare two exports, the invoice migration sample link and the sample gallery](docs/screenshots/sample-gallery.png)
+
 1. **Open one file.** Choose **Open file**, or drop a CSV, TSV, XLSX, JSON or Parquet file on Home. Datamancer stores a
    snapshot in a new project and shows **Data** and **Profile**. No workflow is created yet.
 2. **Profile and inspect.** **Profile** shows missing values, potential issues and distributions. **View affected rows**
    lists the rows behind a whitespace, high-blank-rate or exact-duplicate observation.
+
+   ![Three customer rows with surrounding spaces in customer_id, listed as affected rows](docs/screenshots/affected-rows.png)
+
 3. **Preview fixes.** **Review fix** shows how many rows the step would change or remove, with a sample, before you apply
    it. Applying the first fix creates a workflow; **New workflow from this data** creates an empty one. The source file
    is left as it was.
+
+   ![Fix preview showing that trimming customer_id will change 3 of 12 rows, with before and after values](docs/screenshots/fix-preview.png)
+
 4. **Add checks.** Add a rule for unique keys, filled or nonblank values, or row counts. You can add a rule that fails
    now. A run that fails it is a rejected candidate and is not published; for row-level rules, **View affected rows**
    shows why.
+
+   ![Run rejected because three email values are blank, with Publish output off and a link to the affected rows](docs/screenshots/check-failed.png)
+
 5. **Publish.** After a passing run, **Publish output** writes that run's recorded output to CSV, XLSX or Parquet. It is
    off while the latest run failed, or once the input or steps change. A failed write leaves the previous file in place.
    The grid's **Export** is separate: it saves a copy of the data you are viewing.
+
+   ![Passing run whose output was published to customers-clean.csv](docs/screenshots/publish.png)
+
 6. **Run on the next file.** Choose **Run on a new file…**, import it, and run. A missing column that no step reads is
    left out of the output and listed with the run, as are new columns. A missing column that a step needs asks for a
    mapping. Command-line, scheduled and watched-folder runs still require every column.
 
-![Monthly orders workflow with all 12 steps applied and the 30-row result](docs/screenshots/workflow.png)
-
-![Trim step with customer, email, and region selected and a before-and-after preview of changed rows](docs/screenshots/step-preview.png)
-
-![Monthly orders profile with a dataset summary, column cards, and the email value distribution](docs/screenshots/profile.png)
-
-The screenshots in this README predate the newest preparation features: they don't show **View affected rows**, the fix
-preview, **Publish output** or **Run on a new file…**, and some button labels differ.
+   ![Run on a new file listing the unused missing column, the new column and the change to the output](docs/screenshots/new-file.png)
 
 ### Other samples and cleanup steps
 
@@ -75,6 +82,12 @@ month's run. Home also offers [contact cleanup](examples/sample-contacts/README.
 [stock reorder](examples/sample-inventory/README.md), [bank reconciliation](examples/sample-reconciliation/README.md)
 and [support triage](examples/sample-support/README.md). The [Step Lab](examples/step-lab/README.md) has a runnable
 lesson for every step. Select a saved step to see what it changes; the preview follows its settings as you edit them.
+
+![Monthly orders workflow with all 12 steps applied and the 30-row result](docs/screenshots/workflow.png)
+
+![Monthly orders profile with a dataset summary, column cards, and the email value distribution](docs/screenshots/profile.png)
+
+![Trim step with customer, email, and region selected and a before-and-after preview of changed rows](docs/screenshots/step-preview.png)
 
 To apply reviewed values from a second dataset by an exact key, add a step and choose **Replace from input** under
 **Cleanup**. The preview counts every row that would change; blank, duplicate or unmatched keys stop the step. Try the
