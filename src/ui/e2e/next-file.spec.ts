@@ -29,6 +29,8 @@ async function shots(page: Page, name: string) {
   }
 }
 
+const LONG_NEXT = `customers-${'regional-export-'.repeat(8)}next.csv`
+
 async function setup(backend: Backend) {
   const headers = { Authorization: `Bearer ${backend.token}`, 'Content-Type': 'application/json' }
   async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -42,6 +44,7 @@ async function setup(backend: Backend) {
     'duplicate.csv': 'id\n7\n7\n',
     'text.csv': 'id\nseven\n',
     'broken.parquet': 'not parquet',
+    [LONG_NEXT]: 'id\n5\n6\n',
   }
   for (const [name, text] of Object.entries(files)) await writeFile(join(backend.dataDir, name), text)
   const path = (name: string) => join(backend.dataDir, name)
@@ -194,4 +197,45 @@ test('Compare keeps the next file within reach', async ({ page, backend }) => {
   // Only the control: Compare says the result itself.
   await expect(page.getByRole('contentinfo')).toHaveText('Run on a new file…')
   await shots(page, '8-compare')
+})
+
+test('long file names keep the publish row to two lines', async ({ page, backend }) => {
+  const { path } = await setup(backend)
+  await stubDialogs(page)
+  await page.addInitScript(() => localStorage.setItem('workflow-steps-hidden', '1'))
+  await page.goto('/')
+  await page.getByText('Next files', { exact: true }).click()
+  await page.getByText('Check IDs', { exact: true }).first().click()
+  const output = page.getByTestId('publish-output').first()
+  const choose = page.getByTestId('next-file')
+  const publish = output.getByRole('button', { name: 'Publish output' })
+  await page.getByRole('button', { name: 'Run', exact: true }).click()
+  await expect(output).toContainText('Ready to publish')
+
+  const published = test.info().outputPath(`published-${'quarterly-reconciliation-'.repeat(7)}final.csv`)
+  const name = published.split('/').pop()!
+  await answer(page, '__savePath', published)
+  await publish.click()
+  await expect(output).toContainText(`to ${name}`)
+
+  /** The words and buttons are whole; only the file name gives way. */
+  async function fits(words: (string | RegExp)[]) {
+    for (const item of [publish, choose, ...words.map((text) => output.getByText(text))]) {
+      await expect(item).toBeInViewport({ ratio: 1 })
+      expect(await item.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+  }
+  await page.setViewportSize({ width: 800, height: 900 })
+  await fits([/^Published .* to $/])
+  await expect(output.getByTitle(`${name} (${published})`)).toBeVisible()
+  await shots(page, '9-long-published')
+
+  await page.setViewportSize({ width: 800, height: 900 })
+  await answer(page, '__openPath', path(LONG_NEXT))
+  await choose.click()
+  await page.getByRole('button', { name: 'Import snapshot' }).click()
+  await expect(page.getByTitle(`${LONG_NEXT} is selected. Not run yet.`)).toBeVisible()
+  await fits(['Out of date. Run again. The input changed.', /^Last published .* to $/, ' is selected. Not run yet.'])
+  await expect(output.getByTitle(`${name} (${published})`)).toBeVisible()
+  await shots(page, '10-long-selected')
 })

@@ -23,6 +23,11 @@ export function NextFileButton({ busy, describedBy, onChoose }: {
 export function nextFileNote(selectedName: string | null, failure: { message: string; details: string } | null) {
   if (failure) return <ImportFailure {...failure} oneLine />
   if (!selectedName) return null
-  const text = `${selectedName} is selected. Not run yet.`
-  return <p className="min-w-0 truncate text-gray-200" title={text}>{text}</p>
+  const words = ' is selected. Not run yet.'
+  return (
+    <p className="flex min-w-0 text-gray-200" title={`${selectedName}${words}`}>
+      <span className="min-w-0 truncate">{selectedName}</span>
+      <span className="flex-none whitespace-pre">{words}</span>
+    </p>
+  )
 }

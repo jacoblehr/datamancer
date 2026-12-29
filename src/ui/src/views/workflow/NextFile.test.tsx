@@ -14,7 +14,7 @@ describe('NextFileButton', () => {
 describe('nextFileNote', () => {
   it('says nothing, the selection, or the failure ahead of it', () => {
     expect(nextFileNote(null, null)).toBeNull()
-    expect(renderToStaticMarkup(nextFileNote('may.csv', null)!)).toContain('may.csv is selected. Not run yet.')
+    expect(renderToStaticMarkup(nextFileNote('may.csv', null)!)).toContain('title="may.csv is selected. Not run yet."')
     const failed = renderToStaticMarkup(nextFileNote('may.csv', { message: 'Couldn’t open june.csv.', details: 'raw' })!)
     expect(failed).toContain('Couldn’t open june.csv.')
     expect(failed).not.toContain('may.csv is selected')
