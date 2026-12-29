@@ -9,8 +9,8 @@ import (
 // previewAssert previews an assert step. Its rows pass through unchanged, so
 // before and after are the same first rows; the check result says whether the
 // rule holds over the whole input and how many rows fail.
-func (s *Store) previewAssert(ctx context.Context, input *domain.Dataset, spec domain.TransformSpec, query string, limit int, maxBytes int64) (*PreviewResult, error) {
-	check, err := s.previewCheck(ctx, input, spec, query)
+func (s *Store) previewAssert(ctx context.Context, input *domain.Dataset, spec domain.TransformSpec, limit int, maxBytes int64) (*PreviewResult, error) {
+	check, err := s.previewCheck(ctx, input, spec)
 	if err != nil {
 		return nil, err
 	}

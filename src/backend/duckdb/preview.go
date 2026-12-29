@@ -45,7 +45,7 @@ func (s *Store) Preview(ctx context.Context, input *domain.Dataset, spec domain.
 	}
 	defer cleanup()
 	if spec.Op == domain.OpAssert {
-		return s.previewAssert(ctx, input, spec, query, limit, maxBytes)
+		return s.previewAssert(ctx, input, spec, limit, maxBytes)
 	}
 	view := "preview_" + strings.ReplaceAll(uuid.New().String(), "-", "_")
 	if err := s.CreateViewAs(ctx, view, query); err != nil {

@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, renameSync } from 'node:fs'
+import { readdirSync, renameSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
@@ -8,7 +8,6 @@ import { expect, test } from './fixtures'
 // the second page holds the match past row 100), and the last row repeats id 40
 // exactly, giving one duplicate pair. Each step is driven by keyboard focus and
 // Enter, and focus and counts are asserted at each step.
-const SHOT_DIR = process.env.AFFECTED_SHOT_DIR ?? '/home/jake/.cache/datamancer-work/affected-rows-shots'
 
 async function importAffectedDataset(backend: { port: number; token: string; dataDir: string }) {
   const base = `http://127.0.0.1:${backend.port}`
@@ -106,8 +105,7 @@ test('failure state shows its text, and retry keeps focus until the rows load', 
 
 for (const width of [800, 1024, 1440]) {
   for (const theme of ['dark', 'light'] as const) {
-    test(`screenshot ${width}px ${theme}`, async ({ page, backend }) => {
-      mkdirSync(SHOT_DIR, { recursive: true })
+    test(`screenshot ${width}px ${theme}`, async ({ page, backend }, info) => {
       await page.addInitScript((value) => { localStorage.setItem('datamancer-theme', value) }, theme)
       // Open at 1440px, where the sidebar lists the dataset; the target width is applied once the explorer is open, since the sidebar collapses below it.
       await importAffectedDataset(backend)
@@ -115,7 +113,7 @@ for (const width of [800, 1024, 1440]) {
       await page.setViewportSize({ width, height: 900 })
       await page.getByRole('button', { name: /^View affected rows: 130 rows in "code"/ }).click()
       await expect(page.getByRole('heading', { name: /^Affected rows: 130/ })).toBeFocused()
-      await page.screenshot({ path: join(SHOT_DIR, `affected-${width}-${theme}.png`), fullPage: true })
+      await page.screenshot({ path: info.outputPath(`affected-${width}-${theme}.png`), fullPage: true })
     })
   }
 }
