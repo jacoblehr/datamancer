@@ -84,7 +84,7 @@ func (s *Server) queueWorkflowRun(admission context.Context, run *domain.Run, wf
 	if err != nil {
 		return nil, err
 	}
-	if err := s.store.SaveRun(run); err != nil {
+	if err := s.saveStartedRun(run); err != nil {
 		release()
 		return nil, err
 	}

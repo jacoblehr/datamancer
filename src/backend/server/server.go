@@ -34,6 +34,13 @@ type Server struct {
 	// cleanup, backup and explicit deletion until their file and metadata
 	// changes are complete. It coordinates one backend per data directory.
 	snapshotWork sync.RWMutex
+	// datasetRefs makes "check a run's datasets and save it" one step against
+	// deleting a dataset. It is held only around those, never for a backup or
+	// a whole cleanup, so a run start does not wait for either.
+	datasetRefs sync.Mutex
+	// startClaims holds the inputs of runs started while a cleanup is running,
+	// which its plan may not have seen. Nil otherwise; guarded by datasetRefs.
+	startClaims map[string]bool
 	// duckDB runs disk-backed CSV/Parquet work with a shared memory/spill budget.
 	duckDB            *duckdb.Store
 	automationLocks   automationLocks

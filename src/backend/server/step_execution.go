@@ -296,5 +296,8 @@ func (s *Server) runInputMetadata(ctx context.Context, input string) (*domain.Da
 	if !errors.Is(err, store.ErrDatasetNotFound) {
 		return ds, err
 	}
+	if isDatasetID(input) {
+		return nil, missingDatasetError(input)
+	}
 	return s.importDatasetLocked(ctx, domain.DatasetSource{Type: domain.DatasetSourceFile, FilePath: input}, "")
 }

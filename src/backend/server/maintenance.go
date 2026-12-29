@@ -53,7 +53,8 @@ type cleanupPlan struct {
 var errCleanupChanged = errors.New("cleanup candidates changed; preview them again before deleting")
 
 // retainedDatasets returns the IDs of datasets cleanup must keep: every
-// workflow's selected inputs; each run's inputs, references, provenance
+// workflow's selected inputs; the inputs a queued or running run has yet to
+// resolve; each run's inputs, references, provenance
 // snapshots, check-failure snapshot and output; and the step intermediates of
 // each workflow's newest keepRecent runs (all of them when keepRecent < 0).
 // runs must be ordered newest first.
@@ -71,6 +72,11 @@ func retainedDatasets(workflows []*domain.Workflow, runs []*domain.Run, keepRece
 			keep[id] = true
 		}
 		perWorkflow[run.WorkflowID]++
+		if run.Status == domain.RunStatusPending || run.Status == domain.RunStatusRunning {
+			for _, id := range run.InputFiles {
+				keep[id] = true
+			}
+		}
 	}
 	delete(keep, "")
 	return keep
@@ -234,6 +240,8 @@ func (s *Server) cleanup(ctx context.Context, keepRecent int, preview bool, toke
 		return cleanupPlan{}, result, errSnapshotBusy
 	}
 	defer s.snapshotWork.Unlock()
+	// Before the plan reads the runs, so every start is in one or the other.
+	defer s.collectStartClaims()()
 	plan, err := s.buildCleanupPlan(ctx, keepRecent)
 	if err != nil || preview {
 		return plan, result, err
@@ -246,12 +254,14 @@ func (s *Server) cleanup(ctx context.Context, keepRecent int, preview bool, toke
 			return plan, result, err
 		}
 		if item.dataset != nil {
-			freed, err := s.deleteDataset(item.dataset)
+			freed, deleted, err := s.deleteUnclaimed(item.dataset)
 			if err != nil {
 				return plan, result, err
 			}
-			result.DeletedDatasets++
-			result.FreedBytes += freed
+			if deleted {
+				result.DeletedDatasets++
+				result.FreedBytes += freed
+			}
 		} else if err := os.Remove(item.path); err == nil {
 			result.DeletedFiles++
 			result.FreedBytes += item.Bytes
@@ -277,7 +287,7 @@ func (s *Server) ownedSnapshot(path string) (os.FileInfo, bool) {
 
 // deleteDataset removes a dataset's metadata and snapshot file,
 // returning the bytes freed. A file ownedSnapshot rejects is left in place. The
-// caller holds the exclusive snapshotWork lock.
+// caller holds the exclusive snapshotWork lock and datasetRefs.
 func (s *Server) deleteDataset(ds *domain.Dataset) (int64, error) {
 	if err := s.store.DeleteDataset(ds.ID); err != nil {
 		return 0, err
