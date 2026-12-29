@@ -17,17 +17,18 @@ checks.
 **Download Datamancer** (unsigned prereleases, not stable releases):
 
 - [Linux x64 `.deb` — v0.1.2](https://github.com/jacoblehr/datamancer/releases/download/v0.1.2/Datamancer_0.1.2_amd64.deb)
-- [macOS ARM64 `.dmg` — v0.1.0 only](https://github.com/jacoblehr/datamancer/releases/download/v0.1.0/Datamancer_0.1.0_aarch64.dmg)
-- [Windows x64 `.exe` — v0.1.0 only](https://github.com/jacoblehr/datamancer/releases/download/v0.1.0/Datamancer_0.1.0_x64-setup.exe)
+- [macOS `.dmg` (Apple silicon only, macOS 15 or later) — v0.1.2, untested](https://github.com/jacoblehr/datamancer/releases/download/v0.1.2/Datamancer_0.1.2_aarch64.dmg)
+- [Windows x64 `.exe` — v0.1.2, untested](https://github.com/jacoblehr/datamancer/releases/download/v0.1.2/Datamancer_0.1.2_x64-setup.exe)
 
-Verify your download against `SHA256SUMS` on the matching release page: [v0.1.2](https://github.com/jacoblehr/datamancer/releases/tag/v0.1.2)
-or [v0.1.0](https://github.com/jacoblehr/datamancer/releases/tag/v0.1.0). Installation of the v0.1.2 package, and an
-upgrade from v0.1.1, were verified only in a Debian 13 (trixie) x64 container; upgrading from v0.1.0 has not been
-verified. For development builds, see [CI candidates](docs/RELEASE-CHECKS.md#candidate-artifacts) or
+Verify your download against `SHA256SUMS` on the [v0.1.2 release page](https://github.com/jacoblehr/datamancer/releases/tag/v0.1.2),
+which also has the steps for the macOS Gatekeeper and Windows SmartScreen warnings. On Linux, installation and an
+upgrade from v0.1.1 were verified only in a Debian 13 (trixie) x64 container. The macOS and Windows installers are
+**untested and unsigned**: nobody has installed or tested them by hand, and the macOS one needs an Apple silicon Mac with
+macOS 15 or later. CI only checked that each installs, runs the CLI and opens a window.
+Upgrading from v0.1.0 has not been verified on any platform. For development builds, see [CI candidates](docs/RELEASE-CHECKS.md#candidate-artifacts) or
 [build from source](#build-from-source).
 
-The macOS and Windows downloads are still v0.1.0. They do not have the [preparation steps](#prepare-a-recurring-export)
-below or named-timezone comparison. Upgrading on Linux? Read the
+Upgrading? Read the
 [v0.1.2 notes](docs/releases/v0.1.2.md) first.
 
 [Prepare an export](#prepare-a-recurring-export) · [Compare](#compare-datasets) · [Features](#features) · [Automation](#automate-recurring-runs) · [Headless runs](docs/guides/headless.md) · [Build from source](#build-from-source) · [Roadmap](docs/ROADMAP.md)

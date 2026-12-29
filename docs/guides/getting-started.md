@@ -12,18 +12,19 @@ git clone https://github.com/jacoblehr/datamancer.git
 cd datamancer
 ```
 
-**Or download the desktop app.** The macOS and Windows downloads are still v0.1.0, which lacks the preparation features
-(open one file, view affected rows, preview fixes, publish passing output, run on a new file).
+**Or download the desktop app.**
 
 - [Linux x64 `.deb` — v0.1.2](https://github.com/jacoblehr/datamancer/releases/download/v0.1.2/Datamancer_0.1.2_amd64.deb)
-- [macOS ARM64 `.dmg` — v0.1.0 only](https://github.com/jacoblehr/datamancer/releases/download/v0.1.0/Datamancer_0.1.0_aarch64.dmg)
-- [Windows x64 `.exe` — v0.1.0 only](https://github.com/jacoblehr/datamancer/releases/download/v0.1.0/Datamancer_0.1.0_x64-setup.exe)
+- [macOS `.dmg` (Apple silicon only, macOS 15 or later) — v0.1.2, untested](https://github.com/jacoblehr/datamancer/releases/download/v0.1.2/Datamancer_0.1.2_aarch64.dmg)
+- [Windows x64 `.exe` — v0.1.2, untested](https://github.com/jacoblehr/datamancer/releases/download/v0.1.2/Datamancer_0.1.2_x64-setup.exe)
 
 These are **unsigned prereleases**, so your operating system may warn or refuse to open them. Check your download
-against `SHA256SUMS` on the matching release page: [v0.1.2](https://github.com/jacoblehr/datamancer/releases/tag/v0.1.2)
-or [v0.1.0](https://github.com/jacoblehr/datamancer/releases/tag/v0.1.0). Installation of the v0.1.2 package, and an
-upgrade from v0.1.1, were verified only in a Debian 13 (trixie) x64 container; upgrading from v0.1.0 has not been
-verified.
+against `SHA256SUMS` on the [v0.1.2 release page](https://github.com/jacoblehr/datamancer/releases/tag/v0.1.2), which
+also has the steps for the macOS Gatekeeper and Windows SmartScreen warnings. On Linux, installation and an upgrade
+from v0.1.1 were verified only in a Debian 13 (trixie) x64 container. The macOS and Windows installers are **untested and
+unsigned**: nobody has installed or tested them by hand, and the macOS one needs an Apple silicon Mac with macOS 15 or
+later. CI only checked that each installs, runs the CLI and opens a window. Upgrading from
+v0.1.0 has not been verified on any platform.
 
 In v0.1.0, the comparison below is **Migration rehearsal** under **More samples** on Home.
 
