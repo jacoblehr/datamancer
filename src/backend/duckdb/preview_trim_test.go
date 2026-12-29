@@ -1,6 +1,7 @@
 package duckdb
 
 import (
+	"fmt"
 	"path/filepath"
 	"testing"
 
@@ -87,5 +88,67 @@ func TestPreviewDedupSamplesRemovedRows(t *testing.T) {
 	}
 	if len(diff.Removed.Rows) != 3 || got["a"] != 2 || got["c"] != 1 {
 		t.Fatalf("removed rows = %v, want two copies of a and one of c", diff.Removed.Rows)
+	}
+}
+
+// The sample is extra: when it cannot be computed (here its rows exceed the
+// page budget, which the first rows do not), the counts still come back.
+func TestPreviewKeepsCountsWhenRemovedSampleFails(t *testing.T) {
+	s := openTestStore(t)
+	ctx := t.Context()
+	if err := s.ExecSQL(ctx, `CREATE TABLE ids AS SELECT * FROM (VALUES
+		('a'), (repeat('x', 1000)), (repeat('x', 1000))) AS v(id)`); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "big.parquet")
+	if err := s.SnapshotParquet(ctx, "ids", path); err != nil {
+		t.Fatal(err)
+	}
+	input := &domain.Dataset{ID: "ids", SnapshotPath: path, Columns: []domain.Column{{Name: "id", Type: domain.ColumnTypeString}}, RowCount: 3}
+
+	diff, err := s.Preview(ctx, input, domain.TransformSpec{Op: domain.OpDedupRows}, nil, 1, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff.Summary.RemovedRows != 1 || diff.Removed != nil {
+		t.Fatalf("removed = %d, sample %v; want 1 and no sample", diff.Summary.RemovedRows, diff.Removed)
+	}
+}
+
+// Filter and slice samples are the rows their step leaves out.
+func TestPreviewSamplesFilteredAndSlicedRows(t *testing.T) {
+	s := openTestStore(t)
+	ctx := t.Context()
+	if err := s.ExecSQL(ctx, `CREATE TABLE ids AS SELECT * FROM (VALUES (1), (2), (NULL), (4)) AS v(n)`); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "n.parquet")
+	if err := s.SnapshotParquet(ctx, "ids", path); err != nil {
+		t.Fatal(err)
+	}
+	input := &domain.Dataset{ID: "ids", SnapshotPath: path, Columns: []domain.Column{{Name: "n", Type: domain.ColumnTypeInteger}}, RowCount: 4}
+
+	for name, c := range map[string]struct {
+		spec domain.TransformSpec
+		want string
+	}{
+		"keep":   {domain.TransformSpec{Op: domain.OpFilterRows, Params: map[string]any{"expression": "n > 1"}}, "[1 <nil>]"},
+		"remove": {domain.TransformSpec{Op: domain.OpFilterRows, Params: map[string]any{"expression": "n > 1", "mode": "remove"}}, "[2 4]"},
+		"slice":  {domain.TransformSpec{Op: domain.OpSliceRows, Params: map[string]any{"start": 1, "count": 2}}, "[1 4]"},
+	} {
+		diff, err := s.Preview(ctx, input, c.spec, nil, 10, 1<<20)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if diff.Removed == nil {
+			t.Fatalf("%s: no sample", name)
+		}
+		var got []any
+		for _, row := range diff.Removed.Rows {
+			got = append(got, row["n"])
+		}
+		if fmt.Sprint(got) != c.want {
+			t.Fatalf("%s: removed %v, want %s", name, got, c.want)
+		}
 	}
 }

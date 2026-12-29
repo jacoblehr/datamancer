@@ -179,7 +179,8 @@ function PreviewSamples({ result, column }: { result: DiffResult; column: string
 /** Sampled rows the step removes, every column shown. */
 function RemovedSamples({ result }: { result: DiffResult }) {
   const captionId = useId()
-  if (!result.removed) return null
+  // The counts stand without the sample, so Apply stays available.
+  if (!result.removed) return <p className="mt-2 text-gray-400">A sample of the removed rows isn’t available for this data.</p>
   const { columns } = result.removed
   const rows = result.removed.rows.slice(0, SAMPLE_PAIRS_MAX)
   return <>

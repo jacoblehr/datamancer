@@ -221,6 +221,23 @@ test('removing duplicate rows says how many go and shows them', async ({ page, b
   await expect(dialog.getByText(/None of the first/)).toHaveCount(0)
   mkdirSync(SHOTS, { recursive: true })
   await page.screenshot({ path: join(SHOTS, 'preview-dedup.png') })
+
+  // The backend leaves the sample out when it cannot compute one: counts and Apply stay.
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await page.evaluate(() => {
+    // SAFETY: the e2e shim's backend function, an untyped global.
+    const w = window as unknown as { __datamancerBackend: (...args: unknown[]) => Promise<{ ok: boolean; value: { removed?: unknown } }> }
+    const real = w.__datamancerBackend
+    w.__datamancerBackend = async (...args) => {
+      const result = await real(...args)
+      if (args[1] === '/transform/preview') delete result.value.removed
+      return result
+    }
+  })
+  await page.getByRole('button', { name: 'Review fix: Remove exact duplicate rows' }).click()
+  await expect(dialog.getByRole('status')).toHaveText('2 of 7 rows will be removed.')
+  await expect(dialog.getByText('A sample of the removed rows isn’t available for this data.')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Apply step' })).toHaveAttribute('aria-disabled', 'false')
 })
 
 test('dataset view: a failed apply leaves no workflow, a double apply makes one', async ({ page, backend }) => {

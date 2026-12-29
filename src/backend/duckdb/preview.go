@@ -31,11 +31,6 @@ func rowAligned(op domain.TransformOp) bool {
 	return true
 }
 
-// keepsColumns reports whether op only drops rows, leaving each kept row as it was.
-func keepsColumns(op domain.TransformOp) bool {
-	return op == domain.OpDedupRows || op == domain.OpFilterRows || op == domain.OpSliceRows
-}
-
 // Preview runs spec over the whole snapshot as a view (nothing is written) and
 // returns the first limit rows of the input and of the result. Order-sensitive
 // operations (sort, filter, dedup) therefore preview their actual first rows,
@@ -93,13 +88,8 @@ func (s *Store) Preview(ctx context.Context, input *domain.Dataset, spec domain.
 		}
 	}
 	var removed *domain.RowSet
-	if keepsColumns(spec.Op) && summary.RemovedRows > 0 {
-		// Matching whole rows as a multiset finds them wherever they were.
-		left := publicProjection(SnapshotSource(input.SnapshotPath), input.Columns) + " EXCEPT ALL " + publicProjection(quoteIdent(view), afterColumns)
-		if removed, err = s.previewRows(ctx, left, input.Columns, limit, maxBytes); err != nil {
-			return nil, err
-		}
-		removed.Columns = publicAfterColumns
+	if summary.RemovedRows > 0 {
+		removed = s.optionalRemovedSample(ctx, input, spec, limit, maxBytes)
 	}
 	return &PreviewResult{Before: before, After: after, Removed: removed, Summary: summary}, nil
 }
