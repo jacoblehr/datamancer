@@ -105,7 +105,7 @@ func TestWatchedFolderRunsNewFiles(t *testing.T) {
 	lifecycleRequest(t, s, http.MethodPut, "/workflows/"+wf.ID+"/automation", map[string]any{
 		"enabled": true, "folder": inbox, "pattern": "*.csv", "outputPath": out,
 	}, &status)
-	if status.Pending != 0 {
+	if status.Pending == nil || *status.Pending != 0 {
 		t.Fatalf("existing files should count as processed: %+v", status)
 	}
 
@@ -119,6 +119,9 @@ func TestWatchedFolderRunsNewFiles(t *testing.T) {
 	}
 	if len(a.History) != 1 || a.History[0].Status != "succeeded" || a.History[0].File != "march.csv" {
 		t.Fatalf("history: %+v", a.History)
+	}
+	if message := a.History[0].Message; message != "2 rows in → 2 rows out" {
+		t.Fatalf("automation message: %q", message)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, "out", "march-clean.csv"))
 	if err != nil || string(got) != "name\nAda\nBob\n" {
@@ -141,12 +144,11 @@ func TestWatchedFolderRunsNewFiles(t *testing.T) {
 	}
 
 	// Run now with nothing new never replays a completed job.
-	var result struct {
-		Events []domain.AutomationEvent `json:"events"`
-	}
-	lifecycleRequest(t, s, http.MethodPost, "/workflows/"+wf.ID+"/automation/run", nil, &result)
-	if len(result.Events) != 1 || result.Events[0].Status != "skipped" {
-		t.Fatalf("run now: %+v", result.Events)
+	lifecycleRequest(t, s, http.MethodPost, "/workflows/"+wf.ID+"/automation/run", nil, nil)
+	awaitInboxIdle(t, s, wf.ID)
+	a, err = s.store.GetAutomation(wf.ID)
+	if err != nil || a == nil || len(a.History) != 3 || a.History[0].Status != "skipped" {
+		t.Fatalf("run now: %+v, %v", a, err)
 	}
 
 	// Disabled automations do nothing.
@@ -158,6 +160,66 @@ func TestWatchedFolderRunsNewFiles(t *testing.T) {
 	a, _ = s.store.GetAutomation(wf.ID)
 	if len(a.History) != 3 {
 		t.Fatalf("disabled automation ran: %+v", a.History)
+	}
+}
+
+// A comparison with identical inputs publishes zero findings, not zero cleaned rows.
+func TestWatchedFolderReportsFinalCompareFindings(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
+	inbox := filepath.Join(dir, "inbox")
+	if err := os.Mkdir(inbox, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	write := func(path, contents string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var project domain.Project
+	lifecycleRequest(t, s, http.MethodPost, "/projects", map[string]string{"name": "Inbox compare"}, &project)
+	recipePath := filepath.Join(dir, "compare.recipe.yaml")
+	write(recipePath, `version: workflow.v1
+name: Compare inbox
+inputs:
+  - id: main
+    columns:
+      - {name: id, type: integer, required: true}
+      - {name: value, type: string, required: true}
+  - id: reference
+    columns:
+      - {name: id, type: integer, required: true}
+      - {name: value, type: string, required: true}
+steps:
+  - id: compare
+    op: compare
+    params:
+      input: reference
+      keys: [{expected: id, actual: id}]
+      fields: [{expected: value, actual: value}]
+`)
+	var wf domain.Workflow
+	lifecycleRequest(t, s, http.MethodPost, "/workflows/import", map[string]string{"filePath": recipePath, "projectId": project.ID}, &wf)
+	referencePath := filepath.Join(dir, "reference.csv")
+	const input = "id,value\n1,paid\n2,open\n"
+	write(referencePath, input)
+	reference := importForParity(t, s, referencePath, project.ID)
+	wf.SelectedInputs = map[string]string{"reference": reference.ID}
+	if err := s.store.SaveWorkflow(&wf); err != nil {
+		t.Fatal(err)
+	}
+	lifecycleRequest(t, s, http.MethodPut, "/workflows/"+wf.ID+"/automation", map[string]any{
+		"enabled": true, "folder": inbox, "pattern": "*.csv",
+	}, nil)
+	write(filepath.Join(inbox, "batch.csv"), input)
+	s.CheckAutomations(t.Context(), time.Now().Add(time.Minute))
+	automation, err := s.store.GetAutomation(wf.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(automation.History) != 1 || automation.History[0].Status != domain.AutomationSucceeded || automation.History[0].Message != "2 rows in → 0 findings written" {
+		t.Fatalf("history: %+v", automation.History)
 	}
 }
 
@@ -213,10 +275,11 @@ func TestInboxRecoveryAndNoClobber(t *testing.T) {
 		t.Fatal(err)
 	}
 	reopened.CheckAutomations(t.Context(), time.Now())
-	var retried domain.AutomationJob
 	retry := base + "/jobs/" + job.ID + "/retry"
-	lifecycleRequest(t, reopened, http.MethodPost, retry, nil, &retried)
-	if retried.State != domain.AutomationFailed || !strings.Contains(retried.Event.Message, "output already exists") {
+	lifecycleRequest(t, reopened, http.MethodPost, retry, nil, nil)
+	awaitInboxIdle(t, reopened, wf.ID)
+	retried, err := reopened.store.GetAutomationJob(wf.ID, job.ID)
+	if err != nil || retried == nil || retried.State != domain.AutomationFailed || !strings.Contains(retried.Event.Message, "output already exists") {
 		t.Fatalf("expected actionable collision: %+v", retried)
 	}
 	if data, err := os.ReadFile(out); err != nil || string(data) != "already published" {
@@ -225,8 +288,10 @@ func TestInboxRecoveryAndNoClobber(t *testing.T) {
 	if err := os.Remove(out); err != nil {
 		t.Fatal(err)
 	}
-	lifecycleRequest(t, reopened, http.MethodPost, retry, nil, &retried)
-	if retried.State != domain.AutomationSucceeded || retried.Attempts != 3 {
+	lifecycleRequest(t, reopened, http.MethodPost, retry, nil, nil)
+	awaitInboxIdle(t, reopened, wf.ID)
+	retried, err = reopened.store.GetAutomationJob(wf.ID, job.ID)
+	if err != nil || retried == nil || retried.State != domain.AutomationSucceeded || retried.Attempts != 3 {
 		t.Fatalf("retry: %+v", retried)
 	}
 }

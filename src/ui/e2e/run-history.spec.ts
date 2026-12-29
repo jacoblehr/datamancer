@@ -14,7 +14,12 @@ test('run history pages from the last run shown and polls only the active run', 
     status: index === 0 ? 'pending' : 'succeeded',
     phase: 'publish',
     inputFiles: {},
-    metrics: { rowsIn: total - index, rowsOut: total - index, duration: 0 },
+    metrics: { rowsIn: total - index, rowsOut: index === 1 ? 0 : total - index, duration: 0 },
+    // Historical counts follow each run's executed steps, not today's workflow.
+    stepMetrics: index === 1 || index === 2 ? [
+      { stepId: 'cmp', name: 'Compare', op: 'compare', rowsIn: 51, rowsOut: 0 },
+      ...(index === 2 ? [{ stepId: 'sort', name: 'Sort', op: 'sort', rowsIn: 50, rowsOut: 50 }] : []),
+    ] : undefined,
     startedAt: new Date(Date.UTC(2026, 0, total - index)).toISOString(),
   }))
   const requests: string[] = []
@@ -49,6 +54,9 @@ test('run history pages from the last run shown and polls only the active run', 
   const history = page.getByRole('region', { name: 'History', exact: true })
   await expect(history.getByRole('listitem')).toHaveCount(50)
   await expect(history.getByText('52 rows in → 52 out')).toBeVisible()
+  await expect(history.getByText('51 rows in → 0 findings written')).toBeVisible()
+  await expect(history.getByText('50 rows in → 50 out')).toBeVisible()
+  await expect(history.getByRole('img', { name: /oldest to newest/ })).toHaveCount(0)
   // The oldest loaded run has nothing to compare with until older runs load.
   const oldestLoaded = history.getByRole('listitem').nth(49)
   await oldestLoaded.getByRole('button', { name: 'More run actions' }).click()

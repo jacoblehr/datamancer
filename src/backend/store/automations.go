@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"fmt"
 	"time"
 
 	"datamancer/src/backend/domain"
@@ -21,13 +20,7 @@ func (s *Store) SaveAutomation(a *domain.Automation) error {
 		SELECT id, ?, ? FROM workflows WHERE id = ?
 		ON CONFLICT(workflow_id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at`,
 		string(data), sortable(time.Now()), a.WorkflowID)
-	if err != nil {
-		return err
-	}
-	if n, err := result.RowsAffected(); err != nil || n == 0 {
-		return fmt.Errorf("store: automation %q: workflow may have been deleted", a.WorkflowID)
-	}
-	return nil
+	return requireWorkflowWrite(result, err, "automation", a.WorkflowID)
 }
 
 // GetAutomation returns a workflow's automation, or nil if it has none.

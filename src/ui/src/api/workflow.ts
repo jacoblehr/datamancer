@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import { api, toApiError } from './index'
-import type { Automation, AutomationEvent, AutomationJob, AutomationSettings, ColumnContract, ColumnMapping, ReplacementDraft, DatasetSource, FindingRow, FindingsResponse, InboxApproval, InputBinding, MaterializeResult, Run, SourceRowsResponse, StepCursor, Workflow, WorkflowStep } from '../types'
+import type { Automation, AutomationSettings, ColumnContract, ColumnMapping, ReplacementDraft, DatasetSource, FindingRow, FindingsResponse, InboxApproval, InputBinding, MaterializeResult, Run, SourceRowsResponse, StepCursor, Workflow, WorkflowStep } from '../types'
 
 function normalizeFindingRow(row: FindingRow): FindingRow {
   const normalized = { ...row }
@@ -206,12 +206,12 @@ export const workflowApi = {
     return api('DELETE', `/workflows/${workflowId}/automation`)
   },
 
-  /** Process settled files that have not been attempted. */
-  runAutomationNow(workflowId: string): Promise<{ automation: Automation; events: AutomationEvent[] }> {
+  /** Queue a check for settled files that have not been attempted. */
+  runAutomationNow(workflowId: string): Promise<{ accepted: true }> {
     return api('POST', `/workflows/${workflowId}/automation/run`)
   },
 
-  retryAutomationJob(workflowId: string, jobId: string, approval?: InboxApproval): Promise<AutomationJob> {
+  retryAutomationJob(workflowId: string, jobId: string, approval?: InboxApproval): Promise<{ accepted: true }> {
     return api('POST', `/workflows/${workflowId}/automation/jobs/${jobId}/retry`, approval)
   },
 }

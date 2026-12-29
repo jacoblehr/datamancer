@@ -594,7 +594,10 @@ export interface Automation {
   lastCheck: string
   history?: AutomationEvent[]
   jobs?: AutomationJob[]
-  pending: number
+  /** Omitted when statusError is set. */
+  pending?: number
+  /** Why the folder or job status could not be read. */
+  statusError?: string
 }
 
 export interface AutomationSettings {

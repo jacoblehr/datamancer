@@ -46,6 +46,7 @@ func TestDeleteDatasetRefusesReferencedByRun(t *testing.T) {
 			if err := s.store.SaveDataset(&domain.Dataset{ID: "ds", Name: "Customers", SnapshotPath: snapshot}); err != nil {
 				t.Fatal(err)
 			}
+			saveWorkflowFixtures(t, s.store, "wf")
 			run := tc.run
 			run.ID, run.WorkflowID = "run-1", "wf"
 			if err := s.store.SaveRun(&run); err != nil {
@@ -75,6 +76,7 @@ func TestDeleteDatasetCountsEveryReferencingRun(t *testing.T) {
 	if err := s.store.SaveDataset(&domain.Dataset{ID: "ds", Name: "Customers"}); err != nil {
 		t.Fatal(err)
 	}
+	saveWorkflowFixtures(t, s.store, "wf")
 	for _, run := range []*domain.Run{
 		{ID: "a", WorkflowID: "wf", InputDatasetID: "ds"},
 		{ID: "b", WorkflowID: "wf", OutputDatasetID: "ds"},
@@ -99,6 +101,7 @@ func TestDeleteDatasetUnreferencedStillWorks(t *testing.T) {
 	if err := s.store.SaveDataset(&domain.Dataset{ID: "ds", Name: "Loose", SnapshotPath: snapshot}); err != nil {
 		t.Fatal(err)
 	}
+	saveWorkflowFixtures(t, s.store, "wf")
 	if err := s.store.SaveRun(&domain.Run{ID: "r", WorkflowID: "wf", InputDatasetID: "elsewhere"}); err != nil {
 		t.Fatal(err)
 	}

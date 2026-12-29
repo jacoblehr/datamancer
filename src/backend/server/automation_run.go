@@ -31,11 +31,18 @@ func ExpandOutputTemplate(path, input string, now time.Time) string {
 	).Replace(path)
 }
 
-func (s *Server) runAutomationFile(ctx context.Context, a *domain.Automation, wf *domain.Workflow, job *domain.AutomationJob, now time.Time, review *reviewedInboxRun) domain.AutomationEvent {
-	ev := job.Event
-	fail := func(status, msg string) domain.AutomationEvent {
+// runAutomationFile imports, runs and publishes one file. ended is non-nil when
+// a phase was cut off by cancellation or by the job time limit.
+//
+// The limit applies to each file, not the batch. The import has its own; the
+// run and its export share one that starts when the run gets the scheduler's
+// slot, so time queued behind other runs is never charged to the file. That
+// wait ends with ctx, and every run holding the slot is itself time limited.
+func (s *Server) runAutomationFile(ctx context.Context, a *domain.Automation, wf *domain.Workflow, job *domain.AutomationJob, now time.Time, review *reviewedInboxRun) (ev domain.AutomationEvent, ended error) {
+	ev = job.Event
+	fail := func(status, msg string) (domain.AutomationEvent, error) {
 		ev.Status, ev.Message = status, msg
-		return ev
+		return ev, ended
 	}
 	run := &domain.Run{ID: uuid.NewString(), WorkflowID: wf.ID, Status: domain.RunStatusRunning, Phase: domain.RunPhaseParse, StartedAt: time.Now()}
 	options := runOptions{failOnDrift: a.FailOnDrift}
@@ -43,7 +50,12 @@ func (s *Server) runAutomationFile(ctx context.Context, a *domain.Automation, wf
 		run.InputFiles, run.Binding, options.referenceBindings = review.files, review.primary, review.references
 		options.snapshotsOnly = true
 	} else {
-		files, err := s.importInboxInputs(ctx, wf, job, now)
+		importCtx, cancel := context.WithTimeoutCause(ctx, s.inboxJobTimeLimit, errInboxJobTimeLimit)
+		files, err := s.importInboxInputs(importCtx, wf, job, now)
+		if err != nil && importCtx.Err() != nil {
+			ended = context.Cause(importCtx)
+		}
+		cancel()
 		if err != nil {
 			return fail(domain.AutomationFailed, err.Error())
 		}
@@ -58,7 +70,18 @@ func (s *Server) runAutomationFile(ctx context.Context, a *domain.Automation, wf
 		return fail(domain.AutomationFailed, "record inbox attempt: "+err.Error())
 	}
 	// The app's scheduler gives inbox runs the same progress events and limits.
-	err := s.submitRun(ctx, run, wf, options).Wait()
+	var deadline time.Time
+	err := s.sched.Submit(ctx, run.ID, func(slotCtx context.Context) error {
+		deadline = time.Now().Add(s.inboxJobTimeLimit)
+		runCtx, cancel := context.WithDeadlineCause(slotCtx, deadline, errInboxJobTimeLimit)
+		defer cancel()
+		err := s.executeRunWithOptions(runCtx, run, wf, options)
+		if err != nil && runCtx.Err() != nil {
+			ended = context.Cause(runCtx)
+			return runCtx.Err()
+		}
+		return err
+	}).Wait()
 	switch {
 	case IsBindingNotReady(err):
 		return fail(domain.AutomationNeedsReview, "The input columns need a mapping decision. Review the inbox job to continue.")
@@ -72,15 +95,20 @@ func (s *Server) runAutomationFile(ctx context.Context, a *domain.Automation, wf
 	if err := s.store.RememberPrimaryInput(wf.ID, run.InputFiles[primaryInputKey(wf)]); err != nil {
 		log.Printf("automation %s: remember primary input: %v", wf.ID, err)
 	}
-	if err := s.publishInboxOutput(ctx, a, ev.Output, run); err != nil {
+	publishCtx, cancel := context.WithDeadlineCause(ctx, deadline, errInboxJobTimeLimit)
+	defer cancel()
+	if err := s.publishInboxOutput(publishCtx, a, ev.Output, run); err != nil {
+		if publishCtx.Err() != nil {
+			ended = context.Cause(publishCtx)
+		}
 		return fail(domain.AutomationFailed, err.Error())
 	}
 	ev.Status = domain.AutomationSucceeded
-	ev.Message = fmt.Sprintf("%d rows in → %d rows out", run.Metrics.RowsIn, run.Metrics.RowsOut)
+	ev.Message = fmt.Sprintf("%d rows in → %d %s", run.Metrics.RowsIn, run.Metrics.RowsOut, run.OutputLabel())
 	if len(run.Drift) > 0 {
 		ev.Message += fmt.Sprintf(", %d drift warning(s)", len(run.Drift))
 	}
-	return ev
+	return ev, nil
 }
 
 func (s *Server) importInboxInputs(ctx context.Context, wf *domain.Workflow, job *domain.AutomationJob, now time.Time) (map[string]string, error) {

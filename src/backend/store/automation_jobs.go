@@ -13,10 +13,12 @@ func (s *Store) SaveAutomationJob(job *domain.AutomationJob) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.db.Exec(`INSERT INTO automation_jobs (id, workflow_id, state, updated_at, data)
-		VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET state=excluded.state,
-		updated_at=excluded.updated_at, data=excluded.data`, job.ID, job.WorkflowID, job.State, sortable(job.UpdatedAt), string(data))
-	return err
+	result, err := s.db.Exec(`INSERT INTO automation_jobs (id, workflow_id, state, updated_at, data)
+		SELECT ?, id, ?, ?, ? FROM workflows WHERE id = ?
+		ON CONFLICT(id) DO UPDATE SET state=excluded.state, updated_at=excluded.updated_at, data=excluded.data
+		WHERE automation_jobs.workflow_id = excluded.workflow_id`,
+		job.ID, job.State, sortable(job.UpdatedAt), string(data), job.WorkflowID)
+	return requireWorkflowWrite(result, err, "inbox job", job.WorkflowID)
 }
 
 func (s *Store) GetAutomationJob(workflowID, id string) (*domain.AutomationJob, error) {
