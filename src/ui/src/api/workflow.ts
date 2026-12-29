@@ -157,7 +157,7 @@ export const workflowApi = {
   },
 
   publishState(workflowId: string, inputs: Record<string, string>): Promise<PublishState> {
-    return api('POST', `/workflows/${encodeURIComponent(workflowId)}/publish-state`, { inputs })
+    return api('POST', `/workflows/${encodeURIComponent(workflowId)}/publish-state`, { inputs }, 30_000)
   },
 
   /** Write the latest passing run's recorded output. The backend refuses any other run. */

@@ -113,6 +113,7 @@ test('only the current passing run is published, and the last file is kept', asy
   await step('Upper name', { op: 'uppercase', column: 'name' })
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await expect(output).toContainText('Out of date. Run again. Steps changed.')
+  await expect(output).not.toContainText('Couldn’t publish')
   await expect(output).toContainText(/Last published .* to published\.csv/)
   await expect(publish).toHaveAttribute('aria-disabled', 'true')
   const before = await saveCalls(page)

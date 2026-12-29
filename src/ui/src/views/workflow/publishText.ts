@@ -26,3 +26,13 @@ export function publishStatusText({ state, unreachable, publishing }: PublishCon
     default: return 'Run status unknown'
   }
 }
+
+/**
+ * What is left of a failure under the given publish state. A new failure (null
+ * key) takes that state as its own; any later change of state drops it.
+ */
+export function keptFailure<T extends { stateKey: string | null }>(failure: T | null, stateKey: string): T | null {
+  if (!failure) return null
+  if (failure.stateKey === null) return { ...failure, stateKey }
+  return failure.stateKey === stateKey ? failure : null
+}

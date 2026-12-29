@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { save as saveDialog } from '@tauri-apps/plugin-dialog'
 import { toApiError } from '../../api'
 import { workflowApi } from '../../api/workflow'
-import { fileName } from './publishText'
+import { fileName, keptFailure } from './publishText'
 import type { PublishState } from '../../types'
 
 const EXTENSIONS = /\.(csv|xlsx|parquet)$/i
@@ -38,7 +38,7 @@ export function usePublishOutput({ workflowId, workflowName, inputs, changeKey, 
   const [loaded, setLoaded] = useState<{ workflowId: string; state: PublishState } | null>(null)
   const [unreachable, setUnreachable] = useState(false)
   const [publishing, setPublishing] = useState(false)
-  const [failure, setFailure] = useState<(PublishFailure & { workflowId: string }) | null>(null)
+  const [failure, setFailure] = useState<(PublishFailure & { workflowId: string; stateKey: string | null }) | null>(null)
   const busy = useRef(false)
   const request = useRef(0)
   const inputsRef = useRef(inputs)
@@ -67,12 +67,16 @@ export function usePublishOutput({ workflowId, workflowName, inputs, changeKey, 
     return () => window.removeEventListener('focus', onFocus)
   }, [refresh, changeKey, inputsKey])
 
-  // A failure describes one attempt; a new run or edit makes it history.
-  useEffect(() => setFailure(null), [changeKey, inputsKey])
-
   const judged = loaded?.workflowId === workflowId ? loaded.state : null
   const state = useMemo<PublishState | null>(
     () => live && judged ? { state: live, lastPublished: judged.lastPublished } : judged, [live, judged])
+  const stateKey = JSON.stringify([state?.state, state?.reason, state?.runId, state?.lastPublished?.time])
+
+  // A failure belongs to the state it was first shown under. It goes for good
+  // when that changes, so returning to the same state does not bring it back.
+  useEffect(() => {
+    setFailure((current) => keptFailure(current, stateKey))
+  }, [stateKey, failure])
 
   const publish = useCallback(async () => {
     const ready = state?.state === 'ready' || state?.state === 'published'
@@ -98,15 +102,16 @@ export function usePublishOutput({ workflowId, workflowName, inputs, changeKey, 
       const { failure: refused, ...next } = await workflowApi.publish(workflowId, { runId: state.runId, outputPath: path, replace: exact, inputs: inputsRef.current })
       request.current += 1
       setLoaded({ workflowId, state: next })
-      if (refused) setFailure({ ...refused, workflowId })
+      if (refused) setFailure({ ...refused, workflowId, stateKey: null })
       else onPublished(`Published to ${fileName(path)}`)
     } catch (reason) {
       const error = toApiError(reason)
       const message = error.status === 0 && path
         ? `Couldn’t confirm that the file was published. Check ${fileName(path)} before trying again.`
         : error.message
-      setFailure({ workflowId, message, detail: error.message })
-      void refresh()
+      // Read the state first: the message belongs to what the refusal leads to.
+      await refresh()
+      setFailure({ workflowId, message, detail: error.message, stateKey: null })
     } finally {
       busy.current = false
       setPublishing(false)
