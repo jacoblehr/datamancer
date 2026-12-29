@@ -18,6 +18,17 @@ import (
 	"datamancer/src/backend/store"
 )
 
+// privateDB is a database path in a data folder of its own under dir, so that a
+// test can export into dir itself.
+func privateDB(t *testing.T, dir, name string) string {
+	t.Helper()
+	data := filepath.Join(dir, "data")
+	if err := os.MkdirAll(data, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(data, name)
+}
+
 func lifecycleServer(t *testing.T, dbPath string) (*Server, func()) {
 	t.Helper()
 	st, err := store.Open(dbPath)
@@ -117,7 +128,7 @@ func lifecycleRows(t *testing.T, s *Server, id string) rowsResponse {
 
 func TestCSVImportProfilePreviewCommitExport(t *testing.T) {
 	dir := t.TempDir()
-	s, closeServer := lifecycleServer(t, filepath.Join(dir, "datamancer.db"))
+	s, closeServer := lifecycleServer(t, privateDB(t, dir, "datamancer.db"))
 	defer closeServer()
 	ds := importLifecycleCSV(t, s, dir)
 	if got := lifecycleRows(t, s, ds.ID); got.Total != 3 || len(got.Rows) != 3 {
@@ -180,7 +191,7 @@ func TestCSVImportProfilePreviewCommitExport(t *testing.T) {
 
 func TestDatasetsSurviveRestartWithoutOriginalFile(t *testing.T) {
 	dir := t.TempDir()
-	dbPath := filepath.Join(dir, "datamancer.db")
+	dbPath := privateDB(t, dir, "datamancer.db")
 	s, closeServer := lifecycleServer(t, dbPath)
 	ds := importLifecycleCSV(t, s, dir)
 	var committed domain.Dataset

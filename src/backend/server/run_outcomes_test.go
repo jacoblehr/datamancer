@@ -50,7 +50,7 @@ func TestRunOutcomesAreRecorded(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
-			s, _ := lifecycleServer(t, filepath.Join(dir, "datamancer.db"))
+			s, _ := lifecycleServer(t, privateDB(t, dir, "datamancer.db"))
 			input := filepath.Join(dir, "in.csv")
 			if err := os.WriteFile(input, []byte("name\n Alice \n Bob \n Carol \n"), 0o600); err != nil {
 				t.Fatal(err)

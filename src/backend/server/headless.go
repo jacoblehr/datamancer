@@ -141,6 +141,10 @@ func (s *Server) RunHeadlessInputs(ctx context.Context, recipeYAML string, input
 	if err != nil {
 		return &HeadlessResult{Run: run}, err
 	}
+	// Refuse before making any folder on the way there.
+	if err := s.checkDestination(absOutput); err != nil {
+		return &HeadlessResult{Run: run}, fmt.Errorf("export %s: %w", outputPath, err)
+	}
 	if err := os.MkdirAll(filepath.Dir(absOutput), 0o755); err != nil {
 		return &HeadlessResult{Run: run}, err
 	}

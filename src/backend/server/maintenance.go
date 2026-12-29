@@ -390,13 +390,18 @@ func (s *Server) handleBackup(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "path is required")
 		return
 	}
+	if hasDotDot(req.Path) {
+		writeError(w, http.StatusBadRequest, dotDotRefused)
+		return
+	}
 	dest, err := filepath.Abs(req.Path)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if rel, err := filepath.Rel(s.store.Dir(), dest); err == nil && !strings.HasPrefix(rel, "..") {
-		writeError(w, http.StatusBadRequest, "the backup must be written outside the data directory")
+	// Judge dest, the path written.
+	if err := s.checkDestination(dest); err != nil {
+		writeError(w, http.StatusBadRequest, "the backup must be written outside the private data folder")
 		return
 	}
 	if !s.snapshotWork.TryLock() {

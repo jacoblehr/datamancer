@@ -92,7 +92,7 @@ test('only the current passing run is published, and the last file is kept', asy
   await expect(publish).toBeFocused()
   await expect(output).toContainText('Ready to publish')
 
-  const file = join(backend.dataDir, 'published.csv')
+  const file = test.info().outputPath('published.csv') // not in the private data folder
   await saveAs(page, file)
   await page.keyboard.press('Enter')
   await expect(output).toContainText(/Published .* to published\.csv/)
@@ -103,7 +103,7 @@ test('only the current passing run is published, and the last file is kept', asy
   await shot(page, '3-published')
 
   // A write that cannot happen is reported, with nothing replaced.
-  await saveAs(page, join(backend.dataDir, 'no-such-folder', 'out.csv'))
+  await saveAs(page, test.info().outputPath('no-such-folder', 'out.csv'))
   await page.keyboard.press('Enter')
   await expect(output).toContainText('Couldn’t publish. No file was written.')
   await expect(output.getByRole('button', { name: 'Copy details' })).toBeVisible()

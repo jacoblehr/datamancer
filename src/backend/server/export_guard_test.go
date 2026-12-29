@@ -12,16 +12,19 @@ import (
 
 func TestExportRejectsUnsafeOrUnsupportedTargets(t *testing.T) {
 	dir := t.TempDir()
-	s, _ := lifecycleServer(t, filepath.Join(dir, "datamancer.db"))
+	if err := os.Mkdir(filepath.Join(dir, "data"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	s, _ := lifecycleServer(t, filepath.Join(dir, "data", "datamancer.db"))
 	ds := importLifecycleCSV(t, s, dir)
 	snapshots := filepath.Dir(ds.SnapshotPath)
 	if err := os.MkdirAll(filepath.Join(snapshots, "nested"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	cases := []struct{ name, path, want string }{
-		{"into the snapshot directory", filepath.Join(snapshots, "out.csv"), "outside the private dataset snapshot directory"},
-		{"below the snapshot directory", filepath.Join(snapshots, "nested", "out.csv"), "outside the private dataset snapshot directory"},
-		{"over a snapshot", ds.SnapshotPath, "outside the private dataset snapshot directory"},
+		{"into the snapshot directory", filepath.Join(snapshots, "out.csv"), "outside Datamancer’s private data folder"},
+		{"below the snapshot directory", filepath.Join(snapshots, "nested", "out.csv"), "outside Datamancer’s private data folder"},
+		{"over a snapshot", ds.SnapshotPath, "outside Datamancer’s private data folder"},
 		{"unsupported format", filepath.Join(dir, "out.txt"), "unsupported export format"},
 	}
 	for _, tc := range cases {
@@ -30,9 +33,9 @@ func TestExportRejectsUnsafeOrUnsupportedTargets(t *testing.T) {
 			t.Errorf("%s: error = %v, want %q", tc.name, err, tc.want)
 		}
 	}
-	// A sibling directory whose name merely starts with the snapshot
-	// directory's name is not inside it.
-	sibling := snapshots + "-exports"
+	// A sibling directory whose name merely starts with the data folder's
+	// name is not inside it.
+	sibling := filepath.Join(dir, "data-exports")
 	if err := os.MkdirAll(sibling, 0o700); err != nil {
 		t.Fatal(err)
 	}

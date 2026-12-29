@@ -139,9 +139,32 @@ func CheckSQLExpression(expr string) (columns []string, err error) {
 	if err != nil {
 		return nil, err
 	}
-	// The parentheses make a smuggled "1) AS y, (2" a syntax error rather
-	// than a second select item; the shape check below is the real defence.
-	query := "SELECT (" + expr + ") AS " + exprAlias + " FROM " + exprTable
+	// The expression is later compiled as "(" expr ")" in front of other SQL,
+	// so it must close where its parentheses do. A trailing line comment such as
+	// "1) AS x FROM t --" hides the suffix from a one-line parse; parsing with
+	// the suffix on its own line refuses that, and the one-line parse keeps
+	// refusing a comment that would hide the compiled closing parenthesis.
+	var item map[string]any
+	for _, suffix := range []string{"\n) AS ", ") AS "} {
+		if item, err = parseSQLExpression(db, "SELECT ("+expr+suffix+exprAlias+" FROM "+exprTable); err != nil {
+			return nil, err
+		}
+	}
+	w := &exprWalker{columns: map[string]bool{}}
+	if err := w.walk(item, 0); err != nil {
+		return nil, err
+	}
+	columns = make([]string, 0, len(w.columns))
+	for name := range w.columns {
+		columns = append(columns, name)
+	}
+	sort.Strings(columns)
+	return columns, nil
+}
+
+// parseSQLExpression parses query without running it and returns its one
+// select item.
+func parseSQLExpression(db *sql.DB, query string) (map[string]any, error) {
 	var raw any
 	p := &sqlExpressionParser
 	p.mu.Lock()
@@ -176,20 +199,7 @@ func CheckSQLExpression(expr string) (columns []string, err error) {
 	if err := json.Unmarshal(tree.Statements[0].Node, &node); err != nil {
 		return nil, err
 	}
-	item, err := checkExpressionShape(node)
-	if err != nil {
-		return nil, err
-	}
-	w := &exprWalker{columns: map[string]bool{}}
-	if err := w.walk(item, 0); err != nil {
-		return nil, err
-	}
-	columns = make([]string, 0, len(w.columns))
-	for name := range w.columns {
-		columns = append(columns, name)
-	}
-	sort.Strings(columns)
-	return columns, nil
+	return checkExpressionShape(node)
 }
 
 func firstSentence(message string) string {

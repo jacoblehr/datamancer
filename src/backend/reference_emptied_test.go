@@ -153,8 +153,9 @@ steps:
 					t.Errorf("readiness report lacks %q:\n%s", want, html)
 				}
 			}
+			searchable := withoutReadinessIDs(t, string(html))
 			for _, secret := range []string{"SECRETVALUE", "4242", dir} {
-				if strings.Contains(string(html), secret) {
+				if strings.Contains(searchable, secret) {
 					t.Errorf("readiness report leaks %q", secret)
 				}
 			}

@@ -26,7 +26,7 @@ func TestSQLExpressionCost(t *testing.T) {
 		rows = n
 	}
 	dir := t.TempDir()
-	s, _ := lifecycleServer(t, filepath.Join(dir, "datamancer.db"))
+	s, _ := lifecycleServer(t, privateDB(t, dir, "datamancer.db"))
 	input := filepath.Join(dir, "input.csv")
 	generate := fmt.Sprintf(`COPY (SELECT i AS id,
 	    'User' || (i %% 5000011) || '@Example.COM' AS email,
