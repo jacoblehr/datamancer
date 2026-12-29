@@ -1,8 +1,14 @@
 # Datamancer: understand, prepare and check recurring exports
 
-Datamancer is a local-first workbench for the export you receive again and again. Open one file and profile it, inspect
-the affected rows, preview fixes, add checks, publish output that passes, and run the same workflow on the next file.
-It also compares two datasets, for reconciliation and migration verification.
+Profile an export, see what needs attention, and preview fixes before applying them. Save the cleanup and checks to run
+again on the next file.
+
+Datamancer is a local-first workbench for the export you receive again and again:
+
+**Open one file → profile it → preview fixes → add checks → publish → run on the next file**
+([walk through it](#prepare-a-recurring-export))
+
+Migrating or reconciling? That is a separate job: [compare two datasets](#compare-datasets).
 
 Data is processed where Datamancer runs and doesn't need to be uploaded to a service. Workflow runs don't modify source
 data. A workflow is saved as a YAML recipe that you can also run from a terminal or CI, with exit codes for failed
@@ -36,7 +42,8 @@ on Home to open a [customer export](examples/sample-customer-export/README.md).
 1. **Open one file.** Choose **Open file**, or drop a CSV, TSV, XLSX, JSON or Parquet file on Home. Datamancer stores a
    snapshot in a new project and shows **Data** and **Profile**. No workflow is created yet.
 2. **Profile and inspect.** **Profile** shows missing values, potential issues and distributions. **View affected rows**
-   lists the rows behind a whitespace, high-blank-rate or exact-duplicate observation.
+   lists the rows behind a whitespace, high-blank-rate or exact-duplicate observation; it is available here, on the opened
+   file, not on a saved workflow's Profile.
 
    ![Three customer rows with surrounding spaces in customer_id, listed as affected rows](docs/screenshots/affected-rows.png)
 
@@ -58,9 +65,10 @@ on Home to open a [customer export](examples/sample-customer-export/README.md).
 
    ![Passing run whose output was published to customers-clean.csv](docs/screenshots/publish.png)
 
-6. **Run on the next file.** Choose **Run on a new file…**, import it, and run. A missing column that no step reads is
-   left out of the output and listed with the run, as are new columns. A missing column that a step needs asks for a
-   mapping. Command-line, scheduled and watched-folder runs still require every column.
+6. **Run on the next file.** Choose **Run on a new file…** (the upload button under **Next run uses**), import it, and
+   run. A missing column that no step reads is left out of the output and listed with the run, as are new columns. A
+   missing column that a step needs asks for a mapping. Command-line, scheduled and watched-folder runs still require
+   every column.
 
    ![Run on a new file listing the unused missing column, the new column and the change to the output](docs/screenshots/new-file.png)
 
