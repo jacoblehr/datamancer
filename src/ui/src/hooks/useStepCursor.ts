@@ -10,6 +10,10 @@ export interface StepCursorState {
   result: MaterializeResult | null
   loading: boolean
   error: string | null
+  /** Names the request: input, references, cursor and saved steps. */
+  key: string
+  /** datasetId answers this key; false while an earlier snapshot is still shown. */
+  settled: boolean
 }
 
 /** Stable key: any saved step change or input change recomputes the cursor. */
@@ -64,17 +68,18 @@ export function useStepCursor(
 ): StepCursorState {
   const rememberDataset = useDatasetStore((s) => s.rememberDataset)
   const key = cursorKey(workflowId, steps, inputId, references, cursor)
-  const [state, setState] = useState<StepCursorState>({ datasetId: null, result: null, loading: false, error: null })
+  const [state, setState] = useState<Omit<StepCursorState, 'key' | 'settled'> & { answers: string }>(
+    { datasetId: null, result: null, loading: false, error: null, answers: '' })
   const latest = useRef(key)
   latest.current = key
 
   useEffect(() => {
     if (!inputId) {
-      setState({ datasetId: null, result: null, loading: false, error: null })
+      setState({ datasetId: null, result: null, loading: false, error: null, answers: key })
       return
     }
     if (cursor.kind === 'input') {
-      setState({ datasetId: inputId, result: null, loading: false, error: null })
+      setState({ datasetId: inputId, result: null, loading: false, error: null, answers: key })
       return
     }
     // Keep showing the previous data while the next cursor computes.
@@ -85,15 +90,16 @@ export function useStepCursor(
         .then((result) => {
           if (latest.current !== requested) return
           rememberDataset(result.dataset)
-          setState({ datasetId: result.dataset.id, result, loading: false, error: null })
+          setState({ datasetId: result.dataset.id, result, loading: false, error: null, answers: requested })
         })
         .catch((err) => {
           if (latest.current !== requested) return
-          setState({ datasetId: null, result: null, loading: false, error: errorMessage(err) })
+          setState({ datasetId: null, result: null, loading: false, error: errorMessage(err), answers: requested })
         })
     }, 150)
     return () => clearTimeout(timer)
   }, [key]) // oxlint-disable-line react-hooks/exhaustive-deps
 
-  return state
+  const { answers, ...shown } = state
+  return { ...shown, key, settled: answers === key && !shown.loading && !shown.error && shown.datasetId !== null }
 }
