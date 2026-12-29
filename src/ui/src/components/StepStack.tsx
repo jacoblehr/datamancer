@@ -96,7 +96,7 @@ export function StepStack({ steps, activeStepId, onSelect, onToggle, onRemove, o
           <p className="text-xs font-medium text-gray-400">No steps yet</p>
           <p className="text-2xs text-gray-500 mt-1.5">Add a transform to build the workflow.</p>
           {onAdd && (
-            <button className="btn-ghost mt-3 border border-surface-border text-xs" onClick={onAdd}>
+            <button className="btn-ghost mt-3 border border-surface-border text-xs" onClick={onAdd} data-add-step>
               <Plus size={13} aria-hidden />
               Add step
             </button>
@@ -157,6 +157,7 @@ export function StepStack({ steps, activeStepId, onSelect, onToggle, onRemove, o
         <button
           className="mt-2 w-full rounded-md border border-dashed border-surface-border py-1.5 text-xs text-gray-500 transition-colors hover:border-brand/40 hover:bg-surface-raised hover:text-gray-300"
           onClick={onAdd}
+          data-add-step
         >
           <span className="inline-flex items-center gap-1.5">
             <Plus size={13} aria-hidden />

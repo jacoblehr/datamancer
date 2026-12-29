@@ -67,7 +67,7 @@ export function RunBar({ run, onOpenDetails, compareStepIds = [], onOpenFindings
   return (
     <div className="flex min-h-10 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-surface-border bg-surface-raised/80 px-4 py-1 text-xs" role="status">
       <RunStatusBadge status={run.status} blocked={Boolean(blockedStep)} />
-      {recipeChanged && <RecipeChangedNote />}
+      {recipeChanged && <RecipeChangedNote run={run} />}
       {blockedStep && (
         <span className="inline-flex items-center gap-2 whitespace-nowrap text-gray-300">
           {blockers.toLocaleString()} finding{blockers === 1 ? '' : 's'} held back the output
@@ -111,10 +111,10 @@ export function RunBar({ run, onOpenDetails, compareStepIds = [], onOpenFindings
 }
 
 /** Marks a run whose recipe has since been edited. */
-export function RecipeChangedNote() {
+export function RecipeChangedNote({ run }: { run?: Run }) {
   return (
     <span className="inline-flex items-center gap-1 whitespace-nowrap text-warning" title="Run again to see the outcome of the current steps">
-      <AlertTriangle size={12} aria-hidden /> Recipe changed since this run
+      <AlertTriangle size={12} aria-hidden /> {run?.checkFailure ? 'Out of date. Run again.' : 'Recipe changed since this run'}
     </span>
   )
 }

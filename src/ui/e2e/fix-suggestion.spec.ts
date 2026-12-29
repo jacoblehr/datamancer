@@ -27,7 +27,7 @@ test('suggest a fix: duplicate statement IDs fail the check, dedup is proposed',
   await input.selectOption({ label: (await input.locator('option', { hasText: 'statement-duplicate.csv' }).textContent()) ?? '' })
   await page.getByRole('button', { name: 'Run', exact: true }).click()
   await page.getByRole('button', { name: 'Runs' }).click()
-  await expect(page.getByText(/^Check failed:/).first()).toBeVisible()
+  await expect(page.getByText(/ rows? fails?$/).first()).toBeVisible()
   await page.screenshot({ path: 'test-results/fix-2-failed.png' })
 
   // Explain it, from what the run recorded.

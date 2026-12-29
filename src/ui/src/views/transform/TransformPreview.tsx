@@ -77,7 +77,7 @@ export function TransformPreview({ preview, previewLoading, error, op, columns, 
           )}
 
           {/* Zero-changes callout */}
-          {(!rowOp || op === 'assert') && preview.summary.changedRows === 0 && preview.summary.addedRows === 0 && preview.summary.removedRows === 0 && (
+          {!rowOp && preview.summary.changedRows === 0 && preview.summary.addedRows === 0 && preview.summary.removedRows === 0 && (
             <div className="mb-4 flex items-center gap-2 rounded border border-surface-border/50 bg-surface-raised/40 px-3 py-2 text-xs text-gray-500">
               <CheckCircle2 size={13} className="text-gray-500" aria-hidden />
               No rows would be changed by this transform.
@@ -123,6 +123,8 @@ export function TransformPreview({ preview, previewLoading, error, op, columns, 
               ? 'Enter an expression and output column name'
               : canPreview
               ? 'Preview will appear here…'
+              : op === 'assert'
+              ? 'Choose what the rule checks'
               : 'Select at least one column to get started'}
           </p>
           <p className="text-xs text-gray-500">

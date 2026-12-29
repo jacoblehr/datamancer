@@ -30,7 +30,7 @@ async function importAffectedDataset(backend: { port: number; token: string; dat
 async function openProfile(page: Page) {
   await page.goto('/')
   await page.getByText('Affected rows checks', { exact: true }).click()
-  await page.getByText('affected.csv', { exact: true }).click()
+  await page.getByRole('button', { name: /^affected\.csv / }).click()
   const profileTab = page.getByRole('tab', { name: 'Profile' })
   await profileTab.focus()
   await page.keyboard.press('Enter')

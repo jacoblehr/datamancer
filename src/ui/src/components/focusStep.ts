@@ -9,3 +9,15 @@ export function focusStepWhenShown(stepId: string, frames = FOCUS_FRAMES) {
     else if (frames > 0) focusStepWhenShown(stepId, frames - 1)
   })
 }
+
+/**
+ * Focuses an element once it can take focus: it may still be remounting, or
+ * transitioning out of a hidden state. Gives up after about half a second.
+ */
+export function focusWhenShown(find: () => HTMLElement | null | undefined, frames = 30) {
+  requestAnimationFrame(() => {
+    const element = find()
+    element?.focus()
+    if ((!element || document.activeElement !== element) && frames > 0) focusWhenShown(find, frames - 1)
+  })
+}

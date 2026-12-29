@@ -76,7 +76,6 @@ export function ColumnOptions({ op, params, updateParam, allCols, enumPairs, upd
             </Field>
           </div>
         )}
-        <p className="text-xs text-gray-400">The preview fails with the check's message when the data does not pass.</p>
       </>
     )}
 

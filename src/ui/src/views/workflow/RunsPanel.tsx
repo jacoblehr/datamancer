@@ -38,6 +38,9 @@ export function RunsPanel({ workflowId, run, trackedRun, logs, onOpenDataset, on
           {blocked && (
             <p className="text-xs text-gray-400">The comparison found blockers, so no output was published. Findings and source rows are kept.</p>
           )}
+          {run.status === 'failed' && !run.checkFailure && !run.outputDatasetId && !blocked && (
+            <p className="text-xs text-gray-200">Run failed. Nothing was published.</p>
+          )}
           {run.status === 'failed' && run.error && !blocked && (
             <p className="rounded border border-danger/30 bg-danger/10 px-2 py-1.5 text-xs text-danger"><ErrorText raw={run.error} /></p>
           )}

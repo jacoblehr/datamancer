@@ -62,5 +62,19 @@ func (s *Server) handleCheckSample(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "cannot read the retained check snapshot")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"positions": positions, "total": total, "offset": offset, "limit": limit, "datasetId": ds.ID})
+	body := map[string]any{"positions": positions, "total": total, "offset": offset, "limit": limit, "datasetId": ds.ID}
+	// Cell values are sent only when asked for, to show them on screen.
+	if r.URL.Query().Get("rows") == "true" {
+		if err := checkPageShape(ds, int(limit)); err != nil {
+			s.writeErr(w, err)
+			return
+		}
+		rows, err := s.duckDB.SnapshotRows(r.Context(), ds.SnapshotPath, ds.Columns, positions, maxPageBytes)
+		if err != nil {
+			s.writeErr(w, err)
+			return
+		}
+		body["rows"], body["columns"] = rows, ds.Columns
+	}
+	writeJSON(w, http.StatusOK, body)
 }

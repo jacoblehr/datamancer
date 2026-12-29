@@ -23,6 +23,8 @@ interface Props {
   datasetId: string
   step: WorkflowStep
   draft?: boolean
+  /** Closes a draft without saving it. */
+  onCancel?: () => void
   onUpdateStep?: (patch: Partial<WorkflowStep>) => Promise<void>
   onSpecChange?: (spec: TransformSpec) => void
   renderReplaceFromInput?: () => ReactNode
@@ -56,7 +58,7 @@ function groupForOp(op: TransformOp): string {
  * params form (including map_enum table and parse_json key path),
  * live preview with warnings and per-column diff stats, commit.
  */
-export function TransformView({ datasetId, step, draft, onUpdateStep, onSpecChange, onDirtyChange, renderReplaceFromInput }: Props) {
+export function TransformView({ datasetId, step, draft, onCancel, onUpdateStep, onSpecChange, onDirtyChange, renderReplaceFromInput }: Props) {
   const { datasets } = useDatasetStore()
   const [form, setForm] = useState(() => readForm(step.config))
   const { op, columns, params, enumPairs, outputColumn, aggregations } = form
@@ -462,10 +464,11 @@ export function TransformView({ datasetId, step, draft, onUpdateStep, onSpecChan
             {committing ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <CheckCircle2 size={14} aria-hidden />}
             {committing ? 'Saving…' : committed ? 'Saved' : saveLabel}
           </button>
+          {onCancel && <button type="button" className="btn-ghost border border-surface-border text-xs" onClick={onCancel} disabled={committing}>Cancel</button>}
         </div>
         <p className="text-xs text-gray-400 text-center">
           {joinHint && !canSave ? joinHint : !canPreview && op !== 'join'
-            ? op === 'derived' ? 'Enter an expression and an output column to save.' : op === 'rename_columns' ? 'Choose a column to rename.' : 'Choose at least one column to save.'
+            ? op === 'derived' ? 'Enter an expression and an output column to save.' : op === 'rename_columns' ? 'Choose a column to rename.' : op === 'assert' ? 'Choose what the rule checks.' : 'Choose at least one column to save.'
             : savedOp && !draft && !edited ? 'Change a setting to save the step' : 'The preview updates as you edit; Ctrl+Enter saves'}
         </p>
       </div>

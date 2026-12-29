@@ -191,10 +191,11 @@ func flaggedQuery(check domain.RunCheckFailure) (string, bool) {
 		if check.Check == "nonblank" {
 			invalid = blankSQL(check.Columns[0])
 		}
-		return "SELECT row_number() OVER () AS pos, " + invalid + " AS invalid FROM read_parquet(?)", true
+		return "SELECT row_number() OVER () AS pos, 0 AS ord, " + invalid + " AS invalid FROM read_parquet(?)", true
 	case check.Check == "unique" && len(columns) > 0:
-		return "SELECT pos, count(*) OVER (PARTITION BY " + strings.Join(columns, ", ") + ") > 1 AS invalid " +
-			"FROM (SELECT row_number() OVER () AS pos, " + strings.Join(columns, ", ") + " FROM read_parquet(?))", true
+		return "SELECT pos, min(pos) OVER keys AS ord, count(*) OVER keys > 1 AS invalid " +
+			"FROM (SELECT row_number() OVER () AS pos, " + strings.Join(columns, ", ") + " FROM read_parquet(?)) " +
+			"WINDOW keys AS (PARTITION BY " + strings.Join(columns, ", ") + ")", true
 	}
 	return "", false
 }
@@ -212,8 +213,9 @@ func (s *Store) CheckFailureCount(ctx context.Context, path string, check domain
 }
 
 // CheckFailureRows returns one page of one-based row positions that fail the
-// check, in snapshot order, plus the total number of failing rows. It never
-// returns cell values.
+// check, plus the total number of failing rows. They are in snapshot order,
+// except that rows sharing a unique key stay together, in the order of the
+// first. It never returns cell values.
 func (s *Store) CheckFailureRows(ctx context.Context, path string, check domain.RunCheckFailure, offset, limit int64) ([]int64, int64, error) {
 	total, err := s.CheckFailureCount(ctx, path, check)
 	if err != nil {
@@ -224,7 +226,7 @@ func (s *Store) CheckFailureRows(ctx context.Context, path string, check domain.
 		return list, total, nil
 	}
 	flagged, _ := flaggedQuery(check)
-	rows, err := s.db.QueryContext(ctx, "SELECT f.pos FROM ("+flagged+") f WHERE f.invalid ORDER BY f.pos LIMIT ? OFFSET ?", path, limit, offset)
+	rows, err := s.db.QueryContext(ctx, "SELECT f.pos FROM ("+flagged+") f WHERE f.invalid ORDER BY f.ord, f.pos LIMIT ? OFFSET ?", path, limit, offset)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -237,6 +239,25 @@ func (s *Store) CheckFailureRows(ctx context.Context, path string, check domain.
 		list = append(list, row)
 	}
 	return list, total, rows.Err()
+}
+
+// SnapshotRows returns the snapshot rows at the given one-based positions, as
+// CheckFailureRows numbers them, in the given order.
+func (s *Store) SnapshotRows(ctx context.Context, path string, columns []domain.Column, positions []int64, maxValueBytes int64) ([]domain.Row, error) {
+	if len(positions) == 0 {
+		return []domain.Row{}, nil
+	}
+	plan, err := planGridQuery(path, columns, GridQuery{})
+	if err != nil {
+		return nil, err
+	}
+	// The affected-rows scan, which stays within the memory budget.
+	plan.base = numberedScan(plan.rowColumn)
+	indexes := make([]int64, len(positions))
+	for i, position := range positions {
+		indexes[i] = position - 1
+	}
+	return s.fetchGridRows(ctx, plan, indexes, maxValueBytes)
 }
 
 // CheckPreview is a rule's result on the whole input, shown before it is saved.

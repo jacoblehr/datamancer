@@ -248,6 +248,8 @@ export interface MaterializeResult {
   bound: boolean
   /** Full-snapshot count when this cursor ends on a replace_from_input step. */
   replacementRowsChanged?: number
+  /** The first rule the data shown does not pass. */
+  failedCheck?: { stepId: string; stepName: string }
 }
 
 export interface ReplacementDraft {

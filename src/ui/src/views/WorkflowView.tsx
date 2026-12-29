@@ -51,6 +51,8 @@ import { ScanDraft } from './workflow/ScanDraft'
 import { coveredKeys } from './workflow/scanDraftSteps'
 import { StepEditorPane } from './workflow/StepEditorPane'
 import { StepCreationPane } from './workflow/StepCreationPane'
+import { focusStepWhenShown } from '../components/focusStep'
+import { CheckRowsDialog } from '../components/CheckRowsDialog'
 import type { StepTarget } from './workflow/stepDraftCommands'
 import { StepTogglePreview } from './workflow/StepTogglePreview'
 import { SampleChecklist } from './workflow/SampleChecklist'
@@ -142,6 +144,16 @@ export function WorkflowView({ workflowId }: Props) {
   const draftRef = useRef<StepDraft | null>(null)
   const confirmingDraft = useRef<StepDraft | null>(null)
   const closeDraft = useCallback(() => { draftRef.current = null; setDraft(null) }, [])
+  const draftOpener = useRef<HTMLElement | null>(null)
+  // Closing a draft without saving puts focus back where it was opened from.
+  const cancelDraft = useCallback(() => {
+    closeDraft()
+    requestAnimationFrame(() => {
+      const opener = draftOpener.current
+      if (opener?.isConnected && opener !== document.body) opener.focus()
+      else document.querySelector<HTMLElement>('[data-add-step]')?.focus()
+    })
+  }, [closeDraft])
   const { mutate, removeStepWithUndo, createStep, insertStepsAtCursor, handleApplyFix } = useStepMutations({
     workflowId, steps, cursor, activeStepId: activeStep?.id,
     onSelect: (step, edit) => {
@@ -301,7 +313,7 @@ export function WorkflowView({ workflowId }: Props) {
       if (document.querySelector('[aria-modal="true"]')) return
       const ctrl = e.ctrlKey || e.metaKey
       const { busy, primaryId: input, mode: m, guard: g, draft: openDraft } = shortcutRef.current
-      if (e.key === 'Escape' && openDraft) { closeDraft(); return }
+      if (e.key === 'Escape' && openDraft) { cancelDraft(); return }
       const tag = (e.target as HTMLElement)?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
       if (ctrl && e.key === 'Enter' && !e.repeat && !openDraft && m !== 'transform' && m !== 'binding') {
@@ -314,7 +326,7 @@ export function WorkflowView({ workflowId }: Props) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [closeDraft])
+  }, [cancelDraft])
 
   const stepMetrics = useMemoMetrics(run?.status === 'succeeded' ? run : lastRun)
 
@@ -511,7 +523,9 @@ export function WorkflowView({ workflowId }: Props) {
   const selectedColumn = columnFor(focusedColumn) ?? columnFor(inspectedColumn)
 
   function openStepDraft(at: StepCursor, preset?: StepTarget) {
+    const opener = document.activeElement as HTMLElement | null
     guard(() => {
+      draftOpener.current = opener
       const next = { id: ++draftSequence.current, context: inputContext, recipe: { version: wf.version, fingerprint: wf.recipeSha256 },
         tabId: useTabStore.getState().activeTabId, cursor: at, focusedColumn: selectedColumn, preset }
       draftRef.current = next
@@ -534,6 +548,7 @@ export function WorkflowView({ workflowId }: Props) {
     setCursor({ kind: 'through', stepId: created.id })
     setMode('grid')
     toast.success('Step saved.')
+    focusStepWhenShown(created.id)
   }
 
   async function saveDraft<T>(candidate: StepDraft, save: () => Promise<T>) {
@@ -614,10 +629,11 @@ export function WorkflowView({ workflowId }: Props) {
   // ── Centre ─────────────────────────────────────────────────────────────
   function renderCentre() {
     if (currentDraft && primaryId) {
-      return <StepCreationPane key={currentDraft.id} workflow={wf} primaryId={primaryId} references={referenceMap}
+      // A workflow with no steps arrives without the list.
+      return <StepCreationPane key={currentDraft.id} workflow={wf.steps ? wf : { ...wf, steps }} primaryId={primaryId} references={referenceMap}
         projectDatasets={projectDatasets} findDataset={findDataset} cursor={currentDraft.cursor}
         index={insertionIndex(steps, currentDraft.cursor)} focusedColumn={currentDraft.focusedColumn} preset={currentDraft.preset}
-        onCancel={closeDraft} onUpdateStep={(patch) => confirmDraft(currentDraft, patch)}
+        onCancel={cancelDraft} onUpdateStep={(patch) => confirmDraft(currentDraft, patch)}
         saveDraftReplacement={(referenceId, config) => saveDraft(currentDraft, () => workflowApi.saveReplacement(workflowId, referenceId, config, currentDraft.recipe))}
         onReplacementSaved={(updated, inputName, referenceId) => {
           acceptWorkflow(updated)
@@ -746,7 +762,7 @@ export function WorkflowView({ workflowId }: Props) {
       body = <ProfileView datasetId={displayDatasetId} onNavigateToTransform={handleApplyFix} applyLabel="Apply step" applyNote={applyNote} />
     } else {
       body = <GridView datasetId={displayDatasetId} compact toolbarSlot={gridToolsSlot}
-        exportHeading={describeCursor(cursor, steps)} onExport={(format) => void exportDataset(displayDatasetId, wf.name, format)} onApplyFix={handleApplyFix} applyLabel="Apply step" applyNote={applyNote} onMakeSteps={insertStepsAtCursor} onOpenProfile={() => showView('profile')} />
+        exportHeading={describeCursor(cursor, steps)} onExport={view.result?.failedCheck ? undefined : (format) => void exportDataset(displayDatasetId, wf.name, format)} onApplyFix={handleApplyFix} applyLabel="Apply step" applyNote={applyNote} onMakeSteps={insertStepsAtCursor} onOpenProfile={() => showView('profile')} />
     }
     return (
       <div className="flex h-full min-h-0 flex-col">
@@ -768,6 +784,9 @@ export function WorkflowView({ workflowId }: Props) {
             <ScanDraft key={`scan-${displayDatasetId}`} datasetId={displayDatasetId} existing={existingStepKeys} onAdd={insertStepsAtCursor} />
           </>}
         />
+        {bar.result?.failedCheck && <p role="status" className="flex-none border-b border-surface-border px-4 py-1 text-xs text-warning">
+          ⚠ Rule “{bar.result.failedCheck.stepName}” fails on this data. A run stops there and publishes nothing{mode === 'grid' ? ', so this view cannot be exported' : ''}.
+        </p>}
         <div className="min-h-0 flex-1 overflow-auto">{body}</div>
       </div>
     )
@@ -855,6 +874,7 @@ export function WorkflowView({ workflowId }: Props) {
   const compareLegacy = currentInput
   return (
     <>
+    <CheckRowsDialog workflowId={workflowId} />
     {compareSetupOpen && compareLegacy && projectId && <CompareSetup onClose={() => setCompareSetupOpen(false)}
       existing={{ legacy: compareLegacy, choices: projectDatasets.filter((dataset) => dataset.id !== compareLegacy.id),
         useDataset: async (id) => draftAgainst(projectId, compareLegacy, await loadDataset(id)) }}

@@ -8,7 +8,7 @@ import { CompareSetup, type CompareDraft } from './CompareSetup'
 import { createComparison } from '../lib/createComparison'
 import { useDatasetStore } from '../store/datasetStore'
 import { workflowApi } from '../api/workflow'
-import { focusStepWhenShown } from '../components/focusStep'
+import { focusStepWhenShown, focusWhenShown } from '../components/focusStep'
 import { useToast } from '../components/ToastProvider'
 import { useProjectStore } from '../store/projectStore'
 import { useTabStore } from '../store/tabStore'
@@ -138,7 +138,7 @@ export function DatasetExplorer({ datasetId }: Props) {
     returnFocusIssueId.current = null
     const opener = Array.from(document.querySelectorAll<HTMLElement>('[data-affected-opener]'))
       .find((el) => el.getAttribute('data-affected-opener') === issueId)
-    opener?.focus()
+    focusWhenShown(() => opener)
   }, [affected])
 
   return (

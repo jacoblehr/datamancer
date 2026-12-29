@@ -270,7 +270,7 @@ test('run history: preview, stale after a step changes, then apply once', async 
   await selectInput(page, 'statement-duplicate.csv')
   await page.getByRole('button', { name: 'Run', exact: true }).click()
   await page.getByRole('button', { name: 'Runs' }).click()
-  await expect(page.getByText(/^Check failed:/).first()).toBeVisible()
+  await expect(page.getByText(/ rows? fails?$/).first()).toBeVisible()
   await page.getByRole('button', { name: 'Suggest a fix' }).first().click()
   const opener = page.getByLabel('Suggested fixes').getByRole('button', { name: 'Add this step before the failed step' })
   const before = await sample(backend)

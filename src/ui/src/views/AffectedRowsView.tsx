@@ -26,18 +26,55 @@ interface Props {
  * Snapshot rows flagged by one profile observation, paged from the same
  * immutable snapshot the profile was computed from. Read-only: nothing is
  * exported or changed here.
+ */
+export function AffectedRowsView({ datasetId, datasetName, columns, issue, onBack }: Props) {
+  const kind: AffectedRowsKind | null = affectedRowsKindOf(issue)
+  // Whitespace and null-rate rows are about one column; duplicate rows compare whole rows.
+  const column = kind === 'duplicate_rows' ? '' : (issue.column ?? '')
+  if (!kind) {
+    return <p className="p-4 text-xs text-gray-400">This observation has no rows view.</p>
+  }
+  return <RowsView
+    heading={`Affected rows: ${issue.message}`}
+    summary={(total) => `${rowCountText(total)} in ${datasetName}`}
+    columns={columns}
+    highlight={column}
+    sourceKey={JSON.stringify([datasetId, kind, column])}
+    load={(offset, limit) => profilerApi.affectedRows(datasetId, kind, column, offset, limit)}
+    backLabel="Back to profile"
+    onBack={onBack}
+  />
+}
+
+interface RowsProps {
+  heading: string
+  /** The line under the heading, once the total is known. */
+  summary: (total: number) => string
+  columns: Column[]
+  /** The column whose surrounding spaces are made visible. */
+  highlight: string
+  /** Names what load reads; a change loads again. */
+  sourceKey: string
+  load: (offset: number, limit: number) => Promise<AffectedRowsPage>
+  /** Replaces the retryable load error when the rows cannot come back. */
+  unavailableText?: string
+  backLabel: string
+  onBack: () => void
+}
+
+/**
+ * Flagged snapshot rows in pages.
  *
  * The pager and the live range stay mounted through loading and errors, so
  * the pressed button keeps focus. Ends are marked aria-disabled, not disabled,
  * for the same reason. Try again likewise stays mounted while it retries, and
  * hands focus to the heading once the rows load and it goes away.
  */
-export function AffectedRowsView({ datasetId, datasetName, columns, issue, onBack }: Props) {
+export function RowsView({ heading, summary: summarize, columns, highlight, sourceKey, load, unavailableText, backLabel, onBack }: RowsProps) {
   const headingRef = useRef<HTMLHeadingElement>(null)
   const retryRef = useRef<HTMLButtonElement>(null)
-  const kind: AffectedRowsKind | null = affectedRowsKindOf(issue)
-  // Whitespace and null-rate rows are about one column; duplicate rows compare whole rows.
-  const column = kind === 'duplicate_rows' ? '' : (issue.column ?? '')
+  const loadRef = useRef(load)
+  loadRef.current = load
   const [offset, setOffset] = useState(0)
   const [attempt, setAttempt] = useState(0)
   const [page, setPage] = useState<AffectedRowsPage | null>(null)
@@ -49,10 +86,9 @@ export function AffectedRowsView({ datasetId, datasetName, columns, issue, onBac
   }, [])
 
   useEffect(() => {
-    if (!kind) return
     let current = true
     setStatus('loading')
-    profilerApi.affectedRows(datasetId, kind, column, offset, AFFECTED_PAGE_SIZE)
+    loadRef.current(offset, AFFECTED_PAGE_SIZE)
       .then((next) => {
         if (!current) return
         if (retryRef.current && document.activeElement === retryRef.current) headingRef.current?.focus()
@@ -62,11 +98,7 @@ export function AffectedRowsView({ datasetId, datasetName, columns, issue, onBac
       })
       .catch((err: unknown) => { if (current) { setFailure(errorMessage(err)); setStatus('error') } })
     return () => { current = false }
-  }, [datasetId, kind, column, offset, attempt])
-
-  if (!kind) {
-    return <p className="p-4 text-xs text-gray-400">This observation has no rows view.</p>
-  }
+  }, [sourceKey, offset, attempt])
 
   const busy = status === 'loading'
   const total = page?.total ?? 0
@@ -77,7 +109,7 @@ export function AffectedRowsView({ datasetId, datasetName, columns, issue, onBac
   const rangeText = busy
     ? 'Loading…'
     : status === 'ready' && total > 0 ? `Rows ${first.toLocaleString()}–${last.toLocaleString()} of ${total.toLocaleString()}` : ''
-  const summary = status === 'ready' && total > 0 ? `${rowCountText(total)} in ${datasetName}` : ''
+  const summary = status === 'ready' && total > 0 ? summarize(total) : ''
 
   function go(next: number) {
     if (busy || next < 0 || next >= total) return
@@ -89,10 +121,10 @@ export function AffectedRowsView({ datasetId, datasetName, columns, issue, onBac
       <div className="flex-none flex flex-wrap items-center gap-3 px-4 py-2 border-b border-surface-border bg-surface-raised/60">
         <button type="button" className="btn-ghost border border-surface-border px-2.5 py-1 text-xs" onClick={onBack}>
           <ArrowLeft size={13} aria-hidden />
-          Back to profile
+          {backLabel}
         </button>
         <h2 ref={headingRef} tabIndex={-1} className="text-sm font-semibold text-gray-100 outline-none min-w-0 break-words">
-          Affected rows: {issue.message}
+          {heading}
         </h2>
         <p className="text-xs text-gray-400 tabular-nums">{summary}</p>
       </div>
@@ -120,7 +152,9 @@ export function AffectedRowsView({ datasetId, datasetName, columns, issue, onBac
 
         <p role="status" className="text-xs text-gray-400">{busy ? 'Loading affected rows…' : ''}</p>
 
-        {failure && (
+        {failure && unavailableText && <p className="text-xs text-danger" role="alert">{unavailableText}</p>}
+
+        {failure && !unavailableText && (
           <div className="text-xs text-danger mb-2">
             <div role="alert">
               {status === 'error' && (
@@ -167,7 +201,7 @@ export function AffectedRowsView({ datasetId, datasetName, columns, issue, onBac
                         <td key={c.name} className="px-2 py-1 font-mono text-gray-200 whitespace-pre">
                           {value === null || value === undefined
                             ? <span className="text-gray-500 italic">null</span>
-                            : c.name === column && typeof value === 'string'
+                            : c.name === highlight && typeof value === 'string'
                               ? <VisibleWhitespace value={value} />
                               : String(value)}
                         </td>
