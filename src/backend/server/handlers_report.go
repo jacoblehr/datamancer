@@ -221,7 +221,7 @@ func (s *Server) WriteReadinessReport(run *domain.Run, path string) error {
 	if err := CheckReportPath(path); err != nil {
 		return err
 	}
-	if err := s.checkOutsideSnapshots("", path); err != nil {
+	if err := s.checkDestination(path); err != nil {
 		return err
 	}
 	html, err := readinessReport(run)
@@ -260,7 +260,7 @@ func (s *Server) handleRunReport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if err := s.checkOutsideSnapshots("", req.OutputPath); err != nil {
+	if err := s.checkDestination(req.OutputPath); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}

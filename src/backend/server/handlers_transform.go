@@ -129,6 +129,10 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, dotDotRefused)
 		return
 	}
+	if err := s.checkTarget(target); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	if err := s.exportDataset(r.Context(), req.DatasetID, target); err != nil {
 		s.writeErr(w, err)
 		return

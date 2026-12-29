@@ -395,8 +395,9 @@ func (s *Server) handleBackup(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if rel, err := filepath.Rel(s.store.Dir(), dest); err == nil && !strings.HasPrefix(rel, "..") {
-		writeError(w, http.StatusBadRequest, "the backup must be written outside the data directory")
+	// req.Path as given: making it absolute would cancel "link/..".
+	if err := s.checkDestination(req.Path); err != nil {
+		writeError(w, http.StatusBadRequest, "the backup must be written outside the private data folder")
 		return
 	}
 	if !s.snapshotWork.TryLock() {

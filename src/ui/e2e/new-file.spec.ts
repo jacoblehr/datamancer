@@ -87,7 +87,7 @@ test('a saved workflow runs on new files', async ({ page, backend }) => {
   const output = page.getByTestId('publish-output').first()
   await run.click()
   await expect(output).toContainText('Ready to publish')
-  const published = join(backend.dataDir, 'published.csv')
+  const published = test.info().outputPath('published.csv') // not in the private data folder
   await answer(page, '__savePath', published)
   await output.getByRole('button', { name: 'Publish output' }).click()
   await expect(output).toContainText('to published.csv')

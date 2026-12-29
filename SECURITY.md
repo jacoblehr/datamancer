@@ -21,7 +21,8 @@ reaching places the user did not choose.
 **Paths the user chooses** are used as given. This covers files to import, export destinations, reports, backup
 archives and restore directories, watched inbox folders and project folders. Datamancer still:
 
-- refuses exports into its private snapshot directory;
+- refuses every export, publish, report and backup destination that is its database, the database's side files or
+  anything else in the private data folder, judged by the file reached (symlinks, hard links, letter case);
 - writes exports and reports to a temporary file, then renames it into place, so it never writes through an existing
   link; unattended exports never replace an existing file;
 - keeps automation output in a fixed directory outside the watched inbox, with placeholders allowed only in the

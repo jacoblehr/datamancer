@@ -28,10 +28,8 @@ func (s *Server) exportSnapshot(ctx context.Context, id string, target domain.Da
 		return err
 	}
 	fileTarget := target.Type == domain.DatasetSourceFile || target.Type == domain.DatasetSourceParquet
-	if fileTarget {
-		if err := s.checkOutsideSnapshots(id, target.FilePath); err != nil {
-			return err
-		}
+	if err := s.checkTarget(target); err != nil {
+		return err
 	}
 	if meta.SnapshotPath == "" {
 		return fmt.Errorf("dataset %q has no snapshot", id)
@@ -103,7 +101,7 @@ func (s *Server) exportFindings(ctx context.Context, findings *domain.Dataset, d
 	if format != ".csv" && format != ".json" {
 		return fmt.Errorf("unsupported findings export format %q; use .csv or .json", filepath.Ext(destination))
 	}
-	if err := s.checkOutsideSnapshots(findings.ID, destination); err != nil {
+	if err := s.checkDestination(destination); err != nil {
 		return err
 	}
 	file, err := os.CreateTemp(filepath.Dir(destination), ".datamancer-export-*")
@@ -131,30 +129,6 @@ const dotDotRefused = "The destination path cannot contain “..”. Choose the 
 // different folders. Refuse rather than rewrite what the user confirmed.
 func hasDotDot(path string) bool {
 	return slices.Contains(strings.Split(filepath.ToSlash(path), "/"), "..")
-}
-
-// checkOutsideSnapshots refuses export destinations inside the private
-// snapshot directory: an export must never overwrite a dataset's snapshot.
-func (s *Server) checkOutsideSnapshots(id, destination string) error {
-	private, _ := filepath.Abs(filepath.Dir(s.store.DatasetSnapshotPath(id)))
-	dir, err := filepath.Abs(filepath.Dir(destination))
-	if err != nil {
-		return err
-	}
-	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
-		dir = resolved
-	}
-	if resolved, err := filepath.EvalSymlinks(private); err == nil {
-		private = resolved
-	}
-	relative, err := filepath.Rel(private, dir)
-	if err != nil {
-		return err
-	}
-	if relative == "." || (relative != ".." && !strings.HasPrefix(relative, ".."+string(os.PathSeparator))) {
-		return fmt.Errorf("export destination must be outside the private dataset snapshot directory")
-	}
-	return nil
 }
 
 // writeExport renders a snapshot into file (CSV, XLSX or Parquet) and closes it.

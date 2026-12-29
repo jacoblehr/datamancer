@@ -27,7 +27,6 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -43,6 +42,7 @@ import (
 	"datamancer/src/backend/domain"
 	"datamancer/src/backend/duckdb"
 	"datamancer/src/backend/events"
+	"datamancer/src/backend/pathguard"
 	"datamancer/src/backend/server"
 	"datamancer/src/backend/store"
 )
@@ -424,10 +424,23 @@ func runCommand(args []string) int {
 	}
 	protected := []destination{{flag: "--recipe", path: *recipePath}, {flag: "--out", path: outPath}, {flag: "--target-file", path: *targetFile}}
 	if target != nil {
-		protected = append(protected, databaseFiles("--target-file database", sqliteTargetPath(target))...)
+		protected = append(protected, databaseFiles("--target-file database", pathguard.SQLiteFile(target))...)
 	}
 	// Also covers a datamancer.db that links out of the data directory.
 	protected = append(protected, databaseFiles("--data-dir database", filepath.Join(*dataDir, backup.DatabaseName))...)
+	// The desktop app's data folder is private even to a run that uses another.
+	if appDir, err := resolveDataDir(); err == nil {
+		written := []string{outPath, reportFile, readinessFile, lineageFile}
+		if target != nil {
+			written = append(written, pathguard.SideFiles(pathguard.SQLiteFile(target))...)
+		}
+		for _, path := range written {
+			if path != "" && pathguard.Private(appDir, filepath.Join(appDir, backup.DatabaseName), path) {
+				fmt.Fprintf(os.Stderr, "run: %q is in Datamancer’s private data folder %q; choose a different destination\n", path, appDir)
+				return exitUsage
+			}
+		}
+	}
 	if problem := reportClash(protected, *dataDir, reportFile, readinessFile, lineageFile); problem != "" {
 		fmt.Fprintln(os.Stderr, "run: "+problem)
 		return exitUsage
@@ -524,50 +537,13 @@ type destination struct {
 	replaces   bool // renamed into place: a symlink there is replaced, not followed
 }
 
-// databaseFiles lists a SQLite database and the files SQLite keeps beside it,
-// under the name given and, if that is a symlink, the file it leads to.
+// databaseFiles labels a SQLite database and its side files for reportClash.
 func databaseFiles(flag, path string) []destination {
-	if path == "" || path == ":memory:" {
-		return nil
-	}
 	var files []destination
-	for _, name := range linkChain(path) {
-		for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
-			files = append(files, destination{flag: flag, path: name + suffix})
-		}
+	for _, name := range pathguard.SideFiles(path) {
+		files = append(files, destination{flag: flag, path: name})
 	}
 	return files
-}
-
-// sqliteTargetPath is the file the exporter's SQLite driver opens for target.
-func sqliteTargetPath(target *domain.DatasetSource) string {
-	path := target.DSN
-	if path == "" {
-		path = target.FilePath
-	}
-	if !strings.HasPrefix(path, "file:") {
-		if i := strings.IndexByte(path, '?'); i >= 1 {
-			path = path[:i]
-		}
-		return path
-	}
-	path = strings.TrimPrefix(path, "file:")
-	if i := strings.IndexAny(path, "?#"); i >= 0 {
-		path = path[:i]
-	}
-	if rest, ok := strings.CutPrefix(path, "//"); ok { // empty or localhost authority
-		if i := strings.IndexByte(rest, '/'); i >= 0 {
-			path = rest[i:]
-		}
-	}
-	if unescaped, err := url.PathUnescape(path); err == nil {
-		path = unescaped
-	}
-	// A Windows drive letter in a file URI starts after its leading slash.
-	if len(path) >= 3 && path[0] == '/' && filepath.VolumeName(path[1:]) != "" {
-		path = path[1:]
-	}
-	return filepath.FromSlash(path)
 }
 
 // reportClash explains why a report would replace a protected file or another
@@ -587,20 +563,20 @@ func reportClash(protected []destination, dataDir, report, readiness, lineage st
 		if statErr == nil && !info.Mode().IsRegular() {
 			continue
 		}
-		chain := linkChain(later.path)
+		chain := pathguard.LinkChain(later.path)
 		sameAsExisting := func(path string) bool {
 			other, err := os.Stat(path)
 			return err == nil && statErr == nil && os.SameFile(info, other)
 		}
 		// Protected files are refused however the report reaches them.
 		for _, kept := range protected {
-			if kept.path != "" && (sameAsExisting(kept.path) || slices.ContainsFunc(linkChain(kept.path), func(name string) bool {
-				return slices.ContainsFunc(chain, func(other string) bool { return sameName(name, other) })
+			if kept.path != "" && (sameAsExisting(kept.path) || slices.ContainsFunc(pathguard.LinkChain(kept.path), func(name string) bool {
+				return slices.ContainsFunc(chain, func(other string) bool { return pathguard.SameName(name, other) })
 			})) {
 				return clash(later, kept)
 			}
 		}
-		if file, inside := inDataDir(dataDir, chain, info); inside {
+		if file, inside := pathguard.Inside(dataDir, chain, info); inside {
 			if file != "" {
 				return fmt.Sprintf("%s %q is the same file as %q in the data directory %q; choose a different %s path", later.flag, later.path, file, dataDir, later.flag)
 			}
@@ -615,128 +591,18 @@ func reportClash(protected []destination, dataDir, report, readiness, lineage st
 			if earlier.path == "" {
 				continue
 			}
-			names := linkChain(earlier.path)
+			names := pathguard.LinkChain(earlier.path)
 			written := names[len(names)-1]
 			if earlier.replaces {
 				written = names[0]
 			}
-			if slices.ContainsFunc(reached, func(name string) bool { return sameName(name, written) }) ||
+			if slices.ContainsFunc(reached, func(name string) bool { return pathguard.SameName(name, written) }) ||
 				!earlier.replaces && !later.replaces && sameAsExisting(earlier.path) {
 				return clash(later, earlier)
 			}
 		}
 	}
 	return ""
-}
-
-// inDataDir reports whether any name in chain lies in dataDir, which need not
-// exist yet, or whether info (nil for a new file) is a file there under another
-// name, which it then returns.
-func inDataDir(dataDir string, chain []string, info os.FileInfo) (string, bool) {
-	raw := dataDir
-	if !filepath.IsAbs(raw) {
-		if wd, err := os.Getwd(); err == nil {
-			raw = wd + string(os.PathSeparator) + raw
-		}
-	}
-	// The store joins (and so cleans) its paths; the lock does not.
-	for _, root := range []string{realPath(raw, 0), realPath(filepath.Clean(raw), 0)} {
-		rootInfo, rootErr := os.Stat(root)
-		for _, name := range chain {
-			for {
-				if sameName(name, root) {
-					return "", true
-				}
-				if other, err := os.Stat(name); err == nil && rootErr == nil && os.SameFile(other, rootInfo) {
-					return "", true
-				}
-				parent := filepath.Dir(name)
-				if parent == name {
-					break
-				}
-				name = parent
-			}
-		}
-		if info == nil {
-			continue
-		}
-		found := ""
-		// Unreadable entries are skipped: the run could not replace them either.
-		_ = filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
-			if err != nil || entry.IsDir() {
-				return nil
-			}
-			if other, err := os.Stat(path); err == nil && os.SameFile(info, other) {
-				found = path
-				return filepath.SkipAll
-			}
-			return nil
-		})
-		if found != "" {
-			return found, true
-		}
-	}
-	return "", false
-}
-
-// realPath resolves the symlinks in an absolute path as far as it exists, also
-// through links whose target has not been created yet.
-func realPath(path string, depth int) string {
-	if resolved, err := filepath.EvalSymlinks(path); err == nil {
-		return resolved
-	}
-	trimmed := strings.TrimRightFunc(path, func(r rune) bool { return r < 128 && os.IsPathSeparator(uint8(r)) })
-	dir, base := filepath.Split(trimmed)
-	if dir == "" || base == "" || depth > 255 {
-		return path
-	}
-	parent := realPath(dir, depth+1)
-	name := filepath.Join(parent, base)
-	target, err := os.Readlink(name)
-	if err != nil {
-		return name
-	}
-	if !filepath.IsAbs(target) {
-		target = parent + string(os.PathSeparator) + target
-	}
-	return realPath(target, depth+1)
-}
-
-// linkChain lists the names path goes through: itself, then each symlink target,
-// ending with the file a write would reach, whether or not it exists yet.
-// Directories are resolved as the operating system would.
-func linkChain(path string) []string {
-	var names []string
-	for range 40 {
-		if !filepath.IsAbs(path) {
-			if wd, err := os.Getwd(); err == nil {
-				path = wd + string(os.PathSeparator) + path // not Join: it would cancel "link/.."
-			}
-		}
-		dir, base := filepath.Split(path)
-		dir = realPath(dir, 0)
-		name := filepath.Join(dir, base)
-		names = append(names, name)
-		target, err := os.Readlink(name)
-		if err != nil {
-			break
-		}
-		if !filepath.IsAbs(target) {
-			target = dir + string(os.PathSeparator) + target
-		}
-		path = target
-	}
-	return names
-}
-
-// sameName compares two linkChain names.
-// ponytail: assumes macOS and Windows volumes ignore letter case, the default;
-// probe the filesystem if case-sensitive volumes there matter.
-func sameName(a, b string) bool {
-	if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
-		return strings.EqualFold(a, b)
-	}
-	return a == b
 }
 
 // runExitCode maps a failed run to the documented exit codes.

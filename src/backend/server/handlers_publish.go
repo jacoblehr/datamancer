@@ -260,6 +260,10 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "publish to a .csv, .xlsx or .parquet file")
 		return
 	}
+	if err := s.checkDestination(req.OutputPath); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	if !s.publishing.TryLock() {
 		writeError(w, http.StatusConflict, "Another publish is still in progress.")
 		return
