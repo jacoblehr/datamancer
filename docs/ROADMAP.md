@@ -38,9 +38,9 @@ Comparison stays supported. Existing recipes keep working.
 
 ### Still to validate or build
 
-- **Keyboard and contrast defects in the preparation flow** on the Linux desktop (found on v0.1.2 in a container):
-  Shift+Tab leaves modal dialogs; below about 1440 px wide, focus can land on controls hidden under the Runs panel;
-  focus is lost after removing a step; and some warning, error and confirm-button text is under 4.5:1.
+- **Release the keyboard and contrast fixes** for the preparation flow. v0.1.2 lets Shift+Tab leave modal dialogs on
+  Linux, hides focus behind the Runs panel on narrow windows, loses focus after removing a step, and has some text
+  under 4.5:1.
 - **Desktop validation.** v0.1.2 has only been checked in a Debian 13 container. Run the
   [installed-app checks](RELEASE-CHECKS.md) on real desktops, including macOS ARM64 and Windows x64.
 - **User evidence.** Watch five to ten people use their own data and record where they get stuck; the
