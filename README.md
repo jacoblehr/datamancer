@@ -42,7 +42,7 @@ on Home to open a [customer export](examples/sample-customer-export/README.md).
 
 1. **Open one file.** Choose **Open file**, or drop a CSV, TSV, XLSX, JSON or Parquet file on Home. Datamancer stores a
    snapshot in a new project and shows **Data** and **Profile**. No workflow is created yet.
-2. **Profile and inspect.** **Profile** shows missing values, potential issues and distributions. **View affected rows**
+2. **Profile and inspect.** **Profile** shows blank values, potential issues and distributions. **View affected rows**
    lists the rows behind a whitespace, high-blank-rate or exact-duplicate observation; it is available here, on the opened
    file, not on a saved workflow's Profile.
 
@@ -54,7 +54,7 @@ on Home to open a [customer export](examples/sample-customer-export/README.md).
 
    ![Fix preview showing that trimming customer_id will change 3 of 12 rows, with before and after values](docs/screenshots/fix-preview.png)
 
-4. **Add checks.** Add a rule for unique keys, filled or nonblank values, or row counts. You can add a rule that fails
+4. **Add checks.** Add a rule for unique keys, not-null or nonblank values, or row counts. You can add a rule that fails
    now. A run that fails it is a rejected candidate and is not published; for row-level rules, **View affected rows**
    shows why.
 
@@ -68,8 +68,8 @@ on Home to open a [customer export](examples/sample-customer-export/README.md).
 
 6. **Run on the next file.** Choose **Run on a new file…** (the upload button under **Next run uses**), import it, and
    run. A missing column that no step reads is left out of the output and listed with the run, as are new columns. A
-   missing column that a step needs asks for a mapping. Command-line, scheduled and watched-folder runs still require
-   every column.
+   missing column that a step needs asks for a mapping. Command-line, scheduled and watched-folder runs follow the same
+   rule, so their output can lose a column: see [missing columns](docs/guides/headless.md#missing-columns).
 
    ![Run on a new file listing the unused missing column, the new column and the change to the output](docs/screenshots/new-file.png)
 
@@ -187,7 +187,7 @@ rehearsal, choose **Try the invoice migration sample**.
 | **Import** | CSV, TSV, XLSX, JSON and Parquet files, and SQLite tables or queries. Each import becomes an immutable Parquet snapshot, with column types read from every row: amounts become exact decimals, and leading zeros and long IDs stay text. |
 | **Explore** | Paged grid with search, filters, sorting and pinning; turn a filter or sort into a step. Right-click a cell (or press Shift+F10) to show or hide its value, or make that a step. **Profile** shows types, null and distinct rates, patterns, issues with suggested fixes, and distribution charts. Open one file without a workflow and view the rows behind whitespace, high-blank-rate and duplicate observations. |
 | **Build workflows** | Ordered steps you can preview, toggle and reorder. **Suggest steps** proposes steps, with columns chosen, from the issues found in the data. **Ctrl+K** runs the workflow, switches views, jumps to a column, or adds a step: type "trim email". |
-| **Rerun safely** | Named inputs with contracts (types, required columns, aliases). A renamed column asks for a mapping instead of failing; a run started in the app leaves out a missing column no step uses and lists it (command-line, scheduled and watched-folder runs still require it); drift against earlier runs is reported per column. |
+| **Rerun safely** | Named inputs with contracts (types, required columns, aliases). A renamed column that a step uses asks for a mapping instead of failing; every run, attended or not, leaves out a missing column no step or rule uses and lists it; drift against earlier runs is reported per column. |
 | **Check and explain** | Checks for duplicate keys, fill rate, nonblank values, row counts and emptied values stop a run before publishing, and a join refuses a reference that repeats a key instead of multiplying rows. **Suggest a fix** explains a failed run from its record and proposes a step. |
 | **Compare datasets** | Match two inputs by mapped keys and fields and apply numeric tolerances. The optional **Compare** tab retains findings and source rows even when the gate rejects output. Export full findings as CSV or JSON lines, or share a readiness report without raw values. |
 | **Runs** | Live progress, comparison across runs of the same workflow, replay from captured snapshots, and a self-contained HTML run report. Every run keeps the recipe it ran, and the run bar and Home say when the recipe has changed since; track recipe changes in git. |
@@ -221,7 +221,11 @@ Files already in the folder are skipped. A file runs once it has not changed for
 rename into the inbox for a reliable hand-off. Output goes to a fixed directory outside the inbox. Use `{input}` or a
 date placeholder in the filename, not the directory. The inbox never replaces an existing output file.
 **Inbox jobs** lets you retry an attempt or approve a column mapping.
-Command-line, scheduled and watched-folder runs require every column, including ones no step uses.
+A missing column stops a run only if a step or rule uses it (a column with **Required** unticked is the one exception:
+it never stops a run and is filled with empty values). Other missing columns are listed with the run, and the
+output no longer has them: recent activity reads `Succeeded · left out: notes`. With **Don't write output when an input
+drifts** on (the default), a column the previous run had still holds the output back. See
+[missing columns](docs/guides/headless.md#missing-columns).
 
 ![Workflow automation panel with settings for a watched inbox, file matching, and output](docs/screenshots/automation.png)
 

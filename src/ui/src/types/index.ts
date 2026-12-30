@@ -406,7 +406,7 @@ export type IssueType =
   | 'invalid_email'
   | 'mixed_date_formats'
   | 'inconsistent_enum'
-  | 'high_null_rate'
+  | 'blank_values'
   | 'duplicate_rows'
   | 'leading_trailing_whitespace'
   | 'mixed_types'
@@ -458,6 +458,10 @@ export interface ColumnProfile {
   name: string
   inferredType: ColumnType
   nullRate: number
+  nullCount: number
+  /** Blank is null, empty or whitespace-only, so these include the nulls. */
+  blankCount: number
+  blankRate: number
   uniqueRate: number
   patterns?: DetectedPattern[]
   distribution?: DistributionBin[]
@@ -504,6 +508,8 @@ export interface ColumnMapping {
   missing: boolean
   /** A missing column no enabled step reads; the run goes on without it. */
   unused?: boolean
+  /** A missing column that is not required; the run fills it with empty values. */
+  filledEmpty?: boolean
   /** The steps that need a missing column. */
   usedBy?: string[]
 }
@@ -607,6 +613,10 @@ export interface AutomationEvent {
   status: 'succeeded' | 'failed' | 'needs_review' | 'drift' | 'check_failed' | 'skipped' | 'queued' | 'running' | 'interrupted'
   message?: string
   output?: string
+  /** Unused columns the file lacked; the run went on without them. */
+  leftOut?: string[]
+  /** Columns the file lacked and the run filled with empty values. */
+  filledEmpty?: string[]
 }
 
 export interface AutomationJob {

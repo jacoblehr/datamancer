@@ -23,7 +23,7 @@ export function keyValue(key: string) {
 }
 
 export function valueLabel(key: string) {
-  return key === NULL_KEY ? '(Blanks)' : keyValue(key)
+  return key === NULL_KEY ? '(Empty or null)' : keyValue(key)
 }
 
 export function formatTsvCell(value: unknown) {

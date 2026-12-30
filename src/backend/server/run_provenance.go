@@ -71,7 +71,7 @@ func (s *Server) handleReplayRun(w http.ResponseWriter, r *http.Request) {
 	}
 	// This queues the ordinary runner but never exports or modifies today's
 	// workflow, selected inputs, or later runs' drift baselines.
-	accepted, err := s.queueWorkflowRun(r.Context(), run, wf, runOptions{referenceBindings: refs, skipUnused: true})
+	accepted, err := s.queueWorkflowRun(r.Context(), run, wf, runOptions{referenceBindings: refs})
 	if err != nil {
 		s.writeErr(w, err)
 		return

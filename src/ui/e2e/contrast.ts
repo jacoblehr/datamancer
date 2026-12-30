@@ -1,6 +1,6 @@
 import type { Locator } from '@playwright/test'
 
-/** The settled WCAG contrast ratio of an element's text against what is painted behind it. */
+/** The text contrast ratio of a control against what is painted behind it. */
 export async function contrast(locator: Locator): Promise<number> {
   return locator.evaluate(async (label) => {
     // Measure the settled state after clicks and mouse movement.

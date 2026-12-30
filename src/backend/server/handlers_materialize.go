@@ -218,11 +218,7 @@ func (s *Server) previewBind(ctx context.Context, wf *domain.Workflow, raw *doma
 	if contract == nil || raw.SnapshotPath == "" {
 		return raw, false, nil
 	}
-	var uses binding.Uses
-	if !workflow.ReferencedInputs(wf)[key] {
-		uses = s.primaryColumnUses(wf, nil)
-	}
-	resolved := binding.MatchUses(*contract, raw, uses)
+	resolved := binding.MatchUses(*contract, raw, s.columnUses(wf, *contract, workflow.ReferencedInputs(wf)[key]))
 	if resolved.Status != domain.BindingStatusReady {
 		return raw, false, nil
 	}

@@ -87,6 +87,8 @@ func (s *Server) registerRoutes() {
 	handle("GET /runs/{id}/compare/{stepId}/findings", s.handleGetFindings)
 	handle("GET /runs/{id}/compare/{stepId}/source-rows", s.handleGetSourceRows)
 	handle("POST /runs/{id}/compare/{stepId}/export", s.handleExportFindings)
+	// Its own slot: the check after a run never holds up publishing.
+	s.mux.HandleFunc("GET /runs/{id}/observations", operationBudget(1)(s.handleRunObservations))
 	s.mux.HandleFunc("POST /runs/{id}/cancel", runControl(s.handleCancelRun))
 	handle("POST /runs/{id}/report", s.handleRunReport)
 	handle("POST /runs/{id}/replay", s.handleReplayRun)

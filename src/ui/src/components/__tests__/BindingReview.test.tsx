@@ -41,6 +41,18 @@ describe('BindingReview', () => {
     expect(html.indexOf('Source for notes')).toBeGreaterThan(html.indexOf('<details'))
   })
 
+  it('says a missing column in plain words and keeps the raw text for Copy details', () => {
+    const raw = 'required column "customer_id" is not mapped (unmapped columns in this file: "account_id"). If one of them is "customer_id" under another name, add it as an alias (Contract > customer_id > Aliases, or `aliases:` in the recipe)'
+    const missing: InputBinding = { ...binding, problems: [raw], columnMappings: [{ ...binding.columnMappings[0]!, expectedName: 'customer_id' }] }
+    const html = renderToStaticMarkup(<BindingReview binding={missing} availableColumns={['account_id']} onConfirm={vi.fn()} onUpdateMapping={vi.fn()} />)
+    expect(html).toContain('“customer_id” is not in this file. Choose the matching column, or choose another input.')
+    expect(html).toContain('Columns not used yet: account_id.')
+    expect(html).toContain('under Contract → customer_id → Aliases.')
+    expect(html).toContain('Copy details')
+    // The backticks stay in the copied text and its tooltip only.
+    expect(html.replace(/title="[^"]*"/g, '')).not.toContain('`')
+  })
+
   it('allows changed mappings to be validated and freezes controls during validation', () => {
     const props = { binding: { ...binding, status: 'needs_review' as const }, availableColumns: ['Customer'], onConfirm: vi.fn(), onUpdateMapping: vi.fn() }
     const reviewing = renderToStaticMarkup(<BindingReview {...props} />)

@@ -136,7 +136,7 @@ func (d *Diagnosis) uniqueReference(f *domain.RunCheckFailure) {
 
 func (d *Diagnosis) notNull(run *domain.Run, f *domain.RunCheckFailure, names map[string]string) {
 	column := strings.Join(f.Columns, ", ")
-	d.Summary = fmt.Sprintf("The fill-rate check on %s failed: %s.", column, strings.TrimPrefix(f.Summary, "check failed: "))
+	d.Summary = fmt.Sprintf("The not-null check on %s failed: %s.", column, strings.TrimPrefix(f.Summary, "check failed: "))
 	for _, m := range run.StepMetrics {
 		for _, c := range f.Columns {
 			if n := m.NewNulls[c]; n > 0 {
@@ -157,7 +157,7 @@ func (d *Diagnosis) notNull(run *domain.Run, f *domain.RunCheckFailure, names ma
 		})
 	}
 	d.Suggestions = append(d.Suggestions, Suggestion{
-		Title:       "Lower the required fill rate",
+		Title:       "Lower the required percentage",
 		Explanation: "If some empty values are acceptable, edit the check and lower its minimum percentage.",
 	})
 }

@@ -484,6 +484,7 @@ func runCommand(args []string) int {
 			writeLineage(ctx, srv, result, inputs, target, err, lineageFile)
 		}
 		printDrift(result.Run.Drift)
+		printColumnChanges(result.Run)
 		// Rejected runs report emptied values too: they can explain, or hide, findings.
 		for _, line := range server.StepWarnings(result.Run) {
 			fmt.Fprintln(os.Stderr, "datamancer: "+line)
@@ -670,6 +671,21 @@ func writeLineage(ctx context.Context, srv *server.Server, result *server.Headle
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "datamancer: lineage:", err)
 	}
+}
+
+// printColumnChanges prints the column lines the app shows with a run.
+func printColumnChanges(run *domain.Run) {
+	line := func(label string, names []string) {
+		if len(names) > 0 {
+			fmt.Fprintf(os.Stderr, "datamancer: %s: %s\n", label, strings.Join(names, ", "))
+		}
+	}
+	line("Not in this file (not used)", run.ColumnsLeftOut())
+	line("Not in this file (filled with empty values)", run.ColumnsFilledEmpty())
+	if run.Binding != nil {
+		line("New in this file", run.Binding.NewColumns)
+	}
+	line("The output no longer includes", run.DroppedColumns)
 }
 
 func printDrift(drift []domain.DriftWarning) {

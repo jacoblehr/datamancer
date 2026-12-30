@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { profilerApi, type AffectedRowsKind, type AffectedRowsPage } from '../api/profiler'
-import { VisibleWhitespace } from '../components/VisibleWhitespace'
+import { CellText } from '../components/VisibleWhitespace'
 import type { Column, Issue } from '../types'
 import { errorMessage } from '../lib/errors'
+import { ApiError } from '../api'
 import { affectedRowsKindOf } from './affectedRows'
 
 /** Rows per page, the same bound the grid uses, so one request stays small. */
@@ -20,6 +21,10 @@ interface Props {
   columns: Column[]
   issue: Issue
   onBack: () => void
+  /** Names the snapshot under the heading; the dataset name when absent. */
+  sourceLabel?: string
+  /** Replaces the retryable error when the snapshot itself is gone. */
+  goneText?: string
 }
 
 /**
@@ -27,7 +32,8 @@ interface Props {
  * immutable snapshot the profile was computed from. Read-only: nothing is
  * exported or changed here.
  */
-export function AffectedRowsView({ datasetId, datasetName, columns, issue, onBack }: Props) {
+export function AffectedRowsView({ datasetId, datasetName, columns, issue, onBack, sourceLabel, goneText }: Props) {
+  const [gone, setGone] = useState(false)
   const kind: AffectedRowsKind | null = affectedRowsKindOf(issue)
   // Whitespace and null-rate rows are about one column; duplicate rows compare whole rows.
   const column = kind === 'duplicate_rows' ? '' : (issue.column ?? '')
@@ -36,11 +42,14 @@ export function AffectedRowsView({ datasetId, datasetName, columns, issue, onBac
   }
   return <RowsView
     heading={`Affected rows: ${issue.message}`}
-    summary={(total) => `${rowCountText(total)} in ${datasetName}`}
+    summary={(total) => sourceLabel ? `${rowCountText(total)} · ${sourceLabel}` : `${rowCountText(total)} in ${datasetName}`}
     columns={columns}
-    highlight={column}
     sourceKey={JSON.stringify([datasetId, kind, column])}
-    load={(offset, limit) => profilerApi.affectedRows(datasetId, kind, column, offset, limit)}
+    load={(offset, limit) => profilerApi.affectedRows(datasetId, kind, column, offset, limit).catch((err: unknown) => {
+      if (err instanceof ApiError && err.status === 404) setGone(true)
+      throw err
+    })}
+    unavailableText={gone ? goneText : undefined}
     backLabel="Back to profile"
     onBack={onBack}
   />
@@ -52,7 +61,6 @@ interface RowsProps {
   summary: (total: number) => string
   columns: Column[]
   /** The column whose surrounding spaces are made visible. */
-  highlight: string
   /** Names what load reads; a change loads again. */
   sourceKey: string
   load: (offset: number, limit: number) => Promise<AffectedRowsPage>
@@ -70,7 +78,7 @@ interface RowsProps {
  * for the same reason. Try again likewise stays mounted while it retries, and
  * hands focus to the heading once the rows load and it goes away.
  */
-export function RowsView({ heading, summary: summarize, columns, highlight, sourceKey, load, unavailableText, backLabel, onBack }: RowsProps) {
+export function RowsView({ heading, summary: summarize, columns, sourceKey, load, unavailableText, backLabel, onBack }: RowsProps) {
   const headingRef = useRef<HTMLHeadingElement>(null)
   const retryRef = useRef<HTMLButtonElement>(null)
   const loadRef = useRef(load)
@@ -199,11 +207,7 @@ export function RowsView({ heading, summary: summarize, columns, highlight, sour
                       const value = row[c.name]
                       return (
                         <td key={c.name} className="px-2 py-1 font-mono text-gray-200 whitespace-pre">
-                          {value === null || value === undefined
-                            ? <span className="text-gray-500 italic">null</span>
-                            : c.name === highlight && typeof value === 'string'
-                              ? <VisibleWhitespace value={value} />
-                              : String(value)}
+                          <CellText value={value} />
                         </td>
                       )
                     })}

@@ -10,13 +10,10 @@ import (
 	goduckdb "github.com/marcboeker/go-duckdb"
 
 	"datamancer/src/backend/domain"
+	"datamancer/src/backend/profiler"
 )
 
 const checkFailedPrefix = "check failed: "
-
-// blankPattern matches text made only of whitespace, control characters and
-// invisible format characters (zero-width space, word joiner, byte order mark).
-const blankPattern = `[\s\p{Z}\p{Cc}\x{200B}\x{2060}\x{FEFF}]*`
 
 // CheckError reports a data-quality check violation rather than a failure to run the check.
 type CheckError struct {
@@ -95,7 +92,7 @@ func parseAssert(spec domain.TransformSpec) (assertCheck, error) {
 // blankSQL is true when a column value is null, empty or whitespace-only.
 func blankSQL(column string) string {
 	ref := quoteIdent(column)
-	return fmt.Sprintf("(%s IS NULL OR regexp_full_match(CAST(%s AS VARCHAR), '%s'))", ref, ref, blankPattern)
+	return fmt.Sprintf("(%s IS NULL OR regexp_full_match(CAST(%s AS VARCHAR), '%s'))", ref, ref, profiler.BlankPattern)
 }
 
 // assertSQL passes the data through unchanged, but executing it raises
@@ -104,7 +101,7 @@ func blankSQL(column string) string {
 //
 // Checks (params.check):
 //   - unique: params.columns have no duplicate combinations (nulls count as values)
-//   - not_null: params.column is filled in at least params.minPercent % of rows (default 100)
+//   - not_null: params.column is not null in at least params.minPercent % of rows (default 100); empty text counts
 //   - nonblank: params.column has no null, empty or whitespace-only value
 //   - row_count: the row count is within params.min and/or params.max
 func assertSQL(source string, byName map[string]domain.Column, spec domain.TransformSpec) (string, error) {
@@ -141,7 +138,7 @@ func assertSQL(source string, byName map[string]domain.Column, spec domain.Trans
 		percent := strconv.FormatFloat(a.minPercent, 'f', -1, 64)
 		filled := fmt.Sprintf("(SELECT CASE WHEN count(*) = 0 THEN 100 ELSE 100.0 * count(%s) / count(*) END FROM %s)", quoteIdent(column.Name), source)
 		violation = fmt.Sprintf("%s < %s", filled, percent)
-		message = fmt.Sprintf("'%s%s is ' || round(%s, 1) || '%% filled in, below the required %s%%'",
+		message = fmt.Sprintf("'%s%s is ' || round(%s, 1) || '%% not null, below the required %s%%'",
 			checkFailedPrefix, escapeLiteral(column.Name), filled, percent)
 	case "nonblank":
 		column, ok := byName[a.column]

@@ -4,6 +4,7 @@ import type { DatasetSource, ImportOptions } from '../types'
 import { Dialog } from './Dialog'
 import { errorDetails, errorMessage } from '../lib/errors'
 import { ImportFailure } from './ImportFailure'
+import { CellText } from './VisibleWhitespace'
 
 export function supportsImportPreview(path: string) {
   return /\.(csv|tsv|xlsx)$/i.test(path)
@@ -90,7 +91,7 @@ export function FileImportOptions({ path, initial, onClose, onImport, failureTex
       {preview && (
         <div className="max-h-64 overflow-auto text-xs">
           <table className="w-full text-left"><thead><tr>{preview.columns?.map((name) => <th key={name} className="bg-surface px-2 py-1">{name}</th>)}</tr></thead>
-            <tbody>{preview.rows.map((row, index) => <tr key={index}>{row.map((cell, i) => <td key={i} className="whitespace-nowrap border-t border-surface-border px-2 py-1">{cell}</td>)}</tr>)}</tbody>
+            <tbody>{preview.rows.map((row, index) => <tr key={index}>{row.map((cell, i) => <td key={i} className="whitespace-pre border-t border-surface-border px-2 py-1"><CellText value={cell} /></td>)}</tr>)}</tbody>
           </table>
         </div>
       )}

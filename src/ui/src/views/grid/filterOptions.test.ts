@@ -5,7 +5,7 @@ import { lastPageOffset, NULL_KEY } from './model'
 
 it('reports actual page counts alongside profile totals', () => {
   const options = filterOptions(['common', 'rare', 'rare'], {
-    name: 'label', inferredType: 'string', nullRate: 0, uniqueRate: 0.1,
+    name: 'label', inferredType: 'string', nullRate: 0, nullCount: 0, blankCount: 0, blankRate: 0, uniqueRate: 0.1,
     topValues: [{ value: 'common', count: 30, pct: 0.5 }],
   })
   expect(options).toEqual([
@@ -31,12 +31,12 @@ it('lists a literal marker value separately from blanks', () => {
   const options = filterOptions(['__DATAMANCER_NULL__', '', 'x'])
   const keys = options.map((o) => o.key)
   expect(new Set(keys).size).toBe(3)
-  expect(options.filter((o) => o.label === '(Blanks)')).toHaveLength(1)
+  expect(options.filter((o) => o.label === '(Empty or null)')).toHaveLength(1)
   expect(options.some((o) => o.label === '__DATAMANCER_NULL__')).toBe(true)
 })
 
 const profile = (nullRate: number, topValues: { value: string; count: number }[] = []): ColumnProfile => ({
-  name: 'c', inferredType: 'string', nullRate, uniqueRate: 0.5, topValues: topValues.map((t) => ({ ...t, pct: 0 })),
+  name: 'c', inferredType: 'string', nullRate, nullCount: 0, blankCount: 0, blankRate: 0, uniqueRate: 0.5, topValues: topValues.map((t) => ({ ...t, pct: 0 })),
 })
 
 it('offers a blank option only when the profile reports blanks, counted per page', () => {
@@ -44,7 +44,7 @@ it('offers a blank option only when the profile reports blanks, counted per page
   expect(filterOptions(['x'], profile(0.5), 0).map((o) => o.key)).toEqual(['x'])
   expect(filterOptions(['x'], undefined, 100).map((o) => o.key)).toEqual(['x'])
   const blank = filterOptions(['x'], profile(0.25), 100)[0]
-  expect(blank).toEqual({ key: NULL_KEY, label: '(Blanks)', count: 0, scope: 'page' })
+  expect(blank).toEqual({ key: NULL_KEY, label: '(Empty or null)', count: 0, scope: 'page' })
 })
 
 it('puts blanks first, then orders by count and label', () => {

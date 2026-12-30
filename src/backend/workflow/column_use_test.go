@@ -115,3 +115,36 @@ func TestPrimaryColumnUsesMatchesEngineParsing(t *testing.T) {
 		}
 	}
 }
+
+// A reference input is needed only for what the steps read from it; a step
+// that carries it whole, or cannot be read, needs every column.
+func TestReferenceColumnUses(t *testing.T) {
+	compare := func(extra map[string]any) domain.StepConfig {
+		params := map[string]any{"input": "ref", "keys": []any{map[string]any{"expected": "id", "actual": "id"}}}
+		for k, v := range extra {
+			params[k] = v
+		}
+		return domain.StepConfig{"op": "compare", "params": params}
+	}
+	fields := []any{map[string]any{"expected": "value", "actual": "value"}}
+	for name, tc := range map[string]struct {
+		config domain.StepConfig
+		used   bool
+	}{
+		"compare fields":         {config: compare(map[string]any{"fields": fields})},
+		"compare every column":   {config: compare(nil), used: true},
+		"compare ignoring":       {config: compare(map[string]any{"ignore": []any{"notes"}})},
+		"reference step":         {config: compare(map[string]any{"fields": fields, "reference_steps": []any{map[string]any{"op": "trim", "column": "notes"}}}), used: true},
+		"reference step unknown": {config: compare(map[string]any{"fields": fields, "reference_steps": []any{map[string]any{"op": "dedup_rows"}}}), used: true},
+		"join":                   {config: domain.StepConfig{"op": "join", "params": map[string]any{"input": "ref", "on": []any{"id"}}}, used: true},
+		"union":                  {config: domain.StepConfig{"op": "union", "params": map[string]any{"input": "ref"}}, used: true},
+		"replacement":            {config: domain.StepConfig{"op": "replace_from_input", "column": "name", "params": map[string]any{"input": "ref", "key": "id", "value": "value"}}},
+		"other input":            {config: domain.StepConfig{"op": "union", "params": map[string]any{"input": "other"}}},
+	} {
+		wf := &domain.Workflow{Steps: []domain.WorkflowStep{{Name: name, Type: domain.StepTypeTransform, Enabled: true, Config: tc.config}}}
+		uses := ReferenceColumnUses(wf, "ref", []string{"id", "value", "notes"})
+		if got := len(uses.Steps("notes")) > 0; got != tc.used {
+			t.Errorf("%s: notes used = %v, want %v", name, got, tc.used)
+		}
+	}
+}

@@ -12,7 +12,7 @@ function issue(overrides: Partial<Issue>): Issue {
 describe('affected rows kinds', () => {
   it('maps whitespace, null-rate and duplicate issues to their kinds', () => {
     expect(affectedRowsKindOf(issue({}))).toBe('leading_trailing_whitespace')
-    expect(affectedRowsKindOf(issue({ type: 'high_null_rate', severity: 'warning' }))).toBe('high_null_rate')
+    expect(affectedRowsKindOf(issue({ type: 'blank_values', severity: 'warning' }))).toBe('blank_values')
     expect(affectedRowsKindOf(issue({ type: 'duplicate_rows', column: undefined }))).toBe('duplicate_rows')
   })
 

@@ -15,6 +15,8 @@ import { WorkflowInspector } from './workflow/WorkflowInspector'
 import { insertionIndex, useStepMutations } from './workflow/useStepMutations'
 import type { Inspector, PanelMode, ViewMode } from './workflow/workbenchModes'
 import { ProfileView } from './ProfileView'
+import { AffectedRowsView } from './AffectedRowsView'
+import { useProfileEvidence } from './workflow/useProfileEvidence'
 import { CompareView } from './workflow/CompareView'
 import { CompareSetup, type CompareDraft } from './CompareSetup'
 import { createComparison } from '../lib/createComparison'
@@ -49,6 +51,7 @@ import { UnsavedChangesNotice } from './workflow/UnsavedChangesNotice'
 import { RunBar, ranEarlierRecipe } from './workflow/RunBar'
 import { PublishOutput } from './workflow/PublishOutput'
 import { NextFileButton, nextFileNote } from './workflow/NextFile'
+import { OutputRows, StillInOutput, useOutputRows } from './workflow/StillInOutput'
 import { publishStatusText } from './workflow/publishText'
 import { usePublishOutput } from './workflow/usePublishOutput'
 import { RUN_TRACKING_DESCRIPTION_ID, RunTracking, trackingUnknown } from './workflow/RunTracking'
@@ -198,6 +201,8 @@ export function WorkflowView({ workflowId }: Props) {
   const stepCursor: StepCursor = mode !== 'transform' ? { kind: 'input' }
     : activeStep ? { kind: 'before', stepId: activeStep.id } : { kind: 'end' }
   const stepInput = useStepCursor(workflowId, steps, mode === 'transform' ? primaryId : null, referenceMap, stepCursor)
+  // Affected rows belong to one snapshot at one point; anything else closes them.
+  const evidence = useProfileEvidence(mode === 'profile' && !currentDraft ? JSON.stringify([view.key, view.datasetId]) : null)
   const checklist = useSampleChecklist(activeProject?.id, activeProject?.sample === 'orders')
   const stepRail = useStepRail(checklist.visible)
   const { mark } = checklist
@@ -224,6 +229,8 @@ export function WorkflowView({ workflowId }: Props) {
     onReviewCleared: () => setMode((m) => m === 'binding' ? 'grid' : m),
   })
   const runLogs = useRunStream(run?.id ?? null)
+  // Rows opened from the run result; another run or point in the workflow closes them.
+  const outputRows = useOutputRows(JSON.stringify([run?.id, mode, cursor, Boolean(currentDraft)]))
 
   // Focus falls to the page when a workflow opens from Home, and when Run is
   // disabled for the length of a run. Put it on the next action instead, without
@@ -444,6 +451,9 @@ export function WorkflowView({ workflowId }: Props) {
 
   function showCursor(next: StepCursor) {
     guard(() => {
+      // WebKit does not focus a clicked button, so say this close was the user's own.
+      evidence.dismiss()
+      outputRows.dismiss()
       setCursor(next)
       if (next.kind === 'input' || next.kind === 'end') setActiveStep(null)
       setMode((m) => (m === 'transform' || m === 'binding') ? 'grid' : m)
@@ -451,7 +461,7 @@ export function WorkflowView({ workflowId }: Props) {
   }
 
   function showView(next: ViewMode) {
-    guard(() => setMode(next))
+    guard(() => { evidence.dismiss(); outputRows.dismiss(); setMode(next) })
   }
 
   function selectNewFile(dataset: Dataset) {
@@ -687,6 +697,15 @@ export function WorkflowView({ workflowId }: Props) {
     </button>
   ) : null
 
+  /** Names the snapshot Profile shows: the point in the workflow and the input file. */
+  function evidenceLabel(): string {
+    const file = currentInput ? inputFileName(currentInput) : 'selected input'
+    if (cursor.kind === 'input') return `Input: ${file}`
+    if (cursor.kind === 'end') return `Preview of all steps · ${file}`
+    const number = [...steps].sort((a, b) => a.position - b.position).findIndex((s) => s.id === cursor.stepId) + 1
+    return `After step ${number}: ${shownStep?.name ?? ''} · ${file}`
+  }
+
   // ── Centre ─────────────────────────────────────────────────────────────
   function renderCentre() {
     if (currentDraft && primaryId) {
@@ -821,7 +840,28 @@ export function WorkflowView({ workflowId }: Props) {
         </div>
       )
     } else if (mode === 'profile') {
-      body = <ProfileView datasetId={displayDatasetId} onNavigateToTransform={handleApplyFix} applyLabel="Apply step" applyNote={applyNote} />
+      const opened = evidence.rows
+      body = (
+        <div className="flex h-full flex-col">
+          <div role="status" className="flex-none">
+            {evidence.changed && <div className="flex flex-wrap items-baseline gap-x-2 border-b border-surface-border px-4 py-1 text-xs">
+              <h2 ref={evidence.noticeRef} tabIndex={-1} className="rounded px-1 font-semibold text-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand">Profile</h2>
+              <p className="text-gray-300">The data changed. Open the rows again from Profile.</p>
+            </div>}
+          </div>
+          <div className="relative min-h-0 flex-1">
+            {/* Hidden rather than unmounted: Back returns to the same scroll position and button. */}
+            <div className={`h-full ${opened ? 'invisible' : ''}`}>
+              <ProfileView datasetId={displayDatasetId} onNavigateToTransform={handleApplyFix} applyLabel="Apply step" applyNote={applyNote}
+                onViewAffectedRows={view.settled ? (issue) => evidence.open(issue, evidenceLabel()) : undefined} />
+            </div>
+            {opened && shownDataset && <div className="absolute inset-0">
+              <AffectedRowsView key={opened.key} datasetId={displayDatasetId} datasetName={shownDataset.name} columns={shownDataset.columns}
+                issue={opened.issue} sourceLabel={opened.label} goneText="These rows are no longer available. Run again." onBack={evidence.back} />
+            </div>}
+          </div>
+        </div>
+      )
     } else {
       body = <GridView datasetId={displayDatasetId} compact toolbarSlot={gridToolsSlot}
         exportHeading={describeCursor(cursor, steps)} onExport={view.result?.failedCheck ? undefined : (format) => void exportDataset(displayDatasetId, wf.name, format)} onApplyFix={handleApplyFix} applyLabel="Apply step" applyNote={applyNote} onMakeSteps={insertStepsAtCursor} onOpenProfile={() => showView('profile')} />
@@ -991,7 +1031,11 @@ export function WorkflowView({ workflowId }: Props) {
         onInspectorChange={setInspector} onRun={() => void handleRunRef.current()} />}
       // The unsaved-changes question lives in the rail, so it shows the rail while it waits.
       left={stepRail.hidden && !pendingNav ? undefined : left}
-      center={renderCentre()}
+      center={<div className="relative h-full min-h-0">
+        {/* Hidden rather than unmounted: Back returns to the same view. */}
+        <div className={`h-full ${outputRows.opened ? 'invisible' : ''}`}>{renderCentre()}</div>
+        {outputRows.opened && <div className="absolute inset-0"><OutputRows opened={outputRows.opened} onBack={outputRows.back} /></div>}
+      </div>}
       right={inspector && <div ref={inspectorRef} className="contents"><WorkflowInspector inspector={inspector} workflow={wf}
         primary={findDataset(primaryId)} referenceIds={referenceIds}
         references={referenceIds.map((id) => [id, findDataset(inputs.references[id])] as const)}
@@ -1015,9 +1059,11 @@ export function WorkflowView({ workflowId }: Props) {
         )}
         {run && trackingKind === 'terminal' && !onCompare && <RunBar run={run} inputLabel={runInputLabel(run, findDataset)} // A rename alters the recipe text but not what a run produces.
           recipeChanged={!(publish.state?.runId === run.id && (publish.state.state === 'ready' || publish.state.state === 'published')) && ranEarlierRecipe(run, wf.recipeSha256)} compareStepIds={compareStepIds} onOpenFindings={(stepId) => openFindings(run, stepId)} onOpenDetails={() => setInspector('runs')} />}
+        {run?.status === 'succeeded' && trackingKind === 'terminal' && !onCompare &&
+          <StillInOutput key={run.id} runId={run.id} onOpen={outputRows.open} />}
         {(publishRowShown || nextFileShown) && <div className="border-t border-surface-border bg-surface-raised/80 px-4 py-1">
           {publishRowShown
-            ? <PublishOutput publish={publish} action={nextFile} note={rowNote} />
+            ? <PublishOutput publish={publish} compact action={nextFile} note={rowNote} />
             : <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">{nextFile}{rowNote}</div>}
         </div>}
       </> : null}

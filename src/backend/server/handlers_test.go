@@ -84,29 +84,62 @@ func TestFailedJobsPublishTheirReasonToTheRunLog(t *testing.T) {
 	}
 	defer conn.Close() //nolint:errcheck
 
+	type event struct {
+		Type    string         `json:"type"`
+		Payload map[string]any `json:"payload"`
+	}
+	// One reader without a read deadline: a timed-out connection cannot be read again.
+	received := make(chan event, 64)
+	go func() {
+		defer close(received)
+		for {
+			var ev event
+			if conn.ReadJSON(&ev) != nil {
+				return
+			}
+			select {
+			case received <- ev:
+			default:
+			}
+		}
+	}()
+	// Dial returns before the hub has registered the client, so an event published
+	// at once can be lost. Probe until one arrives before submitting the job.
+	deadline := time.After(10 * time.Second)
+	probe := time.NewTicker(10 * time.Millisecond)
+	defer probe.Stop()
+	for subscribed := false; !subscribed; {
+		select {
+		case <-probe.C:
+			hub.Publish("test.subscribed", nil)
+		case <-received:
+			subscribed = true
+		case <-deadline:
+			t.Fatal("websocket client never subscribed")
+		}
+	}
+
 	runID := "run-events"
 	s.sched.Submit(context.Background(), runID, func(context.Context) error {
 		return errors.New("disk full")
 	})
 
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		conn.SetReadDeadline(time.Now().Add(500 * time.Millisecond)) //nolint:errcheck
-		var ev struct {
-			Type    string         `json:"type"`
-			Payload map[string]any `json:"payload"`
-		}
-		if err := conn.ReadJSON(&ev); err != nil {
-			continue
-		}
-		if ev.Type == "run.progress" && ev.Payload["runId"] == runID {
-			if ev.Payload["phase"] != "failed" || ev.Payload["message"] != "disk full" {
-				t.Fatalf("progress payload = %v", ev.Payload)
+	for {
+		select {
+		case ev, open := <-received:
+			if !open {
+				t.Fatal("websocket closed before the failed job's event")
 			}
-			return
+			if ev.Type == "run.progress" && ev.Payload["runId"] == runID {
+				if ev.Payload["phase"] != "failed" || ev.Payload["message"] != "disk full" {
+					t.Fatalf("progress payload = %v", ev.Payload)
+				}
+				return
+			}
+		case <-deadline:
+			t.Fatal("no run.progress event for the failed job")
 		}
 	}
-	t.Fatal("no run.progress event for the failed job")
 }
 
 func TestHandleCancelRunRequiresScheduledJob(t *testing.T) {

@@ -346,8 +346,8 @@ func Steps() []Step {
 			Params: []Param{
 				{Name: "check", Type: "string", Required: true, Enum: []string{"unique", "not_null", "nonblank", "row_count"}, Description: "Which check to run."},
 				{Name: "columns", Type: "string[]", Description: "unique: key columns."},
-				text("column", "not_null: the column that must be filled in. nonblank: the column whose values must not be null, empty or whitespace-only.", false),
-				{Name: "minPercent", Type: "number", Description: "not_null: required fill percentage. Default 100."},
+				text("column", "not_null: the column that must not be null (empty text and spaces pass). nonblank: the column whose values must not be null, empty or whitespace-only.", false),
+				{Name: "minPercent", Type: "number", Description: "not_null: required percentage of values that are not null. Default 100."},
 				{Name: "min", Type: "integer", Description: "row_count: minimum rows."},
 				{Name: "max", Type: "integer", Description: "row_count: maximum rows."},
 			},

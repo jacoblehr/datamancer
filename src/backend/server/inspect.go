@@ -43,7 +43,7 @@ func InspectProfile(file string, profile *domain.Profile, includeSamples bool) *
 	}
 	for _, cp := range profile.ColumnProfiles {
 		column := domain.InspectColumn{
-			Name: cp.Name, Type: cp.InferredType, NullRate: cp.NullRate, UniqueRate: cp.UniqueRate,
+			Name: cp.Name, Type: cp.InferredType, NullRate: cp.NullRate, BlankCount: cp.BlankCount, UniqueRate: cp.UniqueRate,
 			Patterns: cp.Patterns, Mean: cp.Mean, Median: cp.Median, StdDev: cp.StdDev, LengthStats: cp.StringLengthStats,
 		}
 		if includeSamples {
