@@ -12,8 +12,9 @@ Earlier phases and audits are recorded in the [2026 roadmap](archive/ROADMAP-202
 
 ## Now: preparing recurring exports
 
-The preparation flow is on `main` and in the v0.1.2 Linux prerelease. The macOS and Windows downloads are still v0.1.0,
-which does not have it. The [README](../README.md#prepare-a-recurring-export) walks through it.
+The preparation flow is in the v0.1.2 prerelease for Linux x64, macOS (Apple silicon, macOS 15 or later) and Windows
+x64, and on `main`. The installers are unsigned, and nobody has manually validated the macOS or Windows one. The
+[README](../README.md#prepare-a-recurring-export) walks through the flow as it is on `main`.
 
 ### Preparation
 
@@ -23,7 +24,16 @@ which does not have it. The [README](../README.md#prepare-a-recurring-export) wa
 - **Checks** for unique keys, filled or nonblank values and row counts. A run that fails one is not published.
 - **Publish output** from a passing run to CSV, XLSX or Parquet.
 - **Run on a new file** in the desktop. A missing column that no step reads is left out and listed; one that a step
-  needs asks for a mapping. Command-line, scheduled and watched-folder runs still require every column.
+  needs asks for a mapping. In v0.1.2, command-line, scheduled and watched-folder runs still stop on any missing
+  required column.
+
+On `main` and not yet released:
+
+- Command-line, scheduled and watched-folder runs follow the same
+  [missing-column rule](guides/headless.md#missing-columns) as the desktop.
+- Profile counts empty text, spaces and invisible characters as blank, not only nulls.
+- Affected rows also open from Profile inside a saved workflow.
+- After a successful run, the workflow lists what Profile still finds wrong in the output.
 
 ### Comparison and migration verification
 
@@ -41,7 +51,8 @@ Comparison stays supported. Existing recipes keep working.
 - **Release the keyboard and contrast fixes** for the preparation flow. v0.1.2 lets Shift+Tab leave modal dialogs on
   Linux, hides focus behind the Runs panel on narrow windows, loses focus after removing a step, and has some text
   under 4.5:1.
-- **Desktop validation.** v0.1.2 has only been checked in a Debian 13 container. Run the
+- **Desktop validation.** The v0.1.2 Linux package has been checked only in a Debian 13 container. For macOS and
+  Windows, CI checked that each installer installs, runs the CLI and opens a window. Run the
   [installed-app checks](RELEASE-CHECKS.md) on real desktops, including macOS ARM64 and Windows x64.
 - **User evidence.** Watch five to ten people use their own data and record where they get stuck; the
   [migration pilot](MIGRATION-PILOT.md) is the protocol for the comparison side.
