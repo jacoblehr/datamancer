@@ -9,7 +9,9 @@ import (
 	"slices"
 
 	"datamancer/src/backend/domain"
+	"datamancer/src/backend/recipe"
 	"datamancer/src/backend/store"
+	"datamancer/src/backend/workflow"
 )
 
 // runObservationsMax bounds the observations one run's check counts.
@@ -78,7 +80,7 @@ func (s *Server) runObservations(ctx context.Context, run *domain.Run) (*runObse
 	if err != nil {
 		return nil, fmt.Errorf("check output of run %q: %w", run.ID, err)
 	}
-	_, before, err := s.observed(ctx, run.InputDatasetID)
+	input, before, err := s.observed(ctx, run.InputDatasetID)
 	if err != nil {
 		return nil, fmt.Errorf("check input of run %q: %w", run.ID, err)
 	}
@@ -93,9 +95,9 @@ func (s *Server) runObservations(ctx context.Context, run *domain.Run) (*runObse
 	if err != nil {
 		return nil, err
 	}
+	same := sameColumns(run, input)
 	for _, key := range keys {
-		// A column the steps renamed or removed is neither still wrong nor fixed
-		// under its old name.
+		// A column the steps renamed or removed is not listed under its old name.
 		if !hasColumn(output.Columns, key.column) {
 			continue
 		}
@@ -107,7 +109,9 @@ func (s *Server) runObservations(ctx context.Context, run *domain.Run) (*runObse
 		switch {
 		case rows > 0:
 			result.Still = append(result.Still, observation)
-		case inInput[key]:
+		// The name alone is not enough: a swap or a reused name puts another
+		// column's clean values under it while the problem lives on.
+		case inInput[key] && (key.column == "" || same[key.column]):
 			result.Fixed = append(result.Fixed, observation)
 		}
 	}
@@ -115,6 +119,20 @@ func (s *Server) runObservations(ctx context.Context, run *domain.Run) (*runObse
 		return result, nil
 	}
 	return result, s.compareObservations(ctx, run, previous, result)
+}
+
+// sameColumns reads the run's own recipe. A run without a readable one gets no
+// column-level "fixed" claim.
+func sameColumns(run *domain.Run, input *domain.Dataset) map[string]bool {
+	if run.Provenance == nil {
+		return nil
+	}
+	wf, err := recipe.Unmarshal(run.Provenance.Recipe)
+	if err != nil {
+		log.Printf("run %s: read recipe to attribute fixes: %v", run.ID, err)
+		return nil
+	}
+	return workflow.SameColumns(wf, input.Columns)
 }
 
 // observationKeys lists the observations of the output, then of the input and of

@@ -143,6 +143,7 @@ test('a run lists what is still wrong and opens its rows', async ({ page, backen
   await expect(lines.first()).toBeVisible()
   await expect(list.getByText(/new since last file/).first()).toBeVisible()
   await expect(list.getByText(/more than last file/).first()).toBeVisible()
+  await expect(list.getByText('customer_id · 1 value looks unlike the rest')).toBeVisible()
   await shots(page, '3-second-run')
   console.log((await lines.allInnerTexts()).map((text) => text.replace(/\s+/g, ' ')).join('\n'))
   console.log((await list.innerText()).split('\n')[1])
@@ -163,7 +164,9 @@ test('a run lists what is still wrong and opens its rows', async ({ page, backen
   const back = page.getByRole('button', { name: 'Back to results' })
   for (let i = 0; i < await lines.count(); i++) {
     const button = lines.nth(i).getByRole('button')
-    const counted = (await lines.nth(i).locator('span').first().innerText()).match(/in (\d+ rows?)$/)![1]
+    const line = await lines.nth(i).locator('span').first().innerText()
+    const count = Number(line.match(/(\d+) (?:rows?|values? looks? unlike the rest)$/)![1])
+    const counted = count === 1 ? '1 row' : `${count} rows`
     await press(page, button)
     await expect(heading).toBeFocused()
     await expect(page.getByText(`${counted} · Output of this run`)).toBeVisible()

@@ -154,6 +154,46 @@ func TestRunObservationsFollowTheOutputColumns(t *testing.T) {
 	}
 }
 
+// Method: "code" is padded and "other" is clean. Each recipe puts clean values
+// under the name "code" without cleaning anything, so nothing may be reported
+// as fixed, and the padded value is still listed where it now lives.
+func TestRunObservationsDoNotCreditAReusedName(t *testing.T) {
+	rename := func(mapping map[string]any) map[string]any {
+		return map[string]any{"op": "rename_columns", "params": map[string]any{"mapping": mapping}}
+	}
+	drop := map[string]any{"op": "select_columns", "params": map[string]any{"mode": "drop", "columns": []string{"code"}}}
+	for name, test := range map[string]struct {
+		steps []map[string]any
+		still []string
+	}{
+		"swap":               {[]map[string]any{rename(map[string]any{"code": "other", "other": "code"})}, []string{"other leading_trailing_whitespace 1"}},
+		"renamed to dropped": {[]map[string]any{drop, rename(map[string]any{"other": "code"})}, []string{}},
+		"derived again":      {[]map[string]any{drop, {"op": "derived", "outputColumn": "code", "params": map[string]any{"expression": "other"}}}, []string{}},
+		"written over":       {[]map[string]any{{"op": "trim", "column": "other", "outputColumn": "code"}}, []string{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newPublishFixture(t)
+			wf := f.workflow("reuse")
+			for _, config := range test.steps {
+				f.addStep(wf.ID, config)
+			}
+			path := filepath.Join(f.dir, "reuse.csv")
+			f.write(path, "code,other\n a ,x\nb,y\n")
+			run := f.run(wf.ID, map[string]string{"_primary": f.importFile(path).ID})
+			if run.Status != domain.RunStatusSucceeded {
+				t.Fatalf("%s %s", run.Status, run.Error)
+			}
+			got := f.observe(run)
+			if lines := observationLines(got.Still); !slices.Equal(lines, test.still) {
+				t.Errorf("still = %q, want %q", lines, test.still)
+			}
+			if len(got.Fixed) != 0 {
+				t.Errorf("fixed = %+v", got.Fixed)
+			}
+		})
+	}
+}
+
 // A comparison's output is its findings, which have no observations to list.
 func TestRunObservationsSkipFindingsOutput(t *testing.T) {
 	f := newPublishFixture(t)

@@ -5,6 +5,7 @@ import { rowCountText, RowsView } from '../AffectedRowsView'
 import { focusWhenShown } from '../../components/focusStep'
 import { ApiError } from '../../api'
 
+/** What an observation is, without its count. */
 const PHRASE: Record<IssueType, string> = {
   duplicate_rows: 'exact duplicate',
   leading_trailing_whitespace: 'leading or trailing spaces',
@@ -12,7 +13,7 @@ const PHRASE: Record<IssueType, string> = {
   invalid_email: 'invalid email',
   mixed_date_formats: 'date not written as YYYY-MM-DD',
   inconsistent_enum: 'capitalisation differs',
-  mixed_types: 'unlike the most common type',
+  mixed_types: 'values unlike the rest',
   suspicious_outlier: 'outlier',
 }
 
@@ -25,6 +26,12 @@ const CHANGE = {
 
 const observationId = (o: RunObservation) => JSON.stringify([o.column ?? '', o.type])
 const columnName = (o: RunObservation) => o.column || 'Whole rows'
+
+/** The count in words. Mixed types counts values; the others count rows. */
+function countText(o: RunObservation): string {
+  if (o.type !== 'mixed_types') return `${PHRASE[o.type]} in ${rowCountText(o.rows)}`
+  return o.rows === 1 ? '1 value looks unlike the rest' : `${o.rows.toLocaleString()} values look unlike the rest`
+}
 
 /** Rows of one observation, opened from a run's output. */
 export interface OpenedObservation {
@@ -93,7 +100,7 @@ export function StillInOutput({ runId, onOpen }: Props) {
           {count > 0 && (
             <ul aria-labelledby="still-in-output">
               {result.still.map((o) => {
-                const text = `${columnName(o)} · ${PHRASE[o.type]} in ${rowCountText(o.rows)}`
+                const text = `${columnName(o)} · ${countText(o)}`
                 return (
                   <li key={observationId(o)} className="flex flex-wrap items-center gap-x-2 text-gray-200 [overflow-wrap:anywhere]">
                     <span>{text}</span>
