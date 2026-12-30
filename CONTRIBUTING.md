@@ -13,20 +13,6 @@ What is welcome:
 - Feature ideas and use cases. Describe the recurring job you are trying to run.
 - Security reports: please do not open a public issue; contact the maintainer directly.
 
-## Sign-off (DCO)
-
-Any commit merged into this repository from someone other than the maintainer must be signed off under the
-[Developer Certificate of Origin 1.1](https://developercertificate.org/). Signing off states that you wrote the change,
-or otherwise have the right to submit it, under the project's licence. Add the line with `git commit -s`, using your real
-name and an email address you can be reached at:
-
-```text
-Signed-off-by: Your Name <you@example.com>
-```
-
-Contributions are accepted under Apache-2.0, as section 5 of the licence describes. This note does not by itself open the
-project to external code contributions (see above).
-
 ## Working on the code (maintainer and forks)
 
 - `make test` runs Go and UI tests; `make lint` runs `go vet`, staticcheck, TypeScript 7 type-checking and oxlint; `make vuln` checks dependencies for known vulnerabilities.

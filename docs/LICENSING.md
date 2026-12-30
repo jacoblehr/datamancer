@@ -24,7 +24,7 @@ Copyright is held by the maintainer, Jake Lehr (also recorded as Jacob Lehr, sam
 
 ## Contributions
 
-External code contributions are not accepted. Any commit merged from someone else needs a [DCO sign-off](../CONTRIBUTING.md#sign-off-dco). Bug reports and ideas are welcome.
+External code contributions are not accepted (see [CONTRIBUTING.md](../CONTRIBUTING.md)). Bug reports and ideas are welcome.
 
 ## Copied material
 
