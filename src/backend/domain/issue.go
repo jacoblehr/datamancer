@@ -29,7 +29,7 @@ const (
 	IssueTypeInvalidEmail      IssueType = "invalid_email"
 	IssueTypeMixedDateFormats  IssueType = "mixed_date_formats"
 	IssueTypeInconsistentEnum  IssueType = "inconsistent_enum"
-	IssueTypeHighNullRate      IssueType = "high_null_rate"
+	IssueTypeBlankValues       IssueType = "blank_values"
 	IssueTypeDuplicateRows     IssueType = "duplicate_rows"
 	IssueTypeLeadingTrailing   IssueType = "leading_trailing_whitespace"
 	IssueTypeMixedTypes        IssueType = "mixed_types"
@@ -45,7 +45,13 @@ type SuggestedFix struct {
 }
 
 // Profile describes every row of a dataset.
+// ProfileVersion changes when a profile gains or redefines fields, so a saved
+// profile from an earlier version is recomputed instead of read as zeroes.
+// 1 added blank counts and the blank_values issue.
+const ProfileVersion = 1
+
 type Profile struct {
+	Version        int             `json:"version"`
 	DatasetID      string          `json:"datasetId"`
 	TotalRows      int64           `json:"totalRows"`
 	ColumnProfiles []ColumnProfile `json:"columnProfiles"`
@@ -71,9 +77,14 @@ type StringLengthStats struct {
 
 // ColumnProfile holds per-column statistics from auto-profiling.
 type ColumnProfile struct {
-	Name              string             `json:"name"`
-	InferredType      ColumnType         `json:"inferredType"`
-	NullRate          float64            `json:"nullRate"`
+	Name         string     `json:"name"`
+	InferredType ColumnType `json:"inferredType"`
+	NullRate     float64    `json:"nullRate"`
+	NullCount    int64      `json:"nullCount"`
+	// Blank is null, empty or whitespace-only (profiler.BlankPattern), so
+	// BlankCount and BlankRate include the nulls.
+	BlankCount        int64              `json:"blankCount"`
+	BlankRate         float64            `json:"blankRate"`
 	UniqueRate        float64            `json:"uniqueRate"`
 	Patterns          []DetectedPattern  `json:"patterns,omitempty"`
 	Distribution      []DistributionBin  `json:"distribution,omitempty"`

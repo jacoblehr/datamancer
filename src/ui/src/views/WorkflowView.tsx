@@ -15,6 +15,8 @@ import { WorkflowInspector } from './workflow/WorkflowInspector'
 import { insertionIndex, useStepMutations } from './workflow/useStepMutations'
 import type { Inspector, PanelMode, ViewMode } from './workflow/workbenchModes'
 import { ProfileView } from './ProfileView'
+import { AffectedRowsView } from './AffectedRowsView'
+import { useProfileEvidence } from './workflow/useProfileEvidence'
 import { CompareView } from './workflow/CompareView'
 import { CompareSetup, type CompareDraft } from './CompareSetup'
 import { createComparison } from '../lib/createComparison'
@@ -198,6 +200,8 @@ export function WorkflowView({ workflowId }: Props) {
   const stepCursor: StepCursor = mode !== 'transform' ? { kind: 'input' }
     : activeStep ? { kind: 'before', stepId: activeStep.id } : { kind: 'end' }
   const stepInput = useStepCursor(workflowId, steps, mode === 'transform' ? primaryId : null, referenceMap, stepCursor)
+  // Affected rows belong to one snapshot at one point; anything else closes them.
+  const evidence = useProfileEvidence(mode === 'profile' && !currentDraft ? JSON.stringify([view.key, view.datasetId]) : null)
   const checklist = useSampleChecklist(activeProject?.id, activeProject?.sample === 'orders')
   const stepRail = useStepRail(checklist.visible)
   const { mark } = checklist
@@ -444,6 +448,8 @@ export function WorkflowView({ workflowId }: Props) {
 
   function showCursor(next: StepCursor) {
     guard(() => {
+      // WebKit does not focus a clicked button, so say this close was the user's own.
+      evidence.dismiss()
       setCursor(next)
       if (next.kind === 'input' || next.kind === 'end') setActiveStep(null)
       setMode((m) => (m === 'transform' || m === 'binding') ? 'grid' : m)
@@ -451,7 +457,7 @@ export function WorkflowView({ workflowId }: Props) {
   }
 
   function showView(next: ViewMode) {
-    guard(() => setMode(next))
+    guard(() => { evidence.dismiss(); setMode(next) })
   }
 
   function selectNewFile(dataset: Dataset) {
@@ -687,6 +693,15 @@ export function WorkflowView({ workflowId }: Props) {
     </button>
   ) : null
 
+  /** Names the snapshot Profile shows: the point in the workflow and the input file. */
+  function evidenceLabel(): string {
+    const file = currentInput ? inputFileName(currentInput) : 'selected input'
+    if (cursor.kind === 'input') return `Input: ${file}`
+    if (cursor.kind === 'end') return `Preview of all steps · ${file}`
+    const number = [...steps].sort((a, b) => a.position - b.position).findIndex((s) => s.id === cursor.stepId) + 1
+    return `After step ${number}: ${shownStep?.name ?? ''} · ${file}`
+  }
+
   // ── Centre ─────────────────────────────────────────────────────────────
   function renderCentre() {
     if (currentDraft && primaryId) {
@@ -821,7 +836,28 @@ export function WorkflowView({ workflowId }: Props) {
         </div>
       )
     } else if (mode === 'profile') {
-      body = <ProfileView datasetId={displayDatasetId} onNavigateToTransform={handleApplyFix} applyLabel="Apply step" applyNote={applyNote} />
+      const opened = evidence.rows
+      body = (
+        <div className="flex h-full flex-col">
+          <div role="status" className="flex-none">
+            {evidence.changed && <div className="flex flex-wrap items-baseline gap-x-2 border-b border-surface-border px-4 py-1 text-xs">
+              <h2 ref={evidence.noticeRef} tabIndex={-1} className="rounded px-1 font-semibold text-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand">Profile</h2>
+              <p className="text-gray-300">The data changed. Open the rows again from Profile.</p>
+            </div>}
+          </div>
+          <div className="relative min-h-0 flex-1">
+            {/* Hidden rather than unmounted: Back returns to the same scroll position and button. */}
+            <div className={`h-full ${opened ? 'invisible' : ''}`}>
+              <ProfileView datasetId={displayDatasetId} onNavigateToTransform={handleApplyFix} applyLabel="Apply step" applyNote={applyNote}
+                onViewAffectedRows={view.settled ? (issue) => evidence.open(issue, evidenceLabel()) : undefined} />
+            </div>
+            {opened && shownDataset && <div className="absolute inset-0">
+              <AffectedRowsView key={opened.key} datasetId={displayDatasetId} datasetName={shownDataset.name} columns={shownDataset.columns}
+                issue={opened.issue} sourceLabel={opened.label} goneText="These rows are no longer available. Run again." onBack={evidence.back} />
+            </div>}
+          </div>
+        </div>
+      )
     } else {
       body = <GridView datasetId={displayDatasetId} compact toolbarSlot={gridToolsSlot}
         exportHeading={describeCursor(cursor, steps)} onExport={view.result?.failedCheck ? undefined : (format) => void exportDataset(displayDatasetId, wf.name, format)} onApplyFix={handleApplyFix} applyLabel="Apply step" applyNote={applyNote} onMakeSteps={insertStepsAtCursor} onOpenProfile={() => showView('profile')} />

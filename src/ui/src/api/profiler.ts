@@ -2,7 +2,7 @@ import { api } from './index'
 import type { Profile, Row } from '../types'
 
 /** The observation kinds with a rows view; they match the profile's issue types. */
-export type AffectedRowsKind = 'leading_trailing_whitespace' | 'high_null_rate' | 'duplicate_rows'
+export type AffectedRowsKind = 'leading_trailing_whitespace' | 'blank_values' | 'duplicate_rows'
 
 /** One page of snapshot rows flagged by a profile observation. Positions are zero-based snapshot rows. */
 export interface AffectedRowsPage {

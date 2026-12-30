@@ -136,6 +136,7 @@
   ],
   "BadEmails": 23,
   "Whitespace": 1,
+  "Blanks": 1,
   "BadEmailSample": [
    "1",
    "2",
@@ -240,6 +241,7 @@
   "DateBins": null,
   "BadEmails": 26,
   "Whitespace": 0,
+  "Blanks": 0,
   "BadEmailSample": [
    "0",
    "1",

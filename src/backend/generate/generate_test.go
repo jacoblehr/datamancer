@@ -16,7 +16,7 @@ func scan() *domain.InspectResult {
 			{Name: "notes", Type: domain.ColumnTypeUnknown},
 		},
 		Issues: []domain.InspectIssue{
-			{Type: domain.IssueTypeHighNullRate, Column: "notes", Message: "80% of values in \"notes\" are null"},
+			{Type: domain.IssueTypeBlankValues, Column: "notes", Message: "80% of values in \"notes\" are null"},
 			{Type: domain.IssueTypeInvalidEmail, Column: "email", Message: "4 invalid emails"},
 			{Type: domain.IssueTypeMixedDateFormats, Column: "signup date", Message: "mixed date formats"},
 			{Type: domain.IssueTypeLeadingTrailing, Column: "name", Message: "5 rows have whitespace"},

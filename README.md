@@ -42,7 +42,7 @@ on Home to open a [customer export](examples/sample-customer-export/README.md).
 
 1. **Open one file.** Choose **Open file**, or drop a CSV, TSV, XLSX, JSON or Parquet file on Home. Datamancer stores a
    snapshot in a new project and shows **Data** and **Profile**. No workflow is created yet.
-2. **Profile and inspect.** **Profile** shows missing values, potential issues and distributions. **View affected rows**
+2. **Profile and inspect.** **Profile** shows blank values, potential issues and distributions. **View affected rows**
    lists the rows behind a whitespace, high-blank-rate or exact-duplicate observation; it is available here, on the opened
    file, not on a saved workflow's Profile.
 
@@ -54,7 +54,7 @@ on Home to open a [customer export](examples/sample-customer-export/README.md).
 
    ![Fix preview showing that trimming customer_id will change 3 of 12 rows, with before and after values](docs/screenshots/fix-preview.png)
 
-4. **Add checks.** Add a rule for unique keys, filled or nonblank values, or row counts. You can add a rule that fails
+4. **Add checks.** Add a rule for unique keys, not-null or nonblank values, or row counts. You can add a rule that fails
    now. A run that fails it is a rejected candidate and is not published; for row-level rules, **View affected rows**
    shows why.
 

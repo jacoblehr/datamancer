@@ -169,8 +169,8 @@ func (s *Server) handleAffectedRows(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
-	if q.Kind != duckdb.AffectedKindWhitespace && q.Kind != duckdb.AffectedKindDuplicateRows && q.Kind != duckdb.AffectedKindNull {
-		writeError(w, http.StatusBadRequest, "kind must be leading_trailing_whitespace, high_null_rate or duplicate_rows")
+	if q.Kind != duckdb.AffectedKindWhitespace && q.Kind != duckdb.AffectedKindDuplicateRows && q.Kind != duckdb.AffectedKindBlank {
+		writeError(w, http.StatusBadRequest, "kind must be leading_trailing_whitespace, blank_values or duplicate_rows")
 		return
 	}
 	if q.Kind != duckdb.AffectedKindDuplicateRows && q.Column == "" {
@@ -224,6 +224,11 @@ func (s *Server) handleGetProfile(w http.ResponseWriter, r *http.Request) {
 	p, err := s.store.GetProfile(id)
 	if err != nil {
 		s.writeErr(w, err)
+		return
+	}
+	// The snapshot is immutable, so reprofiling an outdated profile is exact.
+	if p.Version < domain.ProfileVersion {
+		s.handleProfile(w, r)
 		return
 	}
 	writeJSON(w, http.StatusOK, p)
