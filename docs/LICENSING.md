@@ -32,30 +32,50 @@ The development skills in `.github/skills/` come from [obra/superpowers](https:/
 
 ## Third-party dependencies
 
-Checked for the change to Apache-2.0 against what `scripts/third-party-notices.mjs` lists as shipped.
+Checked for the change to Apache-2.0 against what `scripts/third-party-notices.mjs` lists.
 
 | Ecosystem | Result |
 |---|---|
-| Go (32 modules) | MIT, BSD-2/3-Clause and Apache-2.0. |
-| npm, production (50 packages) | Permissive only (MIT, ISC, BSD, Apache-2.0 and dual combinations). |
-| Rust (418 crates, including all platforms) | Permissive licences, plus MPL-2.0 (`cssparser`, `cssparser-macros`, `dtoa-short`, `option-ext`, `selectors`). |
+| Go (32 modules and the standard library) | MIT, BSD-2/3-Clause and Apache-2.0. |
+| C/C++ (DuckDB v1.1.3 and the code inside its static library) | MIT, BSD, Apache-2.0, Zlib, PostgreSQL, public domain, and the GNU Bison skeleton under GPL with its special exception. |
+| npm, production (50 packages) | MIT, ISC, BSD-3-Clause, Apache-2.0 and dual combinations. |
+| Rust (418 crates, including all platforms) | Permissive licences or a permissive option, except five crates that are MPL-2.0 only. |
 
-Nothing found blocks an Apache-2.0 release:
+No term found blocks an Apache-2.0 release. Some carry conditions or are copyleft:
 
-- **MPL-2.0** is file-level copyleft. It does not extend to Datamancer's own files. The crates are used unmodified; their source is on crates.io at the listed versions.
-- **LGPL** appears only as one option for `r-efi` (`MIT OR Apache-2.0 OR LGPL-2.1-or-later`); Datamancer takes a permissive option.
-- **Linux system libraries** such as WebKitGTK and GTK (LGPL) are linked dynamically and installed by the system, not bundled in the `.deb`.
-- **`modernc.org/sqlite`** mentions MPL-2.0 in its third-party file for a module that is not linked into the backend.
+- **MPL-2.0 only:** `cssparser`, `cssparser-macros`, `dtoa-short`, `option-ext` and `selectors`. MPL-2.0 is file-level copyleft: it covers these crates' files, not Datamancer's. Because they ship in compiled form, we must tell recipients how to get their source (at no more than the cost of distribution), not restrict their MPL rights in that source, and keep the licence notices. A modified MPL file must be published under MPL-2.0. The notices give the licence and a download address for each version; the script fails if one is not the unmodified crates.io crate. The addresses belong to crates.io, so keep them working or host the source.
+- **GNU Bison skeleton:** the SQL parser inside DuckDB contains it. It is GPL, with an exception that allows distribution under other terms because this program is not itself a parser generator.
+- **LGPL** is only one option for `r-efi` (`MIT OR Apache-2.0 OR LGPL-2.1-or-later`); Datamancer takes a permissive option.
+- **Linux system libraries** (WebKitGTK and GTK under LGPL; libstdc++ and libgcc under GPL with the runtime exception) are linked dynamically and not bundled in the `.deb`.
 
-Re-run the check when dependencies change; a new strong copyleft (GPL, AGPL, SSPL), source-available or non-commercial licence without a permissive alternative needs a decision before it ships.
+Re-run the check when dependencies change; a new strong copyleft (GPL or AGPL without such an exception, SSPL), source-available or non-commercial licence without a permissive alternative needs a decision before it ships.
 
-**Open gap:** `go-duckdb` links a prebuilt DuckDB library (MIT, with its own third-party code). The notices list only `go-duckdb`'s licence, not DuckDB's. Add DuckDB's notices before the next release. DuckDB's bundled third-party licences were not checked for this change.
+### DuckDB
+
+`go-duckdb` links a prebuilt static library and ships only DuckDB's own licence. The other texts are in [third-party/duckdb](../third-party/duckdb/). For each release platform (linux amd64, macOS arm64, Windows amd64) the script searches that platform's archive for a symbol of each component, and fails if one is missing, appears where it should not, or if `go-duckdb` changes version. jemalloc is in the Linux archive only. Three entries have no symbol to search for and rest on the DuckDB source: `pcg`, the `robin-hood-hashing` function and the `base64` functions.
+
+What that check does not show:
+
+- The Linux binary was built and its symbols inspected. No macOS or Windows binary was linked here; for those only the archives were searched.
+- The component list came from DuckDB v1.1.3's `third_party/` and extension directories and from licence markers in its source. It assumes the prebuilt archives were built from that tag, as go-duckdb's `Makefile` says; they were not rebuilt. Code copied into DuckDB without a marker would be missed.
+
+## What the notices do not cover
+
+`THIRD-PARTY-NOTICES.md` is not proven complete. Known gaps:
+
+- **Crates without a licence file.** It names them and their declared licence, but has no licence text or copyright line from their authors (except the MPL text).
+- **Windows static runtime.** The backend links the GCC runtime (GPL with the runtime exception), winpthreads and the mingw-w64 runtime statically. Their notices are not included, and what is linked was not inspected.
+- **Toolchain and build output.** The Rust standard library, installer and WebView2 bootstrapper code, and CSS or JavaScript that build tools add to the UI bundle are not listed.
+- **Upstream `NOTICE` files.** DuckDB's source tree carries none for its copies of Arrow nanoarrow/ADBC, Parquet or Thrift; the upstream files were not checked.
+- **Snippets inside DuckDB.** Its source says a Levenshtein function was adapted from Wikibooks and, on Windows, a file time conversion from Stack Overflow. Both sites publish under CC BY-SA, a share-alike licence. DuckDB distributes them under MIT; whether that is sound was not determined.
+
+The Windows runtime, the missing crate texts and the CC BY-SA question are worth settling before the first Apache-2.0 release.
 
 ## Distributing builds
 
 Done in the repository:
 
-- **Notices:** `THIRD-PARTY-NOTICES.md` lists every component that ships (Go modules in the backend, the UI's production npm packages, and the desktop shell's normal Rust dependencies for all platforms) with each distinct licence text once. It is generated by `make notices` (`scripts/third-party-notices.mjs`; `--check` verifies it is current) and installed by the `.deb` as `/usr/share/doc/datamancer/THIRD-PARTY-NOTICES.md`, next to the licence as `/usr/share/doc/datamancer/copyright`. The list over-includes crates for platforms the build does not target, which is harmless. No component has a copyleft licence without a permissive alternative (`r-efi` offers MIT or Apache-2.0 alongside LGPL-2.1-or-later).
+- **Notices:** `THIRD-PARTY-NOTICES.md` lists Go modules and the standard library, DuckDB and the code inside it, the UI's production npm packages, and the desktop shell's normal Rust dependencies for all platforms, with each distinct licence text once; see [its limits](#what-the-notices-do-not-cover). It is generated by `make notices` (`scripts/third-party-notices.mjs`; `--check` verifies it is current) and installed by the `.deb` as `/usr/share/doc/datamancer/THIRD-PARTY-NOTICES.md`, next to the licence as `/usr/share/doc/datamancer/copyright`. The list over-includes crates for platforms the build does not target, which is harmless.
 - **Source offer:** the home screen states the licence and the repository URL, and the release checklist (see [release checks](RELEASE-CHECKS.md#licence-obligations-every-release)) requires the release notes to name the tag that matches each build.
 - **Trademark:** [TRADEMARKS.md](../TRADEMARKS.md) states that the name is not licensed for modified versions. It is a statement of intent, not a registered mark.
 - **Reproducible dependencies:** `Cargo.lock` is now committed. It was ignored before, so Rust dependency versions were not pinned for an application build.
