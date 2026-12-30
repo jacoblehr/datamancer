@@ -25,7 +25,7 @@ which also has the steps for the macOS Gatekeeper and Windows SmartScreen warnin
 upgrade from v0.1.1 were verified only in a Debian 13 (trixie) x64 container. The macOS and Windows installers are
 **untested and unsigned**: nobody has installed or tested them by hand, and the macOS one needs an Apple silicon Mac with
 macOS 15 or later. CI only checked that each installs, runs the CLI and opens a window.
-Upgrading from v0.1.0 has not been verified on any platform. For development builds, see [CI candidates](docs/RELEASE-CHECKS.md#candidate-artifacts) or
+Upgrading from v0.1.0 has not been verified on any platform. CI installer downloads are [switched off](docs/RELEASE-CHECKS.md#installer-distribution-is-off) for now; for a development build,
 [build from source](#build-from-source).
 
 Upgrading? Read the

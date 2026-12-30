@@ -7,6 +7,13 @@ on:
 permissions:
   contents: read
 
+env:
+  # Off: installers are built and smoke-tested but not uploaded, because the
+  # third-party notices they carry have open gaps. Before setting this to 'true',
+  # close the gaps under "What the notices do not cover" in docs/LICENSING.md.
+  # It also covers release publishing: any step added for that must check it.
+  DISTRIBUTE_INSTALLERS: 'false'
+
 jobs:
   bundle:
     name: ${{ matrix.platform }}
@@ -151,8 +158,11 @@ jobs:
             printf -- '- Installer staging: %s\n' "$CANDIDATE_OUTCOME"
             printf -- '- Installation, installed CLI and desktop startup smoke: %s\n' "$SMOKE_OUTCOME"
             echo '- CI does not check the interactive sample, export, dialogs, or relaunch.'
+            if [[ "$DISTRIBUTE_INSTALLERS" != true ]]; then
+              echo '- Installer not uploaded: distribution is off while notice gaps are open (docs/LICENSING.md).'
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
-      - if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}
+      - if: ${{ env.DISTRIBUTE_INSTALLERS == 'true' && !cancelled() && steps.candidate.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: datamancer-${{ matrix.platform }}-candidate

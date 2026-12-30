@@ -69,7 +69,11 @@ What that check does not show:
 - **Upstream `NOTICE` files.** DuckDB's source tree carries none for its copies of Arrow nanoarrow/ADBC, Parquet or Thrift; the upstream files were not checked.
 - **Snippets inside DuckDB.** Its source says a Levenshtein function was adapted from Wikibooks and, on Windows, a file time conversion from Stack Overflow. Both sites publish under CC BY-SA, a share-alike licence. DuckDB distributes them under MIT; whether that is sound was not determined.
 
-The Windows runtime, the missing crate texts and the CC BY-SA question are worth settling before the first Apache-2.0 release.
+### Installers are not distributed while these are open
+
+`DISTRIBUTE_INSTALLERS` in [desktop-bundles.yml](../.github/workflows/desktop-bundles.yml) is `'false'`. CI still builds and smoke-tests the installers on all three platforms, but uploads none, and no installer built from Apache-2.0 source is to be published by hand either. No workflow publishes releases.
+
+Set it to `'true'` only in a reviewed change that closes each gap above, or records why that gap does not prevent distribution. The switch does not remove artifacts from earlier runs, does not affect the published v0.1.x releases, and does not stop someone building from source.
 
 ## Distributing builds
 
