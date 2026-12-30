@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { profilerApi, type RunObservation, type RunObservations } from '../../api/profiler'
-import type { Column, IssueType } from '../../types'
+import { profilerApi, type RunObservation, type RunObservationKind, type RunObservations } from '../../api/profiler'
+import type { Column } from '../../types'
 import { rowCountText, RowsView } from '../AffectedRowsView'
 import { focusWhenShown } from '../../components/focusStep'
 import { ApiError } from '../../api'
 
 /** What an observation is, without its count. */
-const PHRASE: Record<IssueType, string> = {
+const PHRASE: Record<RunObservationKind, string> = {
+  repeated_id: 'repeated ID',
   duplicate_rows: 'exact duplicate',
   leading_trailing_whitespace: 'leading or trailing spaces',
   blank_values: 'blank',

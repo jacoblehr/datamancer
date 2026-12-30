@@ -9,6 +9,8 @@ import (
 	"slices"
 
 	"datamancer/src/backend/domain"
+	"datamancer/src/backend/duckdb"
+	"datamancer/src/backend/profiler"
 	"datamancer/src/backend/recipe"
 	"datamancer/src/backend/store"
 	"datamancer/src/backend/workflow"
@@ -25,13 +27,13 @@ const (
 	observationFewer = "fewer"
 )
 
-// runObservation is one profile observation of a run. Rows counts the output
-// rows it flags, which are the rows the affected-rows view lists.
+// runObservation is one observation of a run. Rows counts the output rows it
+// flags, which are the rows the affected-rows view lists.
 type runObservation struct {
-	Type   domain.IssueType `json:"type"`
-	Column string           `json:"column,omitempty"` // empty = whole rows
-	Rows   int64            `json:"rows"`
-	Change string           `json:"change,omitempty"` // empty without an earlier run
+	Type   string `json:"type"`
+	Column string `json:"column,omitempty"` // empty = whole rows
+	Rows   int64  `json:"rows"`
+	Change string `json:"change,omitempty"` // empty without an earlier run
 }
 
 type runObservations struct {
@@ -96,6 +98,9 @@ func (s *Server) runObservations(ctx context.Context, run *domain.Run) (*runObse
 		return nil, err
 	}
 	same := sameColumns(run, input)
+	if err := s.observeRepeatedIDs(ctx, input, output, same, len(keys), result); err != nil {
+		return nil, err
+	}
 	for _, key := range keys {
 		// A column the steps renamed or removed is not listed under its old name.
 		if !hasColumn(output.Columns, key.column) {
@@ -105,7 +110,7 @@ func (s *Server) runObservations(ctx context.Context, run *domain.Run) (*runObse
 		if err != nil {
 			return nil, err
 		}
-		observation := runObservation{Type: key.kind, Column: key.column, Rows: rows}
+		observation := runObservation{Type: string(key.kind), Column: key.column, Rows: rows}
 		switch {
 		case rows > 0:
 			result.Still = append(result.Still, observation)
@@ -119,6 +124,37 @@ func (s *Server) runObservations(ctx context.Context, run *domain.Run) (*runObse
 		return result, nil
 	}
 	return result, s.compareObservations(ctx, run, previous, result)
+}
+
+// observeRepeatedIDs keeps identifier observations first and follows file
+// column order. A threshold change alone cannot count as a fix.
+func (s *Server) observeRepeatedIDs(ctx context.Context, input, output *domain.Dataset, same map[string]bool, profileCount int, result *runObservations) error {
+	for _, column := range output.Columns {
+		if !profiler.IsIdentifierName(column.Name) {
+			continue
+		}
+		counts, err := s.duckDB.CountRepeatedIDs(ctx, output.SnapshotPath, output.Columns, column.Name)
+		if err != nil {
+			return err
+		}
+		observation := runObservation{Type: duckdb.AffectedKindRepeatedID, Column: column.Name, Rows: counts.ObservationRows()}
+		switch {
+		case observation.Rows > 0:
+			result.Still = append(result.Still, observation)
+		case counts.Repeated == 0 && same[column.Name]:
+			rows, err := s.duckDB.CountAffectedRows(ctx, input.SnapshotPath, input.Columns, observation.Type, column.Name)
+			if err != nil {
+				return err
+			}
+			if rows > 0 {
+				result.Fixed = append(result.Fixed, observation)
+			}
+		}
+		if count := profileCount + len(result.Still) + len(result.Fixed); count > runObservationsMax {
+			return fmt.Errorf("%w: %d observations exceed the limit of %d", errResultTooLarge, count, runObservationsMax)
+		}
+	}
+	return nil
 }
 
 // sameColumns reads the run's own recipe. A run without a readable one gets no
@@ -240,14 +276,14 @@ func (s *Server) previousRows(ctx context.Context, previous *previousOutput, obs
 	}
 	// "Outside the usual format or type" only means something where the profile
 	// found the mix; a uniformly different earlier file had no such rows.
-	if observation.Type == domain.IssueTypeMixedTypes || observation.Type == domain.IssueTypeMixedDateFormats {
+	if observation.Type == string(domain.IssueTypeMixedTypes) || observation.Type == string(domain.IssueTypeMixedDateFormats) {
 		if !slices.ContainsFunc(previous.profile.Issues, func(issue domain.Issue) bool {
-			return issue.Column == observation.Column && issue.Type == observation.Type
+			return issue.Column == observation.Column && string(issue.Type) == observation.Type
 		}) {
 			return 0, nil
 		}
 	}
-	return s.duckDB.CountAffectedRows(ctx, previous.dataset.SnapshotPath, previous.dataset.Columns, string(observation.Type), observation.Column)
+	return s.duckDB.CountAffectedRows(ctx, previous.dataset.SnapshotPath, previous.dataset.Columns, observation.Type, observation.Column)
 }
 
 // observed loads a run's dataset and its profile, computing the profile once.

@@ -4,9 +4,12 @@ import type { Column, IssueType, Profile, Row } from '../types'
 /** The observation kinds the Profile view opens rows for; they match the profile's issue types. */
 export type AffectedRowsKind = 'leading_trailing_whitespace' | 'blank_values' | 'duplicate_rows'
 
+/** The after-run list also reports repeated IDs without adding a Profile issue. */
+export type RunObservationKind = IssueType | 'repeated_id'
+
 /** One observation of a run. rows counts the output rows it flags. */
 export interface RunObservation {
-  type: IssueType
+  type: RunObservationKind
   /** Absent when the observation is about whole rows. */
   column?: string
   rows: number
@@ -24,7 +27,7 @@ export interface RunObservations {
   comparisonFailed?: boolean
 }
 
-/** One page of snapshot rows flagged by a profile observation. Positions are zero-based snapshot rows. */
+/** One page of snapshot rows flagged by an observation. Positions are zero-based snapshot rows. */
 export interface AffectedRowsPage {
   rows: Row[]
   rowIndexes: number[]
@@ -40,8 +43,8 @@ export const profilerApi = {
   runObservations(runId: string): Promise<RunObservations> {
     return api('GET', `/runs/${runId}/observations`)
   },
-  /** Read-only page of the rows a profile observation flags. column is used by column kinds only. */
-  affectedRows(datasetId: string, kind: IssueType, column: string, offset: number, limit: number): Promise<AffectedRowsPage> {
+  /** Read-only page of the rows an observation flags. column is used by column kinds only. */
+  affectedRows(datasetId: string, kind: RunObservationKind, column: string, offset: number, limit: number): Promise<AffectedRowsPage> {
     return api('POST', `/datasets/${datasetId}/affected-rows`, { kind, column, offset, limit })
   },
 }
