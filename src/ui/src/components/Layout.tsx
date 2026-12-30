@@ -23,6 +23,7 @@ function useFloatingRight(hasRight: boolean, leftWidth: number, rightSize: numbe
   const rightWidth = floatRight ? Math.min(rightSize, Math.max(280, bodyWidth - leftWidth - 48)) : rightSize
   return { bodyRef, floatRight, rightWidth }
 }
+import { RightCoverContext } from './rightCover'
 
 interface LayoutProps {
   left?: ReactNode
@@ -77,12 +78,12 @@ export function Layout({
   const { bodyRef, floatRight, rightWidth } = useFloatingRight(Boolean(right), left ? leftPanel.size + 4 : 0, rightPanel.size)
 
   const floatingRef = useRef<HTMLElement>(null)
-  function closeIfCovered(target: HTMLElement) {
+  function closeIfCovered(target: HTMLElement, holdsFocus: HTMLElement = target) {
     if (!onRightCovers || target.closest('[aria-modal="true"]')) return
     // Checked next frame: focusing scrolls the control into view after the event.
     requestAnimationFrame(() => {
       const panel = floatingRef.current
-      if (!panel || document.activeElement !== target) return
+      if (!panel || document.activeElement !== holdsFocus) return
       const box = target.getBoundingClientRect()
       // Covered when less than 24px (or half of a narrow control) stays in view.
       if (box.width > 0 && box.left + Math.min(box.width / 2, 24) >= panel.getBoundingClientRect().left) onRightCovers()
@@ -90,6 +91,7 @@ export function Layout({
   }
 
   return (
+    <RightCoverContext.Provider value={(selected) => closeIfCovered(selected, document.activeElement as HTMLElement)}>
     <div className="h-full flex flex-col overflow-hidden bg-surface">
       <header className="z-20 flex-none border-b border-surface-border bg-surface-raised/60">
         <div className="flex h-11 items-center px-3">{topBar}</div>
@@ -149,5 +151,6 @@ export function Layout({
         </>
       )}
     </div>
+    </RightCoverContext.Provider>
   )
 }

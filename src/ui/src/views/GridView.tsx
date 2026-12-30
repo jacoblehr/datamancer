@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import {
@@ -33,7 +33,8 @@ import { FilterPopout } from './grid/controls'
 import { GridPager } from './grid/GridPager'
 import { useGridQuery } from './grid/useGridQuery'
 import { useGridSelection } from './grid/useGridSelection'
-import { gridKeyHandler } from './grid/gridKeyboard'
+import { gridKeyHandler, whenCellRendered } from './grid/gridKeyboard'
+import { RightCoverContext } from '../components/rightCover'
 import { CellMenu, type CellMenuState } from './grid/CellMenu'
 
 interface Props {
@@ -194,8 +195,10 @@ export function GridView({ emptyText, datasetId, onExport, exportHeading, compac
     ? profile?.columnProfiles.find((c) => c.name === activeColumnName) ?? null
     : null
 
+  const revealCell = useContext(RightCoverContext)
   const onGridKeyDown = gridKeyHandler({ selectedCell, setSelectedCell, setOffset, maxOffset, pageSize,
-    openCellDetail, copyCell, rows: pageRows, columns: columnOrder, rowVirtualizer, columnVirtualizer, pinCount })
+    openCellDetail, copyCell, rows: pageRows, columns: columnOrder, rowVirtualizer, columnVirtualizer, pinCount,
+    onMoved: (cell, grid) => whenCellRendered(grid, cell, revealCell) })
 
   function renderColumnHeader(name: string) {
     const index = dataColumnNames.indexOf(name)

@@ -133,3 +133,43 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.locator('[data-add-step]')).toBeFocused()
   })
 }
+
+for (const width of [800, 1024]) {
+  test(`arrow keys never leave the selected cell behind the Runs panel (${width}px)`, async ({ page, backend }) => {
+    await open(page, backend, 'dark')
+    await page.setViewportSize({ width, height: 800 })
+    await press(page.getByRole('button', { name: 'Runs', exact: true }))
+    const close = page.getByRole('button', { name: 'Close Runs' })
+    await expect(close).toBeVisible()
+    const grid = page.getByRole('region', { name: /^Data table/ })
+    await grid.focus()
+    // The first cell is clear of the panel, so selecting it leaves the panel open.
+    await grid.press('ArrowRight')
+    await expect(page.locator('[data-cell-id$="::id"]').first()).toHaveClass(/ring-brand/)
+    await page.waitForTimeout(100)
+    await expect(close).toBeVisible()
+    for (const column of COLUMNS.slice(1)) {
+      await grid.press('ArrowRight')
+      await expect(page.locator(`[data-cell-id$="::${column}"]`).first()).toHaveClass(/ring-brand/)
+    }
+    await expect(close).toBeHidden()
+    await expect(grid).toBeFocused()
+    const onTop = await page.locator('[data-cell-id$="::status"]').first().evaluate((cell) => {
+      const box = cell.getBoundingClientRect()
+      return cell.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2))
+    })
+    expect(onTop).toBe(true)
+  })
+}
+
+test('closing the Runs panel returns focus to the Runs button', async ({ page, backend }) => {
+  await open(page, backend, 'dark')
+  const runs = page.getByRole('button', { name: 'Runs', exact: true })
+  for (const width of [800, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 800 })
+    await press(runs)
+    await press(page.getByRole('button', { name: 'Close Runs' }))
+    await expect(page.getByRole('button', { name: 'Close Runs' })).toBeHidden()
+    await expect(runs).toBeFocused()
+  }
+})

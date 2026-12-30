@@ -9,8 +9,17 @@ const arrowMovement: Record<string, readonly [number, number] | undefined> = {
   ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1],
 }
 
+/** Calls back with a cell's element once the virtualizers have rendered it; gives up after a few frames. */
+export function whenCellRendered(grid: HTMLElement, cell: GridCellAddress, found: (element: HTMLElement) => void, frames = 10) {
+  requestAnimationFrame(() => {
+    const element = grid.querySelector<HTMLElement>(`[data-cell-id="${CSS.escape(`${cell.rowIndex}::${cell.column}`)}"]`)
+    if (element) found(element)
+    else if (frames > 0) whenCellRendered(grid, cell, found, frames - 1)
+  })
+}
+
 export function gridKeyHandler({ selectedCell, setSelectedCell, setOffset, maxOffset, pageSize,
-  openCellDetail, copyCell, rows, columns, rowVirtualizer, columnVirtualizer, pinCount }: {
+  openCellDetail, copyCell, rows, columns, rowVirtualizer, columnVirtualizer, pinCount, onMoved }: {
   selectedCell: GridCellAddress | null
   setSelectedCell: (value: GridCellAddress | null) => void
   setOffset: (update: (current: number) => number) => void
@@ -23,6 +32,8 @@ export function gridKeyHandler({ selectedCell, setSelectedCell, setOffset, maxOf
   rowVirtualizer: ScrollToIndex
   columnVirtualizer: ScrollToIndex
   pinCount: number
+  /** The selection moved; its cell may not be rendered until a later frame. */
+  onMoved?: (cell: GridCellAddress, grid: HTMLElement) => void
 }): KeyboardEventHandler<HTMLDivElement> {
   return (event) => {
     if (event.target !== event.currentTarget) return
@@ -59,8 +70,10 @@ export function gridKeyHandler({ selectedCell, setSelectedCell, setOffset, maxOf
     const nextRow = row < 0 || column < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, row + move[0]))
     const nextColumn = row < 0 || column < 0 ? 0 : Math.max(0, Math.min(columns.length - 1, column + move[1]))
     event.preventDefault()
-    setSelectedCell({ rowIndex: rows[nextRow].index, column: columns[nextColumn] })
+    const next = { rowIndex: rows[nextRow].index, column: columns[nextColumn] }
+    setSelectedCell(next)
     rowVirtualizer.scrollToIndex(nextRow, { align: 'auto' })
     if (nextColumn >= pinCount) columnVirtualizer.scrollToIndex(nextColumn - pinCount, { align: 'auto' })
+    onMoved?.(next, event.currentTarget)
   }
 }
