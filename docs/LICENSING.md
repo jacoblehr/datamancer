@@ -1,26 +1,55 @@
 # Licensing notes
 
-Datamancer is offered only under `AGPL-3.0-only`; there is no commercial licence or other dual licence. The full text is in [LICENSE](../LICENSE); the SPDX identifier is set in `package.json`, `src/ui/package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`.
+Datamancer is licensed under `Apache-2.0`. The full text is in [LICENSE](../LICENSE); the SPDX identifier is set in `package.json`, `src/ui/package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`. The Go module has no licence field, and source files carry no licence headers.
 
-## Change from MIT
+There is no `NOTICE` file. Apache-2.0 does not require the project to have one, and the notices that dependencies ship are reproduced in [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md).
 
-Versions published before this change (everything up to commit `2d2bb3c`) were released under the MIT licence, and recipients of those copies keep the rights MIT gave them. Copyright is held by one author (every commit is by Jake Lehr), so the relicensing needed no one else's consent. Releases from this change on are AGPL-3.0-only.
+## Licence history
+
+| Source | Licence |
+|---|---|
+| Up to and including commit `2d2bb3c` | MIT |
+| After that, until the change to Apache-2.0, including releases v0.1.0, v0.1.1 and v0.1.2 | AGPL-3.0-only |
+| From the change to Apache-2.0 | Apache-2.0 |
+
+A change of licence is not retroactive: recipients of earlier copies keep the rights those copies came with, and the published v0.1.x releases remain AGPL-3.0-only.
+
+## Copyright
+
+Copyright is held by the maintainer, Jake Lehr (also recorded as Jacob Lehr, same email address), so the change to Apache-2.0 needed no one else's consent. When the history was checked for this change, the only other identities on the main branch were:
+
+- `dependabot[bot]`: dependency version bumps in manifests and lock files.
+- `Copilot Autofix`: a co-author trailer on one maintainer commit (#21), from GitHub's automated suggestion tool.
+- `worker <worker@local>`: a co-author trailer on two maintainer commits (#53, #54), from the maintainer's own coding agent.
 
 ## Contributions
 
-External code contributions are not accepted (see [CONTRIBUTING.md](../CONTRIBUTING.md)). Bug reports and ideas are welcome.
+External code contributions are not accepted. Any commit merged from someone else needs a [DCO sign-off](../CONTRIBUTING.md#sign-off-dco). Bug reports and ideas are welcome.
+
+## Copied material
+
+The development skills in `.github/skills/` come from [obra/superpowers](https://github.com/obra/superpowers) and stay under its MIT licence; see [.github/skills/LICENSE](../.github/skills/LICENSE). They are not part of any build. No other copied or vendored source was found (a search for attribution markers and vendored directories, not a line-by-line provenance check).
 
 ## Third-party dependencies
 
-Checked on the day of the change against the production dependency closure of each toolchain. Every licence is permissive or, in two cases, file-level copyleft that AGPL-3.0 can include.
+Checked for the change to Apache-2.0 against what `scripts/third-party-notices.mjs` lists as shipped.
 
 | Ecosystem | Result |
 |---|---|
-| Go (30 modules) | MIT, BSD-2/3 and Apache-2.0. |
-| npm, production (54 packages) | MIT, ISC, BSD-3-Clause, Apache-2.0 and dual-licensed `MIT OR Apache-2.0`. |
-| Rust (443 crates, mostly build-time and platform glue) | MIT, Apache-2.0, Zlib, Unlicense and dual combinations, plus MPL-2.0 (`cssparser`, `dtoa-short`). |
+| Go (32 modules) | MIT, BSD-2/3-Clause and Apache-2.0. |
+| npm, production (50 packages) | Permissive only (MIT, ISC, BSD, Apache-2.0 and dual combinations). |
+| Rust (418 crates, including all platforms) | Permissive licences, plus MPL-2.0 (`cssparser`, `cssparser-macros`, `dtoa-short`, `option-ext`, `selectors`). |
 
-No GPL-2.0-only, proprietary or unlicensed dependency was found. Re-run the check when dependencies change; a new dependency under a licence that is not AGPL-compatible (GPL-2.0-only, SSPL, a source-available or non-commercial licence) needs a decision before it ships.
+Nothing found blocks an Apache-2.0 release:
+
+- **MPL-2.0** is file-level copyleft. It does not extend to Datamancer's own files. The crates are used unmodified; their source is on crates.io at the listed versions.
+- **LGPL** appears only as one option for `r-efi` (`MIT OR Apache-2.0 OR LGPL-2.1-or-later`); Datamancer takes a permissive option.
+- **Linux system libraries** such as WebKitGTK and GTK (LGPL) are linked dynamically and installed by the system, not bundled in the `.deb`.
+- **`modernc.org/sqlite`** mentions MPL-2.0 in its third-party file for a module that is not linked into the backend.
+
+Re-run the check when dependencies change; a new strong copyleft (GPL, AGPL, SSPL), source-available or non-commercial licence without a permissive alternative needs a decision before it ships.
+
+**Open gap:** `go-duckdb` links a prebuilt DuckDB library (MIT, with its own third-party code). The notices list only `go-duckdb`'s licence, not DuckDB's. Add DuckDB's notices before the next release. DuckDB's bundled third-party licences were not checked for this change.
 
 ## Distributing builds
 

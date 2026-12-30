@@ -1,6 +1,6 @@
 # Trademark note
 
-The AGPL licenses the code. It does not license the name "Datamancer" or any logo or icon that identifies the project.
+The [Apache License, Version 2.0](LICENSE) licenses the code. Its section 6 grants no right to use the name "Datamancer" or any logo or icon that identifies the project, beyond reasonable and customary use in describing where the work came from.
 
 This is a plain-language statement of intent, not a registered mark or a legal agreement, and it should be reviewed before it is relied on.
 

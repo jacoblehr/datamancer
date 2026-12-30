@@ -194,7 +194,7 @@ for (const width of layouts) {
     const dialog = page.getByRole('dialog', { name: 'About Datamancer' })
     await expect(dialog).toContainText('Transform, compare and verify your data')
     await expect(dialog).toContainText('Local-first')
-    await expect(dialog).toContainText('GNU Affero General Public License, version 3')
+    await expect(dialog).toContainText('Apache License, Version 2.0')
     const source = dialog.getByRole('link', { name: 'Source code and licence notices' })
     await expect(source).toHaveAttribute('href', 'https://github.com/jacoblehr/datamancer')
     await source.press('Enter')

@@ -10,7 +10,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io/), certifi
 
 ## What gets signed
 
-Only binaries built from this repository under [AGPL-3.0-only](../LICENSE): the Windows app, its `datamancer-backend`
+Only binaries built from this repository under [Apache-2.0](../LICENSE): the Windows app, its `datamancer-backend`
 sidecar and the installer. They are built on GitHub-hosted runners by
 [the desktop bundle workflow](../.github/workflows/desktop-bundles.yml) from the tagged source. Signed binaries carry
 the product name `Datamancer` and the release version.

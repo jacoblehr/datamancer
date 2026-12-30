@@ -42,7 +42,7 @@ Auto-update and staged rollout are deferred and are not gates; users update by i
 
 ## Licence obligations (every release)
 
-Datamancer is AGPL-3.0-only; see [licensing notes](LICENSING.md).
+Datamancer is Apache-2.0 (the published v0.1.x releases remain AGPL-3.0-only); see [licensing notes](LICENSING.md).
 
 1. Run `make notices` and commit `THIRD-PARTY-NOTICES.md` if it changed. Dependencies change licence terms rarely but not never, so read the diff for any new licence or any `GPL`, `SSPL`, source-available or non-commercial term that has no permissive alternative.
 2. Tag the release commit. The tag is the source offer for that build: put the repository URL and the tag in the release notes.

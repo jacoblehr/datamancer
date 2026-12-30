@@ -2,7 +2,7 @@
 name = "datamancer"
 version = "0.1.2"
 edition = "2021"
-license = "AGPL-3.0-only"
+license = "Apache-2.0"
 
 # See https://tauri.app/v2/guides/building/
 [lib]

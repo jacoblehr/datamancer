@@ -302,6 +302,7 @@ for what is stored, where, and how to remove it.
 
 ## Licence
 
-Datamancer is free software under the [GNU Affero General Public License, version 3 only](LICENSE) (`AGPL-3.0-only`).
-Copyright (c) 2026 Jake Lehr. The "Datamancer" name is not licensed for use on modified versions. Third-party components
-keep their own licences; see [licensing notes](docs/LICENSING.md).
+Datamancer is free software under the [Apache License, Version 2.0](LICENSE) (`Apache-2.0`).
+Copyright 2026 Jake Lehr. The published v0.1.x releases (v0.1.0, v0.1.1 and v0.1.2) were released under `AGPL-3.0-only`
+and stay under it. The licence does not cover the "Datamancer" name (see the [trademark note](TRADEMARKS.md)).
+Third-party components keep their own licences; see [licensing notes](docs/LICENSING.md).

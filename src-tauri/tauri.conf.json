@@ -51,7 +51,7 @@
     "category": "Utility",
     "shortDescription": "Local-first workbench to transform, compare and verify data",
     "longDescription": "Datamancer builds repeatable data transformations, reconciles datasets and validates migrations on your own machine. Workflows saved in the desktop app run unchanged from the command line and CI.",
-    "license": "AGPL-3.0-only",
+    "license": "Apache-2.0",
     "publisher": "Jake Lehr",
     "linux": {
       "deb": {

@@ -318,7 +318,7 @@ export function HomeView({ focusKeyRef, onOpenProject, onNewProject, onPrepareCo
         <p className="mt-3 text-sm text-gray-300">Data migration verification. Transform, compare and verify your data. Save each workflow as a recipe and rerun it on the next export, here or from the command line.</p>
         <p className="mt-3 text-sm text-gray-300"><strong>Local-first.</strong> Your data and workflows stay on your machine.</p>
         <p className="mt-3 text-xs text-gray-400">
-          Datamancer is free software under the GNU Affero General Public License, version 3.{' '}
+          Datamancer is free software under the Apache License, Version 2.0.{' '}
           <a className="text-brand underline" href={sourceUrl} target="_blank" rel="noreferrer" onClick={openSource}>Source code and licence notices</a>
         </p>
         <div className="mt-4 flex justify-end">

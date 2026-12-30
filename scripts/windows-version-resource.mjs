@@ -16,7 +16,7 @@ function versionResource({ productName, version }) {
     FileDescription: `${productName} backend`,
     FileVersion: version,
     InternalName: 'datamancer-backend',
-    LegalCopyright: 'Copyright (c) 2026 Jake Lehr. AGPL-3.0-only.',
+    LegalCopyright: 'Copyright (c) 2026 Jake Lehr. Apache-2.0.',
     OriginalFilename: 'datamancer-backend.exe',
     ProductName: productName,
     ProductVersion: version,
