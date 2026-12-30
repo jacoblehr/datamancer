@@ -24,7 +24,7 @@ func TestCheckSteps(t *testing.T) {
 	}{
 		{map[string]any{"check": "unique", "columns": []any{"id"}}, "check failed: 1 duplicate value(s) of id"},
 		{map[string]any{"check": "unique", "columns": []any{"id", "email"}}, ""},
-		{map[string]any{"check": "not_null", "column": "email"}, "check failed: email is 75.0% filled in, below the required 100%"},
+		{map[string]any{"check": "not_null", "column": "email"}, "check failed: email is 75.0% not null, below the required 100%"},
 		{map[string]any{"check": "not_null", "column": "email", "minPercent": "75"}, ""},
 		{map[string]any{"check": "nonblank", "column": "email"}, "check failed: 1 blank value(s) of email"},
 		{map[string]any{"check": "nonblank", "column": "id"}, ""},

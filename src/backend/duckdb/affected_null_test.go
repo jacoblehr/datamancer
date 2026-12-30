@@ -9,9 +9,9 @@ import (
 )
 
 // Method: 250 rows where every even id has a NULL code, so 125 nulls. The
-// high_null_rate issue's affectedRows must equal the query total, and a page
+// blank_values issue's affectedRows must equal the query total, and a page
 // past the first one must hold nulls from the later snapshot rows.
-func TestNullRowsMatchHighNullRateIssueCount(t *testing.T) {
+func TestNullRowsMatchBlankIssueCount(t *testing.T) {
 	s := openTestStore(t)
 	path := filepath.Join(t.TempDir(), "nulls.parquet")
 	q := `COPY (SELECT i AS id, CASE WHEN i % 2 = 0 THEN NULL ELSE 'AC-' || i END AS code FROM range(250) t(i)) TO ` + quoteLiteral(path) + ` (FORMAT PARQUET)`
@@ -26,14 +26,14 @@ func TestNullRowsMatchHighNullRateIssueCount(t *testing.T) {
 	}
 	var issueCount int64 = -1
 	for _, issue := range profile.Issues {
-		if issue.Type == domain.IssueTypeHighNullRate && issue.Column == "code" {
+		if issue.Type == domain.IssueTypeBlankValues && issue.Column == "code" {
 			issueCount = issue.AffectedRows
 		}
 	}
 	if issueCount != 125 {
-		t.Fatalf("high_null_rate affected rows %d, want 125", issueCount)
+		t.Fatalf("blank_values affected rows %d, want 125", issueCount)
 	}
-	page, err := s.QueryAffectedPage(ctx, path, cols, AffectedRowsQuery{Kind: AffectedKindNull, Column: "code", Offset: 10, Limit: 10}, 0)
+	page, err := s.QueryAffectedPage(ctx, path, cols, AffectedRowsQuery{Kind: AffectedKindBlank, Column: "code", Offset: 10, Limit: 10}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

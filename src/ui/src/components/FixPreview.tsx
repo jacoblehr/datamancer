@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { transformApi } from '../api/transform'
 import { Dialog } from './Dialog'
-import { VisibleWhitespace } from './VisibleWhitespace'
+import { CellText } from './VisibleWhitespace'
 import { createRequestTracker } from './requestTracking'
 import { errorMessage } from '../lib/errors'
 import type { DiffResult, TransformSpec } from '../types'
@@ -169,8 +169,8 @@ function PreviewSamples({ result, column }: { result: DiffResult; column: string
     <thead><tr><th scope="col" className="border-b border-surface-border p-1.5 font-medium text-gray-400">before</th><th scope="col" className="border-b border-surface-border p-1.5 font-medium text-gray-400">after</th></tr></thead>
     <tbody>
       {pairs.slice(0, SAMPLE_PAIRS_MAX).map((pair, index) => <tr key={index}>
-        <td className="p-1.5 font-mono text-gray-300"><SampleValue value={pair.before} /></td>
-        <td className="p-1.5 font-mono text-gray-300"><SampleValue value={pair.after} /></td>
+        <td className="p-1.5 font-mono text-gray-300"><span className="whitespace-pre"><CellText value={pair.before} /></span></td>
+        <td className="p-1.5 font-mono text-gray-300"><span className="whitespace-pre"><CellText value={pair.after} /></span></td>
       </tr>)}
     </tbody>
   </table>
@@ -190,15 +190,10 @@ function RemovedSamples({ result }: { result: DiffResult }) {
         <thead><tr>{columns.map((column) => <th key={column.name} scope="col" className="border-b border-surface-border p-1.5 font-medium text-gray-400">{column.name}</th>)}</tr></thead>
         <tbody>
           {rows.map((row, index) => <tr key={index}>
-            {columns.map((column) => <td key={column.name} className="p-1.5 font-mono text-gray-300"><SampleValue value={row[column.name]} /></td>)}
+            {columns.map((column) => <td key={column.name} className="p-1.5 font-mono text-gray-300"><span className="whitespace-pre"><CellText value={row[column.name]} /></span></td>)}
           </tr>)}
         </tbody>
       </table>
     </div>
   </>
-}
-
-function SampleValue({ value }: { value: unknown }) {
-  if (value == null) return <span className="text-gray-500">(empty)</span>
-  return <span className="whitespace-pre"><VisibleWhitespace value={String(value)} /></span>
 }

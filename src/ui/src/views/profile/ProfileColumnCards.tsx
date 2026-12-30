@@ -1,6 +1,8 @@
 import clsx from 'clsx'
 import type { ColumnProfile } from '../../types'
 import { TypeBadge } from '../../components/ColumnType'
+import { blankText } from './blankText'
+import { VisibleWhitespace } from '../../components/VisibleWhitespace'
 
 interface Props {
   columns: ColumnProfile[]
@@ -35,8 +37,8 @@ export function ProfileColumnCards({ columns, remaining, activeColumnName, issue
               </span>
             )}
           </div>
-          <div className="flex gap-3 text-xs text-gray-500">
-            <span>null {(col.nullRate * 100).toFixed(0)}%</span>
+          <div className="flex flex-wrap gap-x-3 text-xs text-gray-500">
+            <span>{blankText(col)}</span>
             <span>uniq {(col.uniqueRate * 100).toFixed(0)}%</span>
             {col.mean !== undefined && (
               <span className="ml-auto font-mono text-2xs text-gray-500">
@@ -47,7 +49,7 @@ export function ProfileColumnCards({ columns, remaining, activeColumnName, issue
           </div>
           {col.topValues && col.topValues[0] && (
             <p className="mt-1 text-2xs text-gray-500 truncate">
-              Top: <span className="font-mono text-gray-500">{col.topValues[0].value}</span>
+              Top: <span className="font-mono text-gray-500"><VisibleWhitespace value={col.topValues[0].value} /></span>
               <span className="ml-1 text-gray-500">({(col.topValues[0].pct * 100).toFixed(1)}%)</span>
             </p>
           )}
@@ -67,9 +69,9 @@ export function ProfileColumnCards({ columns, remaining, activeColumnName, issue
             <div
               className={clsx(
                 'h-full rounded-full transition-all duration-500',
-                col.nullRate > 0.5 ? 'bg-danger' : col.nullRate > 0.2 ? 'bg-warning' : 'bg-success',
+                col.blankRate > 0.5 ? 'bg-danger' : col.blankRate > 0.2 ? 'bg-warning' : 'bg-success',
               )}
-              style={{ width: `${Math.max(col.nullRate * 100, col.nullRate > 0 ? 4 : 0)}%` }}
+              style={{ width: `${Math.max(col.blankRate * 100, col.blankRate > 0 ? 4 : 0)}%` }}
             />
           </div>
         </button>

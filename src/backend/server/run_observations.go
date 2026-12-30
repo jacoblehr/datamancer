@@ -239,7 +239,8 @@ func (s *Server) observed(ctx context.Context, datasetID string) (*domain.Datase
 		return nil, nil, err
 	}
 	profile, err := s.store.GetProfile(datasetID)
-	if errors.Is(err, store.ErrNotFound) {
+	// A profile saved by an earlier version lacks today's observations.
+	if errors.Is(err, store.ErrNotFound) || (err == nil && profile.Version < domain.ProfileVersion) {
 		if profile, err = s.profileDataset(ctx, datasetID); err == nil {
 			err = s.store.SaveProfile(profile)
 		}

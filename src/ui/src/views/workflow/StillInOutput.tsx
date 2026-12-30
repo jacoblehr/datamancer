@@ -8,7 +8,7 @@ import { ApiError } from '../../api'
 const PHRASE: Record<IssueType, string> = {
   duplicate_rows: 'exact duplicate',
   leading_trailing_whitespace: 'leading or trailing spaces',
-  high_null_rate: 'null',
+  blank_values: 'blank',
   invalid_email: 'invalid email',
   mixed_date_formats: 'date not written as YYYY-MM-DD',
   inconsistent_enum: 'capitalisation differs',
@@ -151,7 +151,6 @@ export function OutputRows({ opened, onBack }: { opened: OpenedObservation; onBa
     heading={`Affected rows: ${columnName(o)} · ${PHRASE[o.type]}`}
     summary={(total) => `${rowCountText(total)} · Output of this run`}
     columns={columns}
-    highlight={o.column ?? ''}
     sourceKey={JSON.stringify([datasetId, o.type, o.column])}
     load={(offset, limit) => profilerApi.affectedRows(datasetId, o.type, o.column ?? '', offset, limit).catch((err: unknown) => {
       if (err instanceof ApiError && err.status === 404) setGone(true)

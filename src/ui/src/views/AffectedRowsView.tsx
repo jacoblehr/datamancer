@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { profilerApi, type AffectedRowsKind, type AffectedRowsPage } from '../api/profiler'
-import { VisibleWhitespace } from '../components/VisibleWhitespace'
+import { CellText } from '../components/VisibleWhitespace'
 import type { Column, Issue } from '../types'
 import { errorMessage } from '../lib/errors'
 import { ApiError } from '../api'
@@ -44,7 +44,6 @@ export function AffectedRowsView({ datasetId, datasetName, columns, issue, onBac
     heading={`Affected rows: ${issue.message}`}
     summary={(total) => sourceLabel ? `${rowCountText(total)} · ${sourceLabel}` : `${rowCountText(total)} in ${datasetName}`}
     columns={columns}
-    highlight={column}
     sourceKey={JSON.stringify([datasetId, kind, column])}
     load={(offset, limit) => profilerApi.affectedRows(datasetId, kind, column, offset, limit).catch((err: unknown) => {
       if (err instanceof ApiError && err.status === 404) setGone(true)
@@ -62,7 +61,6 @@ interface RowsProps {
   summary: (total: number) => string
   columns: Column[]
   /** The column whose surrounding spaces are made visible. */
-  highlight: string
   /** Names what load reads; a change loads again. */
   sourceKey: string
   load: (offset: number, limit: number) => Promise<AffectedRowsPage>
@@ -80,7 +78,7 @@ interface RowsProps {
  * for the same reason. Try again likewise stays mounted while it retries, and
  * hands focus to the heading once the rows load and it goes away.
  */
-export function RowsView({ heading, summary: summarize, columns, highlight, sourceKey, load, unavailableText, backLabel, onBack }: RowsProps) {
+export function RowsView({ heading, summary: summarize, columns, sourceKey, load, unavailableText, backLabel, onBack }: RowsProps) {
   const headingRef = useRef<HTMLHeadingElement>(null)
   const retryRef = useRef<HTMLButtonElement>(null)
   const loadRef = useRef(load)
@@ -209,11 +207,7 @@ export function RowsView({ heading, summary: summarize, columns, highlight, sour
                       const value = row[c.name]
                       return (
                         <td key={c.name} className="px-2 py-1 font-mono text-gray-200 whitespace-pre">
-                          {value === null || value === undefined
-                            ? <span className="text-gray-500 italic">null</span>
-                            : c.name === highlight && typeof value === 'string'
-                              ? <VisibleWhitespace value={value} />
-                              : String(value)}
+                          <CellText value={value} />
                         </td>
                       )
                     })}

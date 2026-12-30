@@ -17,7 +17,7 @@ import (
 const (
 	AffectedKindWhitespace    = string(domain.IssueTypeLeadingTrailing)
 	AffectedKindDuplicateRows = string(domain.IssueTypeDuplicateRows)
-	AffectedKindNull          = string(domain.IssueTypeHighNullRate)
+	AffectedKindBlank         = string(domain.IssueTypeBlankValues)
 	AffectedKindInvalidEmail  = string(domain.IssueTypeInvalidEmail)
 	AffectedKindMixedDates    = string(domain.IssueTypeMixedDateFormats)
 	AffectedKindCapitals      = string(domain.IssueTypeInconsistentEnum)
@@ -27,7 +27,7 @@ const (
 
 // AffectedKinds lists every kind QueryAffectedPage accepts.
 func AffectedKinds() []string {
-	return []string{AffectedKindWhitespace, AffectedKindDuplicateRows, AffectedKindNull,
+	return []string{AffectedKindWhitespace, AffectedKindDuplicateRows, AffectedKindBlank,
 		AffectedKindInvalidEmail, AffectedKindMixedDates, AffectedKindCapitals, AffectedKindMixedTypes, AffectedKindOutlier}
 }
 
@@ -120,8 +120,8 @@ func (s *Store) affectedQuery(ctx context.Context, path string, columns []domain
 			drop = dropTable
 			args = nil // the snapshot has already been read
 		}
-	case AffectedKindNull:
-		flagged, err = nullFlagged(plan, columns, column)
+	case AffectedKindBlank:
+		flagged, err = blankFlagged(plan, columns, column)
 	case AffectedKindInvalidEmail, AffectedKindMixedDates, AffectedKindCapitals, AffectedKindMixedTypes, AffectedKindOutlier:
 		var scans int
 		flagged, scans, err = valueFlagged(plan, columns, kind, column)
@@ -169,16 +169,16 @@ func valueFlagged(plan gridPlan, columns []domain.Column, kind, name string) (qu
 	}
 }
 
-// nullFlagged selects rows whose column text is NULL, the same count the
-// profiler reports as Nulls and as the high_null_rate issue's affectedRows.
-func nullFlagged(plan gridPlan, columns []domain.Column, name string) (string, error) {
+// blankFlagged selects rows whose column is blank (null, or text matching
+// profiler.BlankPattern), the same rows the blank_values issue counts.
+func blankFlagged(plan gridPlan, columns []domain.Column, name string) (string, error) {
 	target, err := columnNamed(columns, name)
 	if err != nil {
 		return "", err
 	}
 	rowCol := quoteIdent(plan.rowColumn)
 	return "SELECT " + rowCol + " AS pos, " + rowCol + " AS ord FROM (SELECT " + rowCol + ", " + goTextSQL(target) +
-		" AS raw FROM (" + plan.base + ")) WHERE raw IS NULL", nil
+		" AS raw FROM (" + plan.base + ")) WHERE raw IS NULL OR regexp_full_match(raw, " + quoteLiteral(profiler.BlankPattern) + ")", nil
 }
 
 // columnNamed returns the column called name, or an error naming it.

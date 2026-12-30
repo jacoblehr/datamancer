@@ -5,6 +5,7 @@ package profiler
 
 import (
 	"fmt"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -12,12 +13,22 @@ import (
 	"datamancer/src/backend/domain"
 )
 
+// BlankPattern matches, in full, text that holds no value: only whitespace,
+// control characters and invisible format characters (zero-width space, word
+// joiner, byte order mark), or nothing. A blank value is null or such text; the
+// nonblank check and the profile share this definition so they cannot disagree.
+const BlankPattern = `[\s\p{Z}\p{Cc}\x{200B}\x{2060}\x{FEFF}]*`
+
+// identifierName matches column names that name an identifier: id, uuid, guid
+// or key as a whole word ("customer_id", "Order ID") or a camelCase Id suffix.
+var identifierName = regexp.MustCompile(`(?i:(^|[_ .-])(id|uuid|guid|key))$|[a-z](Id|ID)$`)
+
 // Finish builds a profile from exact column summaries. duplicates counts extra
 // copies (rows minus distinct rows), which DuplicateRows reports. duplicateRows
 // counts every member of each group of identical rows, which is the duplicate
 // issue's affected-row count and the number the rows view lists.
 func Finish(datasetID string, rows int64, summaries []ColumnSummary, duplicates, duplicateRows int64) *domain.Profile {
-	p := &domain.Profile{DatasetID: datasetID, TotalRows: rows, DuplicateRows: duplicates}
+	p := &domain.Profile{Version: domain.ProfileVersion, DatasetID: datasetID, TotalRows: rows, DuplicateRows: duplicates}
 	p.ColumnProfiles = make([]domain.ColumnProfile, 0, len(summaries))
 	p.Issues = []domain.Issue{}
 	for i := range summaries {
@@ -57,6 +68,15 @@ func duplicateMessage(members, extra int64) string {
 		copies = "copy"
 	}
 	return fmt.Sprintf("%d %s of another row (%d extra %s)", members, rows, extra, copies)
+}
+
+// countMessage words a per-column row count; one and many take the column name.
+func countMessage(count int64, one, many, column string) string {
+	format := many
+	if count == 1 {
+		format = one
+	}
+	return fmt.Sprintf("%d "+format, count, column)
 }
 
 func rate(count, total int64) float64 {
@@ -105,6 +125,9 @@ func columnProfile(s *ColumnSummary, rows int64) domain.ColumnProfile {
 		Name:         s.Name,
 		InferredType: inferType(s),
 		NullRate:     rate(s.Nulls, rows),
+		NullCount:    s.Nulls,
+		BlankCount:   s.Nulls + s.Blanks,
+		BlankRate:    rate(s.Nulls+s.Blanks, rows),
 		UniqueRate:   rate(s.Distinct, rows),
 		Patterns:     patterns(s),
 	}
@@ -175,22 +198,23 @@ func columnIssues(datasetID string, s *ColumnSummary, cp domain.ColumnProfile, r
 	fix := func(label string, op domain.TransformOp) *domain.SuggestedFix {
 		return &domain.SuggestedFix{Label: label, ColumnName: s.Name, Op: op}
 	}
-	if cp.NullRate > 0.2 {
+	// Mostly-blank columns are reported; an identifier is reported for any blank.
+	if cp.BlankRate > 0.2 || (cp.BlankCount > 0 && identifierName.MatchString(s.Name)) {
 		severity := domain.IssueSeverityWarning
-		if cp.NullRate >= 0.5 {
+		if cp.BlankRate >= 0.5 {
 			severity = domain.IssueSeverityError
 		}
-		add(domain.IssueTypeHighNullRate, severity,
-			fmt.Sprintf("%.0f%% of values in %q are null", cp.NullRate*100, s.Name), s.Nulls, nil, nil)
+		add(domain.IssueTypeBlankValues, severity,
+			fmt.Sprintf("%d blank (%d empty or spaces, %d null) in %q", cp.BlankCount, s.Blanks, s.Nulls, s.Name), cp.BlankCount, nil, nil)
 	}
 	if coverage := rate(s.Emails, s.NonEmpty); coverage > 0 && coverage < 0.95 && s.BadEmails > 0 {
 		add(domain.IssueTypeInvalidEmail, domain.IssueSeverityWarning,
-			fmt.Sprintf("%d rows in %q contain invalid email addresses", s.BadEmails, s.Name), s.BadEmails, s.BadEmailSample,
+			countMessage(s.BadEmails, "row in %q contains an invalid email address", "rows in %q contain invalid email addresses", s.Name), s.BadEmails, s.BadEmailSample,
 			fix("Validate emails (flag invalid)", domain.OpValidateEmail))
 	}
 	if s.Whitespace > 0 {
 		add(domain.IssueTypeLeadingTrailing, domain.IssueSeverityInfo,
-			fmt.Sprintf("%d rows in %q have leading/trailing whitespace", s.Whitespace, s.Name), s.Whitespace, nil,
+			countMessage(s.Whitespace, "row in %q has leading/trailing whitespace", "rows in %q have leading/trailing whitespace", s.Name), s.Whitespace, nil,
 			fix("Trim whitespace", domain.OpTrim))
 	}
 	if cp.InferredType == domain.ColumnTypeString && cp.UniqueRate < 0.05 && s.Variants > 0 {

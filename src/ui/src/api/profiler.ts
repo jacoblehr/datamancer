@@ -2,7 +2,7 @@ import { api } from './index'
 import type { Column, IssueType, Profile, Row } from '../types'
 
 /** The observation kinds the Profile view opens rows for; they match the profile's issue types. */
-export type AffectedRowsKind = 'leading_trailing_whitespace' | 'high_null_rate' | 'duplicate_rows'
+export type AffectedRowsKind = 'leading_trailing_whitespace' | 'blank_values' | 'duplicate_rows'
 
 /** One observation of a run. rows counts the output rows it flags. */
 export interface RunObservation {

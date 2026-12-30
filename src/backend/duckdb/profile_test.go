@@ -90,7 +90,7 @@ func TestSnapshotProfileAgreesWithGo(t *testing.T) {
 		seen[issue.Type] = true
 	}
 	for _, typ := range []domain.IssueType{domain.IssueTypeInvalidEmail, domain.IssueTypeMixedDateFormats,
-		domain.IssueTypeInconsistentEnum, domain.IssueTypeHighNullRate, domain.IssueTypeDuplicateRows,
+		domain.IssueTypeInconsistentEnum, domain.IssueTypeBlankValues, domain.IssueTypeDuplicateRows,
 		domain.IssueTypeLeadingTrailing, domain.IssueTypeMixedTypes, domain.IssueTypeSuspiciousOutlier} {
 		if !seen[typ] {
 			t.Errorf("fixture produced no %s issue", typ)

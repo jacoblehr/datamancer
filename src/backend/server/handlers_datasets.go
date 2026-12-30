@@ -226,6 +226,11 @@ func (s *Server) handleGetProfile(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, err)
 		return
 	}
+	// The snapshot is immutable, so reprofiling an outdated profile is exact.
+	if p.Version < domain.ProfileVersion {
+		s.handleProfile(w, r)
+		return
+	}
 	writeJSON(w, http.StatusOK, p)
 }
 
