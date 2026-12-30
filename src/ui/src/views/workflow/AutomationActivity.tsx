@@ -14,6 +14,8 @@ const STATUS: Record<AutomationEvent['status'], { label: string; Icon: typeof Ch
   skipped: { label: 'Nothing new', Icon: CircleSlash, className: 'text-gray-400' },
 }
 
+const LEFT_OUT_SHOWN_MAX = 3
+
 const JOB_ACTION: Partial<Record<AutomationJob['state'], string>> = {
   succeeded: 'Replay', needs_review: 'Review mapping', failed: 'Retry', interrupted: 'Retry',
 }
@@ -51,16 +53,24 @@ export function AutomationActivity({ jobs = [], history = [], busy, onJobAction 
   </>
 }
 
+/** " · left out: a, b, c and 2 more", or nothing. */
+function listed(label: string, names: string[] = []): string {
+  const more = names.length - LEFT_OUT_SHOWN_MAX
+  return names.length === 0 ? '' : ` · ${label}: ${names.slice(0, LEFT_OUT_SHOWN_MAX).join(', ')}${more > 0 ? ` and ${more} more` : ''}`
+}
+
 function ActivityRow({ event, historical = false, children }: {
   event: AutomationEvent
   historical?: boolean
   children?: React.ReactNode
 }) {
   const { Icon, className, label } = STATUS[event.status] ?? STATUS.failed
+  // A run waiting for review did not go on without anything.
+  const without = event.status === 'needs_review' ? '' : listed('left out', event.leftOut) + listed('filled empty', event.filledEmpty)
   return <li className="space-y-1 p-2">
     <div className="flex items-center gap-2">
       {historical && <Icon size={12} className={className} aria-hidden />}
-      <span className={className}>{label}</span>
+      <span className={`min-w-0 [overflow-wrap:anywhere] ${className}`}>{label}{without}</span>
       {event.file && <span className="min-w-0 flex-1 truncate font-mono text-gray-300">{event.file}</span>}
       {historical && <span className="ml-auto flex-none text-gray-400" title={new Date(event.at).toLocaleString()}>
         {formatRelativeTime(event.at)}

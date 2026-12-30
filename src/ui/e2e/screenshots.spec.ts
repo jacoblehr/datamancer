@@ -162,7 +162,7 @@ test('README preparation flow', async ({ page, backend }) => {
   await page.getByRole('button', { name: 'Run', exact: true }).click()
   const output = page.getByTestId('publish-output').first()
   await expect(output).toContainText('Ready to publish')
-  await page.evaluate((path) => { (window as unknown as { __savePath: string }).__savePath = path }, join(backend.dataDir, 'customers-clean.csv'))
+  await page.evaluate((path) => { (window as unknown as { __savePath: string }).__savePath = path }, test.info().outputPath('customers-clean.csv')) // not in the private data folder
   await output.getByRole('button', { name: 'Publish output' }).click()
   await expect(output).toContainText('to customers-clean.csv')
   await shot('publish.png')
@@ -172,7 +172,7 @@ test('README preparation flow', async ({ page, backend }) => {
   await page.getByRole('button', { name: 'Import snapshot' }).click()
   await expect(page.getByText('customers-may.csv is selected. Not run yet.').first()).toBeVisible()
   await page.getByRole('button', { name: 'Run', exact: true }).click()
-  await expect(page.getByText('Not in this file (not used): signup_date')).toBeVisible()
+  await expect(page.getByRole('button', { name: /1 left out/ })).toBeVisible()
   await expect(output).toContainText('Ready to publish')
   await shot('new-file.png')
 })

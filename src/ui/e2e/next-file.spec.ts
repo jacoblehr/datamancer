@@ -118,6 +118,12 @@ test('the next file can be chosen with the step rail hidden', async ({ page, bac
   const before = readFileSync(published)
   await shots(page, '2-published')
 
+  // A publish failure takes the second line, so the row stays two lines.
+  await answer(page, '__savePath', join(backend.dataDir, 'refused.csv')) // the private data folder
+  await output.getByRole('button', { name: 'Publish output' }).click()
+  await expect(output.getByRole('button', { name: 'Copy details' })).toBeVisible()
+  await shots(page, '2b-publish-refused')
+
   // A cancelled picker changes nothing, keeps focus and opens once.
   await choose.focus()
   await page.keyboard.press('Enter')

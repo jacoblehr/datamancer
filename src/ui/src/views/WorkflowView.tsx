@@ -1052,7 +1052,7 @@ export function WorkflowView({ workflowId }: Props) {
           recipeChanged={!(publish.state?.runId === run.id && (publish.state.state === 'ready' || publish.state.state === 'published')) && ranEarlierRecipe(run, wf.recipeSha256)} compareStepIds={compareStepIds} onOpenFindings={(stepId) => openFindings(run, stepId)} onOpenDetails={() => setInspector('runs')} />}
         {(publishRowShown || nextFileShown) && <div className="border-t border-surface-border bg-surface-raised/80 px-4 py-1">
           {publishRowShown
-            ? <PublishOutput publish={publish} action={nextFile} note={rowNote} />
+            ? <PublishOutput publish={publish} compact action={nextFile} note={rowNote} />
             : <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">{nextFile}{rowNote}</div>}
         </div>}
       </> : null}

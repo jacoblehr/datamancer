@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog'
 import { FolderOpen, Loader2, Play } from 'lucide-react'
 import { workflowApi } from '../../api/workflow'
@@ -33,6 +33,7 @@ function draftFrom(a: Automation | null): AutomationSettings {
  * themselves while the app is open. Output can be written to a dated file.
  */
 export function AutomationPanel({ workflow, onRan }: Props) {
+  const driftNoteId = useId()
   const toast = useToast()
   const [automation, setAutomation] = useState<Automation | null>(null)
   const [draft, setDraft] = useState<AutomationSettings>(() => draftFrom(null))
@@ -186,6 +187,7 @@ export function AutomationPanel({ workflow, onRan }: Props) {
   return (
     <div className="space-y-4 p-3 text-xs">
       <p className="text-gray-300">Run this workflow on new files that arrive in a folder, with the same column matching and drift checks as a manual run.</p>
+      <p className="text-gray-400">A missing column stops a run only if a step or rule uses it. Other missing columns are listed with the run.</p>
       <details className="text-gray-400">
         <summary className="cursor-pointer select-none hover:text-gray-200">Keep watching when the app is closed</summary>
         <p className="mt-1">Close the app and start the <code className="font-mono">datamancer-backend automate</code> worker with the same data directory.</p>
@@ -237,9 +239,10 @@ export function AutomationPanel({ workflow, onRan }: Props) {
           </div>
           <span className="block text-gray-400">Placeholders: {'{yyyy-mm}'}, {'{yyyy-mm-dd}'}, {'{yyyy}'}, {'{mm}'}, {'{dd}'}, {'{input}'} (the file's name)</span>
           <label className="flex items-start gap-2 text-gray-300">
-            <input type="checkbox" className="mt-0.5" checked={draft.failOnDrift} onChange={(e) => update({ failOnDrift: e.target.checked })} />
+            <input type="checkbox" className="mt-0.5" checked={draft.failOnDrift} aria-describedby={driftNoteId} onChange={(e) => update({ failOnDrift: e.target.checked })} />
             <span>Don't write output when an input drifts</span>
           </label>
+          <p id={driftNoteId} className="pl-5 text-gray-400">A column that goes missing since the last run counts as drift, even if no step uses it, unless its drift checks ignore it.</p>
         </section>
       </fieldset>
 

@@ -7,11 +7,13 @@ import type { PublishController } from './usePublishOutput'
  * The publish state line and its button. It announces nothing itself: the
  * workbench has one live region, however many places show this.
  */
-export function PublishOutput({ publish, action, note }: {
+export function PublishOutput({ publish, compact = false, action, note }: {
   publish: PublishController
+  /** The bar under the data: two lines at most, clipping what Details shows whole. */
+  compact?: boolean
   /** Follows the Publish button. */
   action?: ReactNode
-  /** Shares the second line with the last publication. */
+  /** Shares the second line with the last publication or the failure. */
   note?: ReactNode
 }) {
   const statusId = useId()
@@ -20,7 +22,16 @@ export function PublishOutput({ publish, action, note }: {
   const last = state?.lastPublished
   // The same states publishStatusText words as published, or as something else.
   const published = !publishing && !unreachable && state?.state === 'published' ? last : undefined
-  const earlier = state?.state !== 'published' ? last : undefined
+  // Compact has one second line, so a failure takes the last publication's place.
+  const earlier = state?.state !== 'published' && !(compact && failure) ? last : undefined
+  const failed = failure && (
+    <div className={`flex min-w-0 items-center gap-2 text-danger ${compact ? '' : 'flex-wrap'}`}>
+      <span className={`min-w-0 ${compact ? 'truncate' : 'break-words'}`} title={failure.message}>{failure.message}</span>
+      {enabled && <button type="button" className="btn-ghost flex-none px-2 py-0.5 text-xs" onClick={() => void publish.publish()}>Try again</button>}
+      <button type="button" className="btn-ghost flex-none px-2 py-0.5 text-xs" title={failure.detail}
+        onClick={() => void navigator.clipboard.writeText(failure.detail)}>Copy details</button>
+    </div>
+  )
   return (
     <div className="flex min-w-0 flex-col gap-1 text-xs" data-testid="publish-output">
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
@@ -39,21 +50,15 @@ export function PublishOutput({ publish, action, note }: {
           {action}
         </div>
       </div>
-      {(earlier || note) && (
+      {(earlier || note || (compact && failed)) && (
         <div className="flex min-w-0 items-center gap-x-3">
+          {compact && failed}
           {/* Beside a message the file name gives way first, down to a readable stub. */}
           {earlier && <ClippedPath words={`Last published ${publishTime(earlier.time)} to `} path={earlier.path} className={`text-gray-400 ${note ? 'min-w-[18rem] shrink-[999]' : ''}`} />}
           {note}
         </div>
       )}
-      {failure && (
-        <div className="flex min-w-0 flex-wrap items-center gap-2 text-danger">
-          <span className="min-w-0 break-words">{failure.message}</span>
-          {enabled && <button type="button" className="btn-ghost px-2 py-0.5 text-xs" onClick={() => void publish.publish()}>Try again</button>}
-          <button type="button" className="btn-ghost px-2 py-0.5 text-xs" title={failure.detail}
-            onClick={() => void navigator.clipboard.writeText(failure.detail)}>Copy details</button>
-        </div>
-      )}
+      {!compact && failed}
     </div>
   )
 }

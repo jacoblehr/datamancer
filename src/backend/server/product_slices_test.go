@@ -68,6 +68,9 @@ func TestInboxApprovalCanUseAndSaveActualSourceColumn(t *testing.T) {
 	s, _ := lifecycleServer(t, filepath.Join(dir, "metadata.db"))
 	wf := &domain.Workflow{Name: "Review"}
 	wf.InputContracts = []domain.InputContract{{ID: "main", Schema: []domain.ColumnContract{{Name: "name", Type: domain.ColumnTypeString, Required: true}}}}
+	// A step reads name, so the renamed file cannot run without a decision.
+	wf.Steps = []domain.WorkflowStep{{ID: "trim", Name: "Trim", Type: domain.StepTypeTransform, Enabled: true,
+		Config: domain.StepConfig{"op": "trim", "column": "name"}}}
 	if err := s.store.SaveWorkflow(wf); err != nil {
 		t.Fatal(err)
 	}

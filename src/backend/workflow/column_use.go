@@ -9,8 +9,7 @@ import (
 	"datamancer/src/backend/duckdb"
 )
 
-// ColumnUses records which enabled steps read each column of the primary
-// input, so a new file lacking a column that nothing reads can still run.
+// ColumnUses records which enabled steps read each column of an input, so a new file lacking a column that nothing reads can still run.
 //
 // The analysis errs towards "used": names are collected from every step,
 // whether they name an input column or one an earlier step made, and a step
@@ -62,6 +61,83 @@ func PrimaryColumnUses(wf *domain.Workflow, referenceColumns func(domain.Transfo
 		}
 	}
 	return u
+}
+
+// ReferenceColumnUses analyses which columns of the reference input named input
+// the enabled steps read; columns are those its contract expects. Join and
+// union carry every reference column into the output, so they use them all.
+func ReferenceColumnUses(wf *domain.Workflow, input string, columns []string) ColumnUses {
+	u := ColumnUses{named: map[string][]string{}}
+	for _, step := range wf.OrderedSteps() {
+		if !step.Enabled || step.Type != domain.StepTypeTransform {
+			continue
+		}
+		var spec domain.TransformSpec
+		data, err := json.Marshal(step.Config)
+		if err == nil {
+			err = json.Unmarshal(data, &spec)
+		}
+		if name, _ := spec.Params["input"].(string); name != input {
+			continue
+		}
+		label := step.Name
+		if label == "" {
+			label = string(spec.Op)
+		}
+		names, known := referenceReads(spec, columns)
+		if err != nil || !known {
+			u.all = append(u.all, label)
+		}
+		for _, name := range names {
+			if name != "" {
+				key := strings.ToLower(name)
+				u.named[key] = append(u.named[key], label)
+			}
+		}
+	}
+	return u
+}
+
+// referenceReads is stepReads for a step's reference input.
+func referenceReads(spec domain.TransformSpec, columns []string) (names []string, known bool) {
+	switch spec.Op {
+	case domain.OpReplaceFromInput:
+		replacement, err := domain.ParseReplacementSpec(spec)
+		return []string{replacement.Key, replacement.Value}, err == nil
+	case domain.OpCompare:
+		compare, err := domain.ParseCompareSpec(spec.Params)
+		if err != nil {
+			return nil, false
+		}
+		unknown := func(domain.TransformSpec) ([]string, bool) { return nil, false }
+		for _, step := range compare.ReferenceSteps {
+			read, ok := stepReads(step, unknown)
+			if !ok {
+				return nil, false
+			}
+			names = append(names, read...)
+		}
+		for _, key := range compare.Keys {
+			names = append(names, key.Actual)
+		}
+		for _, field := range compare.Fields {
+			if field.ActualExpression != "" {
+				return names, false
+			}
+			names = append(names, field.Actual)
+		}
+		if len(compare.Fields) > 0 {
+			return names, true
+		}
+		// Without mappings every same-named column is compared unless ignored.
+		for _, column := range columns {
+			if !slices.Contains(compare.Ignore, column) {
+				names = append(names, column)
+			}
+		}
+		return names, true
+	}
+	return nil, false // join, union and anything new
 }
 
 // stepReads returns the column names spec reads. known is false when it may
