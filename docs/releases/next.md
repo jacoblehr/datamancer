@@ -38,3 +38,9 @@ See [missing columns](../guides/headless.md#missing-columns).
 - Profiles saved by an earlier version are recomputed from their snapshot the next time they are read.
 - Saved checks behave as before. "A column is filled in" is now named "Share of values that are not null": it counts
   empty text and spaces as filled. Use "Values are not blank" to reject them.
+
+## Still in the output
+
+- After a successful run, the workflow lists what is still wrong in the output, whether each line is new, more, fewer or
+  the same as in the previous run, and what your steps fixed. Each remaining line opens its rows. Observations never
+  block publishing.

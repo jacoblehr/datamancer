@@ -51,6 +51,7 @@ import { UnsavedChangesNotice } from './workflow/UnsavedChangesNotice'
 import { RunBar, ranEarlierRecipe } from './workflow/RunBar'
 import { PublishOutput } from './workflow/PublishOutput'
 import { NextFileButton, nextFileNote } from './workflow/NextFile'
+import { OutputRows, StillInOutput, useOutputRows } from './workflow/StillInOutput'
 import { publishStatusText } from './workflow/publishText'
 import { usePublishOutput } from './workflow/usePublishOutput'
 import { RUN_TRACKING_DESCRIPTION_ID, RunTracking, trackingUnknown } from './workflow/RunTracking'
@@ -228,6 +229,8 @@ export function WorkflowView({ workflowId }: Props) {
     onReviewCleared: () => setMode((m) => m === 'binding' ? 'grid' : m),
   })
   const runLogs = useRunStream(run?.id ?? null)
+  // Rows opened from the run result; another run or point in the workflow closes them.
+  const outputRows = useOutputRows(JSON.stringify([run?.id, mode, cursor, Boolean(currentDraft)]))
 
   // Focus falls to the page when a workflow opens from Home, and when Run is
   // disabled for the length of a run. Put it on the next action instead, without
@@ -450,6 +453,7 @@ export function WorkflowView({ workflowId }: Props) {
     guard(() => {
       // WebKit does not focus a clicked button, so say this close was the user's own.
       evidence.dismiss()
+      outputRows.dismiss()
       setCursor(next)
       if (next.kind === 'input' || next.kind === 'end') setActiveStep(null)
       setMode((m) => (m === 'transform' || m === 'binding') ? 'grid' : m)
@@ -457,7 +461,7 @@ export function WorkflowView({ workflowId }: Props) {
   }
 
   function showView(next: ViewMode) {
-    guard(() => { evidence.dismiss(); setMode(next) })
+    guard(() => { evidence.dismiss(); outputRows.dismiss(); setMode(next) })
   }
 
   function selectNewFile(dataset: Dataset) {
@@ -1027,7 +1031,11 @@ export function WorkflowView({ workflowId }: Props) {
         onInspectorChange={setInspector} onRun={() => void handleRunRef.current()} />}
       // The unsaved-changes question lives in the rail, so it shows the rail while it waits.
       left={stepRail.hidden && !pendingNav ? undefined : left}
-      center={renderCentre()}
+      center={<div className="relative h-full min-h-0">
+        {/* Hidden rather than unmounted: Back returns to the same view. */}
+        <div className={`h-full ${outputRows.opened ? 'invisible' : ''}`}>{renderCentre()}</div>
+        {outputRows.opened && <div className="absolute inset-0"><OutputRows opened={outputRows.opened} onBack={outputRows.back} /></div>}
+      </div>}
       right={inspector && <div ref={inspectorRef} className="contents"><WorkflowInspector inspector={inspector} workflow={wf}
         primary={findDataset(primaryId)} referenceIds={referenceIds}
         references={referenceIds.map((id) => [id, findDataset(inputs.references[id])] as const)}
@@ -1050,6 +1058,8 @@ export function WorkflowView({ workflowId }: Props) {
         )}
         {run && trackingKind === 'terminal' && !onCompare && <RunBar run={run} inputLabel={runInputLabel(run, findDataset)} // A rename alters the recipe text but not what a run produces.
           recipeChanged={!(publish.state?.runId === run.id && (publish.state.state === 'ready' || publish.state.state === 'published')) && ranEarlierRecipe(run, wf.recipeSha256)} compareStepIds={compareStepIds} onOpenFindings={(stepId) => openFindings(run, stepId)} onOpenDetails={() => setInspector('runs')} />}
+        {run?.status === 'succeeded' && trackingKind === 'terminal' && !onCompare &&
+          <StillInOutput key={run.id} runId={run.id} onOpen={outputRows.open} />}
         {(publishRowShown || nextFileShown) && <div className="border-t border-surface-border bg-surface-raised/80 px-4 py-1">
           {publishRowShown
             ? <PublishOutput publish={publish} compact action={nextFile} note={rowNote} />
