@@ -173,3 +173,28 @@ test('closing the Runs panel returns focus to the Runs button', async ({ page, b
     await expect(runs).toBeFocused()
   }
 })
+
+for (const width of [800, 1024]) {
+  for (const key of ['Home', 'PageUp']) {
+    test(`${key} does not leave a hidden selected cell behind the Runs panel (${width}px)`, async ({ page, backend }) => {
+      await open(page, backend, 'dark')
+      await page.setViewportSize({ width, height: 800 })
+      const grid = page.getByRole('region', { name: /^Data table/ })
+      await grid.focus()
+      for (const column of COLUMNS) {
+        await grid.press('ArrowRight')
+        await expect(page.locator(`[data-cell-id$="::${column}"][data-selected]`)).toBeVisible()
+      }
+      // Opening the panel and clicking a row number moves no selection, so the cell starts hidden.
+      await page.getByRole('button', { name: 'Runs', exact: true }).click()
+      const close = page.getByRole('button', { name: 'Close Runs' })
+      await expect(close).toBeVisible()
+      await grid.locator('tbody tr td:first-child').first().click()
+      await expect(grid).toBeFocused()
+      await expect(close).toBeVisible()
+      await grid.press(key)
+      await expect(close).toBeHidden()
+      await expect(grid).toBeFocused()
+    })
+  }
+}

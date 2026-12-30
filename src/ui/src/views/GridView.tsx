@@ -198,7 +198,7 @@ export function GridView({ emptyText, datasetId, onExport, exportHeading, compac
   const revealCell = useContext(RightCoverContext)
   const onGridKeyDown = gridKeyHandler({ selectedCell, setSelectedCell, setOffset, maxOffset, pageSize,
     openCellDetail, copyCell, rows: pageRows, columns: columnOrder, rowVirtualizer, columnVirtualizer, pinCount,
-    onMoved: (cell, grid) => whenCellRendered(grid, cell, revealCell) })
+    onSelectionKey: (cell, grid) => whenCellRendered(grid, cell, revealCell) })
 
   function renderColumnHeader(name: string) {
     const index = dataColumnNames.indexOf(name)
@@ -410,6 +410,7 @@ export function GridView({ emptyText, datasetId, onExport, exportHeading, compac
                 const rect = cell?.getBoundingClientRect()
                 const row = pageRows.find((candidate) => candidate.index === selectedCell.rowIndex)
                 openCellMenu(row?.values[selectedCell.column], selectedCell, rect?.left ?? 0, rect?.bottom ?? 0)
+                whenCellRendered(event.currentTarget, selectedCell, revealCell)
                 return
               }
               onGridKeyDown(event)
