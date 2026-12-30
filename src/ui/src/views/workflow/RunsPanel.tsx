@@ -50,7 +50,7 @@ export function RunsPanel({ workflowId, run, trackedRun, logs, onOpenDataset, on
             <p className="text-xs text-gray-200">Run failed. Nothing was published.</p>
           )}
           {run.status === 'failed' && run.error && !blocked && (
-            <p className="rounded border border-danger/30 bg-danger/10 px-2 py-1.5 text-xs text-danger"><ErrorText raw={run.error} /></p>
+            <p className="rounded border border-danger/30 bg-danger/10 px-2 py-1.5 text-xs error-on-tint"><ErrorText raw={run.error} /></p>
           )}
           <div className="rounded-lg border border-surface-border">
             <RunSummary run={run} defaultOpen />

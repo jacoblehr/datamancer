@@ -4,7 +4,7 @@ import { errorMessage } from '../../lib/errors'
 import { useTabStore } from '../../store/tabStore'
 import { useWorkflowStore } from '../../store/workflowStore'
 import type { StepCursor, TransformSpec, WorkflowStep } from '../../types'
-import { focusStepWhenShown } from '../../components/focusStep'
+import { focusAfterStepRemoved, focusStepWhenShown } from '../../components/focusStep'
 
 export function insertionIndex(steps: WorkflowStep[], cursor: StepCursor) {
   if (cursor.kind === 'input') return 0
@@ -37,6 +37,7 @@ export function useStepMutations({ workflowId, steps, cursor, activeStepId, onSe
     const removed = ordered[index]
     const name = removed?.name ?? 'step'
     await removeStep(workflowId, stepId)
+    focusAfterStepRemoved(stepId, (ordered[index + 1] ?? ordered[index - 1])?.id)
     if (activeStepId === stepId) onClear()
     if (!removed) { toast.success(`Removed "${name}"`); return }
     toast.withAction(`Removed "${name}"`, {

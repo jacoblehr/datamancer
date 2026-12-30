@@ -171,6 +171,13 @@
   /* The light theme's warning amber is under 4.5:1 on its own tint. */
   :root[data-theme='light'] .whitespace-mark { color: rgb(146 64 14); }
   .badge-warning { @apply badge bg-warning/20 text-warning; }
+  :root[data-theme='light'] .badge-warning,
+  :root[data-theme='light'] .warning-on-tint { color: rgb(146 64 14); }
+  /* Danger red is under 4.5:1 on its own tint and under white text in the dark theme. */
+  .error-on-tint { @apply text-red-400; }
+  :root[data-theme='light'] .error-on-tint { @apply text-danger; }
+  .step-remove-confirm { @apply bg-red-600 text-white hover:bg-red-700; }
+  :root[data-theme='light'] .step-remove-confirm { @apply bg-danger/90 hover:bg-danger; }
   /* Status text needs more contrast on its own tint than on a plain surface. */
   .badge-error { @apply badge bg-danger/20 text-red-300; }
   .badge-success { @apply badge bg-success/20 text-success; }

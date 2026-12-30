@@ -358,14 +358,20 @@ function StepRow({
           <span className="absolute right-2 top-full z-10 mt-1 flex items-center gap-1 rounded-md border border-surface-border bg-surface-raised px-2 py-1 shadow-lg">
             <span className="text-2xs text-gray-300 mr-1">Remove?</span>
             <button
-              className="rounded px-1.5 py-0.5 text-2xs font-medium bg-danger/90 text-white hover:bg-danger"
+              className="rounded px-1.5 py-0.5 text-2xs font-medium step-remove-confirm"
               onClick={(e) => { e.stopPropagation(); onRemove(step.id) }}
             >
               Remove
             </button>
             <button
               className="rounded px-1.5 py-0.5 text-2xs font-medium text-gray-400 hover:text-gray-200 hover:bg-surface-overlay"
-              onClick={(e) => { e.stopPropagation(); onCancelRemove() }}
+              onClick={(e) => {
+                e.stopPropagation()
+                // Back to the control that asked; this one is about to be removed.
+                const asker = e.currentTarget.parentElement?.previousElementSibling
+                onCancelRemove()
+                if (asker instanceof HTMLElement) asker.focus()
+              }}
             >
               Cancel
             </button>

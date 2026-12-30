@@ -23,6 +23,7 @@ import {
 import { WorkflowView } from './WorkflowView'
 import { sampleTitle } from './HomeView'
 import { DatasetExplorer } from './DatasetExplorer'
+import { isTabKey } from '../lib/keys'
 import { ProjectSidebar } from '../components/ProjectSidebar'
 import { ImportDatasetDialog } from '../components/ImportDatasetDialog'
 import { useProjectStore } from '../store/projectStore'
@@ -186,7 +187,7 @@ export function WorkspaceView({ projectId, initialTab, onBack, onOpenSample }: P
         setCommandOpen(true)
         return
       }
-      if (ctrl && e.key === 'Tab') {
+      if (ctrl && isTabKey(e)) {
         e.preventDefault()
         if (tabs.length < 2) return
         const idx = tabs.findIndex((t) => t.id === activeTabId)

@@ -39,6 +39,8 @@ interface LayoutProps {
   bottomPanelKey?: string
   /** Size the bottom panel to its content instead of a resizable height. */
   bottomAuto?: boolean
+  /** Close the right panel: keyboard focus moved to a control it floats over (WCAG 2.4.11). */
+  onRightCovers?: () => void
 }
 
 const HANDLE = 'relative z-10 flex-none transition-colors hover:bg-brand/40 focus-visible:bg-brand/60 active:bg-brand/60 focus-visible:outline-none'
@@ -67,11 +69,25 @@ export function Layout({
   rightPanelKey = 'layout-right-width',
   bottomPanelKey = 'layout-bottom-height',
   bottomAuto = false,
+  onRightCovers,
 }: LayoutProps) {
   const leftPanel = useResizable({ storageKey: leftPanelKey, initial: 300, min: 220, max: 480, axis: 'x', label: 'Resize left panel' })
   const rightPanel = useResizable({ storageKey: rightPanelKey, initial: 380, min: 280, max: 640, axis: 'x', direction: -1, label: 'Resize right panel' })
   const bottomPanel = useResizable({ storageKey: bottomPanelKey, initial: 200, min: 80, max: 500, axis: 'y', direction: -1, label: 'Resize bottom panel' })
   const { bodyRef, floatRight, rightWidth } = useFloatingRight(Boolean(right), left ? leftPanel.size + 4 : 0, rightPanel.size)
+
+  const floatingRef = useRef<HTMLElement>(null)
+  function closeIfCovered(target: HTMLElement) {
+    if (!onRightCovers || target.closest('[aria-modal="true"]')) return
+    // Checked next frame: focusing scrolls the control into view after the event.
+    requestAnimationFrame(() => {
+      const panel = floatingRef.current
+      if (!panel || document.activeElement !== target) return
+      const box = target.getBoundingClientRect()
+      // Covered when less than 24px (or half of a narrow control) stays in view.
+      if (box.width > 0 && box.left + Math.min(box.width / 2, 24) >= panel.getBoundingClientRect().left) onRightCovers()
+    })
+  }
 
   return (
     <div className="h-full flex flex-col overflow-hidden bg-surface">
@@ -93,18 +109,20 @@ export function Layout({
           </>
         )}
 
-        <main className="flex-1 overflow-auto bg-surface min-w-0">
-          {center}
-        </main>
-
+        {/* Before the centre in tab order, so it is reached before a covered control closes it. */}
         {right && floatRight && (
           <aside
+            ref={floatingRef}
             className="absolute inset-y-0 right-0 z-30 overflow-y-auto border-l border-surface-border bg-surface-raised shadow-2xl shadow-black/40"
             style={{ width: rightWidth }}
           >
             {right}
           </aside>
         )}
+        <main className="flex-1 overflow-auto bg-surface min-w-0" onFocus={(e) => closeIfCovered(e.target)}>
+          {center}
+        </main>
+
         {right && !floatRight && (
           <>
             <div className={`${HANDLE} w-1 cursor-col-resize`} {...rightPanel.handleProps} />

@@ -21,3 +21,19 @@ export function focusWhenShown(find: () => HTMLElement | null | undefined, frame
     if ((!element || document.activeElement !== element) && frames > 0) focusWhenShown(find, frames - 1)
   })
 }
+
+/**
+ * After a step is removed its row, and the control that removed it, are gone.
+ * Puts focus on the neighbouring step's row, or "Add step" when none is left,
+ * unless focus has meanwhile gone somewhere else.
+ */
+export function focusAfterStepRemoved(removedId: string, neighbourId: string | undefined, frames = FOCUS_FRAMES) {
+  requestAnimationFrame(() => {
+    if (document.querySelector(`[data-step-row="${removedId}"]`)) {
+      if (frames > 0) focusAfterStepRemoved(removedId, neighbourId, frames - 1)
+      return
+    }
+    if (document.activeElement && document.activeElement !== document.body) return
+    document.querySelector<HTMLElement>(neighbourId ? `[data-step-row="${neighbourId}"]` : '[data-add-step]')?.focus()
+  })
+}

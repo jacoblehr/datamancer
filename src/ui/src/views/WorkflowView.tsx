@@ -1002,6 +1002,7 @@ export function WorkflowView({ workflowId }: Props) {
         compareStepIds={compareStepIds} onOpenFindings={(selectedRun, stepId) => openFindings(selectedRun, stepId, true)} runLocked={busy} onReplay={replayRun}
         publishOutput={<PublishOutput publish={publish} />} /></div>}
       rightPanelKey="workflow-inspector-width"
+      onRightCovers={() => setInspector(null)}
       bottomAuto
       // Compare has the same tracking actions in its summary, not in a second live region.
       bottom={((!onCompare && (trackingStatus || (run && trackingKind === 'terminal'))) || (runError && !run && !runLocked) || nextFileShown) ? <>
