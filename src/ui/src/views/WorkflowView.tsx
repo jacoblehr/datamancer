@@ -1042,10 +1042,15 @@ export function WorkflowView({ workflowId }: Props) {
         run={investigationContextValid ? (selectedCompareRun ?? run ?? blockedRun ?? lastRun) : null} trackedRun={run} logs={runLogs} acceptWorkflow={acceptWorkflow}
         onOpenDataset={(id, title) => openTab({ id, type: 'dataset', resourceId: id, title })}
         onExportDataset={(id) => void exportDataset(id, `${stripDataExtension(wf.name)}-output`)}
-        onAutomatedRun={onAutomatedRun} onCopied={() => mark('headless')} onClose={() => setInspector(null)}
+        onAutomatedRun={onAutomatedRun} onCopied={() => mark('headless')} onClose={() => {
+          // The Close button goes with the panel; focus returns to the button that opens it.
+          document.querySelector<HTMLElement>(`[data-panel-toggle="${inspector}"]`)?.focus()
+          setInspector(null)
+        }}
         compareStepIds={compareStepIds} onOpenFindings={(selectedRun, stepId) => openFindings(selectedRun, stepId, true)} runLocked={busy} onReplay={replayRun}
         publishOutput={<PublishOutput publish={publish} />} /></div>}
       rightPanelKey="workflow-inspector-width"
+      onRightCovers={() => setInspector(null)}
       bottomAuto
       // Compare has the same tracking actions in its summary, not in a second live region.
       bottom={((!onCompare && (trackingStatus || (run && trackingKind === 'terminal'))) || (runError && !run && !runLocked) || nextFileShown) ? <>

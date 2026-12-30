@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { isTabKey } from '../lib/keys'
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
@@ -56,13 +57,16 @@ export function Dialog({ open, onClose, title, hideTitle, titleClassName, descri
         onCloseRef.current()
         return
       }
-      if (e.key !== 'Tab') return
+      if (!isTabKey(e)) return
       const items = focusableIn(panel)
       if (items.length === 0) { e.preventDefault(); return }
       const first = items[0]
       const last = items[items.length - 1]
-      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus() }
-      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
+      // Focus on the panel itself, or outside every modal, has no edge to wrap from.
+      const active = document.activeElement
+      const stray = active === panel || !active?.closest('[aria-modal="true"]')
+      if (e.shiftKey && (stray || active === first)) { e.preventDefault(); last.focus() }
+      else if (!e.shiftKey && (stray || active === last)) { e.preventDefault(); first.focus() }
     }
     document.addEventListener('keydown', onKey, true)
     return () => {

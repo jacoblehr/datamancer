@@ -120,6 +120,7 @@ export function WorkflowToolbar({ name, mode, inspector, running, statusUnknown 
               className={clsx(inspector === id ? 'tab-item-active' : 'tab-item-inactive', 'px-2 py-1')}
               onClick={() => onInspectorChange(inspector === id ? null : id)}
               aria-pressed={inspector === id}
+              data-panel-toggle={id}
               aria-label={label}
               title={title}
             >

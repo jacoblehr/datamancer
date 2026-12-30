@@ -157,6 +157,7 @@ function GridCell({ value, cellId, columnId, copied, selected, onSelect, onCopy,
       title={displayValue ? spokenValue : undefined}
       aria-label={`Cell ${columnId}: ${spokenValue}`}
       data-cell-id={cellId}
+      data-selected={selected || undefined}
     >
       <span className="block min-w-0 flex-1 truncate pr-5 whitespace-pre font-mono text-xs leading-4 text-gray-300">
         <CellText value={value} />

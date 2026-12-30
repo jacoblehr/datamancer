@@ -410,7 +410,7 @@ function ProfileSection({
           )}
           <span className={`text-xs font-semibold ${warn ? 'text-warning' : 'text-gray-200'}`}>{label}</span>
           {count !== undefined && (
-            <span className={`ml-1 text-2xs px-1.5 py-0.5 rounded-full ${warn && count > 0 ? 'bg-warning/15 text-warning' : 'bg-surface-overlay text-gray-500'}`}>
+            <span className={`ml-1 text-2xs px-1.5 py-0.5 rounded-full ${warn && count > 0 ? 'bg-warning/15 text-warning warning-on-tint' : 'bg-surface-overlay text-gray-500'}`}>
               {totalCount !== undefined ? `${count}/${totalCount}` : count}
             </span>
           )}
