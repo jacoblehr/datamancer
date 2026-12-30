@@ -23,7 +23,7 @@ sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
   librsvg2-dev libssl-dev xvfb xauth x11-utils dbus-x11
 ```
 
-On macOS, install Xcode Command Line Tools. On Windows, install Visual Studio C++ build tools, WebView2, and MSYS2 UCRT64 GCC; the native build workflow adds `C:\msys64\ucrt64\bin` to `PATH` and enables CGO.
+On macOS, use an Apple silicon Mac with macOS 15 or later and install Xcode Command Line Tools. On Windows, install Visual Studio C++ build tools, WebView2, and MSYS2 UCRT64 GCC; the native build workflow adds `C:\msys64\ucrt64\bin` to `PATH` and enables CGO.
 
 ### Install dependencies
 

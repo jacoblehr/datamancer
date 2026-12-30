@@ -122,7 +122,7 @@ jobs:
               bash scripts/smoke-linux-package.sh
           } 2>&1 | tee candidate/smoke-linux.log
       - if: runner.os == 'macOS'
-        name: Install candidate and smoke-test startup
+        name: Check installed bundle minimum and smoke-test startup
         id: smoke_macos
         timeout-minutes: 10
         shell: bash
@@ -150,6 +150,9 @@ jobs:
             printf '### %s desktop candidate\n\n' "$PLATFORM"
             printf -- '- Installer staging: %s\n' "$CANDIDATE_OUTCOME"
             printf -- '- Installation, installed CLI and desktop startup smoke: %s\n' "$SMOKE_OUTCOME"
+            if [[ "$RUNNER_OS" == macOS ]]; then
+              echo '- The macOS smoke check also compares the bundle minimum with its Mach-O deployment targets.'
+            fi
             echo '- CI does not check the interactive sample, export, dialogs, or relaunch.'
           } >> "$GITHUB_STEP_SUMMARY"
       - if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}

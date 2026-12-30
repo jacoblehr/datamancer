@@ -90,6 +90,8 @@ jobs:
       - run: npm test
       - run: npm run check:versions
       - run: npm run test:scripts
+      - name: Test the macOS bundle minimum check against fixtures
+        run: python3 scripts/test_check_macos_bundle.py
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run build --workspace=src/ui
 

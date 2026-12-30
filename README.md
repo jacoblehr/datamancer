@@ -23,8 +23,9 @@ checks.
 Verify your download against `SHA256SUMS` on the [v0.1.2 release page](https://github.com/jacoblehr/datamancer/releases/tag/v0.1.2),
 which also has the steps for the macOS Gatekeeper and Windows SmartScreen warnings. On Linux, installation and an
 upgrade from v0.1.1 were verified only in a Debian 13 (trixie) x64 container. The macOS and Windows installers are
-**untested and unsigned**: nobody has installed or tested them by hand, and the macOS one needs an Apple silicon Mac with
-macOS 15 or later. CI only checked that each installs, runs the CLI and opens a window.
+**untested and unsigned**: nobody has installed or tested them by hand. For v0.1.2, CI only checked that each installs,
+runs the CLI and opens a window. The published macOS v0.1.2 installer needs macOS 15 or later even though it declares
+10.13; new bundles declare a macOS 15.0 minimum.
 Upgrading from v0.1.0 has not been verified on any platform. For development builds, see [CI candidates](docs/RELEASE-CHECKS.md#candidate-artifacts) or
 [build from source](#build-from-source).
 
@@ -282,6 +283,7 @@ agents use to write and check recipes.
 
 Before running the desktop app, install a CGO-capable C/C++ compiler for DuckDB and the
 [platform-specific Tauri dependencies](docs/guides/development.md#prerequisites). A graphical session is required.
+On macOS, Datamancer supports Apple silicon with macOS 15 or later.
 
 ```bash
 npm ci && go mod download
