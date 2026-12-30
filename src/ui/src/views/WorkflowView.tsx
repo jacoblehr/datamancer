@@ -1062,7 +1062,7 @@ export function WorkflowView({ workflowId }: Props) {
           <StillInOutput key={run.id} runId={run.id} onOpen={outputRows.open} />}
         {(publishRowShown || nextFileShown) && <div className="border-t border-surface-border bg-surface-raised/80 px-4 py-1">
           {publishRowShown
-            ? <PublishOutput publish={publish} action={nextFile} note={rowNote} />
+            ? <PublishOutput publish={publish} compact action={nextFile} note={rowNote} />
             : <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">{nextFile}{rowNote}</div>}
         </div>}
       </> : null}

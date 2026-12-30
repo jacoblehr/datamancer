@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import type { ColumnContract, ColumnType, DriftPolicy, InputContract } from '../types'
 import { errorMessage } from '../lib/errors'
@@ -47,6 +47,7 @@ export function draftToSchema(rows: Draft[]): ColumnContract[] {
  *  types, whether they are required, alternative names (aliases) that bind
  *  automatically, how drift is checked, and how many values steps may empty. The server validates the result. */
 export function ContractEditor({ contract, label, onSave }: Props) {
+  const requiredNoteId = useId()
   const [rows, setRows] = useState<Draft[]>(() => (contract.schema ?? []).map(toDraft))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -70,6 +71,7 @@ export function ContractEditor({ contract, label, onSave }: Props) {
         Expected columns for the <span className="text-gray-200">{label ?? (contract.name || contract.id)}</span> input.
         Use aliases for alternate column names Datamancer should match automatically.
       </p>
+      <p id={requiredNoteId} className="text-gray-400">Required: untick to let a run continue without a column your steps use; it is filled with empty values. An unticked column that no step uses also stays in the output, empty.</p>
       <ul className="space-y-2">
         {rows.map((row, i) => (
           <li key={i} className="space-y-1.5 rounded-lg border border-surface-border bg-surface/50 p-2">
@@ -89,7 +91,7 @@ export function ContractEditor({ contract, label, onSave }: Props) {
               aria-label={`Column ${i + 1} aliases`} onChange={(e) => update(i, { aliases: e.target.value })} />
             <div className="flex items-center gap-3">
               <label className="flex items-center gap-1.5 text-gray-300">
-                <input type="checkbox" checked={row.required} aria-label={`Column ${i + 1} required`}
+                <input type="checkbox" checked={row.required} aria-label={`Column ${i + 1} required`} aria-describedby={requiredNoteId}
                   onChange={(e) => update(i, { required: e.target.checked })} />
                 Required
               </label>

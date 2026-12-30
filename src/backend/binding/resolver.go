@@ -64,6 +64,7 @@ func evaluate(contract domain.InputContract, actual *domain.Dataset, b domain.In
 		m := &b.ColumnMappings[i]
 		if m.ActualName == "" {
 			m.Missing = true
+			m.FilledEmpty = !column.Required
 			if column.Required {
 				if uses != nil {
 					m.UsedBy = uses.Steps(column.Name)

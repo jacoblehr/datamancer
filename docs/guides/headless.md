@@ -12,7 +12,7 @@ datamancer-backend run --recipe examples/monthly-customers.recipe.yaml \
 
 It keeps its own data directory (`~/.datamancer-cli`, or `--data-dir`) so contracts, drift baselines and the step cache persist between runs. Supply the primary file as `--input FILE` and each named reference as `--input NAME=FILE`, for example `--input prices=prices.csv`.
 
-If the recipe omits `inputs:` or leaves the primary input's columns unspecified, the first run captures its schema. Use a representative first file: later runs with the same recipe name, input key and data directory reuse that contract. Renaming a required column can then exit `2` rather than failing inside a step. Explicit recipe columns override the captured schema.
+If the recipe omits `inputs:` or leaves the primary input's columns unspecified, the first run captures its schema. Use a representative first file: later runs with the same recipe name, input key and data directory reuse that contract. Renaming a column that a step uses can then exit `2` rather than failing inside a step. Explicit recipe columns override the captured schema.
 
 For a SQLite destination, use `--target-file target.json` instead of `--out`. For example,
 `{"type":"sqlite","filePath":"clean.db","table":"customers"}` creates or replaces the `customers` table. `filePath` is
@@ -99,6 +99,33 @@ expand `~` or `$HOME` in these values and does not run a shell, so the dated inp
 
 A failed run writes no new output, so an earlier file (with a fixed `--out` name, the previous run's) stays in place.
 Downstream jobs must check the exit code, not only that the file exists.
+
+## Missing columns
+
+A missing column stops a run only if a step or rule uses it. Other missing columns are listed with the run. This is the
+same for runs in the app, from the command line, on a schedule and from a watched folder. A step counts if it is
+enabled; an emptied-values limit counts as a rule. When Datamancer cannot tell what a step reads (custom SQL, for
+example), it treats every column as used. Reference inputs follow the same rule: a compare reads its keys, its fields
+and what its `reference_steps` name, and a replacement reads its key and replacement columns. A join or union carries
+every reference column into the output, so it uses them all. A missing reference column is listed as `input.column`.
+
+**The one exception:** a contract column with **Required** unticked (`required: false`) never stops a run, even when a
+step uses it or it has an emptied-values limit. It is filled with empty values, also when no step uses it, and listed as
+filled with empty values.
+
+**An unattended run that used to stop can now succeed, with an output that no longer has the column.** If something
+downstream needs a column that no step uses, check for it there, or keep the drift gate on. Where it shows:
+
+| Route | Where the missing column is listed |
+|---|---|
+| App | The run bar counts it (`1 left out`); **Details** and run history name it. |
+| `run`, including from cron or another scheduler | Standard error: `Not in this file (not used): notes`, `New in this file: score` and `The output no longer includes: notes`. Filled columns read `Not in this file (filled with empty values): …`. With `--json` (and `--dry-run`): `notInFile` (every missing column), `filledEmpty` (those of them filled), `newColumns`, `droppedColumns`. The exit code is unchanged, so a script that checks only the exit code will not notice. |
+| Watched folder, in the app or `automate` | Recent activity reads `Succeeded · left out: notes` (or `filled empty: notes`), run history names the column, and the worker logs it. |
+
+`The output no longer includes` compares with the previous successful run, so it appears on the first run without the
+column. The drift gate (`--fail-on-drift`, or **Don't write output when an input drifts**, which is on by default) is
+separate: a column the previous run had and this one lacks is an input change, so the output is held back, still with
+these lines.
 
 ## Column types
 

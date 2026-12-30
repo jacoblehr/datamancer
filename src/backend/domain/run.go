@@ -1,6 +1,10 @@
 package domain
 
-import "time"
+import (
+	"maps"
+	"slices"
+	"time"
+)
 
 // Run is a single execution of a Workflow against a bound input.
 type Run struct {
@@ -235,3 +239,27 @@ type ColumnStats struct {
 
 // EnumValueLimit is the largest distinct count treated as a category set.
 const EnumValueLimit = 50
+
+// ColumnsNotInFile names every column the run's files lacked and it went on
+// without stopping: those left out and those filled with empty values. A
+// reference input's columns read "input.column".
+func (r *Run) ColumnsNotInFile() []string {
+	return r.inputColumns(func(b *InputBinding) []string { return append(b.LeftOut(), b.FilledEmpty()...) })
+}
+
+// ColumnsLeftOut is the part of ColumnsNotInFile that no enabled step reads
+// and the input therefore no longer has.
+func (r *Run) ColumnsLeftOut() []string { return r.inputColumns((*InputBinding).LeftOut) }
+
+// ColumnsFilledEmpty is the part of ColumnsNotInFile filled with empty values.
+func (r *Run) ColumnsFilledEmpty() []string { return r.inputColumns((*InputBinding).FilledEmpty) }
+
+func (r *Run) inputColumns(names func(*InputBinding) []string) []string {
+	columns := names(r.Binding)
+	for _, key := range slices.Sorted(maps.Keys(r.ReferenceInputs)) {
+		for _, name := range names(&r.ReferenceInputs[key].Binding) {
+			columns = append(columns, key+"."+name)
+		}
+	}
+	return columns
+}
