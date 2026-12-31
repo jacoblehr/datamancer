@@ -8,8 +8,9 @@ permissions:
   contents: read
 
 env:
-  # Build and smoke-test candidates, but do not distribute them until the
-  # snippet decisions in docs/LICENSING.md are recorded and implemented.
+  # Build and smoke-test installers without distributing them while notice gaps are open.
+  # See docs/LICENSING.md before enabling this. Any future installer upload, download,
+  # or release publishing step must also check this gate.
   DISTRIBUTE_INSTALLERS: 'false'
 
 jobs:
@@ -180,7 +181,7 @@ jobs:
             fi
             echo '- CI does not check the interactive sample, export, dialogs, or relaunch.'
             if [[ "$DISTRIBUTE_INSTALLERS" != true ]]; then
-              echo '- Installer not uploaded: see the distribution hold in docs/LICENSING.md.'
+              echo '- Installer not uploaded: distribution is off while notice gaps are open (docs/LICENSING.md).'
             fi
           } >> "$GITHUB_STEP_SUMMARY"
       - if: ${{ success() && env.DISTRIBUTE_INSTALLERS == 'true' && steps.candidate.outcome == 'success' }}

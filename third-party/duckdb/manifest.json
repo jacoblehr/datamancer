@@ -16,11 +16,12 @@
       ]
     },
     {
-      "name": "concurrentqueue",
-      "license": "BSD-2-Clause OR BSL-1.0",
+      "name": "concurrentqueue (including lightweightsemaphore)",
+      "license": "(BSD-2-Clause OR BSL-1.0) AND Zlib",
       "marker": "moodycamel",
       "texts": [
-        "concurrentqueue"
+        "concurrentqueue",
+        "lightweightsemaphore-Zlib"
       ]
     },
     {

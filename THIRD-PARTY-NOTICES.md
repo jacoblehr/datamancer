@@ -11,7 +11,7 @@ Datamancer itself is licensed under AGPL-3.0-only (see [LICENSE](LICENSE)). It i
 | C/C++ | Apache Arrow nanoarrow and ADBC | in DuckDB v1.1.3 | Apache-2.0 |
 | C/C++ | base64 (tomykaira) | in DuckDB v1.1.3 | MIT |
 | C/C++ | brotli | in DuckDB v1.1.3 | MIT |
-| C/C++ | concurrentqueue | in DuckDB v1.1.3 | BSD-2-Clause OR BSL-1.0 |
+| C/C++ | concurrentqueue (including lightweightsemaphore) | in DuckDB v1.1.3 | (BSD-2-Clause OR BSL-1.0) AND Zlib |
 | C/C++ | DuckDB | v1.1.3 | MIT |
 | C/C++ | fast_float | in DuckDB v1.1.3 | MIT |
 | C/C++ | fastpforlib | in DuckDB v1.1.3 | Apache-2.0 |
@@ -5583,7 +5583,7 @@ Used by: base64 (tomykaira) in DuckDB v1.1.3
 
 ### Text 84
 
-Used by: concurrentqueue in DuckDB v1.1.3
+Used by: concurrentqueue (including lightweightsemaphore) in DuckDB v1.1.3
 
 ```text
 This license file applies to everything in this repository except that which
@@ -5651,10 +5651,34 @@ DEALINGS IN THE SOFTWARE.
 
 ### Text 85
 
+Used by: concurrentqueue (including lightweightsemaphore) in DuckDB v1.1.3
+
+```text
+Copyright (c) 2015 Jeff Preshing
+
+This software is provided 'as-is', without any express or implied
+warranty. In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+claim that you wrote the original software. If you use this software
+in a product, an acknowledgement in the product documentation would be
+appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be
+misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.
+```
+
+### Text 86
+
 Used by: DuckDB v1.1.3
 
 ```text
-Copyright 2018-2023 Stichting DuckDB Foundation
+Copyright 2018-2024 Stichting DuckDB Foundation
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
 
@@ -5663,7 +5687,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 86
+### Text 87
 
 Used by: fastpforlib in DuckDB v1.1.3
 
@@ -5861,7 +5885,7 @@ third-party archives.
    limitations under the License.
 ```
 
-### Text 87
+### Text 88
 
 Used by: fmt in DuckDB v1.1.3
 
@@ -5895,7 +5919,7 @@ source code, you may redistribute such embedded portions in such object form
 without including the above copyright and permission notices.
 ```
 
-### Text 88
+### Text 89
 
 Used by: fsst in DuckDB v1.1.3
 
@@ -5923,7 +5947,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 89
+### Text 90
 
 Used by: GCC runtime (Windows only) 15.2.0
 
@@ -6604,7 +6628,7 @@ Public License instead of this License.  But first, please read
 <http://www.gnu.org/philosophy/why-not-lgpl.html>.
 ```
 
-### Text 90
+### Text 91
 
 Used by: GCC runtime (Windows only) 15.2.0
 
@@ -6683,7 +6707,7 @@ presumption that third-party software is unaffected by the copyleft
 requirements of the license of GCC.
 ```
 
-### Text 91
+### Text 92
 
 Used by: GNU Bison parser skeleton (in libpg_query) in DuckDB v1.1.3
 
@@ -6722,7 +6746,7 @@ Used by: GNU Bison parser skeleton (in libpg_query) in DuckDB v1.1.3
    version 2.2 of Bison.  */
 ```
 
-### Text 92
+### Text 93
 
 Used by: httplib in DuckDB v1.1.3
 
@@ -6750,7 +6774,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 93
+### Text 94
 
 Used by: hyperloglog in DuckDB v1.1.3
 
@@ -6776,7 +6800,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 94
+### Text 95
 
 Used by: jaro_winkler in DuckDB v1.1.3
 
@@ -6803,7 +6827,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 95
+### Text 96
 
 Used by: jemalloc (linux_amd64 only) in DuckDB v1.1.3
 
@@ -6837,7 +6861,7 @@ ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 --------------------------------------------------------------------------------
 ```
 
-### Text 96
+### Text 97
 
 Used by: libpg_query in DuckDB v1.1.3
 
@@ -6872,7 +6896,7 @@ ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 97
+### Text 98
 
 Used by: lz4 in DuckDB v1.1.3
 
@@ -6903,7 +6927,7 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 98
+### Text 99
 
 Used by: md5 (Colin Plumb) in DuckDB v1.1.3
 
@@ -6926,7 +6950,7 @@ Used by: md5 (Colin Plumb) in DuckDB v1.1.3
  */
 ```
 
-### Text 99
+### Text 100
 
 Used by: merge_sort_tree (salesforce.com) in DuckDB v1.1.3
 
@@ -6956,7 +6980,7 @@ Used by: merge_sort_tree (salesforce.com) in DuckDB v1.1.3
 // SOFTWARE.
 ```
 
-### Text 100
+### Text 101
 
 Used by: MinGW-w64 CRT (Windows only) MSYS2 UCRT64
 
@@ -7006,7 +7030,7 @@ NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE,
 EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 101
+### Text 102
 
 Used by: MinGW-w64 CRT (Windows only) MSYS2 UCRT64
 
@@ -7278,7 +7302,7 @@ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
 Lesser General Public License for more details.
 ```
 
-### Text 102
+### Text 103
 
 Used by: MinGW-w64 winpthreads (Windows only) MSYS2 UCRT64
 
@@ -7342,7 +7366,7 @@ DEALINGS IN THE SOFTWARE.
  */
 ```
 
-### Text 103
+### Text 104
 
 Used by: miniz in DuckDB v1.1.3
 
@@ -7371,7 +7395,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Text 104
+### Text 105
 
 Used by: parquet in DuckDB v1.1.3
 
@@ -7594,7 +7618,7 @@ Home page: https://github.com/twitter/elephant-bird
 License: http://www.apache.org/licenses/LICENSE-2.0
 ```
 
-### Text 105
+### Text 106
 
 Used by: parquet in DuckDB v1.1.3
 
@@ -7606,7 +7630,7 @@ This product includes software developed at
 The Apache Software Foundation (http://www.apache.org/).
 ```
 
-### Text 106
+### Text 107
 
 Used by: pcg in DuckDB v1.1.3
 
@@ -7632,7 +7656,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 107
+### Text 108
 
 Used by: pdqsort in DuckDB v1.1.3
 
@@ -7655,7 +7679,7 @@ applications, and to alter it and redistribute it freely, subject to the followi
 3. This notice may not be removed or altered from any source distribution.
 ```
 
-### Text 108
+### Text 109
 
 Used by: PostgreSQL code (in libpg_query) in DuckDB v1.1.3
 
@@ -7685,7 +7709,7 @@ ON AN "AS IS" BASIS, AND THE UNIVERSITY OF CALIFORNIA HAS NO OBLIGATIONS TO
 PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS.
 ```
 
-### Text 109
+### Text 110
 
 Used by: re2 in DuckDB v1.1.3
 
@@ -7719,7 +7743,7 @@ Used by: re2 in DuckDB v1.1.3
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 110
+### Text 111
 
 Used by: robin-hood-hashing (hash function) in DuckDB v1.1.3
 
@@ -7747,7 +7771,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 111
+### Text 112
 
 Used by: skiplist in DuckDB v1.1.3
 
@@ -7775,7 +7799,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 112
+### Text 113
 
 Used by: snappy in DuckDB v1.1.3
 
@@ -7836,7 +7860,7 @@ Some of the benchmark data in testdata/ is licensed differently:
    (http://www.gutenberg.org/ebooks/53).
 ```
 
-### Text 113
+### Text 114
 
 Used by: tdigest in DuckDB v1.1.3
 
@@ -7849,7 +7873,7 @@ The C++ version herein is a derivative of the Java version.  It was written by D
 The main modifications are 1) higher performance multi- t-digest merging and 2) faster quantile() and cdf() computation.
 ```
 
-### Text 114
+### Text 115
 
 Used by: thrift in DuckDB v1.1.3
 
@@ -8094,7 +8118,7 @@ For the lib/nodejs/lib/thrift/json_parse.js:
 --------------------------------------------------
 ```
 
-### Text 115
+### Text 116
 
 Used by: thrift in DuckDB v1.1.3
 
@@ -8106,7 +8130,7 @@ This product includes software developed at
 The Apache Software Foundation (http://www.apache.org/).
 ```
 
-### Text 116
+### Text 117
 
 Used by: utf8proc in DuckDB v1.1.3
 
@@ -8206,7 +8230,7 @@ registered in some jurisdictions. All other trademarks and registered
 trademarks mentioned herein are the property of their respective owners.
 ```
 
-### Text 117
+### Text 118
 
 Used by: yyjson in DuckDB v1.1.3
 
@@ -8234,7 +8258,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 118
+### Text 119
 
 Used by: zstd in DuckDB v1.1.3
 
@@ -8271,7 +8295,7 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 119
+### Text 120
 
 Used by: github.com/apache/arrow-go/v18 v18.1.0
 
@@ -8513,7 +8537,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 120
+### Text 121
 
 Used by: github.com/dustin/go-humanize v1.1.0
 
@@ -8541,7 +8565,7 @@ SOFTWARE.
 <http://www.opensource.org/licenses/mit-license.php>
 ```
 
-### Text 121
+### Text 122
 
 Used by: github.com/go-viper/mapstructure/v2 v2.4.0
 
@@ -8569,7 +8593,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Text 122
+### Text 123
 
 Used by: github.com/goccy/go-json v0.10.5
 
@@ -8597,7 +8621,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 123
+### Text 124
 
 Used by: github.com/google/uuid v1.6.0
 
@@ -8631,7 +8655,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 124
+### Text 125
 
 Used by: github.com/gorilla/websocket v1.5.3
 
@@ -8660,7 +8684,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 125
+### Text 126
 
 Used by: github.com/klauspost/compress v1.20.2
 
@@ -8971,7 +8995,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 126
+### Text 127
 
 Used by: github.com/klauspost/cpuid/v2 v2.2.9
 
@@ -8999,7 +9023,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 127
+### Text 128
 
 Used by: github.com/marcboeker/go-duckdb v1.8.5
 
@@ -9013,7 +9037,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 128
+### Text 129
 
 Used by: github.com/mattn/go-isatty v0.0.24
 
@@ -9029,7 +9053,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 129
+### Text 130
 
 Used by: github.com/ncruces/go-strftime v1.1.0
 
@@ -9057,7 +9081,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 130
+### Text 131
 
 Used by: github.com/pierrec/lz4/v4 v4.1.22
 
@@ -9091,7 +9115,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 131
+### Text 132
 
 Used by: github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec
 
@@ -9125,7 +9149,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 132
+### Text 133
 
 Used by: github.com/tiendc/go-deepcopy v1.7.2
 
@@ -9153,7 +9177,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 133
+### Text 134
 
 Used by: github.com/xuri/efp v0.0.3-0.20260924042702-217b81952dec
 
@@ -9188,7 +9212,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 134
+### Text 135
 
 Used by: github.com/xuri/excelize/v2 v2.11.1
 
@@ -9225,7 +9249,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 135
+### Text 136
 
 Used by: github.com/xuri/nfp v0.0.2-0.20250530014748-2ddeb826f9a9
 
@@ -9260,7 +9284,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 136
+### Text 137
 
 Used by: github.com/zeebo/xxh3 v1.0.2
 
@@ -9292,7 +9316,7 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 137
+### Text 138
 
 Used by: golang.org/x/xerrors v0.0.0-20240903120638-7835f813f4da
 
@@ -9326,7 +9350,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 138
+### Text 139
 
 Used by: gopkg.in/yaml.v3 v3.0.1
 
@@ -9382,7 +9406,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### Text 139
+### Text 140
 
 Used by: gopkg.in/yaml.v3 v3.0.1
 
@@ -9402,7 +9426,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### Text 140
+### Text 141
 
 Used by: modernc.org/libc v1.80.1
 
@@ -9436,7 +9460,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 141
+### Text 142
 
 Used by: modernc.org/libc v1.80.1
 
@@ -9748,7 +9772,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 142
+### Text 143
 
 Used by: modernc.org/mathutil v1.7.1
 
@@ -9782,7 +9806,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 143
+### Text 144
 
 Used by: modernc.org/memory v1.12.1
 
@@ -9816,7 +9840,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 144
+### Text 145
 
 Used by: modernc.org/memory v1.12.1
 
@@ -9850,7 +9874,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 145
+### Text 146
 
 Used by: modernc.org/memory v1.12.1
 
@@ -9858,7 +9882,7 @@ Used by: modernc.org/memory v1.12.1
 https://commons.wikimedia.org/wiki/File:Memory_infra_logo.png
 ```
 
-### Text 146
+### Text 147
 
 Used by: modernc.org/memory v1.12.1
 
@@ -9889,7 +9913,7 @@ ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 147
+### Text 148
 
 Used by: modernc.org/sqlite v1.64.0
 
@@ -9922,7 +9946,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 148
+### Text 149
 
 Used by: modernc.org/sqlite v1.64.0
 
@@ -11543,7 +11567,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ---
 ```
 
-### Text 149
+### Text 150
 
 Used by: modernc.org/sqlite v1.64.0
 
@@ -11575,7 +11599,7 @@ public domain dedications on file. So the SQLite code base is clean and is
 uncontaminated with licensed code from other projects.
 ```
 
-### Text 150
+### Text 151
 
 Used by: modernc.org/sqlite v1.64.0
 
@@ -11603,7 +11627,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 151
+### Text 152
 
 Used by: @reduxjs/toolkit 2.16.0
 
@@ -11631,7 +11655,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 152
+### Text 153
 
 Used by: @standard-schema/spec 1.1.0
 
@@ -11659,7 +11683,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 153
+### Text 154
 
 Used by: @standard-schema/utils 0.3.0
 
@@ -11687,7 +11711,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 154
+### Text 155
 
 Used by: clsx 2.1.1
 
@@ -11703,7 +11727,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 155
+### Text 156
 
 Used by: csstype 3.2.4
 
@@ -11729,7 +11753,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 156
+### Text 157
 
 Used by: d3-ease 3.0.2
 
@@ -11764,7 +11788,7 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 157
+### Text 158
 
 Used by: d3-path 3.1.1
 
@@ -11784,7 +11808,7 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 ```
 
-### Text 158
+### Text 159
 
 Used by: decimal.js-light 2.5.1
 
@@ -11813,7 +11837,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 159
+### Text 160
 
 Used by: es-toolkit 1.54.0
 
@@ -11841,7 +11865,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 160
+### Text 161
 
 Used by: es-toolkit 1.54.0
 
@@ -11887,7 +11911,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 161
+### Text 162
 
 Used by: eventemitter3 5.0.4
 
@@ -11915,7 +11939,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 162
+### Text 163
 
 Used by: immer 11.2.14
 
@@ -11943,7 +11967,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 163
+### Text 164
 
 Used by: internmap 2.0.3
 
@@ -11963,7 +11987,7 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 ```
 
-### Text 164
+### Text 165
 
 Used by: lucide-react 1.96.0
 
@@ -12013,7 +12037,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 165
+### Text 166
 
 Used by: recharts 3.11.3
 
@@ -12041,7 +12065,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 166
+### Text 167
 
 Used by: reselect 5.2.0
 
@@ -12069,7 +12093,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 167
+### Text 168
 
 Used by: tiny-invariant 1.3.3
 
@@ -12097,7 +12121,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 168
+### Text 169
 
 Used by: victory-vendor 38.2.0
 
@@ -12254,7 +12278,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 169
+### Text 170
 
 Used by: zustand 5.1.1
 
@@ -12282,7 +12306,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 170
+### Text 171
 
 Used by: adler2 2.0.1
 
@@ -12301,7 +12325,7 @@ AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT
 OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
-### Text 171
+### Text 172
 
 Used by: atomic-waker 1.1.2
 
@@ -12353,7 +12377,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 172
+### Text 173
 
 Used by: base64 0.23.1
 
@@ -12381,7 +12405,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Text 173
+### Text 174
 
 Used by: block-buffer 0.12.2
 
@@ -12413,7 +12437,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 174
+### Text 175
 
 Used by: bumpalo 3.20.4
 
@@ -12445,7 +12469,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 175
+### Text 176
 
 Used by: bytes 1.12.2
 
@@ -12477,7 +12501,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 176
+### Text 177
 
 Used by: cfb 0.14.0
 
@@ -12505,7 +12529,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 177
+### Text 178
 
 Used by: chacha20 0.10.2
 
@@ -12537,7 +12561,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 178
+### Text 179
 
 Used by: combine 4.6.10
 
@@ -12565,7 +12589,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Text 179
+### Text 180
 
 Used by: cookie 0.18.4
 
@@ -12774,7 +12798,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### Text 180
+### Text 181
 
 Used by: cookie 0.18.4
 
@@ -12807,7 +12831,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 181
+### Text 182
 
 Used by: core_detect 1.0.0
 
@@ -12839,7 +12863,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 182
+### Text 183
 
 Used by: crc32fast 1.5.6
 
@@ -12867,7 +12891,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 183
+### Text 184
 
 Used by: crossbeam-channel 0.5.17
 
@@ -13467,7 +13491,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### Text 184
+### Text 185
 
 Used by: crypto-common 0.2.2
 
@@ -13499,7 +13523,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 185
+### Text 186
 
 Used by: deranged 0.5.9
 
@@ -13707,7 +13731,7 @@ Apache License
    limitations under the License.
 ```
 
-### Text 186
+### Text 187
 
 Used by: deranged 0.5.9
 
@@ -13733,7 +13757,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 187
+### Text 188
 
 Used by: digest 0.11.3
 
@@ -13766,7 +13790,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 188
+### Text 189
 
 Used by: dom_query 0.30.0
 
@@ -13800,7 +13824,7 @@ derived from the "nipper" project (https://github.com/importcjj/nipper),
 developed by Chen Jiaju, licensed under the MIT License and the Apache License 2.0 (dual licensed).
 ```
 
-### Text 189
+### Text 190
 
 Used by: dpi 0.1.2
 
@@ -13858,7 +13882,7 @@ have been licensed under extremely permissive terms.
 ------------------------------------------------------------------------------
 ```
 
-### Text 190
+### Text 191
 
 Used by: dunce 1.0.5
 
@@ -13986,7 +14010,7 @@ express Statement of Purpose.
     this CC0 or use of the Work.
 ```
 
-### Text 191
+### Text 192
 
 Used by: embed_plist 1.2.2
 
@@ -14014,7 +14038,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 192
+### Text 193
 
 Used by: encoding_rs 0.8.44
 
@@ -14047,7 +14071,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 193
+### Text 194
 
 Used by: equivalent 1.0.3
 
@@ -14079,7 +14103,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 194
+### Text 195
 
 Used by: errno 0.3.15
 
@@ -14111,7 +14135,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 195
+### Text 196
 
 Used by: field-offset 0.3.6
 
@@ -14139,7 +14163,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 196
+### Text 197
 
 Used by: flate2 1.1.11
 
@@ -14171,7 +14195,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 197
+### Text 198
 
 Used by: fnv 1.0.7
 
@@ -14203,7 +14227,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 198
+### Text 199
 
 Used by: foldhash 0.2.0
 
@@ -14229,7 +14253,7 @@ the following restrictions:
 3. This notice may not be removed or altered from any source distribution.
 ```
 
-### Text 199
+### Text 200
 
 Used by: form_urlencoded 1.2.3
 
@@ -14261,7 +14285,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 200
+### Text 201
 
 Used by: getrandom 0.2.17
 
@@ -14294,7 +14318,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 201
+### Text 202
 
 Used by: getrandom 0.3.4
 
@@ -14327,7 +14351,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 202
+### Text 203
 
 Used by: getrandom 0.4.4
 
@@ -14360,7 +14384,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 203
+### Text 204
 
 Used by: http 1.6.0
 
@@ -14568,7 +14592,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### Text 204
+### Text 205
 
 Used by: http 1.6.0
 
@@ -14600,7 +14624,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 205
+### Text 206
 
 Used by: httparse 1.10.1
 
@@ -14626,7 +14650,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Text 206
+### Text 207
 
 Used by: hybrid-array 0.4.16
 
@@ -14658,7 +14682,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 207
+### Text 208
 
 Used by: hyper 1.13.1
 
@@ -14684,7 +14708,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Text 208
+### Text 209
 
 Used by: hyper-util 0.1.22
 
@@ -14710,7 +14734,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Text 209
+### Text 210
 
 Used by: ico 0.6.0
 
@@ -14738,7 +14762,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 210
+### Text 211
 
 Used by: idna_adapter 1.2.2
 
@@ -14770,7 +14794,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 211
+### Text 212
 
 Used by: infer 0.22.0
 
@@ -14798,7 +14822,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 212
+### Text 213
 
 Used by: ipnet 2.12.3
 
@@ -15006,7 +15030,7 @@ Apache License
    limitations under the License.
 ```
 
-### Text 213
+### Text 214
 
 Used by: ipnet 2.12.3
 
@@ -15020,7 +15044,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 214
+### Text 215
 
 Used by: javascriptcore-rs 2.1.0
 
@@ -15049,7 +15073,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 215
+### Text 216
 
 Used by: jni 0.21.1
 
@@ -15077,7 +15101,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 216
+### Text 217
 
 Used by: json-patch 5.0.0
 
@@ -15105,7 +15129,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 217
+### Text 218
 
 Used by: jsonptr 0.8.2
 
@@ -15313,7 +15337,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### Text 218
+### Text 219
 
 Used by: jsonptr 0.8.2
 
@@ -15341,7 +15365,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 219
+### Text 220
 
 Used by: keyboard-types 0.8.3
 
@@ -15367,7 +15391,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Text 220
+### Text 221
 
 Used by: libc 0.2.191
 
@@ -15399,7 +15423,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 221
+### Text 222
 
 Used by: libloading 0.9.1
 
@@ -15418,7 +15442,7 @@ NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE US
 THIS SOFTWARE.
 ```
 
-### Text 222
+### Text 223
 
 Used by: libredox 0.1.25
 
@@ -15446,7 +15470,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 223
+### Text 224
 
 Used by: lru-slab 0.1.3
 
@@ -15460,7 +15484,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 224
+### Text 225
 
 Used by: lru-slab 0.1.3
 
@@ -15486,7 +15510,7 @@ the following restrictions:
 3. This notice may not be removed or altered from any source distribution.
 ```
 
-### Text 225
+### Text 226
 
 Used by: memoffset 0.9.1
 
@@ -15512,7 +15536,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 226
+### Text 227
 
 Used by: mime 0.3.18
 
@@ -15538,7 +15562,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Text 227
+### Text 228
 
 Used by: mio 1.2.6
 
@@ -15564,7 +15588,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Text 228
+### Text 229
 
 Used by: muda 0.22.2
 
@@ -15590,7 +15614,7 @@ PackageDownloadLocation: git+ssh://github.com/tauri-apps/muda.git
 Creator: Person: Daniel Thompson-Yvetot
 ```
 
-### Text 229
+### Text 230
 
 Used by: new_debug_unreachable 1.0.6
 
@@ -15622,7 +15646,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 230
+### Text 231
 
 Used by: num-conv 0.2.2
 
@@ -15648,7 +15672,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 231
+### Text 232
 
 Used by: open 5.4.5
 
@@ -15680,7 +15704,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 232
+### Text 233
 
 Used by: option-ext 0.2.0
 
@@ -16060,7 +16084,7 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
   defined by the Mozilla Public License, v. 2.0.
 ```
 
-### Text 233
+### Text 234
 
 Used by: parking 2.2.1
 
@@ -16076,7 +16100,7 @@ option. All files in the project carrying such notice may not be
 copied, modified, or distributed except according to those terms.
 ```
 
-### Text 234
+### Text 235
 
 Used by: plist 1.10.5
 
@@ -16102,7 +16126,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 235
+### Text 236
 
 Used by: png 0.18.1
 
@@ -16134,7 +16158,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 236
+### Text 237
 
 Used by: powerfmt 0.2.1
 
@@ -16342,7 +16366,7 @@ Apache License
    limitations under the License.
 ```
 
-### Text 237
+### Text 238
 
 Used by: powerfmt 0.2.1
 
@@ -16368,7 +16392,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 238
+### Text 239
 
 Used by: precomputed-hash 0.1.1
 
@@ -16396,7 +16420,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 239
+### Text 240
 
 Used by: quick-xml 0.42.0
 
@@ -16426,7 +16450,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Text 240
+### Text 241
 
 Used by: rand 0.10.5
 
@@ -16609,7 +16633,7 @@ TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 END OF TERMS AND CONDITIONS
 ```
 
-### Text 241
+### Text 242
 
 Used by: rand 0.10.5
 
@@ -16642,7 +16666,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 242
+### Text 243
 
 Used by: rand_core 0.10.1
 
@@ -16674,7 +16698,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 243
+### Text 244
 
 Used by: rand_pcg 0.10.3
 
@@ -16707,7 +16731,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 244
+### Text 245
 
 Used by: raw-window-handle 0.6.2
 
@@ -16735,7 +16759,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 245
+### Text 246
 
 Used by: raw-window-handle 0.6.2
 
@@ -16753,7 +16777,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 3. This notice may not be removed or altered from any source distribution.
 ```
 
-### Text 246
+### Text 247
 
 Used by: redox_syscall 0.5.18
 
@@ -16782,7 +16806,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 247
+### Text 248
 
 Used by: redox_users 0.5.3
 
@@ -16810,7 +16834,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 248
+### Text 249
 
 Used by: reqwest 0.12.28
 
@@ -16836,7 +16860,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Text 249
+### Text 250
 
 Used by: reqwest 0.13.5
 
@@ -16862,7 +16886,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Text 250
+### Text 251
 
 Used by: rfd 0.18.0
 
@@ -16890,7 +16914,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 251
+### Text 252
 
 Used by: ring 0.17.14
 
@@ -16906,7 +16930,7 @@ See src/polyfill/once_cell/LICENSE-APACHE and src/polyfill/once_cell/LICENSE-MIT
 for the license to code that was sourced from the once_cell project.
 ```
 
-### Text 252
+### Text 253
 
 Used by: ring 0.17.14
 
@@ -17184,7 +17208,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 253
+### Text 254
 
 Used by: ring 0.17.14
 
@@ -17204,7 +17228,7 @@ OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN
 CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
-### Text 254
+### Text 255
 
 Used by: rustls-pki-types 1.16.0
 
@@ -17412,7 +17436,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### Text 255
+### Text 256
 
 Used by: rustls-pki-types 1.16.0
 
@@ -17444,7 +17468,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 256
+### Text 257
 
 Used by: rustls-webpki 0.103.17
 
@@ -17470,7 +17494,7 @@ The files under third-party/chromium are licensed as described in
 third-party/chromium/LICENSE.
 ```
 
-### Text 257
+### Text 258
 
 Used by: ryu 1.0.23
 
@@ -17500,7 +17524,7 @@ ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 258
+### Text 259
 
 Used by: scopeguard 1.2.0
 
@@ -17532,7 +17556,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 259
+### Text 260
 
 Used by: serde_urlencoded 0.7.1
 
@@ -17564,7 +17588,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 260
+### Text 261
 
 Used by: sha2 0.11.3
 
@@ -17599,7 +17623,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 261
+### Text 262
 
 Used by: signal-hook-registry 1.4.9
 
@@ -17631,7 +17655,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 262
+### Text 263
 
 Used by: simd-adler32 0.3.10
 
@@ -17659,7 +17683,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 263
+### Text 264
 
 Used by: siphasher 1.0.5
 
@@ -17673,7 +17697,7 @@ http://www.apache.org/licenses/LICENSE-2.0> or the MIT license
 option.
 ```
 
-### Text 264
+### Text 265
 
 Used by: slab 0.4.12
 
@@ -17705,7 +17729,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 265
+### Text 266
 
 Used by: smallvec 1.16.6
 
@@ -17737,7 +17761,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 266
+### Text 267
 
 Used by: stable_deref_trait 1.2.1
 
@@ -17769,7 +17793,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 267
+### Text 268
 
 Used by: strsim 0.11.1
 
@@ -17799,7 +17823,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 268
+### Text 269
 
 Used by: subtle 2.6.1
 
@@ -17835,7 +17859,7 @@ NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 269
+### Text 270
 
 Used by: swift-rs 1.0.9
 
@@ -18043,7 +18067,7 @@ Apache License
    limitations under the License.
 ```
 
-### Text 270
+### Text 271
 
 Used by: swift-rs 1.0.9
 
@@ -18069,7 +18093,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 271
+### Text 272
 
 Used by: synstructure 0.14.0
 
@@ -18083,7 +18107,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 272
+### Text 273
 
 Used by: tao 0.38.0
 
@@ -18108,7 +18132,7 @@ PackageDownloadLocation: git+ssh://github.com/tauri-apps/tao.git
 Creator: Person: Daniel Thompson-Yvetot
 ```
 
-### Text 273
+### Text 274
 
 Used by: tao-macros 0.1.4
 
@@ -18136,7 +18160,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 274
+### Text 275
 
 Used by: tao-macros 0.1.4
 
@@ -18162,7 +18186,7 @@ PackageDownloadLocation: git+ssh://github.com/tauri-apps/tao.git
 Creator: Person: Daniel Thompson-Yvetot
 ```
 
-### Text 275
+### Text 276
 
 Used by: tendril 0.5.1
 
@@ -18194,7 +18218,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 276
+### Text 277
 
 Used by: tinyvec 1.13.3
 
@@ -18212,7 +18236,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 3. This notice may not be removed or altered from any source distribution.
 ```
 
-### Text 277
+### Text 278
 
 Used by: tokio-macros 2.7.2
 
@@ -18241,7 +18265,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 278
+### Text 279
 
 Used by: tokio-rustls 0.26.6
 
@@ -18449,7 +18473,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### Text 279
+### Text 280
 
 Used by: tokio-rustls 0.26.6
 
@@ -18481,7 +18505,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 280
+### Text 281
 
 Used by: tower-http 0.6.11
 
@@ -18513,7 +18537,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 281
+### Text 282
 
 Used by: tray-icon 0.27.0
 
@@ -18539,7 +18563,7 @@ PackageDownloadLocation: git+ssh://github.com/tauri-apps/tray-icon.git
 Creator: Person: Daniel Thompson-Yvetot
 ```
 
-### Text 282
+### Text 283
 
 Used by: try-lock 0.2.5
 
@@ -18566,7 +18590,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Text 283
+### Text 284
 
 Used by: typenum 1.20.1
 
@@ -18574,7 +18598,7 @@ Used by: typenum 1.20.1
 MIT OR Apache-2.0
 ```
 
-### Text 284
+### Text 285
 
 Used by: typenum 1.20.1
 
@@ -18782,7 +18806,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### Text 285
+### Text 286
 
 Used by: typenum 1.20.1
 
@@ -18810,7 +18834,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 286
+### Text 287
 
 Used by: unicode-ident 1.0.27
 
@@ -18856,7 +18880,7 @@ dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 ```
 
-### Text 287
+### Text 288
 
 Used by: untrusted 0.9.0
 
@@ -18876,7 +18900,7 @@ Used by: untrusted 0.9.0
 // OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
-### Text 288
+### Text 289
 
 Used by: urlpattern 0.6.0
 
@@ -18904,7 +18928,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 289
+### Text 290
 
 Used by: uuid 1.29.3
 
@@ -18937,7 +18961,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 290
+### Text 291
 
 Used by: want 0.3.2
 
@@ -18963,7 +18987,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Text 291
+### Text 292
 
 Used by: web-time 1.1.0
 
@@ -19171,7 +19195,7 @@ Apache License
    limitations under the License.
 ```
 
-### Text 292
+### Text 293
 
 Used by: web-time 1.1.0
 
@@ -19199,7 +19223,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 293
+### Text 294
 
 Used by: webkit2gtk 3.1.0
 
@@ -19226,7 +19250,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 294
+### Text 295
 
 Used by: webkit2gtk-sys 3.1.0
 
@@ -19251,7 +19275,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 295
+### Text 296
 
 Used by: webpki-roots 1.0.12
 
@@ -19319,7 +19343,7 @@ of Data, including for example machine learning models and models'
 insights.
 ```
 
-### Text 296
+### Text 297
 
 Used by: winapi 0.3.9
 
@@ -19345,7 +19369,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 297
+### Text 298
 
 Used by: window-vibrancy 0.8.1
 
@@ -19373,7 +19397,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 298
+### Text 299
 
 Used by: window-vibrancy 0.8.1
 
@@ -19399,7 +19423,7 @@ PackageDownloadLocation: git+ssh://github.com/tauri-apps/window-vibrancy.git
 Creator: Person: Daniel Thompson-Yvetot
 ```
 
-### Text 299
+### Text 300
 
 Used by: wry 0.58.2
 
@@ -19427,7 +19451,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 300
+### Text 301
 
 Used by: wry 0.58.2
 
@@ -19454,7 +19478,7 @@ PackageDownloadLocation: git+ssh://github.com/tauri-apps/wry.git
 Creator: Person: Daniel Thompson-Yvetot
 ```
 
-### Text 301
+### Text 302
 
 Used by: zeroize 1.9.2
 
@@ -19486,7 +19510,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 302
+### Text 303
 
 Used by: zlib-rs 0.6.9
 

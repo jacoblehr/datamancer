@@ -101,7 +101,8 @@ for (const platform of manifest.releasePlatforms) {
     if (new RegExp(marker).test(archive)) fail(`${name} is in the ${platform} archive but has no notice`)
   }
 }
-components.push({ ecosystem: 'C/C++', name: 'DuckDB', version: manifest.duckdb, spdx: 'MIT', texts: [readText(join(duckdbModule.dir, 'deps', 'LICENSE.txt'))] })
+// The wrapper's copy has an older copyright range than the linked DuckDB tag.
+components.push({ ecosystem: 'C/C++', name: 'DuckDB', version: manifest.duckdb, spdx: 'MIT', texts: [readNotice('duckdb', 'duckdb-MIT.txt')] })
 for (const c of manifest.components) {
   components.push({
     ecosystem: 'C/C++',
