@@ -30,7 +30,7 @@ main.tsx ──► App.tsx ──► HomeView
 [`HomeView.tsx`](../../src/ui/src/views/HomeView.tsx) lists saved projects and their overview data. Users can:
 
 - create a new project;
-- import a file by picker or drag-and-drop, creating a project and initial workflow;
+- open one file by picker or drag-and-drop, which creates a project holding the dataset and no workflow yet;
 - open a built-in sample project;
 - search projects and delete projects;
 - select Dark, Light, or system theme preferences.
@@ -70,8 +70,7 @@ The Runs panel initially shows the 20 newest runs. **Load older runs** continues
 [`DatasetExplorer.tsx`](../../src/ui/src/views/DatasetExplorer.tsx) is the standalone view of a raw dataset. Its tabs are:
 
 - **Data:** [`GridView`](../../src/ui/src/views/GridView.tsx) renders the backend's paged, sorted, and filtered rows directly in a native HTML table. The row and column virtualizers limit what is mounted, and cell selection uses the source row index and literal column name.
-- **Profile:** progressive column cards and issue-focused filtering in [`ProfileView`](../../src/ui/src/views/ProfileView.tsx);
-- **Charts:** distributions, missingness, patterns, and cardinality in [`ProfileCharts`](../../src/ui/src/views/charts/ProfileCharts.tsx) and [`views/charts`](../../src/ui/src/views/charts);
+- **Profile:** column cards and issue-focused filtering in [`ProfileView`](../../src/ui/src/views/ProfileView.tsx), with distribution, missingness, pattern and cardinality charts from [`ProfileCharts`](../../src/ui/src/views/charts/ProfileCharts.tsx).
 
 Changing the effective search, column filters, or sort resets to the first page before a request is sent. Search edits are debounced. While the grid fetches a new page, it keeps the previous page of the same dataset visible and reports the pending or failed request instead of labeling those rows as the new page. The loading indicator does not render placeholder cells for each column.
 
@@ -82,8 +81,8 @@ The explorer can create a cleaning workflow from the current dataset, or create 
 The shared components under [`src/ui/src/components`](../../src/ui/src/components) provide cross-screen behavior rather than owning a route:
 
 - **Workspace structure:** `Layout`, `ProjectSidebar`, dialogs, import options, and storage status.
-- **Workflow building blocks:** `StepStack`, `BindingReview`, `ContractEditor`, `WorkflowInspector`-adjacent panels, run summaries, health, and history components.
-- **Data quality:** `IssueList`, `ColumnInspector`, `FixSuggestions`, and `SnapshotReport`.
+- **Workflow building blocks:** `StepStack`, `BindingReview`, `ContractEditor`, `WorkflowInspector`, and run summary, health, and history components.
+- **Data quality:** `IssueList`, `ColumnInspector`, and `FixSuggestions`.
 - **Feedback and resilience:** `ToastProvider`, `BackendStatusBanner`, and `AutomationNotifier`.
 
 Focused view-specific component groups live alongside their views, especially [`views/workflow`](../../src/ui/src/views/workflow), [`views/grid`](../../src/ui/src/views/grid), [`views/transform`](../../src/ui/src/views/transform), and [`views/charts`](../../src/ui/src/views/charts).
@@ -132,7 +131,7 @@ Test locations mirror the component boundaries:
 - Shared components: [`src/ui/src/components/__tests__`](../../src/ui/src/components/__tests__).
 - Hooks and data utilities: [`src/ui/src/hooks/__tests__`](../../src/ui/src/hooks/__tests__) and [`src/ui/src/lib`](../../src/ui/src/lib).
 - View logic: [`src/ui/src/views`](../../src/ui/src/views), including grid, chart, transform, workflow, and profile tests.
-- User journeys: [`src/ui/e2e`](../../src/ui/e2e), covering layout, sample setup, audit, assistance, scan drafts, fixes, CSP, and SQL-expression flows.
+- User journeys: [`src/ui/e2e`](../../src/ui/e2e), covering layout, sample setup, audit, scan drafts, fixes, CSP, and SQL-expression flows.
 
 When changing a view, start with its local tests and the relevant store/API tests; use the Playwright specs when the change affects navigation, importing, tab layout, or an end-to-end workflow.
 

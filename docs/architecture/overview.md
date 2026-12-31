@@ -90,7 +90,7 @@ The data-directory writer lock prevents the desktop backend, automation worker, 
 
 ## Workflow and recipe model
 
-A workflow is an ordered, serializable set of enabled or disabled transform steps plus input and output contracts. The supported execution model is a deterministic saved-step plan, not a general graph runtime. `src/backend/workflow/plan.go` compiles and validates the plan before any transform is applied. Runs, previews, and recipe export use the same position order, preserving saved array order for ties. A step preview compiles only the enabled prefix selected by its cursor: disabled steps can anchor a cursor, and an unfinished step beyond it does not block the preview.
+A workflow is an ordered, serializable set of enabled or disabled transform steps plus input and output contracts. The supported execution model is a deterministic saved-step plan, not a general graph runtime. `src/backend/workflow/plan.go` compiles and validates the plan before any transform is applied. Runs, previews, and the saved recipe file use the same position order, preserving saved array order for ties. A step preview compiles only the enabled prefix selected by its cursor: disabled steps can anchor a cursor, and an unfinished step beyond it does not block the preview.
 
 Input contracts describe expected columns, types, requiredness, aliases, drift policy, and optional emptied-value limits. `src/backend/binding/` resolves incoming inputs against those contracts. A mapping that needs review blocks the run before output publication rather than silently choosing a column.
 
@@ -102,7 +102,7 @@ For drift checks, the metadata store returns at most one baseline: the latest su
 
 The workbench uses `?limit=1&status=succeeded` when it needs only the latest result or saved run inputs. The Runs panel uses `before` for older pages and polls active runs by ID. Project overviews count each workflow's runs and decode only the newest record. Cancelling a scheduled run signals the worker and returns its persisted cancellation record; if the run completes instead, the request returns a conflict without rewriting that outcome.
 
-`src/backend/recipe/recipe.go` serializes the workflow's contracts and steps as the versioned `workflow.v1` YAML format. The desktop imports and exports this format, and the headless `run` command uses the same workflow engine and binding rules. The recipe is the file to share and keep in version control; the desktop keeps selected inputs separately as UI state.
+`src/backend/recipe/recipe.go` serializes the workflow's contracts and steps as the versioned `workflow.v1` YAML format. The desktop keeps each workflow as a file in this format and can import one, and the headless `run` command uses the same workflow engine and binding rules. The recipe is the file to share and keep in version control; the desktop keeps selected inputs separately as UI state.
 
 Transform execution is DuckDB-backed. Imports become snapshots, previews read bounded or full-dataset summaries as appropriate, and committed or rerun results are published as new snapshots. SQL expressions used by supported steps are validated against an allow-list and are intended to remain deterministic; the workflow compiler and recipe validator reject unsupported operations or malformed configurations before execution.
 
@@ -126,8 +126,7 @@ Transform execution is DuckDB-backed. Imports become snapshots, previews read bo
 - **Mutation boundary:** source inputs and dataset snapshots are immutable. Workflow changes create metadata/version changes, while transforms publish new derived snapshots.
 - **Resource boundary:** preview and grid APIs return bounded data; DuckDB uses a host-derived memory, CPU, and spill budget. The UI must not load an entire large file.
 - **Execution boundary:** only validated saved steps are supported in the shipped runner. The former experimental graph execution path is not part of the current product.
-- **Compare boundary:** compare is an ordered transform, not a second workflow or DAG. It emits findings for later steps and keeps summary counts attached to the compare step; this phase does not add persisted finding query/report APIs or CI failure policy.
-- **Optional assistance boundary:** model assistance is off by default and only proposes recipe steps; validation, preview, user acceptance, and normal workflow execution remain authoritative.
+- **Compare boundary:** compare is an ordered transform, not a second workflow or DAG. It emits findings for later steps and keeps summary counts attached to the compare step.
 
 ## Shipped and planned
 
@@ -139,9 +138,9 @@ See the [project README](../../README.md) for supported commands and examples, a
 
 ### Planned or not yet release-complete
 
-The main current release gate is clean-machine installation and installed-app verification for Linux, macOS ARM64, and Windows x64. Signed production releases and notarization are not yet available; auto-update and staged rollout are deferred (see the [release checks](../RELEASE-CHECKS.md#stable-release-gates)). The plugin architecture remains explicitly on hold, and JSON Lines import has a no-go decision pending a representative producer/workflow fixture. AI-assistance evaluation and quality thresholds remain incomplete even though the provider and refinement paths exist.
+The main current release gate is clean-machine installation and installed-app verification for Linux, macOS ARM64, and Windows x64. Signed production releases and notarization are not yet available; auto-update and staged rollout are deferred (see the [release checks](../RELEASE-CHECKS.md#stable-release-gates)). Plugins and JSON Lines import are closed, not planned.
 
-These items are deliberately outside the shipped execution boundary: they should not be treated as available architecture dependencies until their roadmap gates are met. See the [roadmap](../ROADMAP.md), including what is deliberately not being built.
+See the [roadmap](../ROADMAP.md), including what is not being built.
 
 ## Source map
 
