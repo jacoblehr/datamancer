@@ -1,27 +1,54 @@
 # Datamancer
 
-**Clean up this month’s export without starting over next month.**
+**Profile, validate and repair your data exports.**
 
-Datamancer is a local-first desktop app for people who prepare the same exports month after month. Preview fixes, save your steps, and run them again on the next file. Comparing two exports? See what changed, what's missing, and what's new.
+Datamancer is a local-first desktop app for the recurring export that keeps arriving with the same little surprises: padded IDs, blank emails, a row pasted twice. Profile it to see what looks off, validate it against rules you choose so a failing run isn’t published, and repair it with steps you can preview before they run. Save the workflow and use it on the next file.
 
-Datamancer saves workflows as YAML recipes you can run from the command line. Processing happens locally; you don’t need to upload your files to a service.
+Repairs happen on Datamancer’s own snapshot, not in your source file. Processing is local, so there’s nothing to upload, and workflows are saved as YAML recipes that also run from the command line.
 
-[Try the sample export](#try-the-sample-export) · [Install v0.1.2 (unsigned prerelease)](#install) · [Compare two exports](#compare-datasets) · [Documentation](#documentation)
+Migrating or reconciling? Compare two exports to [see what changed, what’s missing, and what’s new](#compare-datasets).
 
-![Datamancer previews trimming whitespace from 3 of 12 customer IDs, with before and after values](docs/screenshots/fix-preview.png)
+[Try the sample export](#try-the-sample-export) · [Install v0.1.2 (unsigned prerelease)](#install) · [Automate](#automate-recurring-runs) · [Compare two exports](#compare-datasets) · [Documentation](#documentation)
 
-*Fix preview from an unreleased build of `main`, using the synthetic customer export. The source file is unchanged.*
+![Datamancer’s Profile issues for a customer export: blank IDs, blank emails, a duplicated row and padded customer IDs](docs/screenshots/profile-issues.png)
+
+*Screenshots use synthetic sample data in an unreleased build of `main`. The released v0.1.2 differs a little: its Profile reports the blank emails as a null rate and doesn’t flag the two blank IDs.*
 
 ## Try the sample export
 
-[Install v0.1.2 (unsigned prerelease)](#install), then choose **Open sample** on Home to try the [customer export](examples/sample-customer-export/README.md). You don’t need your own data to follow along.
+[Install v0.1.2 (unsigned prerelease)](#install), then choose **Open sample** on Home to open the [customer export](examples/sample-customer-export/README.md). It’s twelve rows of carefully arranged trouble, so you don’t need your own data yet.
 
-1. Open **Profile** and find the whitespace observation for `customer_id`. Choose **View affected rows** to see the rows behind it.
-2. Return to **Profile**, choose **Review fix**, then **Apply and create workflow**. The preview shows what would change before you commit to the step.
-3. Click **Run**, then **Publish output** to save the result as CSV, XLSX or Parquet.
-4. When the next export arrives, use **Run on a new file…** (the upload button in the workflow), then click **Run** to repeat the saved steps.
+### 1. Profile
 
-**Try a failing check:** Choose **Add step → Checks**, add **Values are not blank** on `email`, and run the sample again. Three blank email values block publishing; **View affected rows** shows which records failed.
+Open **Profile** for column types, distributions and potential issues, including the padded `customer_id` values, the missing emails and the repeated row. **View affected rows** shows the records behind each of those three.
+
+### 2. Validate
+
+A check is a rule you choose: unique keys, filled or nonblank values, or a row count.
+
+1. Choose **New workflow from this data**, then **Add step → Checks → Values are unique**.
+2. Tick `customer_id` and `name`. The ID alone would also flag two different people who have none.
+3. The draft warns that the rule fails on 2 rows. Choose **Add rule**, then **Run**.
+
+The run is rejected and nothing is published. Open **Details** to see why.
+
+![A rejected run: the uniqueness check failed, Publish output is off, and Datamancer suggests removing duplicates before the check](docs/screenshots/check-failed.png)
+
+### 3. Repair
+
+1. Choose **Suggest a fix**, then **Add this step before the failed step**. The preview shows the one row it would remove, Donald’s second copy. Choose **Apply step**.
+2. For the padded IDs, open the workflow’s **Profile**, choose **Review fix** on the whitespace issue, check the before and after, then **Apply step**.
+3. Choose **Run**. With the check passing, **Publish output** saves the result as CSV, XLSX or Parquet.
+
+Steps run in order, and a check sees only what comes before it. Move cleanup above any check that should test the cleaned values. And no, Datamancer can’t know what a missing email should have been. That one’s for whoever sends the export.
+
+![A repair preview: trimming whitespace will change 3 of 12 customer IDs, shown before and after, with nothing applied yet](docs/screenshots/fix-preview.png)
+
+*The same kind of preview, opened from the file’s Profile before any workflow exists.*
+
+### Then run it on the next file
+
+Choose **Run on a new file…** (the upload button beside **Next run uses**), then **Import snapshot** and **Run**. Same steps, same checks, same refusal to publish a run that breaks them.
 
 For your own data, choose **Open file** on Home. You can open CSV, TSV, XLSX, JSON and Parquet files.
 
@@ -37,9 +64,23 @@ The [v0.1.2 release](https://github.com/jacoblehr/datamancer/releases/tag/v0.1.2
 
 The smoke checks installed the package, ran a small CLI job and opened an app window. Verify your download against `SHA256SUMS` on the release page. Read the [v0.1.2 release notes](docs/releases/v0.1.2.md) for upgrade guidance and Gatekeeper or SmartScreen warnings. The v0.1.2 Mac package needs macOS 15 even though its metadata says 10.13. Upgrades from v0.1.0 have not been verified.
 
+## Automate recurring runs
+
+Run a saved recipe from your scheduler or CI, or use a watched inbox folder for incoming files. The [headless guide](docs/guides/headless.md) covers commands, exit codes and scheduling. Every v0.1.2 package includes the CLI:
+
+| Platform | CLI location |
+| --- | --- |
+| Linux | `/usr/bin/datamancer-backend` (on `PATH`) |
+| macOS (app copied to Applications) | `/Applications/Datamancer.app/Contents/MacOS/datamancer-backend` |
+| Windows (current-user install) | `%LOCALAPPDATA%\Datamancer\datamancer-backend.exe` |
+
+See the headless guide for [logs, stopping and the lock file](docs/guides/headless.md#logs-stopping-and-the-lock-file).
+
 ## Compare datasets
 
-Use **Compare two exports** on Home to reconcile records or check a migration. Map the keys and fields, then add numeric tolerances in the workflow editor if needed. See what’s different, missing or unexpected, even when a check blocks publishing. To see deliberate discrepancies, choose **Try the invoice migration sample** on Home.
+For migration verification and reconciliation, use **Compare two exports** on Home. Map the keys and fields, then add numeric tolerances in the workflow editor if needed. See what’s different, missing or unexpected, even when a check blocks publishing. To see deliberate discrepancies, choose **Try the invoice migration sample** on Home.
+
+![Comparison findings marked Verified with blockers: one balance differs, one customer is missing and one is unexpected](docs/screenshots/compare-finding.png)
 
 ### Compare two customer exports from the CLI
 
@@ -58,18 +99,6 @@ target/bin/datamancer-backend run \
 ```
 
 **Exit `3` is expected.** The sample has one changed balance, one missing customer and one unexpected customer. The run writes `comparison.html` in `$workdir` but does not publish `findings.csv`. The HTML report can include cell values; use a [readiness report](docs/guides/headless.md#compare-steps) when sharing counts and policy without keys or compared values.
-
-## Automate recurring runs
-
-Run a saved recipe from your scheduler or CI, or use a watched inbox folder for incoming files. The [headless guide](docs/guides/headless.md) covers commands, exit codes and scheduling. Every v0.1.2 package includes the CLI:
-
-| Platform | CLI location |
-| --- | --- |
-| Linux | `/usr/bin/datamancer-backend` (on `PATH`) |
-| macOS (app copied to Applications) | `/Applications/Datamancer.app/Contents/MacOS/datamancer-backend` |
-| Windows (current-user install) | `%LOCALAPPDATA%\Datamancer\datamancer-backend.exe` |
-
-See the headless guide for [logs, stopping and the lock file](docs/guides/headless.md#logs-stopping-and-the-lock-file).
 
 ## Before using it on your data
 
