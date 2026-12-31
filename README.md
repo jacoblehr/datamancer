@@ -4,19 +4,19 @@
 
 Datamancer is a local-first desktop app for the recurring export that keeps arriving with the same little surprises: padded IDs, blank emails, a row pasted twice. Profile the export to spot issues and see the affected rows. Validate it against rules you choose to block bad output. Preview fixes before you apply them. Save the workflow and use it on the next file.
 
-Repairs happen on Datamancer’s own snapshot, not in your source file. Processing is local, so there’s nothing to upload, and workflows are saved as YAML recipes that also run from the command line.
+Repairs happen on Datamancer's own snapshot, not in your source file. Processing is local, so there's nothing to upload, and workflows are saved as YAML recipes that also run from the command line.
 
-Migrating or reconciling? Compare two exports to [see what changed, what’s missing, and what’s new](#compare-datasets).
+Migrating or reconciling? Compare two exports to [see what changed, what's missing, and what's new](#compare-datasets).
 
 [Try the sample export](#try-the-sample-export) · [Install v0.1.2 (unsigned prerelease)](#install) · [Automate](#automate-recurring-runs) · [Compare two exports](#compare-datasets) · [Documentation](#documentation)
 
-![Datamancer’s Profile issues for a customer export: blank IDs, blank emails, a duplicated row and padded customer IDs](docs/screenshots/profile-issues.png)
+![Datamancer's Profile issues for a customer export: blank IDs, blank emails, a duplicated row and padded customer IDs](docs/screenshots/profile-issues.png)
 
-*Screenshots use synthetic sample data in an unreleased build of `main`. The released v0.1.2 differs a little: its Profile reports the blank emails as a null rate and doesn’t flag the two blank IDs.*
+*Screenshots use synthetic sample data in an unreleased build of `main`. The released v0.1.2 differs a little: its Profile reports the blank emails as a null rate and doesn't flag the two blank IDs.*
 
 ## Try the sample export
 
-[Install v0.1.2 (unsigned prerelease)](#install), then choose **Open sample** on Home to open the [customer export](examples/sample-customer-export/README.md). It’s twelve rows of carefully arranged trouble, so you don’t need your own data yet.
+[Install v0.1.2 (unsigned prerelease)](#install), then choose **Open sample** on Home to open the [customer export](examples/sample-customer-export/README.md). It's twelve rows of carefully arranged trouble, so you don't need your own data yet.
 
 ### 1. Profile
 
@@ -36,20 +36,22 @@ The run is rejected and nothing is published. Open **Details** to see why.
 
 ### 3. Repair
 
-1. Choose **Suggest a fix**, then **Add this step before the failed step**. The preview shows the one row it would remove, Donald’s second copy. Choose **Apply step**.
-2. For the padded IDs, open the workflow’s **Profile**, choose **Review fix** on the whitespace issue, check the before and after, then **Apply step**.
+1. Choose **Suggest a fix**, then **Add this step before the failed step**. The preview shows the one row it would remove, Donald's second copy. Choose **Apply step**.
+2. For the padded IDs, open the workflow's **Profile**, choose **Review fix** on the whitespace issue, check the before and after, then **Apply step**.
 3. In the step list, select **Trim whitespace** and choose **Move step up** (the up arrow) once, so it sits above the uniqueness check.
 4. Choose **Run**. With the check passing, **Publish output** saves the result as CSV, XLSX or Parquet.
 
-The move matters because a check sees only the steps above it. With Trim left below, a later export could list the same customer twice, once with a padded ID, pass the check and publish both. And no, Datamancer can’t know what a missing email should have been. That one’s for whoever sends the export.
+The move matters because a check sees only the steps above it. With Trim left below, a later export could list the same customer twice, once with a padded ID, pass the check and publish both.
+
+Datamancer can't know what a missing email should have been. That one's for whoever sends the export.
 
 ![A repair preview: trimming whitespace will change 3 of 12 customer IDs, shown before and after, with nothing applied yet](docs/screenshots/fix-preview.png)
 
-*The same kind of preview, opened from the file’s Profile before any workflow exists.*
+*The same kind of preview, opened from the file's Profile before any workflow exists.*
 
 ### Then run it on the next file
 
-Choose **Run on a new file…** (the upload button beside **Next run uses**), then **Import snapshot** and **Run**. Same steps, same checks, same refusal to publish a run that breaks them.
+Choose **Run on a new file…** (the upload button beside **Next run uses**), then **Import snapshot** and **Run**. The saved steps and checks run again, and a run that fails a check isn't published.
 
 For your own data, choose **Open file** on Home. You can open CSV, TSV, XLSX, JSON and Parquet files.
 
@@ -79,7 +81,7 @@ See the headless guide for [logs, stopping and the lock file](docs/guides/headle
 
 ## Compare datasets
 
-For migration verification and reconciliation, use **Compare two exports** on Home. Map the keys and fields, then add numeric tolerances in the workflow editor if needed. See what’s different, missing or unexpected, even when a check blocks publishing. To see deliberate discrepancies, choose **Try the invoice migration sample** on Home.
+For migration verification and reconciliation, use **Compare two exports** on Home. Map the keys and fields, then add numeric tolerances in the workflow editor if needed. See what's different, missing or unexpected, even when a check blocks publishing. To see deliberate discrepancies, choose **Try the invoice migration sample** on Home.
 
 ![Comparison findings marked Verified with blockers: one balance differs, one customer is missing and one is unexpected](docs/screenshots/compare-finding.png)
 
@@ -103,16 +105,16 @@ target/bin/datamancer-backend run \
 
 ## Before using it on your data
 
-- **Local isn’t encrypted.** Imports make local snapshots rather than editing the source files. Snapshots and run history are not encrypted at rest. See [what’s stored and how to remove it](docs/data-privacy-security.md).
-- **A passing run isn’t a clean bill of health.** Publishing checks the rules you added, not every issue Profile reports. On `main` (unreleased), a successful run can also show remaining issues in the output, such as repeated IDs. Those observations don’t block publishing.
-- **Check the output when columns change.** In v0.1.2, desktop reruns can leave an unused missing column out of the output; CLI, scheduled and watched-folder runs still stop on missing required columns. On `main` (unreleased), unattended runs can also leave out unused missing columns. The drift gate can still hold back output. See [missing columns](docs/guides/headless.md#missing-columns) and the [unreleased notes](docs/releases/next.md).
-- **Choose output paths deliberately.** A watched inbox won’t replace an existing output file, but `run --out` can. Keep output separate from your source files.
+- Local isn't encrypted. Imports make local snapshots rather than editing the source files. Snapshots and run history are not encrypted at rest. See [what's stored and how to remove it](docs/data-privacy-security.md).
+- A passing run only means your checks passed. Publishing doesn't test for every issue Profile reports. On `main` (unreleased), a successful run can also show remaining issues in the output, such as repeated IDs. Those observations don't block publishing.
+- Check the output when columns change. In v0.1.2, desktop reruns can leave an unused missing column out of the output; CLI, scheduled and watched-folder runs still stop on missing required columns. On `main` (unreleased), unattended runs can also leave out unused missing columns. The drift gate can still hold back output. See [missing columns](docs/guides/headless.md#missing-columns) and the [unreleased notes](docs/releases/next.md).
+- Choose output paths with care. A watched inbox won't replace an existing output file, but `run --out` can. Keep output separate from your source files.
 
 ## Documentation
 
-- [Getting started](docs/guides/getting-started.md) — desktop and command-line walkthroughs.
-- [Headless runs](docs/guides/headless.md) — recipes, scheduling, resource limits, backups and [commands for scripts and agents](docs/guides/headless.md#commands-for-scripts-and-agents).
-- [Repeatable fixes](docs/REPEATABLE-FIXES.md) and [Step Lab](examples/step-lab/README.md) — cleanup patterns and runnable examples.
+- [Getting started](docs/guides/getting-started.md): desktop and command-line walkthroughs.
+- [Headless runs](docs/guides/headless.md): recipes, scheduling, resource limits, backups and [commands for scripts and agents](docs/guides/headless.md#commands-for-scripts-and-agents).
+- [Repeatable fixes](docs/REPEATABLE-FIXES.md) and [Step Lab](examples/step-lab/README.md): cleanup patterns and runnable examples.
 - [Roadmap](docs/ROADMAP.md), [released changes](docs/releases/v0.1.2.md) and [unreleased changes](docs/releases/next.md).
 
 ### Build from source

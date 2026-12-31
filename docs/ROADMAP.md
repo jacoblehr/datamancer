@@ -4,7 +4,7 @@ Datamancer is a local-first workbench to understand, prepare and check recurring
 and again. It also compares two datasets, for reconciliation and migration verification. Its main users are engineers
 running data migrations, implementation consultants and data engineers.
 
-The promise: open one export, see what is wrong with it, fix and check it, publish output that passes, and run the same
+The aim: open one export, see what is wrong with it, fix and check it, publish output that passes, and run the same
 workflow on the next file. All of this happens without uploading data or writing a bespoke application.
 
 Earlier phases and audits are recorded in the [2026 roadmap](archive/ROADMAP-2026.md) and the

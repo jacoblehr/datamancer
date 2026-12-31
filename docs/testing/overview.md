@@ -1,4 +1,3 @@
-<!-- generated-by: gsd-doc-writer -->
 # Testing overview
 
 Datamancer uses Go tests for the backend, Vitest for the React UI, and Playwright for browser workflows. The normal test suite is offline and uses synthetic data, temporary directories, and local stand-ins; it does not require provider credentials or live model calls.

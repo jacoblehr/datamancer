@@ -1,4 +1,3 @@
-<!-- generated-by: gsd-doc-writer -->
 # Frontend component and view map
 
 The Datamancer frontend is a React 19 application in [`src/ui`](../../src/ui), rendered inside the Tauri desktop shell. It is organized around a home screen, project workspaces, workflow workbenches, and standalone dataset exploration. Zustand stores hold client state, while typed API modules call the Go backend through Tauri IPC.
@@ -8,7 +7,7 @@ The Datamancer frontend is a React 19 application in [`src/ui`](../../src/ui), r
 - [`main.tsx`](../../src/ui/src/main.tsx) applies the saved theme and mounts `<App />` under `React.StrictMode`.
 - [`App.tsx`](../../src/ui/src/App.tsx) owns the top-level `home`/`workspace` screen transition, project creation/import/sample flows, and global providers.
 - [`ToastProvider.tsx`](../../src/ui/src/components/ToastProvider.tsx) supplies success/error/info notifications throughout the UI.
-- [`BackendStatusBanner.tsx`](../../src/ui/src/components/BackendStatusBanner.tsx) surfaces backend restart/failure events from the Tauri shell.
+- [`BackendStatusBanner.tsx`](../../src/ui/src/components/BackendStatusBanner.tsx) shows backend restart/failure events from the Tauri shell.
 - `App` also calls [`useBackendEvents`](../../src/ui/src/hooks/useBackendEvents.ts), which maintains the backend WebSocket event subscription used by run-related UI.
 
 ```text
@@ -48,7 +47,7 @@ main.tsx ──► App.tsx ──► HomeView
 - imports for data files, SQL sources, and YAML workflow recipes;
 - tab-level dirty-state confirmation before closing unsaved workflow edits.
 
-The workspace loads the project’s workflows and datasets whether or not the sidebar is visible. It shares those lists with the command palette and [`ProjectSidebar.tsx`](../../src/ui/src/components/ProjectSidebar.tsx), and uses the successful workflow list to discard restored tabs for deleted workflows. A failed request does not discard tabs. The sidebar filters the same lists and provides create, delete, import, and open actions.
+The workspace loads the project's workflows and datasets whether or not the sidebar is visible. It shares those lists with the command palette and [`ProjectSidebar.tsx`](../../src/ui/src/components/ProjectSidebar.tsx), and uses the successful workflow list to discard restored tabs for deleted workflows. A failed request does not discard tabs. The sidebar filters the same lists and provides create, delete, import, and open actions.
 
 ### Workflow workbench
 
@@ -68,9 +67,9 @@ The Runs panel initially shows the 20 newest runs. **Load older runs** continues
 
 ### Dataset explorer
 
-[`DatasetExplorer.tsx`](../../src/ui/src/views/DatasetExplorer.tsx) is the standalone analysis surface for a raw dataset. Its tabs are:
+[`DatasetExplorer.tsx`](../../src/ui/src/views/DatasetExplorer.tsx) is the standalone view of a raw dataset. Its tabs are:
 
-- **Data:** [`GridView`](../../src/ui/src/views/GridView.tsx) renders the backend’s paged, sorted, and filtered rows directly in a native HTML table. The row and column virtualizers limit what is mounted, and cell selection uses the source row index and literal column name.
+- **Data:** [`GridView`](../../src/ui/src/views/GridView.tsx) renders the backend's paged, sorted, and filtered rows directly in a native HTML table. The row and column virtualizers limit what is mounted, and cell selection uses the source row index and literal column name.
 - **Profile:** progressive column cards and issue-focused filtering in [`ProfileView`](../../src/ui/src/views/ProfileView.tsx);
 - **Charts:** distributions, missingness, patterns, and cardinality in [`ProfileCharts`](../../src/ui/src/views/charts/ProfileCharts.tsx) and [`views/charts`](../../src/ui/src/views/charts);
 

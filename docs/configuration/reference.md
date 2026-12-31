@@ -1,4 +1,3 @@
-<!-- generated-by: gsd-doc-writer -->
 # Configuration reference
 
 Datamancer is configured through command-line flags and environment variables. There is no repository-level `.env` file or application config file.
@@ -9,7 +8,7 @@ Datamancer is configured through command-line flags and environment variables. T
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
-| `DATAMANCER_DATA_DIR` | Optional | `~/.datamancer` | Data directory for the desktop backend, `automate`, and restore operations. The directory contains the runtime-generated metadata database (datamancer.db), dataset snapshots and temporary engine files. These are created under the active data directory, not expected at repository checkout paths. |
+| `DATAMANCER_DATA_DIR` | Optional | `~/.datamancer` | Data directory for the desktop backend, `automate`, and restore operations. The directory contains the runtime-generated metadata database (datamancer.db), dataset snapshots and temporary engine files. They are created under the active data directory. |
 | `DATAMANCER_DUCKDB_MEMORY` | Optional | Host-derived | DuckDB memory budget. Accepts a positive byte size such as `512MB` or `4GiB`. |
 | `DATAMANCER_DUCKDB_THREADS` | Optional | Half the available CPUs, clamped to 2–8 | DuckDB thread budget. Must be a positive integer. |
 | `DATAMANCER_DUCKDB_SPILL` | Optional | Host-derived | Maximum DuckDB temporary spill size. Accepts a positive byte size such as `2GB`. |

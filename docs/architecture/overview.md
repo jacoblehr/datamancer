@@ -1,11 +1,8 @@
-<!-- generated-by: gsd-doc-writer -->
 # Architecture overview
 
 Datamancer is a local-first desktop workbench for importing, inspecting, transforming, and rerunning tabular-data workflows. The shipped system uses a React UI inside a Tauri shell, a Go sidecar for application and data-processing logic, DuckDB for snapshot-backed tabular execution, and SQLite for workflow and run metadata. The main output is an immutable dataset snapshot or an exported file/database result; workflows can also be serialized as `workflow.v1` YAML for headless execution.
 
 ## System overview
-
-The application is a layered desktop system:
 
 ```mermaid
 graph TD
@@ -21,7 +18,7 @@ graph TD
   Runner --> Domain
 ```
 
-The Go backend is the authoritative application boundary. Rust provides the desktop lifecycle and IPC bridge, while TypeScript renders state and requests backend operations. The backend serves only on an OS-assigned loopback port and is started as a managed sidecar by Tauri.
+The Go backend is the application boundary. Rust provides the desktop lifecycle and IPC bridge, while TypeScript renders state and requests backend operations. The backend serves only on an OS-assigned loopback port and is started as a managed sidecar by Tauri.
 
 ## Major components
 
@@ -39,12 +36,12 @@ The backend's local IPC server is implemented in `src/backend/server/server.go`.
 
 The frontend entry point is `src/ui/src/main.tsx`; `src/ui/src/App.tsx` switches between the home screen and a project workspace. The UI is organized into:
 
-- `src/ui/src/api/` — typed wrappers for backend domains; `src/ui/src/api/index.ts` routes calls through the Tauri command rather than making raw backend calls from views.
-- `src/ui/src/store/` — Zustand stores for projects, datasets, workflows, tabs, and related UI state.
-- `src/ui/src/hooks/` — shared behavior including workflow cursors, run streams, backend events, and incremental row loading.
-- `src/ui/src/views/` — full-page surfaces such as the home, workspace, dataset, grid, chart, profile, transform, and workflow views.
-- `src/ui/src/components/` — reusable inspectors, run summaries, step stacks, dialogs, automation panels, and status indicators.
-- `src/ui/src/types/` — shared frontend contracts.
+- `src/ui/src/api/`: typed wrappers for backend domains; `src/ui/src/api/index.ts` routes calls through the Tauri command rather than making raw backend calls from views.
+- `src/ui/src/store/`: Zustand stores for projects, datasets, workflows, tabs, and related UI state.
+- `src/ui/src/hooks/`: shared behavior including workflow cursors, run streams, backend events, and incremental row loading.
+- `src/ui/src/views/`: full-page surfaces such as the home, workspace, dataset, grid, chart, profile, transform, and workflow views.
+- `src/ui/src/components/`: reusable inspectors, run summaries, step stacks, dialogs, automation panels, and status indicators.
+- `src/ui/src/types/`: shared frontend contracts.
 
 The UI requests bounded pages, profiles, summaries, previews, and live run events. It does not own the full dataset or execute transforms in the webview process.
 
@@ -58,18 +55,18 @@ The WebSocket hook in `src/ui/src/hooks/useBackendEvents.ts` obtains the current
 
 The main backend boundaries are:
 
-- `src/backend/domain/` — persisted and exchanged concepts such as datasets, workflows, steps, runs, contracts, bindings, issues, and preview diffs.
-- `src/backend/importer/` — file and database input handling, producing snapshot-backed datasets.
-- `src/backend/duckdb/` — disk-backed query, profiling, preview, expression, transform, and snapshot operations.
-- `src/backend/transform/` — operation validation for the workflow compiler and scalar functions shared with DuckDB.
-- `src/backend/reference/` — plain in-memory models of transforms and profiling. Only parity tests import it; DuckDB is the sole execution engine.
-- `src/backend/workflow/` — validation and deterministic compilation of enabled saved steps.
-- `src/backend/binding/` — input-contract matching and schema-drift decisions.
-- `src/backend/scheduler/` — the serial run lane: desktop, replay and inbox runs execute one at a time and can be cancelled.
-- `src/backend/recipe/` — YAML serialization and parsing for `workflow.v1`.
-- `src/backend/exporter/` — CSV, XLSX, Parquet, and database destinations.
-- `src/backend/automation/` — watched-folder matching.
-- `src/backend/backup/`, `src/backend/report/`, and `src/backend/diagnose/` — data-directory portability, run reports, and recorded-run diagnostics.
+- `src/backend/domain/`: persisted and exchanged concepts such as datasets, workflows, steps, runs, contracts, bindings, issues, and preview diffs.
+- `src/backend/importer/`: file and database input handling, producing snapshot-backed datasets.
+- `src/backend/duckdb/`: disk-backed query, profiling, preview, expression, transform, and snapshot operations.
+- `src/backend/transform/`: operation validation for the workflow compiler and scalar functions shared with DuckDB.
+- `src/backend/reference/`: plain in-memory models of transforms and profiling. Only parity tests import it; DuckDB is the sole execution engine.
+- `src/backend/workflow/`: validation and deterministic compilation of enabled saved steps.
+- `src/backend/binding/`: input-contract matching and schema-drift decisions.
+- `src/backend/scheduler/`: the serial run lane: desktop, replay and inbox runs execute one at a time and can be cancelled.
+- `src/backend/recipe/`: YAML serialization and parsing for `workflow.v1`.
+- `src/backend/exporter/`: CSV, XLSX, Parquet, and database destinations.
+- `src/backend/automation/`: watched-folder matching.
+- `src/backend/backup/`, `src/backend/report/`, and `src/backend/diagnose/`: data-directory portability, run reports, and recorded-run diagnostics.
 
 ## Storage model
 
@@ -83,7 +80,7 @@ Each data directory has one SQLite metadata database and a collection of immutab
   ...                          # backup and restore working files as applicable
 ```
 
-`src/backend/store/store.go` persists projects, workflows, runs, profiles, datasets, automations, and automation jobs. SQLite is opened with a single connection, WAL mode, and a versioned schema (`store.SchemaVersion`). A database one version behind is upgraded in place on open; any other version is refused rather than partially read, and cursor queries can seek by start time without sorting the workflow’s history.
+`src/backend/store/store.go` persists projects, workflows, runs, profiles, datasets, automations, and automation jobs. SQLite is opened with a single connection, WAL mode, and a versioned schema (`store.SchemaVersion`). A database one version behind is upgraded in place on open; any other version is refused rather than partially read, and cursor queries can seek by start time without sorting the workflow's history.
 
 A project is a folder chosen when it is created (default `~/Datamancer/<name>`, or `DATAMANCER_PROJECTS_DIR`). Its `workflows/` folder holds one `*.recipe.yaml` per workflow and `datasets/` the user's data files. `src/backend/store/recipe_files.go` treats the recipe file as the workflow's definition: saves write it atomically, reads apply it over the database record, and an unreadable file stops the workflow from opening or running. The database keeps runtime state beside it (ID, project, revision, remembered inputs, captured fingerprints and column roles). Snapshots and run records stay in the data directory.
 
@@ -103,9 +100,9 @@ For drift checks, the metadata store returns at most one baseline: the latest su
 
 `GET /workflows/{id}/runs` retains its newest-first array response. Pass `limit` (1–200) for a bounded page and optionally a `status` filter. To continue, pass `before` with the last displayed run ID from this workflow; this excludes the anchor and keeps older pages stable when newer runs are added. Alternatively, pass a zero-based `offset` into the filtered runs. `before` and `offset` cannot be combined. With no paging or filter parameters, the route returns the full history for compatibility.
 
-The workbench uses `?limit=1&status=succeeded` when it needs only the latest result or saved run inputs. The Runs panel uses `before` for older pages and polls active runs by ID. Project overviews count each workflow’s runs and decode only the newest record. Cancelling a scheduled run signals the worker and returns its persisted cancellation record; if the run completes instead, the request returns a conflict without rewriting that outcome.
+The workbench uses `?limit=1&status=succeeded` when it needs only the latest result or saved run inputs. The Runs panel uses `before` for older pages and polls active runs by ID. Project overviews count each workflow's runs and decode only the newest record. Cancelling a scheduled run signals the worker and returns its persisted cancellation record; if the run completes instead, the request returns a conflict without rewriting that outcome.
 
-`src/backend/recipe/recipe.go` serializes the workflow's contracts and steps as the versioned `workflow.v1` YAML format. The desktop imports and exports this format, and the headless `run` command uses the same workflow engine and binding rules. The recipe is the portable source of truth for sharing and version control; desktop-only selected input state is kept separately as UI state.
+`src/backend/recipe/recipe.go` serializes the workflow's contracts and steps as the versioned `workflow.v1` YAML format. The desktop imports and exports this format, and the headless `run` command uses the same workflow engine and binding rules. The recipe is the file to share and keep in version control; the desktop keeps selected inputs separately as UI state.
 
 Transform execution is DuckDB-backed. Imports become snapshots, previews read bounded or full-dataset summaries as appropriate, and committed or rerun results are published as new snapshots. SQL expressions used by supported steps are validated against an allow-list and are intended to remain deterministic; the workflow compiler and recipe validator reject unsupported operations or malformed configurations before execution.
 
@@ -116,7 +113,7 @@ Transform execution is DuckDB-backed. Imports become snapshots, previews read bo
 3. The importer reads the source as text and DuckDB writes an immutable Parquet snapshot, typing each column from all of its values with one set of rules for every format (`duckdb.Store.TypedProjection`: exact decimals, and text wherever conversion would change a value). SQLite receives dataset metadata, including each column's stored type, and project associations; source files are not modified.
 4. The UI requests profiles, rows, charts, or a workflow preview. The server reads the snapshot through DuckDB and returns bounded pages, summaries, or preview metadata.
 5. Workflow edits are saved as metadata. When a preview or run is requested, contracts are resolved, the workflow is compiled, and enabled steps execute in order through DuckDB.
-6. A run records its inputs, mappings, recipe/provenance, per-step metrics, drift, checks, and status in SQLite. Live progress and log lines are broadcast through the event hub; the run record is the durable account.
+6. A run records its inputs, mappings, recipe/provenance, per-step metrics, drift, checks, and status in SQLite. Live progress and log lines are broadcast through the event hub; the run record is what persists.
 7. Successful output is published as a new immutable snapshot or exported to the selected file/database destination. Failed or rejected runs do not replace the prior published output.
 8. For headless operation, the Go CLI reads a `workflow.v1` recipe and explicit `--input` files, uses a separate CLI data directory by default, and follows the same binding and execution path.
 9. A `compare` step keeps the current dataset as expected, binds one named reference as actual, prepares that reference through bounded ordered steps, and publishes deterministic findings plus bounded summary metadata. Desktop HTTP execution and the headless runner call this same backend boundary; the UI does not recalculate classifications.

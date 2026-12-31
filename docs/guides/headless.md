@@ -104,7 +104,7 @@ Downstream jobs must check the exit code, not only that the file exists.
 
 The backend logs to stderr. Close the desktop app to stop its backend, or stop the headless watcher with Ctrl+C
 (`SIGTERM` also works on Linux and macOS). Only one process can write to a data directory at a time. The
-`.datamancer-writer.lock` file stays on disk after exit; the OS releases the lock. Don’t delete the file.
+`.datamancer-writer.lock` file stays on disk after exit; the OS releases the lock. Don't delete the file.
 
 ## Missing columns
 
@@ -159,7 +159,7 @@ space for snapshots, intermediate results and spill; the amount depends on the r
 
 ## Back up and restore
 
- `datamancer-backend restore <archive>` restores a backup made in the app (Settings → Back up…) into an empty data directory (`DATAMANCER_DATA_DIR`, default `~/.datamancer`) while the app is closed. If the restore process is interrupted before it finishes publishing, rerun the restore against the same data directory; it rolls back the unfinished attempt before retrying. Do not remove the restore files manually.
+`datamancer-backend restore <archive>` restores a backup made in the app (Settings → Back up…) into an empty data directory (`DATAMANCER_DATA_DIR`, default `~/.datamancer`) while the app is closed. If the restore process is interrupted before it finishes publishing, rerun the restore against the same data directory; it rolls back the unfinished attempt before retrying. Do not remove the restore files manually.
 
 `datamancer-backend restore --verify <archive>` checks archive integrity, SQLite integrity and the presence of archived snapshots referenced by the database. It does not scan Parquet contents or verify snapshots outside the data directory. Invalid archives are rejected before publishing restored data.
 
