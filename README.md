@@ -2,7 +2,7 @@
 
 **Profile, validate and repair your data exports.**
 
-Datamancer is a local-first desktop app for the recurring export that keeps arriving with the same little surprises: padded IDs, blank emails, a row pasted twice. Profile it to see what looks off, validate it against rules you choose so a failing run isn’t published, and repair it with steps you can preview before they run. Save the workflow and use it on the next file.
+Datamancer is a local-first desktop app for the recurring export that keeps arriving with the same little surprises: padded IDs, blank emails, a row pasted twice. Profile the export to spot issues and see the affected rows. Validate it against rules you choose to block bad output. Preview fixes before you apply them. Save the workflow and use it on the next file.
 
 Repairs happen on Datamancer’s own snapshot, not in your source file. Processing is local, so there’s nothing to upload, and workflows are saved as YAML recipes that also run from the command line.
 
@@ -38,9 +38,10 @@ The run is rejected and nothing is published. Open **Details** to see why.
 
 1. Choose **Suggest a fix**, then **Add this step before the failed step**. The preview shows the one row it would remove, Donald’s second copy. Choose **Apply step**.
 2. For the padded IDs, open the workflow’s **Profile**, choose **Review fix** on the whitespace issue, check the before and after, then **Apply step**.
-3. Choose **Run**. With the check passing, **Publish output** saves the result as CSV, XLSX or Parquet.
+3. In the step list, select **Trim whitespace** and choose **Move step up** (the up arrow) once, so it sits above the uniqueness check.
+4. Choose **Run**. With the check passing, **Publish output** saves the result as CSV, XLSX or Parquet.
 
-Steps run in order, and a check sees only what comes before it. Move cleanup above any check that should test the cleaned values. And no, Datamancer can’t know what a missing email should have been. That one’s for whoever sends the export.
+The move matters because a check sees only the steps above it. With Trim left below, a later export could list the same customer twice, once with a padded ID, pass the check and publish both. And no, Datamancer can’t know what a missing email should have been. That one’s for whoever sends the export.
 
 ![A repair preview: trimming whitespace will change 3 of 12 customer IDs, shown before and after, with nothing applied yet](docs/screenshots/fix-preview.png)
 

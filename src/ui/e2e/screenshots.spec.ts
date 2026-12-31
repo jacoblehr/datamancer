@@ -113,6 +113,8 @@ test('README preparation flow', async ({ page, backend }) => {
   })
   const next = join(backend.dataDir, 'customers-may.csv')
   await writeFile(next, 'customer_id,name,email,plan,region\n 00131 ,Barbara Liskov,liskov@example.test,pro,north\n00132,John Example,john@example.test,basic,south\n')
+  const padded = join(backend.dataDir, 'customers-june.csv')
+  await writeFile(padded, 'customer_id,name,email,plan,signup_date\n00124,Alan Example,alan@example.test,basic,2025-01-15\n 00124 ,Alan Example,alan.new@example.test,basic,2025-06-01\n')
   // Toasts would cover the run panel, so they are dismissed first.
   const shot = async (name: string) => {
     const toasts = page.getByRole('button', { name: 'Dismiss notification' })
@@ -174,10 +176,15 @@ test('README preparation flow', async ({ page, backend }) => {
   await page.getByRole('button', { name: /^Review fix: .*[Tt]rim/ }).first().click()
   const trim = page.getByRole('dialog')
   await expect(trim.getByText(/rows will change\./)).toBeVisible()
-  console.log('TRIM PLACEMENT:', (await trim.innerText()).replace(/\s+/g, ' '))
   await trim.getByRole('button', { name: 'Apply step' }).click()
   await expect(page.locator('[data-step-row]')).toHaveCount(3)
-  console.log('STEPS:', (await page.locator('[data-step-row]').allInnerTexts()).join(' | ').replace(/\s+/g, ' '))
+  // A check sees only the steps above it, so the README has Trim moved above the uniqueness check.
+  const steps = page.locator('[data-step-row]')
+  await steps.nth(2).click()
+  await page.getByRole('button', { name: 'Move step up' }).click()
+  await expect(steps.nth(0)).toContainText('Remove duplicates by customer_id, name')
+  await expect(steps.nth(1)).toContainText('Trim whitespace')
+  await expect(steps.nth(2)).toContainText('Check customer_id, name are unique')
   await page.getByRole('button', { name: 'Run', exact: true }).click()
   const output = page.getByTestId('publish-output').first()
   await expect(output).toContainText('Ready to publish')
@@ -194,4 +201,12 @@ test('README preparation flow', async ({ page, backend }) => {
   await expect(page.getByRole('button', { name: /1 left out/ })).toBeVisible()
   await expect(output).toContainText('Ready to publish')
   await shot('new-file.png')
+
+  // The same customer twice, once with a padded ID, must not get past the check.
+  await page.evaluate((path) => { (window as unknown as { __openPath: string }).__openPath = path }, padded)
+  await page.getByTestId('next-file').click()
+  await page.getByRole('button', { name: 'Import snapshot' }).click()
+  await expect(page.getByText('customers-june.csv is selected. Not run yet.').first()).toBeVisible()
+  await page.getByRole('button', { name: 'Run', exact: true }).click()
+  await expect(output).toContainText('Rejected candidate. Not published.')
 })
