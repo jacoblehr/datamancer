@@ -1,7 +1,5 @@
 # Contributing
 
-Thanks for your interest in Datamancer.
-
 ## Pull requests
 
 Datamancer is offered only under [AGPL-3.0-only](LICENSE). There is no commercial or other alternative licence.

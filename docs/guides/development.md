@@ -1,7 +1,6 @@
-<!-- generated-by: gsd-doc-writer -->
 # Development guide
 
-Datamancer is a Go backend and CLI wrapped in a React UI and Tauri desktop shell. Backend code lives under `src/backend`, frontend code under `src/ui`, and native desktop integration under `src-tauri`.
+Datamancer is a Go backend and CLI wrapped in a React UI and Tauri desktop shell. Backend code is under `src/backend`, frontend code under `src/ui`, and native desktop integration under `src-tauri`.
 
 For contributor status, reporting bugs, and the current contribution policy, see [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
@@ -167,7 +166,7 @@ npx playwright install --with-deps chromium
 npm run e2e --workspace=src/ui
 ```
 
-The Playwright configuration starts Vite on port `5173` and a production preview on port `4173`. A server already on those ports is never reused unless `E2E_REUSE_SERVERS=1` is set. The ports are fixed: `E2E_DEV_PORT` and `E2E_PREVIEW_PORT` fail the run, since the backend trusts WebSocket origins only on port 5173. It uses the real Go backend through the fixtures in `src/ui/e2e/`; no provider credentials or live AI service is required.
+The Playwright configuration starts Vite on port `5173` and a production preview on port `4173`. A server already on those ports is never reused unless `E2E_REUSE_SERVERS=1` is set. The ports are fixed: `E2E_DEV_PORT` and `E2E_PREVIEW_PORT` fail the run, since the backend trusts WebSocket origins only on port 5173. It uses the real Go backend through the fixtures in `src/ui/e2e/`; no credentials or external service is required.
 
 ## Tauri development
 

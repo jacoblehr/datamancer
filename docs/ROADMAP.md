@@ -4,7 +4,7 @@ Datamancer is a local-first workbench to understand, prepare and check recurring
 and again. It also compares two datasets, for reconciliation and migration verification. Its main users are engineers
 running data migrations, implementation consultants and data engineers.
 
-The promise: open one export, see what is wrong with it, fix and check it, publish output that passes, and run the same
+The aim: open one export, see what is wrong with it, fix and check it, publish output that passes, and run the same
 workflow on the next file. All of this happens without uploading data or writing a bespoke application.
 
 Earlier phases and audits are recorded in the [2026 roadmap](archive/ROADMAP-2026.md) and the
@@ -14,7 +14,7 @@ Earlier phases and audits are recorded in the [2026 roadmap](archive/ROADMAP-202
 
 The preparation flow is in the v0.1.2 prerelease for Linux x64, macOS (Apple silicon, macOS 15 or later) and Windows
 x64, and on `main`. The installers are unsigned, and nobody has manually validated the macOS or Windows one. The
-[README](../README.md#prepare-a-recurring-export) walks through the flow as it is on `main`.
+[README](../README.md#try-the-sample-export) walks through the flow as it is on `main`.
 
 ### Preparation
 
@@ -94,5 +94,5 @@ spreadsheet replacement, BI dashboards, a custom programming language, a plugin 
 chatbot as the primary interface, enterprise governance and real-time streaming. A graph editor is never required
 for simple workflows.
 
-Closed rather than parked: plugins and an extension runtime, query dashboards and saved metrics, JSON Lines import,
+Closed: plugins and an extension runtime, query dashboards and saved metrics, JSON Lines import,
 chained recipes, append or merge exports, regression and simulation steps, a hosted service, and source write-back.

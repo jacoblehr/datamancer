@@ -1,4 +1,3 @@
-<!-- generated-by: gsd-doc-writer -->
 # Frontend component and view map
 
 The Datamancer frontend is a React 19 application in [`src/ui`](../../src/ui), rendered inside the Tauri desktop shell. It is organized around a home screen, project workspaces, workflow workbenches, and standalone dataset exploration. Zustand stores hold client state, while typed API modules call the Go backend through Tauri IPC.
@@ -8,7 +7,7 @@ The Datamancer frontend is a React 19 application in [`src/ui`](../../src/ui), r
 - [`main.tsx`](../../src/ui/src/main.tsx) applies the saved theme and mounts `<App />` under `React.StrictMode`.
 - [`App.tsx`](../../src/ui/src/App.tsx) owns the top-level `home`/`workspace` screen transition, project creation/import/sample flows, and global providers.
 - [`ToastProvider.tsx`](../../src/ui/src/components/ToastProvider.tsx) supplies success/error/info notifications throughout the UI.
-- [`BackendStatusBanner.tsx`](../../src/ui/src/components/BackendStatusBanner.tsx) surfaces backend restart/failure events from the Tauri shell.
+- [`BackendStatusBanner.tsx`](../../src/ui/src/components/BackendStatusBanner.tsx) shows backend restart/failure events from the Tauri shell.
 - `App` also calls [`useBackendEvents`](../../src/ui/src/hooks/useBackendEvents.ts), which maintains the backend WebSocket event subscription used by run-related UI.
 
 ```text
@@ -31,7 +30,7 @@ main.tsx ──► App.tsx ──► HomeView
 [`HomeView.tsx`](../../src/ui/src/views/HomeView.tsx) lists saved projects and their overview data. Users can:
 
 - create a new project;
-- import a file by picker or drag-and-drop, creating a project and initial workflow;
+- open one file by picker or drag-and-drop, which creates a project holding the dataset and no workflow yet;
 - open a built-in sample project;
 - search projects and delete projects;
 - select Dark, Light, or system theme preferences.
@@ -48,7 +47,7 @@ main.tsx ──► App.tsx ──► HomeView
 - imports for data files, SQL sources, and YAML workflow recipes;
 - tab-level dirty-state confirmation before closing unsaved workflow edits.
 
-The workspace loads the project’s workflows and datasets whether or not the sidebar is visible. It shares those lists with the command palette and [`ProjectSidebar.tsx`](../../src/ui/src/components/ProjectSidebar.tsx), and uses the successful workflow list to discard restored tabs for deleted workflows. A failed request does not discard tabs. The sidebar filters the same lists and provides create, delete, import, and open actions.
+The workspace loads the project's workflows and datasets whether or not the sidebar is visible. It shares those lists with the command palette and [`ProjectSidebar.tsx`](../../src/ui/src/components/ProjectSidebar.tsx), and uses the successful workflow list to discard restored tabs for deleted workflows. A failed request does not discard tabs. The sidebar filters the same lists and provides create, delete, import, and open actions.
 
 ### Workflow workbench
 
@@ -68,11 +67,10 @@ The Runs panel initially shows the 20 newest runs. **Load older runs** continues
 
 ### Dataset explorer
 
-[`DatasetExplorer.tsx`](../../src/ui/src/views/DatasetExplorer.tsx) is the standalone analysis surface for a raw dataset. Its tabs are:
+[`DatasetExplorer.tsx`](../../src/ui/src/views/DatasetExplorer.tsx) is the standalone view of a raw dataset. Its tabs are:
 
-- **Data:** [`GridView`](../../src/ui/src/views/GridView.tsx) renders the backend’s paged, sorted, and filtered rows directly in a native HTML table. The row and column virtualizers limit what is mounted, and cell selection uses the source row index and literal column name.
-- **Profile:** progressive column cards and issue-focused filtering in [`ProfileView`](../../src/ui/src/views/ProfileView.tsx);
-- **Charts:** distributions, missingness, patterns, and cardinality in [`ProfileCharts`](../../src/ui/src/views/charts/ProfileCharts.tsx) and [`views/charts`](../../src/ui/src/views/charts);
+- **Data:** [`GridView`](../../src/ui/src/views/GridView.tsx) renders the backend's paged, sorted, and filtered rows directly in a native HTML table. The row and column virtualizers limit what is mounted, and cell selection uses the source row index and literal column name.
+- **Profile:** column cards and issue-focused filtering in [`ProfileView`](../../src/ui/src/views/ProfileView.tsx), with distribution, missingness, pattern and cardinality charts from [`ProfileCharts`](../../src/ui/src/views/charts/ProfileCharts.tsx).
 
 Changing the effective search, column filters, or sort resets to the first page before a request is sent. Search edits are debounced. While the grid fetches a new page, it keeps the previous page of the same dataset visible and reports the pending or failed request instead of labeling those rows as the new page. The loading indicator does not render placeholder cells for each column.
 
@@ -83,11 +81,11 @@ The explorer can create a cleaning workflow from the current dataset, or create 
 The shared components under [`src/ui/src/components`](../../src/ui/src/components) provide cross-screen behavior rather than owning a route:
 
 - **Workspace structure:** `Layout`, `ProjectSidebar`, dialogs, import options, and storage status.
-- **Workflow building blocks:** `StepStack`, `BindingReview`, `ContractEditor`, `WorkflowInspector`-adjacent panels, run summaries, health, and history components.
-- **Data quality:** `IssueList`, `ColumnInspector`, `FixSuggestions`, and `SnapshotReport`.
+- **Workflow building blocks:** `StepStack`, `BindingReview`, `ContractEditor`, `WorkflowInspector`, and run summary, health, and history components.
+- **Data quality:** `IssueList`, `ColumnInspector`, and `FixSuggestions`.
 - **Feedback and resilience:** `ToastProvider`, `BackendStatusBanner`, and `AutomationNotifier`.
 
-Focused view-specific component groups live alongside their views, especially [`views/workflow`](../../src/ui/src/views/workflow), [`views/grid`](../../src/ui/src/views/grid), [`views/transform`](../../src/ui/src/views/transform), and [`views/charts`](../../src/ui/src/views/charts).
+Component groups for a single view are in that view's folder, especially [`views/workflow`](../../src/ui/src/views/workflow), [`views/grid`](../../src/ui/src/views/grid), [`views/transform`](../../src/ui/src/views/transform), and [`views/charts`](../../src/ui/src/views/charts).
 
 ## State and API boundaries
 
@@ -133,7 +131,7 @@ Test locations mirror the component boundaries:
 - Shared components: [`src/ui/src/components/__tests__`](../../src/ui/src/components/__tests__).
 - Hooks and data utilities: [`src/ui/src/hooks/__tests__`](../../src/ui/src/hooks/__tests__) and [`src/ui/src/lib`](../../src/ui/src/lib).
 - View logic: [`src/ui/src/views`](../../src/ui/src/views), including grid, chart, transform, workflow, and profile tests.
-- User journeys: [`src/ui/e2e`](../../src/ui/e2e), covering layout, sample setup, audit, assistance, scan drafts, fixes, CSP, and SQL-expression flows.
+- User journeys: [`src/ui/e2e`](../../src/ui/e2e), covering layout, sample setup, audit, scan drafts, fixes, CSP, and SQL-expression flows.
 
 When changing a view, start with its local tests and the relevant store/API tests; use the Playwright specs when the change affects navigation, importing, tab layout, or an end-to-end workflow.
 

@@ -14,9 +14,9 @@ cd datamancer
 
 **Or download the desktop app.**
 
-- [Linux x64 `.deb` — v0.1.2](https://github.com/jacoblehr/datamancer/releases/download/v0.1.2/Datamancer_0.1.2_amd64.deb)
-- [macOS `.dmg` (Apple silicon only, macOS 15 or later) — v0.1.2, untested](https://github.com/jacoblehr/datamancer/releases/download/v0.1.2/Datamancer_0.1.2_aarch64.dmg)
-- [Windows x64 `.exe` — v0.1.2, untested](https://github.com/jacoblehr/datamancer/releases/download/v0.1.2/Datamancer_0.1.2_x64-setup.exe)
+- [Linux x64 `.deb`, v0.1.2](https://github.com/jacoblehr/datamancer/releases/download/v0.1.2/Datamancer_0.1.2_amd64.deb)
+- [macOS `.dmg` (Apple silicon only, macOS 15 or later), v0.1.2, untested](https://github.com/jacoblehr/datamancer/releases/download/v0.1.2/Datamancer_0.1.2_aarch64.dmg)
+- [Windows x64 `.exe`, v0.1.2, untested](https://github.com/jacoblehr/datamancer/releases/download/v0.1.2/Datamancer_0.1.2_x64-setup.exe)
 
 These are **unsigned prereleases**, so your operating system may warn or refuse to open them. Check your download
 against `SHA256SUMS` on the [v0.1.2 release page](https://github.com/jacoblehr/datamancer/releases/tag/v0.1.2), which
@@ -32,7 +32,7 @@ In v0.1.0, the comparison below is **Migration rehearsal** under **More samples*
 ## First run: compare two exports
 
 To prepare a single export in the desktop app instead, see
-[prepare a recurring export](../../README.md#prepare-a-recurring-export).
+[try the sample export](../../README.md#try-the-sample-export).
 
 You need Go (the version in `go.mod`) and a C/C++ compiler with CGO, which DuckDB requires. Node.js, Rust and the
 desktop app are not needed. In a Bash shell at the repository root:
@@ -86,8 +86,8 @@ In the app, choose **Try the invoice migration sample** on Home, run it, then op
 
 ## Next steps
 
-- [Architecture overview](../architecture/overview.md) — component boundaries and data flow.
-- [Configuration reference](../configuration/reference.md) — data directories and resource limits.
-- [Development guide](development.md) — build, lint, and contributor commands.
-- [Testing overview](../testing/overview.md) — test commands and CI coverage.
-- [README](../../README.md) — product features and additional recipe examples.
+- [Architecture overview](../architecture/overview.md): component boundaries and data flow.
+- [Configuration reference](../configuration/reference.md): data directories and resource limits.
+- [Development guide](development.md): build, lint, and contributor commands.
+- [Testing overview](../testing/overview.md): test commands and CI coverage.
+- [README](../../README.md): product features and additional recipe examples.

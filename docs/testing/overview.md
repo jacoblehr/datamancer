@@ -1,7 +1,6 @@
-<!-- generated-by: gsd-doc-writer -->
 # Testing overview
 
-Datamancer uses Go tests for the backend, Vitest for the React UI, and Playwright for browser workflows. The normal test suite is offline and uses synthetic data, temporary directories, and local stand-ins; it does not require provider credentials or live model calls.
+Datamancer uses Go tests for the backend, Vitest for the React UI, and Playwright for browser workflows. The normal test suite is offline and uses synthetic data, temporary directories, and local stand-ins; it needs no credentials or external services.
 
 ## Test framework and setup
 
@@ -108,4 +107,4 @@ Record enough information for another developer to reproduce a result:
 - Browser failures should retain the Playwright HTML report, trace, screenshot, and `test-results/` output. CI uploads `src/ui/playwright-report` and `src/ui/test-results` on failure.
 - Native package verification is a separate release check. Its evidence is the candidate checksum, the `BUILD-INFO.txt` file staged in the workflow's `candidate/` directory and uploaded with the candidate artifact, smoke log, synthetic export, and the install/relaunch matrix described in [`RELEASE-CHECKS.md`](../RELEASE-CHECKS.md).
 
-Do not commit generated binaries, local data directories, test reports, provider credentials, or real dataset rows.
+Do not commit generated binaries, local data directories, test reports, credentials, or real dataset rows.
