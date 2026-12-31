@@ -19,6 +19,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  notices:
+    name: Third-party notices
+    # The desktop-candidate workflow runs this same check on a main push.
+    if: github.event_name != 'push' || github.ref != 'refs/heads/main'
+    uses: ./.github/workflows/third-party-notices.yml
+
   go:
     name: Go backend
     runs-on: ubuntu-latest

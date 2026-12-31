@@ -44,7 +44,7 @@ Auto-update and staged rollout are deferred and are not gates; users update by i
 
 Datamancer is AGPL-3.0-only; see [licensing notes](LICENSING.md).
 
-1. Run `make notices` and commit `THIRD-PARTY-NOTICES.md` if it changed. Dependencies change licence terms rarely but not never, so read the diff for any new licence or any `GPL`, `SSPL`, source-available or non-commercial term that has no permissive alternative.
+1. Check [the installer distribution hold](LICENSING.md#distribution-hold-duckdb-snippets) before publishing. Run `make notices` and commit `THIRD-PARTY-NOTICES.md` if it changed. CI checks that the generated file is current; review new terms and attribution before shipping.
 2. Tag the release commit. The tag is the source offer for that build: put the repository URL and the tag in the release notes.
 3. Verify that both notices match the release commit's copies on each target. On Linux, inspect `/usr/share/doc/datamancer/` in the `.deb`: `copyright` is the copy of `LICENSE`. On macOS, inspect `Datamancer.app/Contents/Resources/licenses/` in the mounted `.dmg`. On Windows, inspect the installed app's `licenses/` directory.
 4. The app's home screen states the licence and where the source is; keep that text accurate if the repository moves.

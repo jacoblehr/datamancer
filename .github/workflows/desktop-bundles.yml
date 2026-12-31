@@ -7,9 +7,19 @@ on:
 permissions:
   contents: read
 
+env:
+  # Build and smoke-test candidates, but do not distribute them until the
+  # snippet decisions in docs/LICENSING.md are recorded and implemented.
+  DISTRIBUTE_INSTALLERS: 'false'
+
 jobs:
+  notices:
+    name: Third-party notices
+    uses: ./.github/workflows/third-party-notices.yml
+
   bundle:
     name: ${{ matrix.platform }}
+    needs: notices
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -62,6 +72,21 @@ jobs:
           & C:\msys64\usr\bin\bash.exe -lc 'pacman --noconfirm --needed -U https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-gcc-libs-15.2.0-14-any.pkg.tar.zst https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-gcc-15.2.0-14-any.pkg.tar.zst'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           'C:\msys64\ucrt64\bin' >> $env:GITHUB_PATH
+      - if: runner.os == 'Windows'
+        name: Check notices against the installed static runtime
+        shell: pwsh
+        run: |
+          $manifest = Get-Content -Raw third-party/windows/manifest.json | ConvertFrom-Json -AsHashtable
+          foreach ($component in $manifest) {
+            foreach ($entry in $component.texts.GetEnumerator()) {
+              $upstream = Get-Content -Raw -LiteralPath (Join-Path 'C:\msys64\ucrt64\share\licenses' $entry.Key)
+              $vendored = Get-Content -Raw -LiteralPath (Join-Path 'third-party/windows' $entry.Value)
+              if ($null -eq $upstream -or $null -eq $vendored -or
+                  ($upstream.Trim() -replace '\r\n', "`n") -cne ($vendored.Trim() -replace '\r\n', "`n")) {
+                throw "Static runtime notice has changed: $($entry.Key). Review third-party/windows/ before building."
+              }
+            }
+          }
       - name: Test data directory writer exclusion
         run: go test ./src/backend -run '^TestDataDirectoryWriterExclusion$' -count=1
         env:
@@ -154,8 +179,11 @@ jobs:
               echo '- The macOS smoke check also compares the bundle minimum with its Mach-O deployment targets.'
             fi
             echo '- CI does not check the interactive sample, export, dialogs, or relaunch.'
+            if [[ "$DISTRIBUTE_INSTALLERS" != true ]]; then
+              echo '- Installer not uploaded: see the distribution hold in docs/LICENSING.md.'
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
-      - if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}
+      - if: ${{ success() && env.DISTRIBUTE_INSTALLERS == 'true' && steps.candidate.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: datamancer-${{ matrix.platform }}-candidate

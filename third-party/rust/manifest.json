@@ -1,0 +1,36 @@
+[
+  {
+    "crates": ["alloc-stdlib 0.3.0"],
+    "texts": ["alloc-stdlib.txt"]
+  },
+  {
+    "crates": ["dlopen2 0.8.2", "dlopen2_derive 0.4.3"],
+    "texts": ["dlopen2.txt"]
+  },
+  {
+    "crates": ["libappindicator-sys 0.10.0"],
+    "texts": ["libappindicator.txt"]
+  },
+  {
+    "crates": [
+      "block2 0.6.2",
+      "dispatch2 0.3.1",
+      "objc2 0.6.5",
+      "objc2-app-kit 0.3.2",
+      "objc2-core-foundation 0.3.2",
+      "objc2-core-graphics 0.3.2",
+      "objc2-encode 4.1.0",
+      "objc2-exception-helper 0.1.1",
+      "objc2-foundation 0.3.2",
+      "objc2-io-surface 0.3.2",
+      "objc2-quartz-core 0.3.2",
+      "objc2-uniform-type-identifiers 0.3.2",
+      "objc2-web-kit 0.3.2"
+    ],
+    "texts": ["objc2-release.txt", "objc2-historical-MIT.txt", "objc2-MIT.txt"]
+  },
+  {
+    "crates": ["webview2-com 0.39.1", "webview2-com-macros 0.8.1", "webview2-com-sys 0.39.1"],
+    "texts": ["webview2-rs.txt"]
+  }
+]
