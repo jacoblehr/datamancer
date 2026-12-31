@@ -23,6 +23,9 @@ const BlankPattern = `[\s\p{Z}\p{Cc}\x{200B}\x{2060}\x{FEFF}]*`
 // or key as a whole word ("customer_id", "Order ID") or a camelCase Id suffix.
 var identifierName = regexp.MustCompile(`(?i:(^|[_ .-])(id|uuid|guid|key))$|[a-z](Id|ID)$`)
 
+// IsIdentifierName reports whether a column name suggests it holds IDs.
+func IsIdentifierName(name string) bool { return identifierName.MatchString(name) }
+
 // Finish builds a profile from exact column summaries. duplicates counts extra
 // copies (rows minus distinct rows), which DuplicateRows reports. duplicateRows
 // counts every member of each group of identical rows, which is the duplicate
@@ -199,7 +202,7 @@ func columnIssues(datasetID string, s *ColumnSummary, cp domain.ColumnProfile, r
 		return &domain.SuggestedFix{Label: label, ColumnName: s.Name, Op: op}
 	}
 	// Mostly-blank columns are reported; an identifier is reported for any blank.
-	if cp.BlankRate > 0.2 || (cp.BlankCount > 0 && identifierName.MatchString(s.Name)) {
+	if cp.BlankRate > 0.2 || (cp.BlankCount > 0 && IsIdentifierName(s.Name)) {
 		severity := domain.IssueSeverityWarning
 		if cp.BlankRate >= 0.5 {
 			severity = domain.IssueSeverityError

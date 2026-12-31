@@ -12,9 +12,10 @@ import (
 	"datamancer/src/backend/profiler"
 )
 
-// The observation kinds with a rows view. They are the profile's issue types,
-// so the view and the issue cannot disagree about which rows they mean.
+// The observation kinds with a rows view. Profile issues use the same kinds
+// as the corresponding rows views. Repeated IDs are only a run observation.
 const (
+	AffectedKindRepeatedID    = "repeated_id"
 	AffectedKindWhitespace    = string(domain.IssueTypeLeadingTrailing)
 	AffectedKindDuplicateRows = string(domain.IssueTypeDuplicateRows)
 	AffectedKindBlank         = string(domain.IssueTypeBlankValues)
@@ -27,13 +28,13 @@ const (
 
 // AffectedKinds lists every kind QueryAffectedPage accepts.
 func AffectedKinds() []string {
-	return []string{AffectedKindWhitespace, AffectedKindDuplicateRows, AffectedKindBlank,
+	return []string{AffectedKindWhitespace, AffectedKindDuplicateRows, AffectedKindBlank, AffectedKindRepeatedID,
 		AffectedKindInvalidEmail, AffectedKindMixedDates, AffectedKindCapitals, AffectedKindMixedTypes, AffectedKindOutlier}
 }
 
 // AffectedRowsQuery pages the snapshot rows flagged by one observation. Column
-// is required for whitespace and ignored for duplicate rows. Offset and Limit
-// are validated here as well as by the caller.
+// is required except for exact duplicate rows. Offset and Limit are validated
+// here as well as by the caller.
 type AffectedRowsQuery struct {
 	Kind   string `json:"kind"`
 	Column string `json:"column,omitempty"`
@@ -42,8 +43,8 @@ type AffectedRowsQuery struct {
 }
 
 // AffectedRowsPage is one page of flagged rows. RowIndexes are zero-based
-// snapshot positions, not source-file row numbers. Duplicate groups are
-// contiguous, in order of their first row.
+// snapshot positions, not source-file row numbers. Groups of exact duplicates
+// or repeated IDs are contiguous, in order of their first row.
 type AffectedRowsPage struct {
 	Rows       []domain.Row `json:"rows"`
 	RowIndexes []int64      `json:"rowIndexes"`
@@ -51,9 +52,8 @@ type AffectedRowsPage struct {
 }
 
 // QueryAffectedPage returns one page of the rows flagged by q over the
-// immutable snapshot at path. Its total is the count the matching profile
-// issue reports: whitespace uses the profiler's Whitespace predicate, and
-// duplicate rows counts every member of each group of identical rows.
+// immutable snapshot at path. Its total matches the observation's count,
+// including every member of any matching duplicate or repeated ID group.
 //
 // The total and the page are two statements over the same immutable rows, so
 // they agree without a cache.
@@ -68,8 +68,16 @@ func (s *Store) QueryAffectedPage(ctx context.Context, path string, columns []do
 	defer drop()
 
 	page := &AffectedRowsPage{Rows: []domain.Row{}, RowIndexes: []int64{}}
-	if err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM ("+flagged+")", args...).Scan(&page.Total); err != nil {
+	if q.Kind == AffectedKindRepeatedID {
+		page.Total, err = s.CountAffectedRows(ctx, path, columns, q.Kind, q.Column)
+	} else {
+		err = s.db.QueryRowContext(ctx, "SELECT count(*) FROM ("+flagged+")", args...).Scan(&page.Total)
+	}
+	if err != nil {
 		return nil, fmt.Errorf("duckdb: count affected rows: %w", err)
+	}
+	if int64(q.Offset) >= page.Total {
+		return page, nil
 	}
 	rank := "SELECT pos FROM (" + flagged + ") ORDER BY ord, pos LIMIT ? OFFSET ?"
 	if page.RowIndexes, err = queryInt64s(ctx, s.db, rank, append(args, q.Limit, q.Offset)...); err != nil {
@@ -86,6 +94,10 @@ func (s *Store) QueryAffectedPage(ctx context.Context, path string, columns []do
 
 // CountAffectedRows counts the rows QueryAffectedPage would list for a kind.
 func (s *Store) CountAffectedRows(ctx context.Context, path string, columns []domain.Column, kind, column string) (int64, error) {
+	if kind == AffectedKindRepeatedID {
+		counts, err := s.CountRepeatedIDs(ctx, path, columns, column)
+		return counts.ObservationRows(), err
+	}
 	_, flagged, args, drop, err := s.affectedQuery(ctx, path, columns, kind, column)
 	if err != nil {
 		return 0, err
@@ -122,6 +134,8 @@ func (s *Store) affectedQuery(ctx context.Context, path string, columns []domain
 		}
 	case AffectedKindBlank:
 		flagged, err = blankFlagged(plan, columns, column)
+	case AffectedKindRepeatedID:
+		flagged, err = repeatedIDFlagged(plan, columns, column)
 	case AffectedKindInvalidEmail, AffectedKindMixedDates, AffectedKindCapitals, AffectedKindMixedTypes, AffectedKindOutlier:
 		var scans int
 		flagged, scans, err = valueFlagged(plan, columns, kind, column)
@@ -178,7 +192,71 @@ func blankFlagged(plan gridPlan, columns []domain.Column, name string) (string, 
 	}
 	rowCol := quoteIdent(plan.rowColumn)
 	return "SELECT " + rowCol + " AS pos, " + rowCol + " AS ord FROM (SELECT " + rowCol + ", " + goTextSQL(target) +
-		" AS raw FROM (" + plan.base + ")) WHERE raw IS NULL OR regexp_full_match(raw, " + quoteLiteral(profiler.BlankPattern) + ")", nil
+		" AS raw FROM (" + plan.base + ")) WHERE " + blankValueSQL("raw"), nil
+}
+
+func blankValueSQL(value string) string {
+	return "(" + value + " IS NULL OR regexp_full_match(" + value + ", " + quoteLiteral(profiler.BlankPattern) + "))"
+}
+
+// RepeatedIDCounts describes a single identifier column's non-blank rows.
+type RepeatedIDCounts struct {
+	Nonblank int64
+	Repeated int64
+}
+
+// ObservationRows suppresses columns where at least half the non-blank rows
+// repeat. Only a minority of repeats is worth highlighting as an observation.
+func (c RepeatedIDCounts) ObservationRows() int64 {
+	if c.Repeated < c.Nonblank-c.Repeated {
+		return c.Repeated
+	}
+	return 0
+}
+
+// CountRepeatedIDs counts every row sharing its ID with another row, without
+// loading values into Go. The raw count also distinguishes removal of all
+// repeats from a change that only puts the column over the reporting threshold.
+func (s *Store) CountRepeatedIDs(ctx context.Context, path string, columns []domain.Column, column string) (RepeatedIDCounts, error) {
+	target, err := columnNamed(columns, column)
+	if err != nil {
+		return RepeatedIDCounts{}, err
+	}
+	if !profiler.IsIdentifierName(target.Name) {
+		return RepeatedIDCounts{}, nil
+	}
+	plan, err := planGridQuery(path, columns, GridQuery{})
+	if err != nil {
+		return RepeatedIDCounts{}, err
+	}
+	plan.base = numberedScan(plan.rowColumn)
+	query := repeatedIDGroups(plan, target) + `
+		SELECT coalesce(sum(n), 0)::BIGINT, coalesce(sum(n) FILTER (WHERE n > 1), 0)::BIGINT FROM id_groups`
+	var counts RepeatedIDCounts
+	if err := s.db.QueryRowContext(ctx, query, path).Scan(&counts.Nonblank, &counts.Repeated); err != nil {
+		return RepeatedIDCounts{}, fmt.Errorf("duckdb: count repeated IDs in %q: %w", column, err)
+	}
+	return counts, nil
+}
+
+// repeatedIDGroups groups by the exact snapshot value. The blank predicate uses
+// the text of the value, but grouping never trims, folds case or parses text.
+// Only the requested column and snapshot positions reach the grouping query.
+func repeatedIDGroups(plan gridPlan, target domain.Column) string {
+	return "WITH id_values AS (SELECT " + quoteIdent(plan.rowColumn) + " AS pos, " + quoteIdent(target.Name) +
+		" AS id_value FROM (" + plan.base + ") WHERE NOT " + blankValueSQL(goTextSQL(target)) + `),
+		id_groups AS (SELECT id_value, count(*) AS n, min(pos) AS ord FROM id_values GROUP BY id_value)`
+}
+
+// repeatedIDFlagged orders each group by its first snapshot row; the rows
+// view then orders the group's members by snapshot position.
+func repeatedIDFlagged(plan gridPlan, columns []domain.Column, column string) (string, error) {
+	target, err := columnNamed(columns, column)
+	if err != nil {
+		return "", err
+	}
+	return repeatedIDGroups(plan, target) + `
+		SELECT v.pos, g.ord FROM id_values v JOIN id_groups g USING (id_value) WHERE g.n > 1`, nil
 }
 
 // columnNamed returns the column called name, or an error naming it.

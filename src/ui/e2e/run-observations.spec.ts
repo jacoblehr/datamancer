@@ -4,6 +4,10 @@ import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { contrast } from './contrast'
 import { expect, test, type Backend } from './fixtures'
+import { previewPort } from './ports'
+
+// Exercise the built frontend against the real engine through the test bridge.
+test.use({ baseURL: `http://localhost:${previewPort}` })
 
 // Method: a saved trim and dedup workflow runs on a first file, then on a
 // second one with new, repeated and padded values. The result must list what is
@@ -37,7 +41,7 @@ const SECOND = [HEADER,
   '00131,Frances Example,,basic,2025-04-13',
 ].join('\n')
 
-async function setup(backend: Backend) {
+async function setup(backend: Backend, firstCsv = FIRST) {
   const headers = { Authorization: `Bearer ${backend.token}`, 'Content-Type': 'application/json' }
   async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
     const response = await fetch(`http://127.0.0.1:${backend.port}${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined })
@@ -46,7 +50,7 @@ async function setup(backend: Backend) {
   }
   const first = join(backend.dataDir, 'first.csv')
   const second = join(backend.dataDir, 'second.csv')
-  await writeFile(first, FIRST)
+  await writeFile(first, firstCsv)
   await writeFile(second, SECOND)
   const project = await request<{ id: string }>('POST', '/projects', { name: 'Observations' })
   const dataset = await request<{ id: string }>('POST', '/import', { projectId: project.id, source: { type: 'file', filePath: first } })
@@ -140,8 +144,10 @@ test('a run lists what is still wrong and opens its rows', async ({ page, backen
   await shots(page, '2-checking')
   await page.evaluate(() => { (window as unknown as { __release: () => void }).__release() })
 
-  await expect(lines.first()).toBeVisible()
-  await expect(list.getByText(/new since last file/).first()).toBeVisible()
+  const repeatButton = list.getByRole('button', { name: 'View affected rows: customer_id · repeated ID in 2 rows' })
+  await expect(lines.first()).toContainText('customer_id · repeated ID in 2 rows')
+  await expect(lines.first()).toContainText('new since last file')
+  await expect(lines.first()).not.toContainText('00124')
   await expect(list.getByText(/more than last file/).first()).toBeVisible()
   await expect(list.getByText('customer_id · 1 value looks unlike the rest')).toBeVisible()
   await shots(page, '3-second-run')
@@ -159,10 +165,33 @@ test('a run lists what is still wrong and opens its rows', async ({ page, backen
   // Viewing adds no step. The run itself may save the input contract.
   const before = await recipe()
 
-  // Every line opens as many rows as it counts, keyboard only, and returns.
   const heading = page.getByRole('heading', { name: /^Affected rows:/ })
   const back = page.getByRole('button', { name: 'Back to results' })
-  for (let i = 0; i < await lines.count(); i++) {
+  // Start with focus on the preceding run controls, not on the opener itself.
+  await page.getByRole('button', { name: 'Details', exact: true }).focus()
+  for (let i = 0; i < 5; i++) {
+    await page.keyboard.press('Tab')
+    if (await repeatButton.evaluate((el) => el === document.activeElement)) break
+  }
+  await expect(repeatButton).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(heading).toBeFocused()
+  await expect(heading).toHaveText('Affected rows: customer_id · repeated ID')
+  await expect(page.getByText('2 rows · Output of this run')).toBeVisible()
+  const affected = page.getByRole('table').getByRole('row').filter({ has: page.getByRole('cell') })
+  await expect(affected).toHaveCount(2)
+  await expect(affected.nth(0).getByRole('cell', { name: '00124', exact: true })).toBeVisible()
+  await expect(affected.nth(0).getByRole('cell', { name: 'alan@example.test', exact: true })).toBeVisible()
+  await expect(affected.nth(1).getByRole('cell', { name: '00124', exact: true })).toBeVisible()
+  await expect(affected.nth(1).getByRole('cell', { name: 'alan.new@example.test', exact: true })).toBeVisible()
+  await shots(page, '4-rows')
+  await page.keyboard.press('Shift+Tab')
+  await expect(back).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(repeatButton).toBeFocused()
+
+  // The other lines still open as many rows as they count and return focus.
+  for (let i = 1; i < await lines.count(); i++) {
     const button = lines.nth(i).getByRole('button')
     const line = await lines.nth(i).locator('span').first().innerText()
     const count = Number(line.match(/(\d+) (?:rows?|values? looks? unlike the rest)$/)![1])
@@ -170,7 +199,6 @@ test('a run lists what is still wrong and opens its rows', async ({ page, backen
     await press(page, button)
     await expect(heading).toBeFocused()
     await expect(page.getByText(`${counted} · Output of this run`)).toBeVisible()
-    if (i === 0) await shots(page, '4-rows')
     await press(page, back)
     await expect(button).toBeFocused()
   }
@@ -180,6 +208,30 @@ test('a run lists what is still wrong and opens its rows', async ({ page, backen
   await page.getByRole('tab', { name: 'Profile' }).click()
   await expect(heading).toHaveCount(0)
   expect(await recipe()).toBe(before)
+})
+
+test('repeated ID rows span pages without changing the listed count', async ({ page, backend }) => {
+  // Three more singletons than repeated rows keeps the repeated rows a minority.
+  const rows = Array.from({ length: 207 }, (_, i) => {
+    const id = i < 102 ? `R${i % 51}` : `U${i}`
+    return `${id},Person ${i},person${i}@example.test,basic,2025-01-04`
+  })
+  await setup(backend, [HEADER, ...rows].join('\n'))
+  await open(page)
+  await run(page)
+  await page.getByRole('button', { name: 'View affected rows: customer_id · repeated ID in 102 rows' }).click()
+  const affected = page.getByRole('table').getByRole('row').filter({ has: page.getByRole('cell') })
+  await expect(page.getByText('102 rows · Output of this run')).toBeVisible()
+  await expect(page.getByText('Rows 1–100 of 102')).toBeVisible()
+  await expect(affected).toHaveCount(100)
+  await expect(affected.nth(0).getByRole('cell', { name: 'Person 0', exact: true })).toBeVisible()
+  await expect(affected.nth(1).getByRole('cell', { name: 'Person 51', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Next page' }).click()
+  await expect(page.getByText('Rows 101–102 of 102')).toBeVisible()
+  await expect(affected).toHaveCount(2)
+  await expect(affected.nth(0).getByRole('cell', { name: 'Person 50', exact: true })).toBeVisible()
+  await expect(affected.nth(1).getByRole('cell', { name: 'Person 101', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Next page' })).toBeDisabled()
 })
 
 test('a failed output check can be retried and leaves publishing alone', async ({ page, backend }) => {
