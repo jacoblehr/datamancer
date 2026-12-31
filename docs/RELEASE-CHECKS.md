@@ -8,6 +8,10 @@ pre-release on GitHub and say that it is unsigned in its release notes and where
 The 0.1.x line is planned as signed, manually updated releases. Until signed installers exist, every 0.1.x build stays
 labelled prerelease on **all three platforms**, including Linux.
 
+## Installer distribution is off
+
+This applies to both prereleases and stable releases. CI builds and smoke-tests installers but does not upload them. Do not upload or publish new installers by hand while `DISTRIBUTE_INSTALLERS` is off. See the [licensing notes](LICENSING.md#installer-distribution-is-off) for what to review before turning it on.
+
 ## Preparing a release
 
 `v0.1.0` and `v0.1.1` are already tagged and published as unsigned prereleases. For the next release, set the
@@ -88,7 +92,9 @@ Both commands can run on Linux or macOS with Python 3.11 or later. The bundle co
 
 ## Candidate artifacts
 
-Pushes to `main` run the [desktop bundle matrix](../.github/workflows/desktop-bundles.yml) in [CI](https://github.com/jacoblehr/datamancer/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush). To test another ref or rebuild a candidate, run **Desktop bundle candidates** manually in GitHub Actions. Sign in to GitHub and use the run's **Artifacts** section to download `datamancer-linux-x64-candidate`, `datamancer-macos-arm64-candidate`, and `datamancer-windows-x64-candidate` from the **same** run and attempt. Each contains the native installer, `BUILD-INFO.txt`, `SHA256SUMS`, and its automated smoke log. Each platform installs the staged installer and tests the installed CLI and desktop startup (window and database), with `scripts/smoke-linux-package.sh`, `scripts/smoke-macos-app.sh` and `scripts/smoke-windows-app.ps1`. None of them drives the UI. Check the job result even if an artifact exists: candidates and logs are retained if a smoke check fails. These are not signed production releases.
+Pushes to `main` run the [desktop bundle matrix](../.github/workflows/desktop-bundles.yml) in [CI](https://github.com/jacoblehr/datamancer/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush). To test another ref or rebuild a candidate, run **Desktop bundle candidates** manually in GitHub Actions. Each platform installs the staged installer and tests the installed CLI and desktop startup (window and database), with `scripts/smoke-linux-package.sh`, `scripts/smoke-macos-app.sh` and `scripts/smoke-windows-app.ps1`. None of them drives the UI. While [distribution is off](#installer-distribution-is-off), CI uploads no candidate artifacts; see the job log for smoke output.
+
+When distribution is enabled, sign in to GitHub and use the run's **Artifacts** section to download `datamancer-linux-x64-candidate`, `datamancer-macos-arm64-candidate`, and `datamancer-windows-x64-candidate` from the **same** run and attempt. Each contains the native installer, `BUILD-INFO.txt`, `SHA256SUMS`, and its automated smoke log. Check the job result even if an artifact exists: candidates and logs can still be uploaded if a smoke check fails after staging. These are not signed production releases.
 
 For local native builds, install Xcode Command Line Tools on macOS; on Windows install the Visual Studio C++ build tools, WebView2 and MSYS2 UCRT64 GCC 15 (the bundled DuckDB archive requires its emulated TLS symbols; put `C:\msys64\ucrt64\bin` on `PATH` and set `CGO_ENABLED=1`). Then run `npm ci` and `npm run build`.
 
