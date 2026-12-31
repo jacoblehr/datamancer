@@ -22,8 +22,9 @@ These are **unsigned prereleases**, so your operating system may warn or refuse 
 against `SHA256SUMS` on the [v0.1.2 release page](https://github.com/jacoblehr/datamancer/releases/tag/v0.1.2), which
 also has the steps for the macOS Gatekeeper and Windows SmartScreen warnings. On Linux, installation and an upgrade
 from v0.1.1 were verified only in a Debian 13 (trixie) x64 container. The macOS and Windows installers are **untested and
-unsigned**: nobody has installed or tested them by hand, and the macOS one needs an Apple silicon Mac with macOS 15 or
-later. CI only checked that each installs, runs the CLI and opens a window. Upgrading from
+unsigned**: nobody has installed or tested them by hand. The published v0.1.2 `.dmg` needs an Apple silicon Mac with
+macOS 15 or later despite declaring 10.13; new bundles declare a macOS 15.0 minimum. For v0.1.2, CI only checked that
+each installs, runs the CLI and opens a window. Upgrading from
 v0.1.0 has not been verified on any platform.
 
 In v0.1.0, the comparison below is **Migration rehearsal** under **More samples** on Home.

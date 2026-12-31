@@ -25,6 +25,7 @@ mkdir "$work/mount"
 hdiutil attach -readonly -nobrowse -mountpoint "$work/mount" "$dmg" >/dev/null
 mounted=yes
 ditto "$work/mount/Datamancer.app" "$installed"
+python3 "$repo/scripts/check_macos_bundle.py" "$installed"
 cmp "$repo/LICENSE" "$installed/Contents/Resources/licenses/LICENSE"
 cmp "$repo/THIRD-PARTY-NOTICES.md" "$installed/Contents/Resources/licenses/THIRD-PARTY-NOTICES.md"
 bin_dir="$installed/Contents/MacOS"

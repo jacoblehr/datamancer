@@ -69,6 +69,23 @@ bash scripts/smoke-linux-package.sh "$scratch/usr/bin"
 rm -rf -- "$scratch"
 ```
 
+## macOS bundle minimum
+
+Datamancer supports Apple silicon Macs running macOS 15 or later. The macOS Tauri override sets the app's
+`LSMinimumSystemVersion` to `15.0`. Before running any installed binary, the macOS CI smoke test checks the app copied
+from the candidate `.dmg`. It fails if the plist minimum is lower than the deployment target of any bundled Mach-O
+binary, including the backend and every slice of a universal binary. This checks metadata, not startup on every
+supported macOS version.
+
+To check an existing app bundle or run the fixture tests (including the 10.13 plist vs. 15.0 backend mismatch):
+
+```bash
+python3 scripts/check_macos_bundle.py /path/to/Datamancer.app
+python3 scripts/test_check_macos_bundle.py
+```
+
+Both commands can run on Linux or macOS with Python 3.11 or later. The bundle command requires an extracted `.app`.
+
 ## Candidate artifacts
 
 Pushes to `main` run the [desktop bundle matrix](../.github/workflows/desktop-bundles.yml) in [CI](https://github.com/jacoblehr/datamancer/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush). To test another ref or rebuild a candidate, run **Desktop bundle candidates** manually in GitHub Actions. Sign in to GitHub and use the run's **Artifacts** section to download `datamancer-linux-x64-candidate`, `datamancer-macos-arm64-candidate`, and `datamancer-windows-x64-candidate` from the **same** run and attempt. Each contains the native installer, `BUILD-INFO.txt`, `SHA256SUMS`, and its automated smoke log. Each platform installs the staged installer and tests the installed CLI and desktop startup (window and database), with `scripts/smoke-linux-package.sh`, `scripts/smoke-macos-app.sh` and `scripts/smoke-windows-app.ps1`. None of them drives the UI. Check the job result even if an artifact exists: candidates and logs are retained if a smoke check fails. These are not signed production releases.
@@ -82,7 +99,7 @@ Use a disposable VM or test account on each target with no prior Datamancer inst
 | Target | Verify checksum from the downloaded artifact directory | Install and launch |
 | --- | --- | --- |
 | Linux x64 | `sha256sum -c SHA256SUMS` | `sudo apt install ./*.deb`; run `datamancer` from the test user's shell. |
-| macOS ARM64 | `shasum -a 256 -c SHA256SUMS` | Mount the `.dmg`, copy `Datamancer.app` to Applications, and run the executable named by `CFBundleExecutable` in the app's `Contents/Info.plist` from `Contents/MacOS/`. |
+| macOS ARM64 (15 or later) | `shasum -a 256 -c SHA256SUMS` | Mount the `.dmg`, copy `Datamancer.app` to Applications, and run the executable named by `CFBundleExecutable` in the app's `Contents/Info.plist` from `Contents/MacOS/`. |
 | Windows x64 | `Get-ChildItem *-setup*.exe \| Get-FileHash -Algorithm SHA256`; compare the installer hash to `SHA256SUMS` (case-insensitive). | Run the NSIS installer without launching at the end; launch the installed executable from PowerShell (find its path via the installed shortcut). |
 
 1. Set `DATAMANCER_DATA_DIR` to an absolute path in a new disposable directory **before** starting the installed app. Use `export DATAMANCER_DATA_DIR="$(mktemp -d)"` on Linux/macOS or `$env:DATAMANCER_DATA_DIR = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))).FullName` in PowerShell. Launch from that shell and verify `datamancer.db` appears in that directory. If installer or OS trust policy blocks the test, record the blocker rather than disabling protections system-wide.
