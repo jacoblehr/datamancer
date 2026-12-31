@@ -138,7 +138,7 @@ See the [project README](../../README.md) for supported commands and examples, a
 
 ### Planned or not yet release-complete
 
-The main current release gate is clean-machine installation and installed-app verification for Linux, macOS ARM64, and Windows x64. Signed production releases and notarization are not yet available; auto-update and staged rollout are deferred (see the [release checks](../RELEASE-CHECKS.md#stable-release-gates)). Plugins and JSON Lines import are closed, not planned.
+The main current release gate is clean-machine installation and installed-app verification for Linux, macOS ARM64, and Windows x64. Signed production releases and notarization are not yet available; auto-update and staged rollout are deferred (see the [release checks](../RELEASE-CHECKS.md#stable-release-gates)). Plugins and JSON Lines import are closed.
 
 See the [roadmap](../ROADMAP.md), including what is not being built.
 

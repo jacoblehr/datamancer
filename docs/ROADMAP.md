@@ -94,5 +94,5 @@ spreadsheet replacement, BI dashboards, a custom programming language, a plugin 
 chatbot as the primary interface, enterprise governance and real-time streaming. A graph editor is never required
 for simple workflows.
 
-Closed rather than parked: plugins and an extension runtime, query dashboards and saved metrics, JSON Lines import,
+Closed: plugins and an extension runtime, query dashboards and saved metrics, JSON Lines import,
 chained recipes, append or merge exports, regression and simulation steps, a hosted service, and source write-back.

@@ -85,7 +85,7 @@ The shared components under [`src/ui/src/components`](../../src/ui/src/component
 - **Data quality:** `IssueList`, `ColumnInspector`, and `FixSuggestions`.
 - **Feedback and resilience:** `ToastProvider`, `BackendStatusBanner`, and `AutomationNotifier`.
 
-Focused view-specific component groups live alongside their views, especially [`views/workflow`](../../src/ui/src/views/workflow), [`views/grid`](../../src/ui/src/views/grid), [`views/transform`](../../src/ui/src/views/transform), and [`views/charts`](../../src/ui/src/views/charts).
+Component groups for a single view are in that view's folder, especially [`views/workflow`](../../src/ui/src/views/workflow), [`views/grid`](../../src/ui/src/views/grid), [`views/transform`](../../src/ui/src/views/transform), and [`views/charts`](../../src/ui/src/views/charts).
 
 ## State and API boundaries
 

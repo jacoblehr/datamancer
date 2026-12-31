@@ -1,6 +1,6 @@
 # Development guide
 
-Datamancer is a Go backend and CLI wrapped in a React UI and Tauri desktop shell. Backend code lives under `src/backend`, frontend code under `src/ui`, and native desktop integration under `src-tauri`.
+Datamancer is a Go backend and CLI wrapped in a React UI and Tauri desktop shell. Backend code is under `src/backend`, frontend code under `src/ui`, and native desktop integration under `src-tauri`.
 
 For contributor status, reporting bugs, and the current contribution policy, see [CONTRIBUTING.md](../../CONTRIBUTING.md).
 

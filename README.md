@@ -6,7 +6,7 @@ Datamancer is a local-first desktop app for the recurring export that keeps arri
 
 Repairs happen on Datamancer's own snapshot, not in your source file. Processing is local, so there's nothing to upload, and workflows are saved as YAML recipes that also run from the command line.
 
-Migrating or reconciling? Compare two exports to [see what changed, what's missing, and what's new](#compare-datasets).
+For a migration or reconciliation, compare two exports to [see what changed, what's missing, and what's new](#compare-datasets).
 
 [Try the sample export](#try-the-sample-export) · [Install v0.1.2 (unsigned prerelease)](#install) · [Automate](#automate-recurring-runs) · [Compare two exports](#compare-datasets) · [Documentation](#documentation)
 
@@ -38,12 +38,12 @@ The run is rejected and nothing is published. Open **Details** to see why.
 
 1. Choose **Suggest a fix**, then **Add this step before the failed step**. The preview shows the one row it would remove, Donald's second copy. Choose **Apply step**.
 2. For the padded IDs, open the workflow's **Profile**, choose **Review fix** on the whitespace issue, check the before and after, then **Apply step**.
-3. In the step list, select **Trim whitespace** and choose **Move step up** (the up arrow) once, so it sits above the uniqueness check.
+3. In the step list, select **Trim whitespace** and choose **Move step up** (the up arrow) once, so it is above the uniqueness check.
 4. Choose **Run**. With the check passing, **Publish output** saves the result as CSV, XLSX or Parquet.
 
-The move matters because a check sees only the steps above it. With Trim left below, a later export could list the same customer twice, once with a padded ID, pass the check and publish both.
+A check sees only the steps above it. With Trim left below, a later export could list the same customer twice, once with a padded ID, pass the check and publish both.
 
-Datamancer can't know what a missing email should have been. That one's for whoever sends the export.
+Datamancer can't know what a missing email should have been, so ask whoever sends the export.
 
 ![A repair preview: trimming whitespace will change 3 of 12 customer IDs, shown before and after, with nothing applied yet](docs/screenshots/fix-preview.png)
 

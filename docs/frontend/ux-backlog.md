@@ -8,7 +8,7 @@ that needs a design decision first.
 
 ## Open
 
-- **Mode controls are still spread out.** Data / Profile / Compare sit in the header, Input / Result in the grid bar,
+- **Mode controls are still spread out.** Data / Profile / Compare are in the header, Input / Result in the grid bar,
   and four panels on the right. A run that succeeds shows its Result; a comparison held back by its gate stays where
   it was, because Compare is opt-in (see `e2e/compare.spec.ts`). Making both show their outcome the same way is part of
   redesign 1 below.
