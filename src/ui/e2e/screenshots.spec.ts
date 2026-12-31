@@ -126,7 +126,7 @@ test('README preparation flow', async ({ page, backend }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Open sample', exact: true }).click()
   await page.getByRole('tab', { name: 'Profile', exact: true }).click()
-  await page.getByRole('button', { name: /^View affected rows: .* in "customer_id"/ }).click()
+  await page.getByRole('button', { name: /^View affected rows: .* in "customer_id" have leading\/trailing whitespace$/ }).click()
   await expect(page.getByRole('heading', { name: /^Affected rows:/ })).toBeFocused()
   await expect(page.getByRole('cell', { name: /00124/ })).toBeVisible()
   await shot('affected-rows.png')
