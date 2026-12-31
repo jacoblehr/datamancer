@@ -7,6 +7,12 @@ on:
 permissions:
   contents: read
 
+env:
+  # Build and smoke-test installers without distributing them while notice gaps are open.
+  # See docs/LICENSING.md before enabling this. Any future installer upload, download,
+  # or release publishing step must also check this gate.
+  DISTRIBUTE_INSTALLERS: 'false'
+
 jobs:
   bundle:
     name: ${{ matrix.platform }}
@@ -154,8 +160,11 @@ jobs:
               echo '- The macOS smoke check also compares the bundle minimum with its Mach-O deployment targets.'
             fi
             echo '- CI does not check the interactive sample, export, dialogs, or relaunch.'
+            if [[ "$DISTRIBUTE_INSTALLERS" != true ]]; then
+              echo '- Installer not uploaded: distribution is off while notice gaps are open (docs/LICENSING.md).'
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
-      - if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}
+      - if: ${{ env.DISTRIBUTE_INSTALLERS == 'true' && !cancelled() && steps.candidate.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: datamancer-${{ matrix.platform }}-candidate
