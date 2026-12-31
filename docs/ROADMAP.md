@@ -14,7 +14,7 @@ Earlier phases and audits are recorded in the [2026 roadmap](archive/ROADMAP-202
 
 The preparation flow is in the v0.1.2 prerelease for Linux x64, macOS (Apple silicon, macOS 15 or later) and Windows
 x64, and on `main`. The installers are unsigned, and nobody has manually validated the macOS or Windows one. The
-[README](../README.md#prepare-a-recurring-export) walks through the flow as it is on `main`.
+[README](../README.md#try-the-sample-export) walks through the flow as it is on `main`.
 
 ### Preparation
 

@@ -32,7 +32,7 @@ In v0.1.0, the comparison below is **Migration rehearsal** under **More samples*
 ## First run: compare two exports
 
 To prepare a single export in the desktop app instead, see
-[prepare a recurring export](../../README.md#prepare-a-recurring-export).
+[try the sample export](../../README.md#try-the-sample-export).
 
 You need Go (the version in `go.mod`) and a C/C++ compiler with CGO, which DuckDB requires. Node.js, Rust and the
 desktop app are not needed. In a Bash shell at the repository root:

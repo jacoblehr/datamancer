@@ -1,18 +1,20 @@
 # Datamancer
 
-**Clean up this month’s export without starting over next month.** Datamancer is a local-first desktop app and command-line runner for preparing recurring exports and checking that two datasets agree. It’s for analysts, operations teams and engineers who clean up regular reports, reconcile records or verify a migration.
+**Clean up this month’s export without starting over next month.**
 
-Inspect a file, preview a fix, and save the cleanup and checks as a YAML recipe for the next export. Processing happens locally; you don’t need to upload your files to a service.
+Datamancer is a local-first desktop app for people who prepare the same exports month after month. Preview fixes, save your steps, and run them again on the next file. Comparing two exports? See what changed, what's missing, and what's new.
 
-[Quick start](#prepare-a-recurring-export) · [Install v0.1.2](#install) · [Compare two exports](#compare-datasets) · [Documentation](#documentation)
+Datamancer saves workflows as YAML recipes you can run from the command line. Processing happens locally; you don’t need to upload your files to a service.
+
+[Try the sample export](#try-the-sample-export) · [Install v0.1.2 (unsigned prerelease)](#install) · [Compare two exports](#compare-datasets) · [Documentation](#documentation)
 
 ![Datamancer previews trimming whitespace from 3 of 12 customer IDs, with before and after values](docs/screenshots/fix-preview.png)
 
-*Fix preview on `main`, using the synthetic customer export. The source file is unchanged.*
+*Fix preview from an unreleased build of `main`, using the synthetic customer export. The source file is unchanged.*
 
-## Prepare a recurring export
+## Try the sample export
 
-[Install Datamancer](#install), then choose **Open sample** on Home to try the [customer export](examples/sample-customer-export/README.md). You don’t need your own data to follow along.
+[Install v0.1.2 (unsigned prerelease)](#install), then choose **Open sample** on Home to try the [customer export](examples/sample-customer-export/README.md). You don’t need your own data to follow along.
 
 1. Open **Profile** and find the whitespace observation for `customer_id`. Choose **View affected rows** to see the rows behind it.
 2. Return to **Profile**, choose **Review fix**, then **Apply and create workflow**. The preview shows what would change before you commit to the step.
@@ -37,7 +39,7 @@ The smoke checks installed the package, ran a small CLI job and opened an app wi
 
 ## Compare datasets
 
-Use **Compare two exports** on Home to reconcile records or check a migration. Map the keys and fields, then add numeric tolerances in the workflow editor if needed. See what’s different, missing or unexpected, even when a check blocks publishing. Try **Samples → Migration rehearsal** for a comparison with deliberate discrepancies.
+Use **Compare two exports** on Home to reconcile records or check a migration. Map the keys and fields, then add numeric tolerances in the workflow editor if needed. See what’s different, missing or unexpected, even when a check blocks publishing. To see deliberate discrepancies, choose **Try the invoice migration sample** on Home.
 
 ### Compare two customer exports from the CLI
 
@@ -67,15 +69,13 @@ Run a saved recipe from your scheduler or CI, or use a watched inbox folder for 
 | macOS (app copied to Applications) | `/Applications/Datamancer.app/Contents/MacOS/datamancer-backend` |
 | Windows (current-user install) | `%LOCALAPPDATA%\Datamancer\datamancer-backend.exe` |
 
-### Logs, stopping and the lock file
-
-The backend logs to stderr. Close the desktop app or stop the headless watcher with Ctrl+C (`SIGTERM` also works on Linux and macOS). Only one process can write to a data directory at a time. The `.datamancer-writer.lock` file stays on disk after exit; the OS releases the lock. Don’t delete the file.
+See the headless guide for [logs, stopping and the lock file](docs/guides/headless.md#logs-stopping-and-the-lock-file).
 
 ## Before using it on your data
 
 - **Local isn’t encrypted.** Imports make local snapshots rather than editing the source files. Snapshots and run history are not encrypted at rest. See [what’s stored and how to remove it](docs/data-privacy-security.md).
-- **A passing run isn’t a clean bill of health.** Publishing checks the rules you added, not every issue Profile reports. On `main`, successful runs can also show what Profile still finds in the output; that summary isn’t in v0.1.2 and doesn’t block publishing.
-- **Check the output when columns change.** In v0.1.2, desktop reruns can leave an unused missing column out of the output; CLI, scheduled and watched-folder runs still stop on missing required columns. On `main`, unattended runs can also leave out unused missing columns. The drift gate can still hold back output. See [missing columns](docs/guides/headless.md#missing-columns) and the [unreleased notes](docs/releases/next.md).
+- **A passing run isn’t a clean bill of health.** Publishing checks the rules you added, not every issue Profile reports. On `main` (unreleased), a successful run can also show remaining issues in the output, such as repeated IDs. Those observations don’t block publishing.
+- **Check the output when columns change.** In v0.1.2, desktop reruns can leave an unused missing column out of the output; CLI, scheduled and watched-folder runs still stop on missing required columns. On `main` (unreleased), unattended runs can also leave out unused missing columns. The drift gate can still hold back output. See [missing columns](docs/guides/headless.md#missing-columns) and the [unreleased notes](docs/releases/next.md).
 - **Choose output paths deliberately.** A watched inbox won’t replace an existing output file, but `run --out` can. Keep output separate from your source files.
 
 ## Documentation
