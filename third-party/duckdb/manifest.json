@@ -1,0 +1,301 @@
+{
+  "duckdb": "v1.1.3",
+  "goDuckdb": "v1.8.5",
+  "releasePlatforms": [
+    "linux_amd64",
+    "darwin_arm64",
+    "windows_amd64"
+  ],
+  "components": [
+    {
+      "name": "brotli",
+      "license": "MIT",
+      "marker": "Brotli(Encoder|Decoder)",
+      "texts": [
+        "brotli"
+      ]
+    },
+    {
+      "name": "concurrentqueue (including lightweightsemaphore)",
+      "license": "(BSD-2-Clause OR BSL-1.0) AND Zlib",
+      "marker": "moodycamel",
+      "texts": [
+        "concurrentqueue",
+        "lightweightsemaphore-Zlib"
+      ]
+    },
+    {
+      "name": "fast_float",
+      "license": "MIT",
+      "marker": "duckdb_fast_float",
+      "texts": [
+        "fast_float"
+      ]
+    },
+    {
+      "name": "fastpforlib",
+      "license": "Apache-2.0",
+      "marker": "duckdb_fastpforlib",
+      "texts": [
+        "fastpforlib"
+      ]
+    },
+    {
+      "name": "fmt",
+      "license": "MIT",
+      "marker": "duckdb_fmt",
+      "texts": [
+        "fmt"
+      ]
+    },
+    {
+      "name": "fsst",
+      "license": "MIT",
+      "marker": "duckdb_fsst|libfsst",
+      "texts": [
+        "fsst"
+      ]
+    },
+    {
+      "name": "httplib",
+      "license": "MIT",
+      "marker": "duckdb_httplib",
+      "texts": [
+        "httplib"
+      ]
+    },
+    {
+      "name": "hyperloglog",
+      "license": "BSD-3-Clause",
+      "marker": "duckdb_hll",
+      "texts": [
+        "hyperloglog"
+      ]
+    },
+    {
+      "name": "jaro_winkler",
+      "license": "MIT",
+      "marker": "duckdb_jaro_winkler",
+      "texts": [
+        "jaro_winkler"
+      ]
+    },
+    {
+      "name": "libpg_query",
+      "license": "BSD-3-Clause",
+      "marker": "duckdb_libpgquery",
+      "texts": [
+        "libpg_query"
+      ]
+    },
+    {
+      "name": "lz4",
+      "license": "BSD-2-Clause",
+      "marker": "duckdb_lz4",
+      "texts": [
+        "lz4"
+      ]
+    },
+    {
+      "name": "mbedtls",
+      "license": "Apache-2.0",
+      "marker": "mbedtls_",
+      "texts": [
+        "mbedtls"
+      ]
+    },
+    {
+      "name": "miniz",
+      "license": "MIT",
+      "marker": "duckdb_miniz",
+      "texts": [
+        "miniz"
+      ]
+    },
+    {
+      "name": "parquet",
+      "license": "Apache-2.0",
+      "marker": "duckdb_parquet",
+      "texts": [
+        "parquet",
+        "parquet-NOTICE"
+      ]
+    },
+    {
+      "name": "pcg",
+      "license": "MIT OR Apache-2.0",
+      "marker": null,
+      "texts": [
+        "pcg"
+      ],
+      "note": "header-only; included by DuckDB source"
+    },
+    {
+      "name": "re2",
+      "license": "BSD-3-Clause",
+      "marker": "duckdb_re2",
+      "texts": [
+        "re2"
+      ]
+    },
+    {
+      "name": "skiplist",
+      "license": "MIT",
+      "marker": "duckdb_skiplistlib",
+      "texts": [
+        "skiplist"
+      ]
+    },
+    {
+      "name": "snappy",
+      "license": "BSD-3-Clause",
+      "marker": "duckdb_snappy",
+      "texts": [
+        "snappy"
+      ]
+    },
+    {
+      "name": "tdigest",
+      "license": "Apache-2.0",
+      "marker": "duckdb_tdigest",
+      "texts": [
+        "tdigest",
+        "tdigest-NOTICES"
+      ]
+    },
+    {
+      "name": "thrift",
+      "license": "Apache-2.0",
+      "marker": "duckdb_apache",
+      "texts": [
+        "thrift",
+        "thrift-NOTICE"
+      ]
+    },
+    {
+      "name": "utf8proc",
+      "license": "MIT AND Unicode",
+      "marker": "utf8proc_",
+      "texts": [
+        "utf8proc"
+      ]
+    },
+    {
+      "name": "yyjson",
+      "license": "MIT",
+      "marker": "yyjson_",
+      "texts": [
+        "yyjson"
+      ]
+    },
+    {
+      "name": "zstd",
+      "license": "BSD-3-Clause",
+      "marker": "duckdb_zstd",
+      "texts": [
+        "zstd"
+      ]
+    },
+    {
+      "name": "jemalloc",
+      "license": "BSD-2-Clause",
+      "marker": "duckdb_je_",
+      "texts": [
+        "jemalloc"
+      ],
+      "platforms": [
+        "linux_amd64"
+      ]
+    },
+    {
+      "name": "pdqsort",
+      "license": "Zlib",
+      "marker": "duckdb_pdqsort",
+      "texts": [
+        "pdqsort"
+      ]
+    },
+    {
+      "name": "merge_sort_tree (salesforce.com)",
+      "license": "MIT",
+      "marker": "MergeSortTree",
+      "texts": [
+        "merge_sort_tree"
+      ]
+    },
+    {
+      "name": "ALP",
+      "license": "MIT",
+      "marker": "alp::|AlpCompression|3alp",
+      "texts": [
+        "alp"
+      ]
+    },
+    {
+      "name": "ALPRD",
+      "license": "MIT",
+      "marker": "alprd|AlpRD",
+      "texts": [
+        "alprd"
+      ]
+    },
+    {
+      "name": "robin-hood-hashing (hash function)",
+      "license": "MIT",
+      "marker": null,
+      "texts": [
+        "robin-hood-hashing"
+      ],
+      "note": "copied function in DuckDB source"
+    },
+    {
+      "name": "base64 (tomykaira)",
+      "license": "MIT",
+      "marker": null,
+      "texts": [
+        "base64"
+      ],
+      "note": "adapted in DuckDB source; licence taken from the current upstream gist"
+    },
+    {
+      "name": "md5 (Colin Plumb)",
+      "license": "public domain",
+      "marker": "MD5Context",
+      "texts": [
+        "md5"
+      ]
+    },
+    {
+      "name": "Apache Arrow nanoarrow and ADBC",
+      "license": "Apache-2.0",
+      "marker": "duckdb_nanoarrow|AdbcStatement",
+      "texts": [
+        "nanoarrow",
+        "apache-2.0",
+        "adbc-NOTICE",
+        "nanoarrow-NOTICE"
+      ]
+    },
+    {
+      "name": "GNU Bison parser skeleton (in libpg_query)",
+      "license": "GPL-2.0-or-later WITH Bison-exception-2.2",
+      "marker": "duckdb_libpgquery",
+      "texts": [
+        "bison-skeleton"
+      ]
+    },
+    {
+      "name": "PostgreSQL code (in libpg_query)",
+      "license": "PostgreSQL",
+      "marker": "duckdb_libpgquery",
+      "texts": [
+        "postgresql"
+      ]
+    }
+  ],
+  "absent": {
+    "snowball": "sb_stemmer",
+    "ICU": "icu_66",
+    "TPC-H generator": "dbgen_version"
+  }
+}

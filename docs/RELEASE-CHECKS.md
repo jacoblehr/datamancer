@@ -48,7 +48,7 @@ Auto-update and staged rollout are deferred and are not gates; users update by i
 
 Datamancer is AGPL-3.0-only; see [licensing notes](LICENSING.md).
 
-1. Run `make notices` and commit `THIRD-PARTY-NOTICES.md` if it changed. Dependencies change licence terms rarely but not never, so read the diff for any new licence or any `GPL`, `SSPL`, source-available or non-commercial term that has no permissive alternative.
+1. Check [the installer distribution hold](LICENSING.md#installer-distribution-is-off) before publishing. Run `make notices` and commit `THIRD-PARTY-NOTICES.md` if it changed. CI checks that the generated file is current; review new terms and attribution before shipping.
 2. Tag the release commit. The tag is the source offer for that build: put the repository URL and the tag in the release notes.
 3. Verify that both notices match the release commit's copies on each target. On Linux, inspect `/usr/share/doc/datamancer/` in the `.deb`: `copyright` is the copy of `LICENSE`. On macOS, inspect `Datamancer.app/Contents/Resources/licenses/` in the mounted `.dmg`. On Windows, inspect the installed app's `licenses/` directory.
 4. The app's home screen states the licence and where the source is; keep that text accurate if the repository moves.
@@ -94,7 +94,7 @@ Both commands can run on Linux or macOS with Python 3.11 or later. The bundle co
 
 Pushes to `main` run the [desktop bundle matrix](../.github/workflows/desktop-bundles.yml) in [CI](https://github.com/jacoblehr/datamancer/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush). To test another ref or rebuild a candidate, run **Desktop bundle candidates** manually in GitHub Actions. Each platform installs the staged installer and tests the installed CLI and desktop startup (window and database), with `scripts/smoke-linux-package.sh`, `scripts/smoke-macos-app.sh` and `scripts/smoke-windows-app.ps1`. None of them drives the UI. While [distribution is off](#installer-distribution-is-off), CI uploads no candidate artifacts; see the job log for smoke output.
 
-When distribution is enabled, sign in to GitHub and use the run's **Artifacts** section to download `datamancer-linux-x64-candidate`, `datamancer-macos-arm64-candidate`, and `datamancer-windows-x64-candidate` from the **same** run and attempt. Each contains the native installer, `BUILD-INFO.txt`, `SHA256SUMS`, and its automated smoke log. Check the job result even if an artifact exists: candidates and logs can still be uploaded if a smoke check fails after staging. These are not signed production releases.
+When distribution is enabled, sign in to GitHub and use the run's **Artifacts** section to download `datamancer-linux-x64-candidate`, `datamancer-macos-arm64-candidate`, and `datamancer-windows-x64-candidate` from the **same** run and attempt. Each contains the native installer, `BUILD-INFO.txt`, `SHA256SUMS`, and its automated smoke log. Upload requires a successful job: if the smoke check fails after staging, see the job log instead. These are not signed production releases.
 
 For local native builds, install Xcode Command Line Tools on macOS; on Windows install the Visual Studio C++ build tools, WebView2 and MSYS2 UCRT64 GCC 15 (the bundled DuckDB archive requires its emulated TLS symbols; put `C:\msys64\ucrt64\bin` on `PATH` and set `CGO_ENABLED=1`). Then run `npm ci` and `npm run build`.
 

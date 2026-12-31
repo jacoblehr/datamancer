@@ -1,0 +1,28 @@
+[
+  {
+    "name": "GCC runtime (Windows only)",
+    "version": "15.2.0",
+    "license": "GPL-3.0-or-later WITH GCC-exception-3.1",
+    "texts": {
+      "gcc-libs/COPYING3": "GPL-3.0.txt",
+      "gcc-libs/COPYING.RUNTIME": "GCC-Runtime-Library-Exception.txt"
+    }
+  },
+  {
+    "name": "MinGW-w64 CRT (Windows only)",
+    "version": "MSYS2 UCRT64",
+    "license": "ZPL-2.1 and additional terms in the runtime notices",
+    "texts": {
+      "crt/COPYING": "mingw-w64-ZPL.txt",
+      "crt/COPYING.MinGW-w64-runtime.txt": "mingw-w64-runtime.txt"
+    }
+  },
+  {
+    "name": "MinGW-w64 winpthreads (Windows only)",
+    "version": "MSYS2 UCRT64",
+    "license": "MIT AND BSD-3-Clause",
+    "texts": {
+      "winpthreads/COPYING": "winpthreads.txt"
+    }
+  }
+]
